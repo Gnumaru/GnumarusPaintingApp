@@ -231,12 +231,10 @@ export const GNUMARUS_DEFAULT_SHORTCUTS: GnumarusShortcutDef[] = [
   { id: "action-make-root", keyboard: NONE, mouse: "" },
   { id: "action-toggle-mask", keyboard: NONE, mouse: "" },
   { id: "action-crop-all", keyboard: NONE, mouse: "" },
-  // Transport is a single free key (Return/Enter already commits floating
-  // selections and polylasso paths, so it stays unbound here). Overlap is
-  // allowed so users who prefer the Aseprite-style Enter can remap it
-  // without tripping the conflict detector; the key handler gives the
-  // engine-side commit priority in that case.
-  { id: "action-play-stop-animation", keyboard: k("."), mouse: "", allowOverlap: true },
+  // Transport shares the Return key family with the commit actions (plain
+  // Enter merges floating selections and confirms polylasso paths), so it
+  // takes the Ctrl modifier, which no factory default claims with Enter.
+  { id: "action-play-stop-animation", keyboard: k("Enter", { ctrl: true }), mouse: "" },
   { id: "action-manual", keyboard: NONE, mouse: "" },
   { id: "action-source-code", keyboard: NONE, mouse: "" },
   { id: "action-licenses", keyboard: NONE, mouse: "" },

@@ -163,16 +163,16 @@ describe("GnumarusShortcuts", () => {
     expect("tool-pencil" in store.overrides).toBe(false);
   });
 
-  test("play/stop animation defaults to a free single key", () => {
+  test("play/stop animation defaults to Ctrl+Return", () => {
     const byId = new Map(GNUMARUS_DEFAULT_SHORTCUTS.map((entry) => [entry.id, entry]));
     const def = byId.get("action-play-stop-animation");
     expect(def).toBeDefined();
-    // Return/Enter already commits floating selections and polylasso paths.
-    expect(def?.keyboard.key).toBe(".");
-    expect(def?.keyboard.ctrl).toBe(false);
+    // Plain Return/Enter already commits floating selections and polylasso
+    // paths, so transport takes the Ctrl modifier (free in every preset).
+    expect(def?.keyboard.key).toBe("Enter");
+    expect(def?.keyboard.ctrl).toBe(true);
     expect(def?.keyboard.alt).toBe(false);
     expect(def?.keyboard.shift).toBe(false);
-    expect(def?.allowOverlap).toBe(true);
     const conflicts = findShortcutConflicts(resolveEffectiveShortcuts({}));
     expect([...conflicts]).not.toContain("action-play-stop-animation");
   });

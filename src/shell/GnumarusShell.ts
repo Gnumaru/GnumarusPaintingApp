@@ -1219,6 +1219,24 @@ export class GnumarusShell extends LitElement {
     .matrix-eye.eye-half {
       opacity: 0.6;
     }
+    .matrix-lock {
+      background: transparent;
+      color: #e6e6e6;
+      border: 0;
+      padding: 0 6px 0 0;
+      margin: 0;
+      cursor: pointer;
+      font-size: 14px;
+      line-height: 1;
+      vertical-align: baseline;
+    }
+    .matrix-lock:hover {
+      background: #3a3a3a;
+    }
+    /* Unlocked: dimmed open lock. */
+    .matrix-lock.lock-unlocked {
+      opacity: 0.35;
+    }
     .anim-corner {
       top: 0;
       left: 0;
@@ -8227,6 +8245,7 @@ export class GnumarusShell extends LitElement {
                   }}
                 >
                   ${this.renderMatrixVisibilityEye(row.layerId, row.layerName, row.visible, row.effectivelyVisible)}
+                  ${this.renderMatrixLock(row.layerId, row.layerName, row.locked)}
                   ${row.layerName}
                 </div>
                 ${row.cells.map((cell) => {
@@ -8774,6 +8793,9 @@ export class GnumarusShell extends LitElement {
           } else if (kind === "edits-hidden-layer") {
             this.statusMessage = tr("status.hiddenLayerBlocked");
             this.showToast(tr("status.hiddenLayerBlocked"));
+          } else if (kind === "edits-locked-layer") {
+            this.statusMessage = tr("status.lockedLayerBlocked");
+            this.showToast(tr("status.lockedLayerBlocked"));
           } else if (kind === "region-needs-texture") {
             this.statusMessage = tr("status.regionNeedsTexture");
             this.showToast(tr("status.regionNeedsTexture"));
@@ -9589,7 +9611,7 @@ export class GnumarusShell extends LitElement {
         return;
       }
       event.preventDefault();
-      // A user remap onto Enter must not double as a commit: the
+      // A user remap onto plain Enter must not double as a commit: the
       // engine-side floating merge / polylasso confirm wins over transport.
       const confirmKey =
         this.matchesShortcut("edit-confirm", event) || this.matchesShortcut("edit-merge-floating", event);
@@ -19971,6 +19993,49 @@ export class GnumarusShell extends LitElement {
     this.dirty = true;
   }
 
+  /**
+   * Edit lock for one animation-matrix layer row: locked layers keep
+   * rendering (unlike hidden ones) but refuse the same content edits.
+   * Toggling is administrative, like the visibility eye.
+   */
+  private renderMatrixLock(layerId: string, layerName: string, locked: boolean): unknown {
+    const label = locked ? tr("matrix.layerUnlock", { name: layerName }) : tr("matrix.layerLock", { name: layerName });
+    return html`
+      <button
+        class="matrix-lock lock-${locked ? "locked" : "unlocked"}"
+        data-testid="matrix-layer-lock"
+        data-lock-for=${layerId}
+        data-lock-state=${locked ? "locked" : "unlocked"}
+        aria-label=${label}
+        aria-pressed=${locked ? "true" : "false"}
+        title=${label}
+        @click=${(event: MouseEvent): void => {
+          event.stopPropagation();
+          this.onToggleLocked(layerId, !locked);
+        }}
+        @keydown=${(event: KeyboardEvent): void => {
+          // Only Enter/Space would double-trigger the parent row's own
+          // keydown (row selection); every other key must keep bubbling to
+          // the window-level shortcuts (Delete, Ctrl+Z, ...).
+          if (event.key === "Enter" || event.key === " ") {
+            event.stopPropagation();
+          }
+        }}
+      >
+        ${locked ? "🔒" : "🔓"}
+      </button>
+    `;
+  }
+
+  private onToggleLocked(id: string, locked: boolean): void {
+    if (this.denyEditWhileLocked()) {
+      return;
+    }
+    this.engine?.setLayerLocked(id, locked);
+    this.refreshLayers();
+    this.dirty = true;
+  }
+
   private onOpacityInput(id: string, opacity: number): void {
     if (this.denyEditWhileLocked()) {
       return;
@@ -21822,6 +21887,7 @@ export class GnumarusShell extends LitElement {
           id: layer.id,
           name: layer.name,
           visible: layer.visible,
+          locked: layer.locked === true,
           opacity: layer.opacity,
           blend: layer.blend,
           lockedChannels: { ...layer.lockedChannels },
@@ -22843,6 +22909,7 @@ export class GnumarusShell extends LitElement {
         opacity: layer.opacity,
         blend: layer.blend,
         lockedChannels: { ...layer.lockedChannels },
+        ...(layer.locked ? { locked: true as const } : {}),
         ...(layer.parentId === null ? {} : { parentId: layer.parentId }),
         ...(layer.isMask ? { mask: true as const } : {}),
       })),

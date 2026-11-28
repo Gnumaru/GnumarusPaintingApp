@@ -134,6 +134,13 @@ describe("GnumarusChannelLock", () => {
     expect(parsed.layers[0]!.lockedChannels).toEqual({ r: true, g: false, b: true, a: false });
   });
 
+  it("round-trips the layer edit lock in the project format", () => {
+    const project = createDefaultProject(8, 8);
+    project.layers[0]!.locked = true;
+    const parsed = parseProject(serializeProject(project));
+    expect(parsed.layers[0]!.locked).toBe(true);
+  });
+
   it("defaults legacy projects without locks to unlocked", () => {
     const parsed = parseProject(
       JSON.stringify({
@@ -156,5 +163,6 @@ describe("GnumarusChannelLock", () => {
       }),
     );
     expect(parsed.layers[0]!.lockedChannels).toEqual({ r: false, g: false, b: false, a: false });
+    expect(parsed.layers[0]!.locked).toBeUndefined();
   });
 });

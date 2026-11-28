@@ -87,6 +87,8 @@ export interface GnumarusMergedLayerSnapshot {
   /** Owned texture name, or null when the layer had no layer-id texture. */
   textureName: string | null;
   visible: boolean;
+  /** Edit-lock flag (blocks content edits, keeps rendering). */
+  locked: boolean;
   opacity: number;
   blend: GnumarusLayerBlendMode;
   width: number;
@@ -203,6 +205,8 @@ export interface GnumarusAddedLayerSnapshot {
   id: string;
   name: string;
   visible: boolean;
+  /** Edit-lock flag (blocks content edits, keeps rendering). */
+  locked: boolean;
   opacity: number;
   blend: GnumarusLayerBlendMode;
   width: number;

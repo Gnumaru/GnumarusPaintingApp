@@ -204,5 +204,5 @@ test("play/stop animation shortcut is listed with its default key @recent", asyn
   const row = rowFor(dialog, "action-play-stop-animation");
   await expect(row).toBeVisible();
   await expect(row).toContainText("Play/stop current animation");
-  await expect(row.locator('[data-testid="shortcut-keys"]')).toContainText(".");
+  await expect(row.locator('[data-testid="shortcut-keys"]')).toContainText("ctrl+Enter");
 });

@@ -522,6 +522,8 @@ export interface GnumarusLayerInfo {
   id: string;
   name: string;
   visible: boolean;
+  /** Edit lock (blocks content edits like invisibility, but keeps rendering). */
+  locked: boolean;
   opacity: number;
   /** Per-layer compositing blend mode (normal paints over). */
   blend: GnumarusLayerBlendMode;
@@ -660,6 +662,8 @@ export interface GnumarusMatrixRowView {
   isMask: boolean;
   /** Own visibility flag (the eye state the user toggles). */
   visible: boolean;
+  /** Own edit-lock flag (the lock state the user toggles; still renders). */
+  locked: boolean;
   /** Own flag plus every ancestor must be visible to render. */
   effectivelyVisible: boolean;
   cells: GnumarusMatrixCellView[];
@@ -691,6 +695,8 @@ export interface GnumarusAnimationProjectData {
     id: string;
     name: string;
     visible: boolean;
+    /** Edit lock; absent in legacy data means unlocked. */
+    locked?: boolean;
     opacity: number;
     blend?: GnumarusLayerBlendMode;
     lockedChannels: GnumarusChannelLock;
@@ -720,6 +726,8 @@ export interface GnumarusProjectLayerInput {
   id: string;
   name: string;
   visible: boolean;
+  /** Edit lock; absent means unlocked. */
+  locked?: boolean;
   opacity: number;
   blend?: GnumarusLayerBlendMode;
   width: number;
@@ -888,7 +896,7 @@ export interface GnumarusEngineOptions {
   /** Fired when the crop tool resolves a drag (for status/toast display). */
   onCropOutcome?: (outcome: "cropped" | "unchanged" | "outside" | "empty", width: number, height: number) => void;
   /** Fired for user-facing notices that need a toast (blocked paint on derived cells). */
-  onNotice?: (kind: "text-paint-blocked" | "vector-paint-blocked" | "model3d-paint-blocked" | "tilemap-paint-blocked" | "tile-rot-needs-square" | "model3d-needs-cell" | "region-needs-texture" | "region-name-taken" | "region-name-empty" | "edits-locked" | "edits-grayscale" | "edits-hidden-layer") => void;
+  onNotice?: (kind: "text-paint-blocked" | "vector-paint-blocked" | "model3d-paint-blocked" | "tilemap-paint-blocked" | "tile-rot-needs-square" | "model3d-needs-cell" | "region-needs-texture" | "region-name-taken" | "region-name-empty" | "edits-locked" | "edits-grayscale" | "edits-hidden-layer" | "edits-locked-layer") => void;
   /** Tile-brush click outcomes for shell status/toast display. */
   onTileBrushOutcome?: (outcome: "placed" | "erased" | "no-tileset" | "occupied" | "nothing") => void;
   checker?: GnumarusCheckerSettings;
@@ -1164,13 +1172,20 @@ export class GnumarusCanvasEngine {
   }
 
   /**
-   * Content-edit guard for invisible layers: pixel/text/vector/3D/tilemap
+   * Content-edit guard for uneditable layers: pixel/text/vector/3D/tilemap
    * edits, transforms, resizes, merges and clipboard writes are denied when
    * the target layer is not effectively visible (own flag or an ancestor
-   * hides it). Layer administration (select, rename, reorder, opacity,
-   * delete, visibility toggle) stays allowed. Toasts via onNotice.
+   * hides it) or carries the edit lock (which keeps rendering, unlike
+   * hiding). Layer administration (select, rename, reorder, opacity,
+   * delete, visibility/lock toggles) stays allowed. Toasts via onNotice
+   * (`edits-hidden-layer` for hidden targets, `edits-locked-layer` for
+   * locked ones).
    */
-  private denyEditIfLayerHidden(id: string): boolean {
+  private denyEditIfLayerNotEditable(id: string): boolean {
+    if (this.isLayerLocked(id)) {
+      this.onNotice?.("edits-locked-layer");
+      return true;
+    }
     if (this.isLayerEffectivelyVisible(id)) {
       return false;
     }
@@ -1178,12 +1193,17 @@ export class GnumarusCanvasEngine {
     return true;
   }
 
+  /** Own edit-lock flag (renders normally; unknown ids are unlocked). */
+  isLayerLocked(id: string): boolean {
+    return this.findLayer(id)?.locked ?? false;
+  }
+
   /**
-   * True when a texture is referenced only by effectively-invisible
-   * layers. Shared textures with at least one visible referencing layer
-   * stay editable; unreferenced textures are unaffected.
+   * True when a texture is referenced only by uneditable layers. Shared
+   * textures with at least one visible, unlocked referencing layer stay
+   * editable; unreferenced textures are unaffected.
    */
-  private isTextureHiddenFromEdits(textureId: string): boolean {
+  private isTextureNotEditableFromEdits(textureId: string): boolean {
     let referenced = false;
     for (const [key, contentId] of this.cells) {
       const content = this.contents.get(contentId);
@@ -1193,18 +1213,32 @@ export class GnumarusCanvasEngine {
       referenced = true;
       const separator = key.lastIndexOf("\n");
       const layerId = separator < 0 ? key : key.slice(0, separator);
-      if (this.isLayerEffectivelyVisible(layerId)) {
+      if (this.isLayerEffectivelyVisible(layerId) && !this.isLayerLocked(layerId)) {
         return false;
       }
     }
     return referenced;
   }
 
-  private denyEditIfTextureHidden(textureId: string): boolean {
-    if (!this.isTextureHiddenFromEdits(textureId)) {
+  private denyEditIfTextureNotEditable(textureId: string): boolean {
+    if (!this.isTextureNotEditableFromEdits(textureId)) {
       return false;
     }
-    this.onNotice?.("edits-hidden-layer");
+    // Blocked by locks (some referencing layer still renders) reports the
+    // lock; fully hidden textures keep the hidden-layer message.
+    let anyVisible = false;
+    for (const [key, contentId] of this.cells) {
+      if (this.contents.get(contentId)?.textureId !== textureId) {
+        continue;
+      }
+      const separator = key.lastIndexOf("\n");
+      const layerId = separator < 0 ? key : key.slice(0, separator);
+      if (this.isLayerEffectivelyVisible(layerId)) {
+        anyVisible = true;
+        break;
+      }
+    }
+    this.onNotice?.(anyVisible ? "edits-locked-layer" : "edits-hidden-layer");
     return true;
   }
   /** Previous tool while Ctrl temporarily holds the eyedropper, or null. */
@@ -1651,7 +1685,7 @@ export class GnumarusCanvasEngine {
   private readonly onTextEditRequested:
     | ((info: { layerId: string; frame: number; contentId: string; textId: string }) => void)
     | undefined;
-  private readonly onNotice: ((kind: "text-paint-blocked" | "vector-paint-blocked" | "model3d-paint-blocked" | "tilemap-paint-blocked" | "tile-rot-needs-square" | "model3d-needs-cell" | "region-needs-texture" | "region-name-taken" | "region-name-empty" | "edits-locked" | "edits-grayscale" | "edits-hidden-layer") => void) | undefined;
+  private readonly onNotice: ((kind: "text-paint-blocked" | "vector-paint-blocked" | "model3d-paint-blocked" | "tilemap-paint-blocked" | "tile-rot-needs-square" | "model3d-needs-cell" | "region-needs-texture" | "region-name-taken" | "region-name-empty" | "edits-locked" | "edits-grayscale" | "edits-hidden-layer" | "edits-locked-layer") => void) | undefined;
   private readonly onTileBrushOutcome:
     | ((outcome: "placed" | "erased" | "no-tileset" | "occupied" | "nothing") => void)
     | undefined;
@@ -2269,6 +2303,7 @@ export class GnumarusCanvasEngine {
     blend: GnumarusLayerBlendMode = "normal",
     parentId: string | null = null,
     isMask = false,
+    locked = false,
   ): GnumarusLayer {
     const texture = new THREE.DataTexture(buffer, width, height);
     texture.magFilter = THREE.NearestFilter;
@@ -2303,6 +2338,7 @@ export class GnumarusCanvasEngine {
       id,
       name,
       visible,
+      locked,
       opacity: clampedOpacity,
       blend: parsedBlend,
       width,
@@ -3563,14 +3599,18 @@ export class GnumarusCanvasEngine {
    * Paint-guard for derived cells: pixel tools cannot paint rasterized
    * text or vector graphics (rasters are derived and re-generated from
    * the source document). Also blocks any paint gesture whose active layer
-   * is not effectively visible (own flag or an ancestor hides it).
-   * Notifies the shell once per blocked gesture so it can toast (text
-   * suggests rasterizing).
+   * is not effectively visible (own flag or an ancestor hides it) or
+   * carries the edit lock. Notifies the shell once per blocked gesture
+   * so it can toast (text suggests rasterizing).
    */
   private denyPaintOnDerived(): boolean {
     const layer = this.activeLayer();
     if (layer === null) {
       return false;
+    }
+    if (this.isLayerLocked(layer.id)) {
+      this.onNotice?.("edits-locked-layer");
+      return true;
     }
     if (!this.isLayerEffectivelyVisible(layer.id)) {
       this.onNotice?.("edits-hidden-layer");
@@ -3601,6 +3641,7 @@ export class GnumarusCanvasEngine {
       layerName: layer.name,
       isMask: layer.isMask,
       visible: layer.visible,
+      locked: layer.locked,
       effectivelyVisible: this.isLayerEffectivelyVisible(layer.id),
       cells: Array.from({ length: this.frameCount }, (_unused, frame) => {
         const contentId = this.cells.get(animationCellKey(layer.id, frame)) ?? null;
@@ -4394,7 +4435,7 @@ export class GnumarusCanvasEngine {
       return false;
     }
     const active = this.activeLayer();
-    if (active !== null && this.denyEditIfLayerHidden(active.id)) {
+    if (active !== null && this.denyEditIfLayerNotEditable(active.id)) {
       return false;
     }
     const entry = this.texts.get(textId);
@@ -4434,7 +4475,7 @@ export class GnumarusCanvasEngine {
     if (this.denyEditsLocked()) {
       return false;
     }
-    if (this.denyEditIfLayerHidden(layerId)) {
+    if (this.denyEditIfLayerNotEditable(layerId)) {
       return false;
     }
     if (this.findLayer(layerId) === null) {
@@ -6652,7 +6693,7 @@ export class GnumarusCanvasEngine {
     if (this.denyEditsLocked()) {
       return false;
     }
-    if (this.denyEditIfLayerHidden(layerId)) {
+    if (this.denyEditIfLayerNotEditable(layerId)) {
       return false;
     }
     const contentId = this.cells.get(animationCellKey(layerId, frame));
@@ -6940,7 +6981,7 @@ export class GnumarusCanvasEngine {
     button: 0 | 2,
   ): "placed" | "erased" | "no-tileset" | "occupied" | "nothing" | null {
     const active = this.activeLayer();
-    if (active !== null && this.denyEditIfLayerHidden(active.id)) {
+    if (active !== null && this.denyEditIfLayerNotEditable(active.id)) {
       return null;
     }
     const resolved = this.resolveTilemapForStamp(clientX, clientY, button);
@@ -7065,7 +7106,7 @@ export class GnumarusCanvasEngine {
       return false;
     }
     const active = this.activeLayer();
-    if (active !== null && this.denyEditIfLayerHidden(active.id)) {
+    if (active !== null && this.denyEditIfLayerNotEditable(active.id)) {
       return false;
     }
     if (!this.tilePlaceArmed()) {
@@ -7560,6 +7601,7 @@ export class GnumarusCanvasEngine {
         id: layer.id,
         name: layer.name,
         visible: layer.visible,
+        locked: layer.locked,
         opacity: layer.opacity,
         blend: layer.blend,
         lockedChannels: { ...layer.lockedChannels },
@@ -7631,6 +7673,7 @@ export class GnumarusCanvasEngine {
       id: layer.id,
       name: layer.name,
       visible: layer.visible,
+      locked: layer.locked,
       opacity: layer.opacity,
       blend: layer.blend,
       width: layer.width,
@@ -8116,6 +8159,7 @@ export class GnumarusCanvasEngine {
         id,
         name,
         visible: layer.visible,
+        locked: layer.locked,
         opacity: layer.opacity,
         blend: layer.blend,
         width: layer.width,
@@ -8250,6 +8294,7 @@ export class GnumarusCanvasEngine {
       snapshot.blend,
       snapshot.parentId ?? null,
       snapshot.isMask ?? false,
+      snapshot.locked,
     );
     // Only layers snapshotted with a layer-id texture get one back; fresh
     // layers own none, and legacy contents still pointing at the layer id
@@ -8405,6 +8450,7 @@ export class GnumarusCanvasEngine {
       snapshot.blend,
       snapshot.parentId,
       snapshot.isMask,
+      snapshot.locked,
     );
     const at = Math.min(Math.max(0, snapshot.stackIndex), this.layers.length);
     this.layers.splice(at, 0, layer);
@@ -8513,7 +8559,7 @@ export class GnumarusCanvasEngine {
     }
     // Merging reads the upper layer and writes the lower one: both sides
     // must be effectively visible.
-    if (this.denyEditIfLayerHidden(upper.id) || this.denyEditIfLayerHidden(lower.id)) {
+    if (this.denyEditIfLayerNotEditable(upper.id) || this.denyEditIfLayerNotEditable(lower.id)) {
       return false;
     }
     // Masks modulate instead of compositing, and parents carrying masks would
@@ -8588,6 +8634,7 @@ export class GnumarusCanvasEngine {
       name: upper.name,
       textureName: ownedEntry?.name ?? null,
       visible: upper.visible,
+      locked: upper.locked,
       opacity: upper.opacity,
       width: ownedEntry?.width ?? upper.width,
       height: ownedEntry?.height ?? upper.height,
@@ -8719,6 +8766,7 @@ export class GnumarusCanvasEngine {
       name: upper.name,
       textureName: ownedEntry?.name ?? null,
       visible: upper.visible,
+      locked: upper.locked,
       opacity: upper.opacity,
       width: ownedEntry?.width ?? upper.width,
       height: ownedEntry?.height ?? upper.height,
@@ -8861,6 +8909,24 @@ export class GnumarusCanvasEngine {
     // ancestor hiding a mask): recompute every masked parent.
     this.queueAllMaskRefreshes();
     this.render();
+    this.emitStats();
+    return true;
+  }
+
+  /**
+   * Toggle the layer edit lock (rendering untouched: locked layers keep
+   * painting to the canvas, they just refuse content edits). Like the
+   * visibility toggle this is administrative, hence undo-free.
+   */
+  setLayerLocked(id: string, locked: boolean): boolean {
+    if (this.denyEditsLocked()) {
+      return false;
+    }
+    const layer = this.findLayer(id);
+    if (layer === null) {
+      return false;
+    }
+    layer.locked = locked;
     this.emitStats();
     return true;
   }
@@ -9066,7 +9132,7 @@ export class GnumarusCanvasEngine {
     if (this.denyEditsLocked()) {
       return false;
     }
-    if (this.denyEditIfLayerHidden(id)) {
+    if (this.denyEditIfLayerNotEditable(id)) {
       return false;
     }
     if (
@@ -9152,7 +9218,7 @@ export class GnumarusCanvasEngine {
     if (this.denyEditsLocked()) {
       return false;
     }
-    if (this.denyEditIfLayerHidden(id)) {
+    if (this.denyEditIfLayerNotEditable(id)) {
       return false;
     }
     if (
@@ -9219,7 +9285,7 @@ export class GnumarusCanvasEngine {
     if (layer === null) {
       return false;
     }
-    if (this.denyEditIfLayerHidden(id)) {
+    if (this.denyEditIfLayerNotEditable(id)) {
       return false;
     }
     if (!Number.isFinite(newWidth) || !Number.isFinite(newHeight)) {
@@ -9285,7 +9351,7 @@ export class GnumarusCanvasEngine {
     if (entry === undefined) {
       return false;
     }
-    if (this.denyEditIfTextureHidden(textureId)) {
+    if (this.denyEditIfTextureNotEditable(textureId)) {
       return false;
     }
     this.commitFloatingIfHomeTexture(textureId);
@@ -9327,7 +9393,7 @@ export class GnumarusCanvasEngine {
     if (this.denyEditsLocked()) {
       return "unchanged";
     }
-    if (this.denyEditIfLayerHidden(layerId)) {
+    if (this.denyEditIfLayerNotEditable(layerId)) {
       return "unchanged";
     }
     if (this.isCellContentEmpty(layerId, frame)) {
@@ -9375,7 +9441,7 @@ export class GnumarusCanvasEngine {
     if (this.denyEditsLocked()) {
       return "unchanged";
     }
-    if (this.denyEditIfLayerHidden(layerId)) {
+    if (this.denyEditIfLayerNotEditable(layerId)) {
       return "unchanged";
     }
     if (this.isCellContentEmpty(layerId, frame)) {
@@ -10000,7 +10066,7 @@ export class GnumarusCanvasEngine {
     if (this.denyEditsLocked()) {
       return "unchanged";
     }
-    if (this.denyEditIfLayerHidden(layerId)) {
+    if (this.denyEditIfLayerNotEditable(layerId)) {
       return "unchanged";
     }
     const contentId = this.cells.get(animationCellKey(layerId, frame));
@@ -10040,7 +10106,7 @@ export class GnumarusCanvasEngine {
     if (this.denyEditsLocked()) {
       return "unchanged";
     }
-    if (this.denyEditIfLayerHidden(layerId)) {
+    if (this.denyEditIfLayerNotEditable(layerId)) {
       return "unchanged";
     }
     const contentId = this.cells.get(animationCellKey(layerId, frame));
@@ -10088,7 +10154,7 @@ export class GnumarusCanvasEngine {
     if (this.denyEditsLocked()) {
       return "unchanged";
     }
-    if (this.denyEditIfLayerHidden(layerId)) {
+    if (this.denyEditIfLayerNotEditable(layerId)) {
       return "unchanged";
     }
     const contentId = this.cells.get(animationCellKey(layerId, frame));
@@ -10237,7 +10303,7 @@ export class GnumarusCanvasEngine {
     const touched = new Set<string>();
     let unchanged = 0;
     for (const [textureId, entry] of this.textures) {
-      if (this.isTextureHiddenFromEdits(textureId)) {
+      if (this.isTextureNotEditableFromEdits(textureId)) {
         unchanged += 1;
         continue;
       }
@@ -10299,7 +10365,7 @@ export class GnumarusCanvasEngine {
     let unchanged = 0;
     let outside = 0;
     for (const [textureId, contentIds] of byTexture) {
-      if (this.isTextureHiddenFromEdits(textureId)) {
+      if (this.isTextureNotEditableFromEdits(textureId)) {
         unchanged += contentIds.length;
         continue;
       }
@@ -10463,6 +10529,7 @@ export class GnumarusCanvasEngine {
         parseLayerBlendMode((input as { blend?: unknown }).blend),
         typeof input.parentId === "string" ? input.parentId : null,
         input.isMask === true,
+        input.locked === true,
       );
       this.layers.push(layer);
       this.textures.set(input.id, {
@@ -10525,6 +10592,8 @@ export class GnumarusCanvasEngine {
         id: string;
         name: string;
         visible: boolean;
+        /** Edit lock; absent means unlocked. */
+        locked?: boolean;
         opacity: number;
         blend?: GnumarusLayerBlendMode;
         lockedChannels: GnumarusChannelLock;
@@ -10604,6 +10673,7 @@ export class GnumarusCanvasEngine {
           parseLayerBlendMode((layer as { blend?: unknown }).blend),
           typeof layer.parentId === "string" ? layer.parentId : null,
           (layer as { isMask?: unknown }).isMask === true,
+          layer.locked === true,
         ),
       );
     }
@@ -13705,7 +13775,7 @@ export class GnumarusCanvasEngine {
     if (floating === null || !floating.active) {
       return false;
     }
-    if (this.denyEditIfLayerHidden(floating.layerId)) {
+    if (this.denyEditIfLayerNotEditable(floating.layerId)) {
       return false;
     }
     // Cutting needs the texture: materialize the pending hole first.
@@ -13739,7 +13809,7 @@ export class GnumarusCanvasEngine {
     if (layer === null) {
       return false;
     }
-    if (this.denyEditIfLayerHidden(layer.id)) {
+    if (this.denyEditIfLayerNotEditable(layer.id)) {
       return false;
     }
     const ensured = this.ensureCellContent(layer.id, this.currentFrame);
@@ -15134,7 +15204,7 @@ export class GnumarusCanvasEngine {
       this.render();
       return false;
     }
-    if (this.denyEditIfLayerHidden(floating.layerId)) {
+    if (this.denyEditIfLayerNotEditable(floating.layerId)) {
       return false;
     }
     const tex = this.textures.get(floating.textureId);
@@ -15557,7 +15627,7 @@ export class GnumarusCanvasEngine {
     }
     // Selections are the start of a content-edit workflow: do not create
     // one on a layer that cannot be edited.
-    if (this.denyEditIfLayerHidden(layer.id)) {
+    if (this.denyEditIfLayerNotEditable(layer.id)) {
       return false;
     }
     if (minX < 0 || minY < 0 || minX + width > tex.width || minY + height > tex.height) {
@@ -15629,7 +15699,7 @@ export class GnumarusCanvasEngine {
     if (!floating.pendingCut) {
       return true;
     }
-    if (this.denyEditIfLayerHidden(floating.layerId)) {
+    if (this.denyEditIfLayerNotEditable(floating.layerId)) {
       return false;
     }
     const tex = this.textures.get(floating.textureId);
@@ -16585,7 +16655,7 @@ export class GnumarusCanvasEngine {
     if (layer === null) {
       return false;
     }
-    if (this.denyEditIfLayerHidden(layer.id)) {
+    if (this.denyEditIfLayerNotEditable(layer.id)) {
       return false;
     }
     const ensured = this.ensureCellContent(layer.id, this.currentFrame);
@@ -16669,7 +16739,7 @@ export class GnumarusCanvasEngine {
     if (layer === null) {
       return false;
     }
-    if (this.denyEditIfLayerHidden(layer.id)) {
+    if (this.denyEditIfLayerNotEditable(layer.id)) {
       return false;
     }
     const ensured = this.ensureCellContent(layer.id, this.currentFrame);
@@ -16892,7 +16962,7 @@ export class GnumarusCanvasEngine {
     if (layer === null) {
       return false;
     }
-    if (this.denyEditIfLayerHidden(layer.id)) {
+    if (this.denyEditIfLayerNotEditable(layer.id)) {
       return false;
     }
     const ensured = this.ensureCellContent(layer.id, this.currentFrame);
@@ -17019,7 +17089,7 @@ export class GnumarusCanvasEngine {
     if (ensured === null) {
       return false;
     }
-    if (this.denyEditIfLayerHidden(layer.id)) {
+    if (this.denyEditIfLayerNotEditable(layer.id)) {
       return false;
     }
     const tex = ensured.texture;
@@ -18650,7 +18720,7 @@ export class GnumarusCanvasEngine {
     if (layer === null) {
       return;
     }
-    if (this.denyEditIfLayerHidden(layer.id)) {
+    if (this.denyEditIfLayerNotEditable(layer.id)) {
       return;
     }
     const ensured = this.ensureCellContent(layer.id, this.currentFrame);
@@ -18686,7 +18756,7 @@ export class GnumarusCanvasEngine {
     if (layer === null) {
       return false;
     }
-    if (this.denyEditIfLayerHidden(layer.id)) {
+    if (this.denyEditIfLayerNotEditable(layer.id)) {
       return false;
     }
     const contentId = this.getCellContentId(layer.id, this.currentFrame);
@@ -18731,7 +18801,7 @@ export class GnumarusCanvasEngine {
     if (layer === null) {
       return 0;
     }
-    if (this.denyEditIfLayerHidden(layer.id)) {
+    if (this.denyEditIfLayerNotEditable(layer.id)) {
       return 0;
     }
     const ensured = this.ensureCellContent(layer.id, this.currentFrame);
@@ -20291,7 +20361,7 @@ export class GnumarusCanvasEngine {
         if (layer === null) {
           return;
         }
-        if (this.denyEditIfLayerHidden(layer.id)) {
+        if (this.denyEditIfLayerNotEditable(layer.id)) {
           return;
         }
         const hit = this.layerHitTest(event.clientX, event.clientY);
@@ -20509,7 +20579,7 @@ export class GnumarusCanvasEngine {
         if (layer === null) {
           return;
         }
-        if (this.denyEditIfLayerHidden(layer.id)) {
+        if (this.denyEditIfLayerNotEditable(layer.id)) {
           return;
         }
         const created = this.ensureTextContent(layer.id, this.currentFrame);
@@ -20538,7 +20608,7 @@ export class GnumarusCanvasEngine {
         if (layer === null) {
           return;
         }
-        if (this.denyEditIfLayerHidden(layer.id)) {
+        if (this.denyEditIfLayerNotEditable(layer.id)) {
           return;
         }
         if (this.getCellModel3dId(layer.id, this.currentFrame) === null) {

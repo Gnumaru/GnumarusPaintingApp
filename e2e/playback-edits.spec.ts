@@ -121,9 +121,9 @@ test("play/stop current animation toggles via shortcut and run action @recent", 
   await loadBlankProject(page, 64);
   const statusbar = page.locator("gnumarus-shell .statusbar");
   await expect(statusbar).not.toHaveClass(/playing/);
-  await page.keyboard.press(".");
+  await page.keyboard.press("Control+Enter");
   await expect(statusbar).toHaveClass(/playing/);
-  await page.keyboard.press(".");
+  await page.keyboard.press("Control+Enter");
   await expect(statusbar).not.toHaveClass(/playing/);
   await runPaletteAction(page, "play/stop current animation");
   await expect(statusbar).toHaveClass(/playing/);

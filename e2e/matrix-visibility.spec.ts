@@ -103,3 +103,36 @@ test("layers hidden by a parent refuse paint @recent", async ({ page }) => {
   await expect(page.locator("gnumarus-shell")).toContainText("Hidden layers cannot be edited");
   expect((await getLayers(page)).active).toBe("layer0");
 });
+
+function lockFor(page: import("@playwright/test").Page, layerId: string): import("@playwright/test").Locator {
+  return page.locator(
+    `gnumarus-shell [data-testid="matrix-layer-lock"][data-lock-for="${layerId}"]`,
+  );
+}
+
+test("matrix lock blocks edits but keeps rendering @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  await paintCenter(page);
+  expect(await readPixel(page, 32, 32)).toEqual({ r: 0, g: 0, b: 0, a: 255 });
+  // Lock the active layer from the matrix: the lock closes, the eye stays open.
+  await lockFor(page, "layer0").click();
+  await expect(lockFor(page, "layer0")).toHaveAttribute("data-lock-state", "locked");
+  expect(await eyeFor(page, "layer0").getAttribute("data-visibility-state")).toBe("open");
+  // The layer still renders (unlike hiding) but paint is blocked with a toast.
+  expect(await readPixel(page, 32, 32)).toEqual({ r: 0, g: 0, b: 0, a: 255 });
+  await paintCenter(page);
+  await expect(page.locator("gnumarus-shell")).toContainText("Locked layers cannot be edited");
+  // Delete (clear cell) is blocked too.
+  await page.keyboard.press("Delete");
+  expect(await readPixel(page, 32, 32)).toEqual({ r: 0, g: 0, b: 0, a: 255 });
+  const matrix = await getMatrix(page);
+  expect(matrix.rows.find((row) => row.layerId === "layer0")).toMatchObject({ locked: true });
+  // The layer stays selected and can be unlocked again, then edits work.
+  expect((await getLayers(page)).active).toBe("layer0");
+  await lockFor(page, "layer0").click();
+  await expect(lockFor(page, "layer0")).toHaveAttribute("data-lock-state", "unlocked");
+  await page.keyboard.press("Delete");
+  expect(await readPixel(page, 32, 32)).toEqual({ r: 0, g: 0, b: 0, a: 0 });
+});

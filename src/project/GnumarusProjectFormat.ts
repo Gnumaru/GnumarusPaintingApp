@@ -168,6 +168,8 @@ export interface GnumarusLayerMeta {
   id: string;
   name: string;
   visible: boolean;
+  /** Edit lock (blocks content edits, keeps rendering); absent means unlocked. */
+  locked?: boolean;
   opacity: number;
   /** Compositing blend mode; absent in legacy files means normal. */
   blend?: GnumarusLayerBlendMode;
@@ -1249,7 +1251,7 @@ export function parseProject(jsonText: string): GnumarusProjectMeta {
     if (!isRecord(entry)) {
       throw new GnumarusProjectError("project.json has an invalid layer");
     }
-    const { id, name, visible, opacity, width, height, transform, lockedChannels, cells, blend, parentId, mask } = entry;
+    const { id, name, visible, locked, opacity, width, height, transform, lockedChannels, cells, blend, parentId, mask } = entry;
     if (typeof id !== "string" || typeof name !== "string") {
       throw new GnumarusProjectError("project.json has a layer with invalid id/name");
     }
@@ -1268,6 +1270,14 @@ export function parseProject(jsonText: string): GnumarusProjectMeta {
       blend: parseLayerBlendMode(blend),
       lockedChannels: parseChannelLock(lockedChannels),
     };
+    if (locked !== undefined) {
+      if (typeof locked !== "boolean") {
+        throw new GnumarusProjectError("project.json has a layer with an invalid lock flag");
+      }
+      if (locked) {
+        checked.locked = true;
+      }
+    }
     if (parentId !== undefined && parentId !== null) {
       if (typeof parentId !== "string") {
         throw new GnumarusProjectError("project.json has a layer with an invalid parent");
