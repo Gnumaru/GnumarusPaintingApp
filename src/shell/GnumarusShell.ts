@@ -23014,6 +23014,7 @@ export class GnumarusShell extends LitElement {
         namedAnimations: exported.namedAnimations.map((entry) => ({
           name: entry.name,
           loop: entry.loop,
+          color: entry.color,
           frames: entry.frames.map((item) => ({ ...item })),
         })),
         regions: exported.regions.map((region) => ({ ...region })),

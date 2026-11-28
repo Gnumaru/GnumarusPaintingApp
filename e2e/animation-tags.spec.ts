@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { addAnimation, addFrames, loadBlankProject, selectAnimation } from "./e2e-helpers";
+import { addAnimation, addFrames, loadBlankProject, selectAnimation, stubProjectDirectory } from "./e2e-helpers";
 
 async function openManageDialog(page: import("@playwright/test").Page): Promise<import("@playwright/test").Locator> {
   await page.locator('gnumarus-shell [data-testid="animation-matrix"]').getByRole("button", { name: "Manage animations" }).click();
@@ -108,4 +108,29 @@ test("tag color edits apply live from the manage dialog", async ({ page }) => {
     return root.__gnumarus?.engine?.getNamedAnimations()[0]?.color ?? null;
   });
   expect(stored).toBe("#123456");
+});
+
+test("tag colors survive a save/reload round-trip @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  await addFrames(page, 1);
+  await addAnimation(page, "walk,forward,1-2");
+  const dialog = await openManageDialog(page);
+  await dialog.locator('[data-testid="animation-color"][data-animation="walk"]').fill("#ff0000");
+  const chip = page.locator('gnumarus-shell [data-testid="animation-tag"][data-animation="walk"]');
+  await expect(chip).toHaveCSS("background-color", "rgb(255, 0, 0)");
+  await dialog.getByRole("button", { name: "Close" }).click();
+  const project = await stubProjectDirectory(page);
+  await page.getByRole("button", { name: "File" }).click();
+  await page.getByRole("button", { name: "Save Project", exact: true }).click();
+  await expect(page.locator("gnumarus-shell")).toContainText("Saved to MockProject");
+  expect(await project.writtenProject()).toContain('"color": "#ff0000"');
+  await page.getByRole("button", { name: "File" }).click();
+  await page.getByRole("button", { name: "Open Project" }).click();
+  await expect(page.locator("gnumarus-shell")).toContainText("Opened MockProject");
+  await expect(page.locator('gnumarus-shell [data-testid="animation-tag"][data-animation="walk"]')).toHaveCSS(
+    "background-color",
+    "rgb(255, 0, 0)",
+  );
 });
