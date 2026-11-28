@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { getLayers, loadBlankProject, paintCenter, readPixel } from "./e2e-helpers";
+import { getLayers, loadBlankProject, paintCenter, readPixel, runPaletteAction } from "./e2e-helpers";
 
 async function startPlayback(page: import("@playwright/test").Page): Promise<void> {
   await page.getByRole("button", { name: "Play animation", exact: true }).click();
@@ -113,4 +113,20 @@ test("allow-changes setting toggles in the dialog and persists", async ({ page }
   await page.reload();
   await page.waitForSelector("gnumarus-shell canvas");
   expect(await allowed()).toBe(true);
+});
+
+test("play/stop current animation toggles via shortcut and run action @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  const statusbar = page.locator("gnumarus-shell .statusbar");
+  await expect(statusbar).not.toHaveClass(/playing/);
+  await page.keyboard.press(".");
+  await expect(statusbar).toHaveClass(/playing/);
+  await page.keyboard.press(".");
+  await expect(statusbar).not.toHaveClass(/playing/);
+  await runPaletteAction(page, "play/stop current animation");
+  await expect(statusbar).toHaveClass(/playing/);
+  await runPaletteAction(page, "play/stop current animation");
+  await expect(statusbar).not.toHaveClass(/playing/);
 });

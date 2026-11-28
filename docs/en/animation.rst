@@ -22,7 +22,9 @@ Playback and duration
 ---------------------
 
 Transport plays from the current frame, advancing by each frame's
-duration (default duration setting + reset included). While playing,
+duration (default duration setting + reset included). The matrix-corner
+button, the ``Play/stop current animation`` run action and the ``.``
+shortcut all toggle the same transport. While playing,
 the status bar turns red; unless the "Allow changes while playing"
 setting is on, painting, edits, undo and new projects are blocked with
 a toast explaining why. Frame headers

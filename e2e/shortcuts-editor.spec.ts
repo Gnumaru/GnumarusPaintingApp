@@ -197,3 +197,12 @@ test("reset all clears conflicts and restores defaults", async ({ page }) => {
   await expect(rowFor(dialog, "tool-bucket")).not.toHaveClass(/shortcut-conflict/);
   await expect(rowFor(dialog, "tool-bucket").locator('[data-testid="shortcut-keys"]')).toContainText("G");
 });
+
+test("play/stop animation shortcut is listed with its default key @recent", async ({ page }) => {
+  const dialog = await openEditor(page);
+  await dialog.locator('[data-testid="shortcut-search"]').fill("play/stop");
+  const row = rowFor(dialog, "action-play-stop-animation");
+  await expect(row).toBeVisible();
+  await expect(row).toContainText("Play/stop current animation");
+  await expect(row.locator('[data-testid="shortcut-keys"]')).toContainText(".");
+});

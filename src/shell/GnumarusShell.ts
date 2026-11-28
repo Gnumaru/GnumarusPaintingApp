@@ -9584,6 +9584,21 @@ export class GnumarusShell extends LitElement {
       this.uiHidden = !this.uiHidden;
       return;
     }
+    if (this.matchesShortcut("action-play-stop-animation", event)) {
+      if (dialogOpen || adjustOpen || inField || inPicker) {
+        return;
+      }
+      event.preventDefault();
+      // A user remap onto Enter must not double as a commit: the
+      // engine-side floating merge / polylasso confirm wins over transport.
+      const confirmKey =
+        this.matchesShortcut("edit-confirm", event) || this.matchesShortcut("edit-merge-floating", event);
+      if (confirmKey && ((this.engine?.hasFloatingSelection() ?? false) || this.tool === "polylasso")) {
+        return;
+      }
+      this.togglePlayback();
+      return;
+    }
     if (this.matchesShortcut("edit-cancel", event)) {
       this.closeAllMenus();
       if (this.matrixMenu !== null) {
@@ -10253,6 +10268,14 @@ export class GnumarusShell extends LitElement {
       },
     });
     this.actionRegistry.register({
+      id: "play-stop-current-animation",
+      name: tr("action.playStopCurrentAnimation"),
+      requirements: [],
+      run: (): void => {
+        this.togglePlayback();
+      },
+    });
+    this.actionRegistry.register({
       id: "licenses",
       name: tr("action.showLicenses"),
       requirements: [],
@@ -10577,6 +10600,7 @@ export class GnumarusShell extends LitElement {
       "edit-reset-transform": "reset-canvas-transform",
       "edit-merge-down": "merge-down",
       "view-toggle-grayscale": "toggle-grayscale",
+      "action-play-stop-animation": "play-stop-current-animation",
       "action-fit-all": "fit-all-textures-to-size",
       "action-crop-all": "crop-all-cells-to-canvas",
       "action-new-animation": "new-animation",

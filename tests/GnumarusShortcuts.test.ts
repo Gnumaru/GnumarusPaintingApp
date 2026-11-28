@@ -162,4 +162,18 @@ describe("GnumarusShortcuts", () => {
     expect(store.overrides["tool-brush"]).toEqual(kb({ key: "x" }));
     expect("tool-pencil" in store.overrides).toBe(false);
   });
+
+  test("play/stop animation defaults to a free single key", () => {
+    const byId = new Map(GNUMARUS_DEFAULT_SHORTCUTS.map((entry) => [entry.id, entry]));
+    const def = byId.get("action-play-stop-animation");
+    expect(def).toBeDefined();
+    // Return/Enter already commits floating selections and polylasso paths.
+    expect(def?.keyboard.key).toBe(".");
+    expect(def?.keyboard.ctrl).toBe(false);
+    expect(def?.keyboard.alt).toBe(false);
+    expect(def?.keyboard.shift).toBe(false);
+    expect(def?.allowOverlap).toBe(true);
+    const conflicts = findShortcutConflicts(resolveEffectiveShortcuts({}));
+    expect([...conflicts]).not.toContain("action-play-stop-animation");
+  });
 });
