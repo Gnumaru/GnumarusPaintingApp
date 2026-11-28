@@ -2493,7 +2493,7 @@ export class GnumarusCanvasEngine {
    * Mask layers never render on their own (`visible: false`); their
    * content is attached to the masked parent's `masks` instead.
    */
-  getFrameFlattenInputs(frame: number): Array<{
+  getFrameFlattenInputs(frame: number, includeHidden = false): Array<{
     width: number;
     height: number;
     buffer: Uint8ClampedArray;
@@ -2539,7 +2539,7 @@ export class GnumarusCanvasEngine {
         height: cell.height,
         buffer: cell.buffer,
         transform: { ...cell.transform },
-        visible: this.isLayerEffectivelyVisible(layer.id),
+        visible: includeHidden ? true : this.isLayerEffectivelyVisible(layer.id),
         opacity: layer.opacity,
         blend: layer.blend,
         masks: this.collectMaskInputs(layer.id, parents, resolved),
@@ -3221,12 +3221,12 @@ export class GnumarusCanvasEngine {
    * frame export (optional background baked in), then cropped to the box.
    * Returns null for unknown regions or degenerate boxes.
    */
-  readRegionPixels(id: string, background?: GnumarusPreviewBackground): { buffer: Uint8ClampedArray; width: number; height: number } | null {
+  readRegionPixels(id: string, background?: GnumarusPreviewBackground, includeHidden = false): { buffer: Uint8ClampedArray; width: number; height: number } | null {
     const region = this.regions.get(id);
     if (region === undefined) {
       return null;
     }
-    const inputs = this.getFrameFlattenInputs(region.frame);
+    const inputs = this.getFrameFlattenInputs(region.frame, includeHidden);
     if (inputs === null) {
       return null;
     }

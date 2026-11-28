@@ -2488,6 +2488,7 @@ export class GnumarusShell extends LitElement {
     exportSheetLayout: { type: String },
     exportSheetTrim: { type: String },
     exportSheetDebugCorners: { type: Boolean },
+    exportSheetVisibleLayersOnly: { type: Boolean },
     exportSheetSource: { type: String },
     exportSheetAllowRotation: { type: Boolean },
     exportSheetAnimationData: { type: Boolean },
@@ -2798,6 +2799,7 @@ export class GnumarusShell extends LitElement {
   declare exportSheetLayout: string;
   declare exportSheetTrim: GnumarusSheetTrim;
   declare exportSheetDebugCorners: boolean;
+  declare exportSheetVisibleLayersOnly: boolean;
   declare exportSheetSource: GnumarusSheetSource;
   declare exportSheetAllowRotation: boolean;
   declare exportSheetAnimationData: boolean;
@@ -3156,6 +3158,7 @@ export class GnumarusShell extends LitElement {
     this.exportSheetLayout = "line";
     this.exportSheetTrim = "none";
     this.exportSheetDebugCorners = false;
+    this.exportSheetVisibleLayersOnly = true;
     this.exportSheetSource = "animations";
     this.exportSheetAllowRotation = true;
     this.exportSheetAnimationData = true;
@@ -6140,6 +6143,17 @@ export class GnumarusShell extends LitElement {
               this.exportSheetAllowRotation = (event.target as HTMLInputElement).checked;
             }}
           />${tr("dialog.allowRotation")}</label
+        >
+        <label title=${tr("dialog.sheetVisibleLayersOnlyTitle")}
+          ><input
+            type="checkbox"
+            id="exportSheetVisibleLayersOnly"
+            data-testid="export-sheet-visible-layers-only"
+            .checked=${this.exportSheetVisibleLayersOnly}
+            @change=${(event: Event): void => {
+              this.exportSheetVisibleLayersOnly = (event.target as HTMLInputElement).checked;
+            }}
+          />${tr("dialog.sheetVisibleLayersOnly")}</label
         >
         <label title=${tr("dialog.sheetDebugCornersTitle")}
           ><input
@@ -19128,11 +19142,11 @@ export class GnumarusShell extends LitElement {
   }
 
   /** Composite one project frame (or null for bad frames). */
-  private compositeSheetFrame(frame: number, background: GnumarusPreviewBackground | undefined): Uint8ClampedArray | null {
+  private compositeSheetFrame(frame: number, background: GnumarusPreviewBackground | undefined, includeHidden = false): Uint8ClampedArray | null {
     if (this.engine === null) {
       return null;
     }
-    const inputs = this.engine.getFrameFlattenInputs(frame);
+    const inputs = this.engine.getFrameFlattenInputs(frame, includeHidden);
     if (inputs === null) {
       return null;
     }
@@ -19168,6 +19182,9 @@ export class GnumarusShell extends LitElement {
     const debugInput = this.shadowRoot?.getElementById("exportSheetDebugCorners") as HTMLInputElement | null;
     this.exportSheetDebugCorners = debugInput?.checked === true;
     const debugCorners = this.exportSheetDebugCorners;
+    const visibleOnlyInput = this.shadowRoot?.getElementById("exportSheetVisibleLayersOnly") as HTMLInputElement | null;
+    this.exportSheetVisibleLayersOnly = visibleOnlyInput?.checked !== false;
+    const includeHidden = !this.exportSheetVisibleLayersOnly;
     const withAnimationData = this.exportSheetAnimationData && layoutValue !== "individual";
     const fail = (message: string): void => {
       this.closeExportDialog();
@@ -19218,7 +19235,7 @@ export class GnumarusShell extends LitElement {
           for (const slot of strip.frames) {
             const entry = slots[slot] as GnumarusSheetExportSlot | undefined;
             if (entry !== undefined && entry.kind === "region") {
-              const cropped = this.engine.readRegionPixels(entry.region.id, background);
+              const cropped = this.engine.readRegionPixels(entry.region.id, background, includeHidden);
               if (cropped === null) {
                 fail(tr("status.exportBadFrame"));
                 return;
@@ -19239,7 +19256,7 @@ export class GnumarusShell extends LitElement {
               continue;
             }
             const frame = entry !== undefined && entry.kind === "frame" ? entry.frame : slot;
-            const flatPixels = this.compositeSheetFrame(frame, background);
+            const flatPixels = this.compositeSheetFrame(frame, background, includeHidden);
             if (flatPixels === null) {
               fail(tr("status.exportBadFrame"));
               return;
@@ -19294,7 +19311,7 @@ export class GnumarusShell extends LitElement {
       }
       const flatFramePixels = new Map<number, Uint8ClampedArray>();
       for (const frame of compositeOrder) {
-        const flatPixels = this.compositeSheetFrame(frame, background);
+        const flatPixels = this.compositeSheetFrame(frame, background, includeHidden);
         if (flatPixels === null) {
           fail(tr("status.exportBadFrame"));
           return;
@@ -19304,7 +19321,7 @@ export class GnumarusShell extends LitElement {
       const regionPixels = new Map<number, { buffer: Uint8ClampedArray; width: number; height: number }>();
       for (const [slot] of regionForSlot) {
         const entry = slots[slot] as GnumarusSheetExportSlot | undefined;
-        const cropped = entry !== undefined && entry.kind === "region" ? this.engine.readRegionPixels(entry.region.id, background) : null;
+        const cropped = entry !== undefined && entry.kind === "region" ? this.engine.readRegionPixels(entry.region.id, background, includeHidden) : null;
         if (cropped === null) {
           fail(tr("status.exportBadFrame"));
           return;

@@ -620,3 +620,92 @@ test("debug corners paints one solid pixel per frame corner @recent", async ({ p
   expect(corners.bl).toEqual([0, 255, 0, 255]);
   expect(corners.br).toEqual([255, 255, 0, 255]);
 });
+
+async function sampleSheetPoint(page: import("@playwright/test").Page, written: Record<string, number[]>, name: string, x: number, y: number): Promise<number[]> {
+  const bytes = written[`${name}.png`] ?? [];
+  return page.evaluate(async ({ data, px, py }: { data: number[]; px: number; py: number }) => {
+    const blob = new Blob([new Uint8Array(data)], { type: "image/png" });
+    const bitmap = await createImageBitmap(blob);
+    const canvas = document.createElement("canvas");
+    canvas.width = bitmap.width;
+    canvas.height = bitmap.height;
+    const context = canvas.getContext("2d");
+    if (context === null) {
+      throw new Error("no 2d context");
+    }
+    context.drawImage(bitmap, 0, 0);
+    const out = Array.from(context.getImageData(px, py, 1, 1).data);
+    bitmap.close();
+    return out;
+  }, { data: bytes, px: x, py: y });
+}
+
+test("visible layers only skips hidden layers by default @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  await paintLayerRect(page, "#ff0000", 0, 0, 63, 63);
+  await page.getByRole("button", { name: "Add layer" }).click();
+  await paintLayerRect(page, "#0000ff", 10, 10, 30, 30);
+  await page.locator('gnumarus-shell [data-testid="matrix-layer-visibility"][data-visibility-for="layer1"]').click();
+  const project = await stubProjectDirectory(page, "VisibleOnlyDir");
+  page.on("dialog", (dialog) => void dialog.accept("visible-sheet"));
+  const dialog = await openSheetTab(page);
+  await dialog.locator("#exportSheetSource").selectOption("all");
+  await expect(dialog.locator("#exportSheetVisibleLayersOnly")).toBeChecked();
+  await dialog.locator("#exportSheetOk").click();
+  await expect(page.locator("gnumarus-shell")).toContainText("Exported 2 files to VisibleOnlyDir");
+  const written = await project.writtenBlobs();
+  // The hidden blue square stays out: frame pixel (20, 20) is red.
+  expect(await sampleSheetPoint(page, written, "visible-sheet", 20, 20)).toEqual([255, 0, 0, 255]);
+});
+
+test("unchecking visible layers only exports hidden layers too @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  await paintLayerRect(page, "#ff0000", 0, 0, 63, 63);
+  await page.getByRole("button", { name: "Add layer" }).click();
+  await paintLayerRect(page, "#0000ff", 10, 10, 30, 30);
+  await page.locator('gnumarus-shell [data-testid="matrix-layer-visibility"][data-visibility-for="layer1"]').click();
+  const project = await stubProjectDirectory(page, "AllLayersDir");
+  page.on("dialog", (dialog) => void dialog.accept("all-layers-sheet"));
+  const dialog = await openSheetTab(page);
+  await dialog.locator("#exportSheetSource").selectOption("all");
+  await dialog.locator("#exportSheetVisibleLayersOnly").uncheck();
+  await dialog.locator("#exportSheetOk").click();
+  await expect(page.locator("gnumarus-shell")).toContainText("Exported 2 files to AllLayersDir");
+  const written = await project.writtenBlobs();
+  // The hidden blue square is composited anyway.
+  expect(await sampleSheetPoint(page, written, "all-layers-sheet", 20, 20)).toEqual([0, 0, 255, 255]);
+});
+
+test("regions scope honors visible layers only @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  await paintLayerRect(page, "#ff0000", 0, 0, 63, 63);
+  await page.getByRole("button", { name: "Add layer" }).click();
+  await paintLayerRect(page, "#0000ff", 10, 10, 30, 30);
+  await page.locator('gnumarus-shell [data-testid="matrix-layer-visibility"][data-visibility-for="layer1"]').click();
+  await selectTool(page, "Regions");
+  const a = await layerScreenTarget(page, 5, 5);
+  const b = await layerScreenTarget(page, 40, 40);
+  await page.mouse.move(a.x, a.y);
+  await page.mouse.down();
+  await page.mouse.move(b.x, b.y, { steps: 8 });
+  await page.mouse.up();
+  const input = page.locator('gnumarus-shell [data-testid="region-name-input"]');
+  await input.fill("Head");
+  await input.press("Enter");
+  const project = await stubProjectDirectory(page, "RegionVisibleDir");
+  page.on("dialog", (dialog) => void dialog.accept("region-visible-sheet"));
+  const dialog = await openSheetTab(page);
+  await dialog.locator("#exportSheetSource").selectOption("regions");
+  await dialog.locator("#exportSheetRegions").selectOption([{ label: "Head" }]);
+  await expect(dialog.locator("#exportSheetVisibleLayersOnly")).toBeChecked();
+  await dialog.locator("#exportSheetOk").click();
+  await expect(page.locator("gnumarus-shell")).toContainText("Exported 2 files to RegionVisibleDir");
+  const written = await project.writtenBlobs();
+  expect(await sampleSheetPoint(page, written, "region-visible-sheet", 17, 17)).toEqual([255, 0, 0, 255]);
+});

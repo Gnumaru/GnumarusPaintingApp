@@ -27,7 +27,7 @@ animações do spritesheet são escolhidas numa lista de
 seleção múltipla (mais listas extras de quadros); o layout packed segue
 a configuração
 "Pacotes largos de spritesheet" (colunas arredondadas para cima em
-pacotes largos, para baixo nos altos). Marque **Exportar dados de
+pacotes largos, para baixo nos altos). Marque **Somente camadas visíveis** (marcado por padrão) para pular camadas ocultas; desmarque para compor todas as camadas, visíveis ou não. Marque **Exportar dados de
 animação** (marcado por padrão, oculto em quadros individuais) para
 salvar um JSON auxiliar junto da folha: após informar o nome do
 arquivo (padrão é o nome do projeto) e escolher um diretório, a
