@@ -200,6 +200,20 @@ export function softRimCoverage(
   return (sample(u - h, v - h) + sample(u + h, v - h) + sample(u - h, v + h) + sample(u + h, v + h)) / 4;
 }
 
+/**
+ * Per-dab peak gain, calibrated against Krita's Basic-2 Opacity strokes
+ * (straight size-1 line reads ~40%, size-2 core ~85-90% with ~20% sides):
+ * Krita resamples its master tip down to dab size, so small dabs never
+ * deposit a fully opaque peak the way a point-sampled analytic tip does.
+ * Large dabs keep full strength.
+ */
+export function softDabGain(diameter: number): number {
+  if (!(diameter > 0)) {
+    return 0;
+  }
+  return Math.min(1, 0.22 + Math.max(0, diameter - 1) * 0.23);
+}
+
 /** Dab slot along a stroke segment. */
 export interface GnumarusDabPosition {
   x: number;
@@ -320,12 +334,12 @@ export function paintSoftDab(  buffer: Uint8ClampedArray,
   // Krita-style AA footprint: the soft falloff stretches over an extra half
   // pixel so rim pixels get real (weak) coverage instead of vanishing.
   // Hard disks keep their exact radius (rim supersampling alone gives them
-  // partial edge pixels). `tinyGain` conserves dab energy for sub-pixel
-  // diameters instead of punching full-alpha holes.
+  // partial edge pixels). `dabGain` caps the per-dab peak like Krita's
+  // resampled tip so small dabs stay translucent instead of saturating.
   const fringe = isHardDisk ? 0 : 0.5;
   const fallRadius = radius + fringe;
   const fallInv = fallRadius > 1e-9 ? 1 / fallRadius : 0;
-  const tinyGain = Math.min(1, diameter * diameter);
+  const dabGain = softDabGain(diameter);
   const dualScale = hasDual && dual !== undefined && dual !== null ? clampPaintDualScale(dual.scale) : 1;
   const dualStrength = hasDual && dual !== undefined && dual !== null ? clampPaintDualStrength(dual.strength) : 0;
   const dualTip = hasDual && dual !== undefined && dual !== null ? dual.tip : null;
@@ -366,7 +380,7 @@ export function paintSoftDab(  buffer: Uint8ClampedArray,
           }
           coverage = softRimCoverage(su, sv, 0.25 * fallInv, hardness, lut);
         }
-        coverage *= tinyGain;
+        coverage *= dabGain;
         if (coverage <= 0) {
           continue;
         }
@@ -430,7 +444,7 @@ export function paintSoftDab(  buffer: Uint8ClampedArray,
         }
         coverage = softRimCoverage(su, sv, 0.25 * fallInv, hardness, lut);
       }
-      coverage *= tinyGain;
+      coverage *= dabGain;
       if (coverage <= 0) {
         continue;
       }
@@ -518,12 +532,12 @@ export function stampPaintDabCoverage(
   // Krita-style AA footprint: the soft falloff stretches over an extra half
   // pixel so rim pixels get real (weak) coverage instead of vanishing.
   // Hard disks keep their exact radius (rim supersampling alone gives them
-  // partial edge pixels). `tinyGain` conserves dab energy for sub-pixel
-  // diameters instead of punching full-alpha holes.
+  // partial edge pixels). `dabGain` caps the per-dab peak like Krita's
+  // resampled tip so small dabs stay translucent instead of saturating.
   const fringe = isHardDisk ? 0 : 0.5;
   const fallRadius = radius + fringe;
   const fallInv = fallRadius > 1e-9 ? 1 / fallRadius : 0;
-  const tinyGain = Math.min(1, diameter * diameter);
+  const dabGain = softDabGain(diameter);
   const dualScale = hasDual && dual !== undefined && dual !== null ? clampPaintDualScale(dual.scale) : 1;
   const dualStrength = hasDual && dual !== undefined && dual !== null ? clampPaintDualStrength(dual.strength) : 0;
   const dualTip = hasDual && dual !== undefined && dual !== null ? dual.tip : null;
@@ -564,7 +578,7 @@ export function stampPaintDabCoverage(
         }
         coverage = softRimCoverage(su, sv, 0.25 * fallInv, hardness, lut);
       }
-      coverage *= tinyGain;
+      coverage *= dabGain;
       if (coverage <= 0) {
         continue;
       }

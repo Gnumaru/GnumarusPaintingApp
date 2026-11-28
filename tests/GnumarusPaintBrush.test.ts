@@ -51,6 +51,7 @@ import {
   smudgeDabAlpha,
   smudgeMixColor,
   softTipCoverage,
+  softDabGain,
   softRimCoverage,
   stampPaintDabCoverage,
   strokeDabPositions,
@@ -544,10 +545,23 @@ describe("soft dab rim anti-aliasing", () => {
     expect(buffer[(15 * 16 + 15) * 4 + 3]).toBe(0);
   });
 
-  it("a size-1 soft dab centered on a pixel paints it nearly fully", () => {
+  it("a size-1 soft dab centered on a pixel deposits a Krita-like partial dot", () => {
+    // Like Krita's resampled tip, a tiny dab never punches a fully opaque
+    // peak: size 1 lands around 40% (matches a real Basic-2 Opacity stroke).
     const buffer = new Uint8ClampedArray(16 * 16 * 4);
     paintSoftDab(buffer, 16, 16, 8.5, 8.5, 1, "soft", 0.5, null, red, 1);
-    expect(buffer[(8 * 16 + 8) * 4 + 3]).toBeGreaterThan(200);
+    const center = buffer[(8 * 16 + 8) * 4 + 3] ?? 0;
+    expect(center).toBeGreaterThan(50);
+    expect(center).toBeLessThan(150);
+  });
+
+  it("softDabGain caps small-dab peaks and leaves large dabs alone", () => {
+    expect(softDabGain(0)).toBe(0);
+    expect(softDabGain(-3)).toBe(0);
+    expect(softDabGain(1)).toBeCloseTo(0.22, 9);
+    expect(softDabGain(2)).toBeCloseTo(0.45, 9);
+    expect(softDabGain(4)).toBeCloseTo(0.91, 9);
+    expect(softDabGain(64)).toBe(1);
   });
 
   it("a size-1 coverage mask stamp is never empty", () => {
@@ -565,12 +579,15 @@ describe("soft dab AA footprint", () => {
   const red = { r: 255, g: 0, b: 0, a: 255 };
 
   it("stretches the falloff half a pixel past the nominal disk", () => {
-    // Hard disk, diameter 2 centered on a pixel center: the 2x2 core stays
-    // fully opaque, the pixel just past the rim gets partial AA coverage
-    // instead of vanishing, and two pixels out stays empty.
+    // Hard disk, diameter 2 centered on a pixel center: the 2x2 core paints
+    // at the resampled-tip peak (gain-capped, like Krita), the pixel just
+    // past the rim gets partial AA coverage instead of vanishing, and two
+    // pixels out stays empty.
     const buffer = new Uint8ClampedArray(16 * 16 * 4);
     paintSoftDab(buffer, 16, 16, 8.5, 8.5, 2, "soft", 1, null, red, 1);
-    expect(buffer[(8 * 16 + 8) * 4 + 3]).toBe(255);
+    const core = buffer[(8 * 16 + 8) * 4 + 3] ?? 0;
+    expect(core).toBeGreaterThan(100);
+    expect(core).toBeLessThan(140);
     const fringe = buffer[(9 * 16 + 8) * 4 + 3] ?? 0;
     expect(fringe).toBeGreaterThan(0);
     expect(fringe).toBeLessThan(255);
