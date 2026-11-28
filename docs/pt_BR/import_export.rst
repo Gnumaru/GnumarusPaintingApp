@@ -21,7 +21,7 @@ suporta. O menu **Origem** (padrão animações) substitui o antigo
 checkbox de todos os quadros: todos exporta cada quadro do projeto,
 animações exporta as animações selecionadas mais a lista extra de
 quadros, regiões exporta só as regiões nomeadas selecionadas desenhadas com a
-ferramenta Regiões (cada região conta como uma animação de um único
+ferramenta Regiões (cada região recorta seu próprio quadro e conta como uma animação de um único
 quadro para o layout), e ambos exporta animações e regiões juntas. As
 animações do spritesheet são escolhidas numa lista de
 seleção múltipla (mais listas extras de quadros); o layout packed segue

@@ -103,8 +103,6 @@ export interface GnumarusMergedLayerSnapshot {
   cells: Array<{ frame: number; content: string }>;
   /** Contents that referenced the removed texture and were detached by the merge. */
   detachedContents: string[];
-  /** Named texture regions of the removed layer's texture, if any. */
-  regions?: GnumarusRegionSnapshot[];
 }
 
 export interface GnumarusMergeRecord {
@@ -148,8 +146,6 @@ export interface GnumarusFitRecord {
   afterHeight: number;
   afterBuffer: Uint8ClampedArray;
   transforms: GnumarusFitTransformRecord[];
-  /** Region boxes shifted with the pixels (empty when untouched). */
-  regions?: GnumarusRegionChange[];
 }
 
 export interface GnumarusReloadRecord {
@@ -178,11 +174,11 @@ export interface GnumarusModelViewRecord {
   after: GnumarusModel3dView;
 }
 
-/** Named texture region snapshot (null = absent) for region undo/redo. */
+/** Named frame region snapshot (null = absent) for region undo/redo. */
 export interface GnumarusRegionSnapshot {
   id: string;
   name: string;
-  textureId: string;
+  frame: number;
   x: number;
   y: number;
   w: number;

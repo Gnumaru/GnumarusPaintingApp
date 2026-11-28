@@ -77,16 +77,16 @@ export interface GnumarusTilemapMeta {
   tiles: GnumarusTilePlacement[];
 }
 
-/** Named texture sub-rectangle (Aseprite-style slice). Unique names project-wide. */
+/** Named frame sub-rectangle (an arbitrary crop of a composited frame). Unique names project-wide. */
 export interface GnumarusRegionMeta {
   id: string;
   name: string;
-  /** Texture holding the region (texture pixels). */
-  textureId: string;
-  /** Top-left corner in texture pixels. */
+  /** 0-based project frame this region crops. */
+  frame: number;
+  /** Top-left corner in frame pixels. */
   x: number;
   y: number;
-  /** Size in texture pixels (at least 1x1). */
+  /** Size in frame pixels (at least 1x1). */
   w: number;
   h: number;
 }
@@ -158,7 +158,7 @@ export interface GnumarusAnimationMeta {
   svgs: GnumarusSvgMeta[];
   models3d: GnumarusModel3dMeta[];
   tilemaps: GnumarusTilemapMeta[];
-  /** Named texture regions (absent in legacy files means none). */
+  /** Named frame regions (absent in legacy files means none). */
   regions?: GnumarusRegionMeta[];
   contents: GnumarusContentMeta[];
   cells: GnumarusMatrixCellRef[];
@@ -642,7 +642,7 @@ function checkedName(value: unknown, what: string): string {
   return value;
 }
 
-function parseAnimationMeta(value: unknown, layerIds: Set<string>, durationsInMs: boolean): GnumarusAnimationMeta {
+function parseAnimationMeta(value: unknown, layerIds: Set<string>, durationsInMs: boolean, width: number, height: number): GnumarusAnimationMeta {
   if (!isRecord(value)) {
     throw new GnumarusProjectError("project.json has an invalid animation section");
   }
@@ -836,8 +836,7 @@ function parseAnimationMeta(value: unknown, layerIds: Set<string>, durationsInMs
     }
   }
   const checkedAnimations = parseNamedAnimationMetas(namedAnimations, frameCount, durationsInMs);
-  const textureDims = new Map(checkedTextures.map((entry) => [entry.id, { width: entry.width, height: entry.height }]));
-  const checkedRegions = parseRegionMetas(regions, textureDims);
+  const checkedRegions = parseRegionMetas(regions, frameCount, width, height);
   return {
     frames: frameCount,
     currentFrame: startFrame,
@@ -1003,7 +1002,9 @@ function parseTilemapMetas(value: unknown, textureIds: Set<string>): GnumarusTil
 /** Strict region list (absent in legacy files means none). Names are unique project-wide. */
 function parseRegionMetas(
   value: unknown,
-  textureDims: Map<string, { width: number; height: number }>,
+  frameCount: number,
+  width: number,
+  height: number,
 ): GnumarusRegionMeta[] {
   if (value === undefined) {
     return [];
@@ -1028,21 +1029,23 @@ function parseRegionMetas(
       throw new GnumarusProjectError("project.json has duplicate region names");
     }
     seenNames.add(name);
-    const { textureId, x, y, w, h } = entry;
-    if (typeof textureId !== "string" || !textureDims.has(textureId)) {
-      throw new GnumarusProjectError("project.json has a region with an unknown texture");
+    const { frame, textureId, x, y, w, h } = entry;
+    if (typeof frame !== "number" && typeof textureId === "string") {
+      continue;
     }
-    const dims = textureDims.get(textureId) as { width: number; height: number };
+    if (typeof frame !== "number" || !Number.isInteger(frame) || frame < 0 || frame >= frameCount) {
+      throw new GnumarusProjectError("project.json has a region with an invalid frame");
+    }
     for (const edge of [x, y, w, h]) {
       if (typeof edge !== "number" || !Number.isInteger(edge)) {
         throw new GnumarusProjectError("project.json has a region with a non-integer box");
       }
     }
     const box = { x: x as number, y: y as number, w: w as number, h: h as number };
-    if (box.w < 1 || box.h < 1 || box.x < 0 || box.y < 0 || box.x + box.w > dims.width || box.y + box.h > dims.height) {
-      throw new GnumarusProjectError("project.json has a region outside its texture");
+    if (box.w < 1 || box.h < 1 || box.x < 0 || box.y < 0 || box.x + box.w > width || box.y + box.h > height) {
+      throw new GnumarusProjectError("project.json has a region outside its frame");
     }
-    checked.push({ id, name, textureId, ...box });
+    checked.push({ id, name, frame: frame as number, ...box });
   }
   return checked;
 }
@@ -1349,7 +1352,7 @@ export function parseProject(jsonText: string): GnumarusProjectMeta {
   const checkedAnimation =
     animation === undefined
       ? migrateLegacyLayersToAnimation(checkedLayers, widthDim, heightDim)
-      : parseAnimationMeta(animation, layerIds, durationsInMs);
+      : parseAnimationMeta(animation, layerIds, durationsInMs, widthDim, heightDim);
   return {
     app: GNUMARUS_APP_ID,
     version: 3,

@@ -8836,9 +8836,6 @@ export class GnumarusShell extends LitElement {
           } else if (kind === "edits-locked-layer") {
             this.statusMessage = tr("status.lockedLayerBlocked");
             this.showToast(tr("status.lockedLayerBlocked"));
-          } else if (kind === "region-needs-texture") {
-            this.statusMessage = tr("status.regionNeedsTexture");
-            this.showToast(tr("status.regionNeedsTexture"));
           } else if (kind === "region-name-taken") {
             this.statusMessage = tr("status.regionNameTaken");
             this.showToast(tr("status.regionNameTaken"));
@@ -19220,7 +19217,7 @@ export class GnumarusShell extends LitElement {
           for (const slot of strip.frames) {
             const entry = slots[slot] as GnumarusSheetExportSlot | undefined;
             if (entry !== undefined && entry.kind === "region") {
-              const cropped = this.engine.readRegionPixels(entry.region.id);
+              const cropped = this.engine.readRegionPixels(entry.region.id, background);
               if (cropped === null) {
                 fail(tr("status.exportBadFrame"));
                 return;
@@ -19306,7 +19303,7 @@ export class GnumarusShell extends LitElement {
       const regionPixels = new Map<number, { buffer: Uint8ClampedArray; width: number; height: number }>();
       for (const [slot] of regionForSlot) {
         const entry = slots[slot] as GnumarusSheetExportSlot | undefined;
-        const cropped = entry !== undefined && entry.kind === "region" ? this.engine.readRegionPixels(entry.region.id) : null;
+        const cropped = entry !== undefined && entry.kind === "region" ? this.engine.readRegionPixels(entry.region.id, background) : null;
         if (cropped === null) {
           fail(tr("status.exportBadFrame"));
           return;

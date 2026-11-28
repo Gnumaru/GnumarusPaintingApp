@@ -7,7 +7,7 @@ import {
   type GnumarusShortcutEffective,
   type GnumarusShortcutKeyboard,
 } from "../settings/GnumarusShortcuts";
-import { compositeFinalImage, compositeLayersAt, type GnumarusFlattenLayerInput } from "../preview/GnumarusFinalRender";
+import { compositeFinalImage, compositeLayersAt, type GnumarusFlattenLayerInput, type GnumarusPreviewBackground } from "../preview/GnumarusFinalRender";
 import {
   GNUMARUS_TEXT_MAX_RASTER_DIMENSION,
   GNUMARUS_TEXT_RASTER_SCALE,
@@ -637,11 +637,12 @@ interface GnumarusCellContent {
   transform: GnumarusLayerTransform;
 }
 
-/** Named texture sub-rectangle (Aseprite-style slice) in texture pixels. */
+/** Named frame sub-rectangle (an arbitrary crop of a composited frame). */
 export interface GnumarusRegion {
   id: string;
   name: string;
-  textureId: string;
+  /** 0-based project frame this region crops. */
+  frame: number;
   x: number;
   y: number;
   w: number;
@@ -896,7 +897,7 @@ export interface GnumarusEngineOptions {
   /** Fired when the crop tool resolves a drag (for status/toast display). */
   onCropOutcome?: (outcome: "cropped" | "unchanged" | "outside" | "empty", width: number, height: number) => void;
   /** Fired for user-facing notices that need a toast (blocked paint on derived cells). */
-  onNotice?: (kind: "text-paint-blocked" | "vector-paint-blocked" | "model3d-paint-blocked" | "tilemap-paint-blocked" | "tile-rot-needs-square" | "model3d-needs-cell" | "region-needs-texture" | "region-name-taken" | "region-name-empty" | "edits-locked" | "edits-grayscale" | "edits-hidden-layer" | "edits-locked-layer") => void;
+  onNotice?: (kind: "text-paint-blocked" | "vector-paint-blocked" | "model3d-paint-blocked" | "tilemap-paint-blocked" | "tile-rot-needs-square" | "model3d-needs-cell" | "region-name-taken" | "region-name-empty" | "edits-locked" | "edits-grayscale" | "edits-hidden-layer" | "edits-locked-layer") => void;
   /** Tile-brush click outcomes for shell status/toast display. */
   onTileBrushOutcome?: (outcome: "placed" | "erased" | "no-tileset" | "occupied" | "nothing") => void;
   checker?: GnumarusCheckerSettings;
@@ -1086,7 +1087,7 @@ export class GnumarusCanvasEngine {
   private frameNames: string[] = [defaultFrameName(0)];
   private namedAnimations: GnumarusNamedAnimation[] = [];
   private activeAnimationName: string | null = null;
-  /** Named texture regions (Aseprite-style slices), insertion-ordered. */
+  /** Named frame regions (arbitrary crops of composited frames), insertion-ordered. */
   private regions = new Map<string, GnumarusRegion>();
   private regionCounter = 1;
   private frameNameCounter = 2;
@@ -1489,12 +1490,11 @@ export class GnumarusCanvasEngine {
   /** Floating region-name editor layer (HTML inputs above the canvas). */
   private readonly regionOverlay: HTMLDivElement;
   private readonly regionInputs = new Map<string, { wrap: HTMLDivElement; input: HTMLInputElement; del: HTMLButtonElement }>();
-  /** In-progress region draw on the active cell texture, or null. */
-  private regionDraw: { textureId: string; layerId: string; x0: number; y0: number; x1: number; y1: number } | null = null;
+  /** In-progress region draw on the current frame (frame pixels), or null. */
+  private regionDraw: { frame: number; x0: number; y0: number; x1: number; y1: number } | null = null;
   /** Active region resize/move gesture, or null. */
   private regionGesture: {
     id: string;
-    layerId: string;
     edge: GnumarusGrowBoxHandle | "move";
     orig: GnumarusRegion;
     downX: number;
@@ -1685,7 +1685,7 @@ export class GnumarusCanvasEngine {
   private readonly onTextEditRequested:
     | ((info: { layerId: string; frame: number; contentId: string; textId: string }) => void)
     | undefined;
-  private readonly onNotice: ((kind: "text-paint-blocked" | "vector-paint-blocked" | "model3d-paint-blocked" | "tilemap-paint-blocked" | "tile-rot-needs-square" | "model3d-needs-cell" | "region-needs-texture" | "region-name-taken" | "region-name-empty" | "edits-locked" | "edits-grayscale" | "edits-hidden-layer" | "edits-locked-layer") => void) | undefined;
+  private readonly onNotice: ((kind: "text-paint-blocked" | "vector-paint-blocked" | "model3d-paint-blocked" | "tilemap-paint-blocked" | "tile-rot-needs-square" | "model3d-needs-cell" | "region-name-taken" | "region-name-empty" | "edits-locked" | "edits-grayscale" | "edits-hidden-layer" | "edits-locked-layer") => void) | undefined;
   private readonly onTileBrushOutcome:
     | ((outcome: "placed" | "erased" | "no-tileset" | "occupied" | "nothing") => void)
     | undefined;
@@ -2758,6 +2758,7 @@ export class GnumarusCanvasEngine {
     this.render();
     this.emitStats();
     this.updateSelectionOverlay();
+    this.updatePreviews();
     this.onLayersChanged?.();
     return true;
   }
@@ -2789,6 +2790,11 @@ export class GnumarusCanvasEngine {
     this.namedAnimations = mapNamedAnimationFrames(this.namedAnimations, (frame) =>
       frame >= at ? frame + 1 : frame,
     );
+    for (const region of this.regions.values()) {
+      if (region.frame >= at) {
+        region.frame += 1;
+      }
+    }
     this.frameCount += 1;
     if (this.floating !== null && this.floating.frame >= at) {
       this.floating.frame += 1;
@@ -2807,6 +2813,7 @@ export class GnumarusCanvasEngine {
     this.render();
     this.emitStats();
     this.updateSelectionOverlay();
+    this.updatePreviews();
     this.onLayersChanged?.();
     return this.currentFrame;
   }
@@ -2833,6 +2840,13 @@ export class GnumarusCanvasEngine {
     this.namedAnimations = mapNamedAnimationFrames(this.namedAnimations, (entry) =>
       entry === frame ? target : entry === target ? frame : entry,
     );
+    for (const region of this.regions.values()) {
+      if (region.frame === frame) {
+        region.frame = target;
+      } else if (region.frame === target) {
+        region.frame = frame;
+      }
+    }
     if (this.floating !== null) {
       if (this.floating.frame === frame) {
         this.floating.frame = target;
@@ -2850,6 +2864,7 @@ export class GnumarusCanvasEngine {
     this.render();
     this.emitStats();
     this.updateSelectionOverlay();
+    this.updatePreviews();
     this.onLayersChanged?.();
     return true;
   }
@@ -2888,6 +2903,13 @@ export class GnumarusCanvasEngine {
     this.namedAnimations = mapNamedAnimationFrames(this.namedAnimations, (entry) =>
       entry === frame ? null : entry > frame ? entry - 1 : entry,
     );
+    for (const [id, region] of this.regions) {
+      if (region.frame === frame) {
+        this.regions.delete(id);
+      } else if (region.frame > frame) {
+        region.frame -= 1;
+      }
+    }
     this.frameCount -= 1;
     if (this.floating !== null) {
       if (this.floating.frame === frame) {
@@ -2910,6 +2932,7 @@ export class GnumarusCanvasEngine {
     this.render();
     this.emitStats();
     this.updateSelectionOverlay();
+    this.updatePreviews();
     this.onLayersChanged?.();
     return true;
   }
@@ -2934,6 +2957,13 @@ export class GnumarusCanvasEngine {
     this.namedAnimations = mapNamedAnimationFrames(this.namedAnimations, (entry) =>
       removed.has(entry) ? null : frameIndexAfterRemoval(entry, unique),
     );
+    for (const [id, region] of this.regions) {
+      if (removed.has(region.frame)) {
+        this.regions.delete(id);
+      } else {
+        region.frame = frameIndexAfterRemoval(region.frame, unique);
+      }
+    }
     this.frameCount -= unique.length;
     if (this.floating !== null) {
       if (removed.has(this.floating.frame)) {
@@ -2955,6 +2985,7 @@ export class GnumarusCanvasEngine {
     this.render();
     this.emitStats();
     this.updateSelectionOverlay();
+    this.updatePreviews();
     this.onLayersChanged?.();
     return unique.length;
   }
@@ -3013,22 +3044,22 @@ export class GnumarusCanvasEngine {
     }));
   }
 
-  /** Named texture regions (deep copies, in creation order). */
+  /** Named frame regions (deep copies, in creation order). */
   getAllRegions(): GnumarusRegion[] {
     return [...this.regions.values()].map((region) => ({ ...region }));
   }
 
-  /** One named texture region by id, or null. */
+  /** One named region by id, or null. */
   getRegion(id: string): GnumarusRegion | null {
     const region = this.regions.get(id);
     return region === undefined ? null : { ...region };
   }
 
-  /** Regions of one texture (deep copies, in creation order). */
-  getTextureRegions(textureId: string): GnumarusRegion[] {
+  /** Regions of one frame (deep copies, in creation order). */
+  getFrameRegions(frame: number): GnumarusRegion[] {
     const out: GnumarusRegion[] = [];
     for (const region of this.regions.values()) {
-      if (region.textureId === textureId) {
+      if (region.frame === frame) {
         out.push({ ...region });
       }
     }
@@ -3083,19 +3114,18 @@ export class GnumarusCanvasEngine {
   }
 
   /**
-   * Create a named region on a texture. The box is clamped to the texture
-   * (empty results are rejected); names must be unique project-wide and
-   * default to the first free "Region N". Undoable.
+   * Create a named region on a frame. The box is clamped to the project
+   * size (empty results are rejected); names must be unique project-wide
+   * and default to the first free "Region N". Undoable.
    */
-  createRegion(textureId: string, x: number, y: number, w: number, h: number, name?: string): GnumarusRegion | null {
+  createRegion(frame: number, x: number, y: number, w: number, h: number, name?: string): GnumarusRegion | null {
     if (this.denyEditsLocked()) {
       return null;
     }
-    const entry = this.textures.get(textureId);
-    if (entry === undefined) {
+    if (!Number.isInteger(frame) || frame < 0 || frame >= this.frameCount) {
       return null;
     }
-    const box = this.clampRegionBox(entry.width, entry.height, x, y, w, h);
+    const box = this.clampRegionBox(this.imageWidth, this.imageHeight, x, y, w, h);
     if (box === null) {
       return null;
     }
@@ -3104,7 +3134,7 @@ export class GnumarusCanvasEngine {
     if (this.hasRegionName(finalName)) {
       return null;
     }
-    const region: GnumarusRegion = { id: this.nextRegionId(), name: finalName, textureId, ...box };
+    const region: GnumarusRegion = { id: this.nextRegionId(), name: finalName, frame, ...box };
     this.regions.set(region.id, region);
     this.pushRegionHistory([{ id: region.id, before: null, after: this.regionSnapshot(region) }]);
     this.updatePreviews();
@@ -3139,8 +3169,8 @@ export class GnumarusCanvasEngine {
   }
 
   /**
-   * Move/resize a region, clamped to its texture (empty results rejected).
-   * Undoable.
+   * Move/resize a region, clamped to the project size (empty results
+   * rejected). Undoable.
    */
   setRegionBox(id: string, x: number, y: number, w: number, h: number): boolean {
     if (this.denyEditsLocked()) {
@@ -3150,11 +3180,7 @@ export class GnumarusCanvasEngine {
     if (region === undefined) {
       return false;
     }
-    const entry = this.textures.get(region.textureId);
-    if (entry === undefined) {
-      return false;
-    }
-    const box = this.clampRegionBox(entry.width, entry.height, x, y, w, h);
+    const box = this.clampRegionBox(this.imageWidth, this.imageHeight, x, y, w, h);
     if (box === null) {
       return false;
     }
@@ -3190,26 +3216,31 @@ export class GnumarusCanvasEngine {
     return true;
   }
 
-  /** Cropped pixels of a named region (native texture resolution), or null. */
-  readRegionPixels(id: string): { buffer: Uint8ClampedArray; width: number; height: number } | null {
+  /**
+   * Cropped pixels of a named region: the region's frame composited like a
+   * frame export (optional background baked in), then cropped to the box.
+   * Returns null for unknown regions or degenerate boxes.
+   */
+  readRegionPixels(id: string, background?: GnumarusPreviewBackground): { buffer: Uint8ClampedArray; width: number; height: number } | null {
     const region = this.regions.get(id);
     if (region === undefined) {
       return null;
     }
-    const entry = this.textures.get(region.textureId);
-    if (entry === undefined) {
+    const inputs = this.getFrameFlattenInputs(region.frame);
+    if (inputs === null) {
       return null;
     }
-    const x = Math.min(Math.max(0, region.x), entry.width);
-    const y = Math.min(Math.max(0, region.y), entry.height);
-    const w = Math.min(region.w, entry.width - x);
-    const h = Math.min(region.h, entry.height - y);
+    const flat = compositeFinalImage(this.imageWidth, this.imageHeight, inputs, background);
+    const x = Math.min(Math.max(0, region.x), this.imageWidth);
+    const y = Math.min(Math.max(0, region.y), this.imageHeight);
+    const w = Math.min(region.w, this.imageWidth - x);
+    const h = Math.min(region.h, this.imageHeight - y);
     if (w < 1 || h < 1) {
       return null;
     }
     const buffer = new Uint8ClampedArray(w * h * 4);
     for (let row = 0; row < h; row += 1) {
-      buffer.set(entry.buffer.subarray(((y + row) * entry.width + x) * 4, ((y + row) * entry.width + x + w) * 4), row * w * 4);
+      buffer.set(flat.subarray(((y + row) * this.imageWidth + x) * 4, ((y + row) * this.imageWidth + x + w) * 4), row * w * 4);
     }
     return { buffer, width: w, height: h };
   }
@@ -3218,7 +3249,7 @@ export class GnumarusCanvasEngine {
   addLoadedRegion(region: {
     id: unknown;
     name: unknown;
-    textureId: unknown;
+    frame: unknown;
     x: unknown;
     y: unknown;
     w: unknown;
@@ -3232,17 +3263,16 @@ export class GnumarusCanvasEngine {
       region.id === "" ||
       typeof region.name !== "string" ||
       region.name === "" ||
-      typeof region.textureId !== "string" ||
+      typeof region.frame !== "number" ||
+      !Number.isInteger(region.frame) ||
+      region.frame < 0 ||
+      region.frame >= this.frameCount ||
       this.regions.has(region.id) ||
       this.hasRegionName(region.name)
     ) {
       return false;
     }
-    const entry = this.textures.get(region.textureId);
-    if (entry === undefined) {
-      return false;
-    }
-    const box = this.clampRegionBox(entry.width, entry.height, region.x as number, region.y as number, region.w as number, region.h as number);
+    const box = this.clampRegionBox(this.imageWidth, this.imageHeight, region.x as number, region.y as number, region.w as number, region.h as number);
     if (
       box === null ||
       !Number.isInteger(region.x) ||
@@ -3256,7 +3286,7 @@ export class GnumarusCanvasEngine {
     ) {
       return false;
     }
-    this.regions.set(region.id, { id: region.id, name: region.name, textureId: region.textureId, ...box });
+    this.regions.set(region.id, { id: region.id, name: region.name, frame: region.frame, ...box });
     const match = /^region(\d+)$/.exec(region.id);
     if (match?.[1] !== undefined) {
       this.regionCounter = Math.max(this.regionCounter, Number.parseInt(match[1], 10) + 1);
@@ -3264,21 +3294,7 @@ export class GnumarusCanvasEngine {
     return true;
   }
 
-  /** Drop every region of a texture (texture deletion is structural, no history). */
-  private dropTextureRegions(textureId: string): void {
-    let dropped = false;
-    for (const [id, region] of this.regions) {
-      if (region.textureId === textureId) {
-        this.regions.delete(id);
-        dropped = true;
-      }
-    }
-    if (dropped) {
-      this.updatePreviews();
-    }
-  }
-
-  /** Clamp a region box to texture bounds, or null when nothing remains. */
+  /** Clamp a region box to project bounds, or null when nothing remains. */
   private clampRegionBox(
     textureWidth: number,
     textureHeight: number,
@@ -3298,38 +3314,6 @@ export class GnumarusCanvasEngine {
       return null;
     }
     return { x: left, y: top, w: right - left, h: bottom - top };
-  }
-
-  /**
-   * Shift region boxes after their texture is cropped/grown: boxes move
-   * with the pixels and shrink at the new bounds; regions fully outside
-   * are dropped. Returns the history changes (empty when untouched).
-   */
-  private shiftTextureRegions(textureId: string, box: { left: number; top: number; width: number; height: number }): GnumarusRegionChange[] {
-    const changes: GnumarusRegionChange[] = [];
-    for (const region of this.regions.values()) {
-      if (region.textureId !== textureId) {
-        continue;
-      }
-      const before = this.regionSnapshot(region);
-      const left = Math.max(0, region.x - box.left);
-      const top = Math.max(0, region.y - box.top);
-      const right = Math.min(box.width, region.x + region.w - box.left);
-      const bottom = Math.min(box.height, region.y + region.h - box.top);
-      if (right <= left || bottom <= top) {
-        this.regions.delete(region.id);
-        changes.push({ id: region.id, before, after: null });
-        continue;
-      }
-      if (left !== region.x || top !== region.y || right - left !== region.w || bottom - top !== region.h) {
-        region.x = left;
-        region.y = top;
-        region.w = right - left;
-        region.h = bottom - top;
-        changes.push({ id: region.id, before, after: this.regionSnapshot(region) });
-      }
-    }
-    return changes;
   }
 
   /**
@@ -4681,7 +4665,6 @@ export class GnumarusCanvasEngine {
           }
         }
         if (!shared) {
-          this.dropTextureRegions(content.textureId);
           this.textures.delete(content.textureId);
         }
         content.textureId = null;
@@ -4773,7 +4756,6 @@ export class GnumarusCanvasEngine {
           }
         }
         if (!shared) {
-          this.dropTextureRegions(content.textureId);
           this.textures.delete(content.textureId);
         }
         content.textureId = null;
@@ -4982,7 +4964,6 @@ export class GnumarusCanvasEngine {
           }
         }
         if (!shared) {
-          this.dropTextureRegions(content.textureId);
           this.textures.delete(content.textureId);
         }
         content.textureId = null;
@@ -6770,7 +6751,6 @@ export class GnumarusCanvasEngine {
           }
         }
         if (!shared) {
-          this.dropTextureRegions(content.textureId);
           this.textures.delete(content.textureId);
         }
         content.textureId = null;
@@ -8268,7 +8248,6 @@ export class GnumarusCanvasEngine {
       removed.texture.dispose();
       removed.maskTexture?.dispose();
     }
-    this.dropTextureRegions(id);
     this.textures.delete(id);
     if (this.activeLayerId === id) {
       const next = this.layers[Math.min(index, this.layers.length - 1)];
@@ -8321,9 +8300,6 @@ export class GnumarusCanvasEngine {
       if (content !== undefined) {
         content.textureId = snapshot.id;
       }
-    }
-    for (const region of snapshot.regions ?? []) {
-      this.regions.set(region.id, { ...region });
     }
     this.activeLayerId = snapshot.id;
     this.syncAllLayerRenders();
@@ -8667,7 +8643,6 @@ export class GnumarusCanvasEngine {
       const collected = this.collectMergeSnapshotCells(id);
       snapshot.cells = collected.cells;
       snapshot.detachedContents = collected.detachedContents;
-      snapshot.regions = this.getTextureRegions(id).map((region) => ({ ...region }));
       this.removeLayerFull(id);
       this.activeLayerId = lower.id;
       this.pushHistory({
@@ -8809,7 +8784,6 @@ export class GnumarusCanvasEngine {
       const collected = this.collectMergeSnapshotCells(upperId);
       snapshot.cells = collected.cells;
       snapshot.detachedContents = collected.detachedContents;
-      snapshot.regions = this.getTextureRegions(upperId).map((region) => ({ ...region }));
       this.removeLayerFull(upperId);
       this.activeLayerId = lowerId;
       this.pushHistory({
@@ -9610,89 +9584,41 @@ export class GnumarusCanvasEngine {
   }
 
   /* ---------------------------------------------------------------- */
-  /* Named texture regions (regions tool overlay + gestures).          */
+  /* Named frame regions (regions tool overlay + gestures).            */
   /* ---------------------------------------------------------------- */
 
-  /** Active cell's texture id (draw target for new regions), or null. */
-  private activeCellTextureId(): string | null {
-    const layer = this.activeLayer();
-    if (layer === null) {
-      return null;
-    }
-    const contentId = this.cells.get(animationCellKey(layer.id, this.currentFrame));
-    const content = contentId === undefined ? undefined : this.contents.get(contentId);
-    const textureId = content?.textureId ?? null;
-    if (textureId === null || !this.textures.has(textureId)) {
-      return null;
-    }
-    return textureId;
-  }
-
-  /** Client point in one layer's image pixels (active-layer variant below). */
-  private layerImagePoint(
-    layer: { width: number; height: number; transform: GnumarusLayerTransform },
-    clientX: number,
-    clientY: number,
-  ): { x: number; y: number } | null {
-    if (layer.width < 1 || layer.height < 1) {
-      return null;
-    }
-    const rect = this.renderer.domElement.getBoundingClientRect();
-    const project = screenToProject(
-      clientX,
-      clientY,
-      { left: rect.left, top: rect.top, width: rect.width, height: rect.height },
-      this.viewTransform(),
-    );
+  /** Client point in frame pixels (top-left origin), or null. */
+  private frameImagePoint(clientX: number, clientY: number): { x: number; y: number } | null {
+    const project = this.clientToProject(clientX, clientY);
     if (project === null) {
       return null;
     }
-    const mapped = projectToLayerImageFloat(project.x, project.y, layer.width, layer.height, layer.transform);
-    if (mapped === null) {
-      return null;
-    }
-    return { x: mapped.x, y: mapped.y };
+    return { x: project.x + this.imageWidth / 2, y: project.y + this.imageHeight / 2 };
   }
 
-  /** Content texture of a layer cell, or null for empty/derived cells. */
-  private cellTextureId(layerId: string, frame: number): string | null {
-    const contentId = this.cells.get(animationCellKey(layerId, frame));
-    const content = contentId === undefined ? undefined : this.contents.get(contentId);
-    const textureId = content?.textureId ?? null;
-    if (textureId === null || !this.textures.has(textureId)) {
-      return null;
-    }
-    return textureId;
-  }
-
-  /** Regions on textures used by current-frame cells, with their layers. */
-  private regionOverlayTargets(): Array<{ region: GnumarusRegion; layer: GnumarusLayer }> {
-    const seen = new Set<string>();
-    const targets: Array<{ region: GnumarusRegion; layer: GnumarusLayer }> = [];
-    for (const layer of this.layers) {
-      const textureId = this.cellTextureId(layer.id, this.currentFrame);
-      if (textureId === null) {
-        continue;
-      }
-      for (const region of this.getTextureRegions(textureId)) {
-        if (seen.has(region.id)) {
-          continue;
-        }
-        seen.add(region.id);
-        targets.push({ region, layer });
+  /** Regions of the current frame, with their corners in project pixels. */
+  private regionOverlayTargets(): Array<{ region: GnumarusRegion }> {
+    const targets: Array<{ region: GnumarusRegion }> = [];
+    for (const region of this.regions.values()) {
+      if (region.frame === this.currentFrame) {
+        targets.push({ region });
       }
     }
     return targets;
   }
 
-  /** Screen corners of a region through its layer (container-relative). */
+  /** Frame pixel (top-left origin) to project pixels (centered origin). */
+  private frameToProject(x: number, y: number): { x: number; y: number } {
+    return { x: x - this.imageWidth / 2, y: y - this.imageHeight / 2 };
+  }
+
+  /** Screen corners of a region (container-relative). */
   private regionClientCorners(
     region: GnumarusRegion,
-    layer: GnumarusLayer,
   ): { nw: { x: number; y: number }; ne: { x: number; y: number }; sw: { x: number; y: number }; se: { x: number; y: number } } {
     const rect = this.renderer.domElement.getBoundingClientRect();
-    const toClient = (imageX: number, imageY: number): { x: number; y: number } => {
-      const project = layerImageToProject(imageX, imageY, layer.width, layer.height, layer.transform);
+    const toClient = (frameX: number, frameY: number): { x: number; y: number } => {
+      const project = this.frameToProject(frameX, frameY);
       const client = projectToScreen(
         project.x,
         project.y,
@@ -9709,12 +9635,11 @@ export class GnumarusCanvasEngine {
     };
   }
 
-  /** Screen rect of a region through its layer (container-relative AABB). */
+  /** Screen rect of a region (container-relative AABB). */
   private regionClientBox(
     region: GnumarusRegion,
-    layer: GnumarusLayer,
   ): { minX: number; minY: number; maxX: number; maxY: number } {
-    const corners = this.regionClientCorners(region, layer);
+    const corners = this.regionClientCorners(region);
     const xs = [corners.nw.x, corners.ne.x, corners.sw.x, corners.se.x];
     const ys = [corners.nw.y, corners.ne.y, corners.sw.y, corners.se.y];
     return { minX: Math.min(...xs), minY: Math.min(...ys), maxX: Math.max(...xs), maxY: Math.max(...ys) };
@@ -9737,7 +9662,7 @@ export class GnumarusCanvasEngine {
   private hitRegion(
     clientX: number,
     clientY: number,
-  ): { id: string; layer: GnumarusLayer; edge: GnumarusGrowBoxHandle | "move" } | null {
+  ): { id: string; edge: GnumarusGrowBoxHandle | "move" } | null {
     const view = this.renderer.domElement.getBoundingClientRect();
     const px = clientX - view.left;
     const py = clientY - view.top;
@@ -9747,18 +9672,18 @@ export class GnumarusCanvasEngine {
       if (target === undefined) {
         continue;
       }
-      const corners = this.regionClientCorners(target.region, target.layer);
+      const corners = this.regionClientCorners(target.region);
       const edge = hitQuadHandles(corners.nw, corners.ne, corners.sw, corners.se, px, py);
       if (edge !== null) {
-        return { id: target.region.id, layer: target.layer, edge };
+        return { id: target.region.id, edge };
       }
-      const point = this.layerImagePoint(target.layer, clientX, clientY);
+      const point = this.frameImagePoint(clientX, clientY);
       if (point === null) {
         continue;
       }
       const region = target.region;
       if (point.x >= region.x && point.x < region.x + region.w && point.y >= region.y && point.y < region.y + region.h) {
-        return { id: region.id, layer: target.layer, edge: "move" };
+        return { id: region.id, edge: "move" };
       }
     }
     return null;
@@ -9783,25 +9708,19 @@ export class GnumarusCanvasEngine {
     if (this.regionGesture !== null) {
       const gesture = this.regionGesture;
       const region = this.regions.get(gesture.id);
-      const layer = this.findLayer(gesture.layerId);
-      if (region === undefined || layer === null) {
+      if (region === undefined) {
         this.regionGesture = null;
         return;
       }
-      const point = this.layerImagePoint(layer, clientX, clientY);
+      const point = this.frameImagePoint(clientX, clientY);
       if (point === null) {
-        return;
-      }
-      const entry = this.textures.get(region.textureId);
-      if (entry === undefined) {
-        this.regionGesture = null;
         return;
       }
       if (gesture.edge === "move") {
         const nx = Math.round(gesture.orig.x + (point.x - gesture.downX));
         const ny = Math.round(gesture.orig.y + (point.y - gesture.downY));
-        const cx = Math.min(Math.max(0, nx), Math.max(0, entry.width - gesture.orig.w));
-        const cy = Math.min(Math.max(0, ny), Math.max(0, entry.height - gesture.orig.h));
+        const cx = Math.min(Math.max(0, nx), Math.max(0, this.imageWidth - gesture.orig.w));
+        const cy = Math.min(Math.max(0, ny), Math.max(0, this.imageHeight - gesture.orig.h));
         this.applyRegionBoxSilent(gesture.id, { x: cx, y: cy, w: gesture.orig.w, h: gesture.orig.h });
       } else {
         const box = { x0: region.x, y0: region.y, x1: region.x + region.w, y1: region.y + region.h };
@@ -9818,7 +9737,7 @@ export class GnumarusCanvasEngine {
           box.x1 = point.x;
         }
         const snapped = snapCropBox(box.x0, box.y0, box.x1, box.y1);
-        const clamped = this.clampRegionBox(entry.width, entry.height, snapped.x0, snapped.y0, snapped.x1 - snapped.x0, snapped.y1 - snapped.y0);
+        const clamped = this.clampRegionBox(this.imageWidth, this.imageHeight, snapped.x0, snapped.y0, snapped.x1 - snapped.x0, snapped.y1 - snapped.y0);
         if (clamped !== null) {
           this.applyRegionBoxSilent(gesture.id, clamped);
         }
@@ -9828,8 +9747,7 @@ export class GnumarusCanvasEngine {
       return;
     }
     if (this.regionDraw !== null) {
-      const layer = this.findLayer(this.regionDraw.layerId);
-      const point = layer === null ? null : this.layerImagePoint(layer, clientX, clientY);
+      const point = this.frameImagePoint(clientX, clientY);
       if (point === null) {
         return;
       }
@@ -9897,9 +9815,9 @@ export class GnumarusCanvasEngine {
       }
     };
     if (active) {
-      for (const { region, layer } of this.regionOverlayTargets()) {
-        const corners = this.regionClientCorners(region, layer);
-        const box = this.regionClientBox(region, layer);
+      for (const { region } of this.regionOverlayTargets()) {
+        const corners = this.regionClientCorners(region);
+        const box = this.regionClientBox(region);
         drawQuad(corners, this.regionDraw === null && this.regionGesture === null);
         seen.add(region.id);
         this.syncRegionInput(region, box, locked);
@@ -9907,19 +9825,16 @@ export class GnumarusCanvasEngine {
       // In-progress draw (not a committed region yet): same thin outline,
       // solid while the gesture is armed, like crop and grow-or-crop.
       if (this.regionDraw !== null) {
-        const layer = this.findLayer(this.regionDraw.layerId);
-        if (layer !== null) {
-          const draft: GnumarusRegion = {
-            id: "",
-            name: "",
-            textureId: this.regionDraw.textureId,
-            x: Math.min(this.regionDraw.x0, this.regionDraw.x1),
-            y: Math.min(this.regionDraw.y0, this.regionDraw.y1),
-            w: Math.abs(this.regionDraw.x1 - this.regionDraw.x0),
-            h: Math.abs(this.regionDraw.y1 - this.regionDraw.y0),
-          };
-          drawQuad(this.regionClientCorners(draft, layer), false);
-        }
+        const draft: GnumarusRegion = {
+          id: "",
+          name: "",
+          frame: this.regionDraw.frame,
+          x: Math.min(this.regionDraw.x0, this.regionDraw.x1),
+          y: Math.min(this.regionDraw.y0, this.regionDraw.y1),
+          w: Math.abs(this.regionDraw.x1 - this.regionDraw.x0),
+          h: Math.abs(this.regionDraw.y1 - this.regionDraw.y0),
+        };
+        drawQuad(this.regionClientCorners(draft), false);
       }
     }
     for (let index = rectIndex; index < this.previewRegionRects.length; index += 1) {
@@ -10199,7 +10114,6 @@ export class GnumarusCanvasEngine {
       type: "fit",
       fit: record,
     });
-    this.pushRegionHistory(record.regions ?? []);
     this.markTextureViewsDirty(textureId);
     this.syncAllLayerRenders();
     this.refreshLayerStacking();
@@ -10249,13 +10163,7 @@ export class GnumarusCanvasEngine {
         before: { ...content.transform },
         after: shiftTransformForCrop(content.transform, beforeWidth, beforeHeight, box),
       }));
-    // Shift region boxes with the pixels (clamped to the new bounds);
-    // callers record them for undo (or roll them back with the pixels).
-    const regionChanges = this.shiftTextureRegions(textureId, box);
     if (!this.setTexturePixels(textureId, box.width, box.height, afterBuffer)) {
-      this.applyRegionForHistory(
-        regionChanges.map((change) => ({ id: change.id, snapshot: change.before === null ? null : { ...change.before } })),
-      );
       return null;
     }
     for (const record of transforms) {
@@ -10273,7 +10181,6 @@ export class GnumarusCanvasEngine {
       afterHeight: box.height,
       afterBuffer: afterBuffer.slice(),
       transforms,
-      regions: regionChanges,
     };
   }
 
@@ -10331,7 +10238,6 @@ export class GnumarusCanvasEngine {
       return { fitted: 0, unchanged };
     }
     this.pushHistory({ type: "fitBatch", fits: records });
-    this.pushRegionHistory(records.flatMap((record) => record.regions ?? []));
     this.refreshAfterBatchCrop(touched);
     return { fitted: records.length, unchanged };
   }
@@ -10405,7 +10311,6 @@ export class GnumarusCanvasEngine {
       return { cropped: 0, unchanged, outside };
     }
     this.pushHistory({ type: "fitBatch", fits: records });
-    this.pushRegionHistory(records.flatMap((record) => record.regions ?? []));
     this.refreshAfterBatchCrop(touched);
     return { cropped: records.length, unchanged, outside };
   }
@@ -15267,12 +15172,6 @@ export class GnumarusCanvasEngine {
             content.transform = { ...entry.before };
           }
         }
-        this.applyRegionForHistory(
-          (record.regions ?? []).map((change) => ({
-            id: change.id,
-            snapshot: change.before === null ? null : { ...change.before },
-          })),
-        );
       }
       floating.cx += left;
       floating.cy += top;
@@ -15288,7 +15187,6 @@ export class GnumarusCanvasEngine {
     this.clearTransformGestures();
     this.disposeFloatingPlane();
     this.pushHistory({ type: "fit", fit: record });
-    this.pushRegionHistory(record.regions ?? []);
     this.markTextureViewsDirty(tex.id);
     this.syncAllLayerRenders();
     this.refreshLayerStacking();
@@ -20788,16 +20686,12 @@ export class GnumarusCanvasEngine {
       }
       if (this.tool === "regions") {
         // Drag edges to resize a region, inside to move it, elsewhere to
-        // draw a new region on the active cell's texture.
+        // draw a new region on the current frame.
         if (event.button !== 0) {
           return;
         }
         if (this.denyEditsLocked()) {
           this.onNotice?.("edits-locked");
-          return;
-        }
-        const layer = this.activeLayer();
-        if (layer === null) {
           return;
         }
         const hit = this.hitRegion(event.clientX, event.clientY);
@@ -20806,29 +20700,29 @@ export class GnumarusCanvasEngine {
           if (region === undefined) {
             return;
           }
-          const point = this.layerImagePoint(hit.layer, event.clientX, event.clientY);
+          const point = this.frameImagePoint(event.clientX, event.clientY);
           if (point === null) {
             return;
           }
           this.regionGesture = {
             id: hit.id,
-            layerId: hit.layer.id,
             edge: hit.edge,
             orig: { ...region },
             downX: point.x,
             downY: point.y,
           };
         } else {
-          const textureId = this.activeCellTextureId();
-          if (textureId === null) {
-            this.onNotice?.("region-needs-texture");
-            return;
-          }
-          const start = this.clientToLayerImageFloat(event.clientX, event.clientY);
+          const start = this.clientToProject(event.clientX, event.clientY);
           if (start === null) {
             return;
           }
-          this.regionDraw = { textureId, layerId: layer.id, x0: start.x, y0: start.y, x1: start.x, y1: start.y };
+          this.regionDraw = {
+            frame: this.currentFrame,
+            x0: start.x + this.imageWidth / 2,
+            y0: start.y + this.imageHeight / 2,
+            x1: start.x + this.imageWidth / 2,
+            y1: start.y + this.imageHeight / 2,
+          };
         }
         this.lastMouseClient = { x: event.clientX, y: event.clientY };
         canvas.setPointerCapture(event.pointerId);
@@ -21665,7 +21559,7 @@ export class GnumarusCanvasEngine {
           const h = Math.abs(draw.y1 - draw.y0);
           if (Math.max(w, h) >= 1) {
             const created = this.createRegion(
-              draw.textureId,
+              draw.frame,
               Math.min(draw.x0, draw.x1),
               Math.min(draw.y0, draw.y1),
               Math.abs(draw.x1 - draw.x0),
