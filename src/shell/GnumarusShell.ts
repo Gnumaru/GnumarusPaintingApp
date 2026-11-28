@@ -5635,7 +5635,7 @@ export class GnumarusShell extends LitElement {
           >${tr("opt.preset")}
           <select id="brushPresetDialog" @change=${(): void => this.applyBrushPresetFromDialog("Dialog")}>
             ${[...BUILT_IN_BRUSH_PRESETS, ...this.brushPresets].map(
-              (preset) => html`<option value=${preset.name}>${displayBrushPresetName(preset, getActiveLocale())}</option>`,
+              (preset) => html`<option value=${preset.name} ?selected=${this.brushPresetName === preset.name}>${displayBrushPresetName(preset, getActiveLocale())}</option>`,
             )}
           </select>
         </label>
@@ -7318,7 +7318,7 @@ export class GnumarusShell extends LitElement {
                 <button data-testid="brush-reset${sfx}" aria-label=${tr("opt.resetPreset")} title=${tr("opt.resetPresetHint")} @click=${(): void => this.resetBrushPresetFromDialog(sfx)}>${tr("opt.resetPreset")}</button>
                 <select id="brushPreset${sfx}" .value=${this.brushPresetName} @change=${(): void => this.applyBrushPresetFromDialog(sfx)}>
                   ${[...BUILT_IN_BRUSH_PRESETS, ...this.brushPresets].map(
-                    (preset) => html`<option value=${preset.name}>${displayBrushPresetName(preset, getActiveLocale())}</option>`,
+                    (preset) => html`<option value=${preset.name} ?selected=${this.brushPresetName === preset.name}>${displayBrushPresetName(preset, getActiveLocale())}</option>`,
                   )}
                 </select>
                 <button data-testid="brush-presets${sfx}" aria-label=${tr("opt.presets")} title=${tr("opt.presetsHint")} @click=${(): void => this.openBrushPresetDialog()}>${tr("opt.presets")}</button>

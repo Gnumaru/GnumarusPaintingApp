@@ -53,3 +53,19 @@ test("brush preset reset works in the color-picker side panel @recent", async ({
   await expect(panel.locator("input#brushSizePanel")).toHaveValue("16");
   await page.keyboard.press("Escape");
 });
+
+test("brush preset selection survives tool switches @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  const options = page.locator('gnumarus-shell [aria-label="Brush options"]');
+  await options.locator("select#brushPreset").selectOption("Soft Round");
+  await expect(page.locator("gnumarus-shell")).toContainText("Preset: Soft Round");
+  // Switching to another tool destroys the bar selects; coming back must
+  // show the same preset instead of falling back to the first option.
+  await page.getByRole("button", { name: "Eyedropper", exact: true }).first().click();
+  await page.getByRole("button", { name: "Brush", exact: true }).first().click();
+  const reselected = page.locator('gnumarus-shell [aria-label="Brush options"] select#brushPreset');
+  await expect(reselected).toHaveValue("Soft Round");
+  await expect(page.locator("gnumarus-shell")).toContainText("Preset: Soft Round");
+});
