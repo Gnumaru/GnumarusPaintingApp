@@ -39,7 +39,9 @@ dropdown + highlight + scoped playback, Aseprite tag import) and delete
 with confirmation. A collapsible tag lane above the matrix shows one
 bracket per contiguous frame run (first run carries the name chip;
 clicking selects the animation), stacked in lanes, each animation with
-a random color editable in the manage dialog. The
+a random color editable in the manage dialog — where each row also edits
+the name (duplicates refused), the loop (dropdown) and the frame/duration
+sequence. The
 action palette offers frame/layer menus, arrows navigation and the
 matrix context menus for bulk delete, per-range duration and total
 duration (evenly split).

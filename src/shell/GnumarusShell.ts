@@ -478,9 +478,9 @@ import {
   assignTagLanes,
   animationRuns,
   countAnimationFrames,
-  describeNamedAnimation,
   nextAnimationStep,
   parseNamedAnimation,
+  serializeNamedAnimationFrames,
   GnumarusNamedAnimationError,
   type GnumarusAnimationLoop,
   type GnumarusNamedAnimation,
@@ -5718,7 +5718,7 @@ export class GnumarusShell extends LitElement {
         <ul class="animation-list" data-testid="animation-list">
           ${(this.engine?.getNamedAnimations() ?? []).map(
             (animation) => html`
-              <li>
+              <li data-testid="animation-row" data-animation=${animation.name}>
                 <input
                   type="color"
                   data-testid="animation-color"
@@ -5728,7 +5728,39 @@ export class GnumarusShell extends LitElement {
                   aria-label=${tr("dialog.animColor")}
                   @input=${(event: Event): void => this.onAnimationColorInput(animation.name, event)}
                 />
-                <span>${describeNamedAnimation(animation, { frame: tr("anim.frameOne"), frames: tr("anim.framesMany") })}</span>
+                <input
+                  type="text"
+                  data-testid="animation-name"
+                  data-animation=${animation.name}
+                  maxlength="64"
+                  .value=${animation.name}
+                  title=${tr("dialog.animNameEdit", { name: animation.name })}
+                  aria-label=${tr("dialog.animNameEdit", { name: animation.name })}
+                  @change=${(event: Event): void => this.onAnimationRename(animation.name, event)}
+                />
+                <select
+                  data-testid="animation-loop"
+                  data-animation=${animation.name}
+                  .value=${animation.loop}
+                  title=${tr("dialog.animLoopEdit", { name: animation.name })}
+                  aria-label=${tr("dialog.animLoopEdit", { name: animation.name })}
+                  @change=${(event: Event): void => this.onAnimationLoopInput(animation.name, event)}
+                >
+                  <option value="none">none</option>
+                  <option value="forward">forward</option>
+                  <option value="ping-pong">ping-pong</option>
+                  <option value="backward">backward</option>
+                  <option value="ping-pong-backward">ping-pong-backward</option>
+                </select>
+                <input
+                  type="text"
+                  data-testid="animation-frames"
+                  data-animation=${animation.name}
+                  .value=${serializeNamedAnimationFrames(animation.frames)}
+                  title=${tr("dialog.animFramesEdit", { name: animation.name })}
+                  aria-label=${tr("dialog.animFramesEdit", { name: animation.name })}
+                  @change=${(event: Event): void => this.onAnimationFramesInput(animation.name, event)}
+                />
                 <button
                   aria-label=${tr("dialog.deleteAnim") + ` ${animation.name}`}
                   title=${tr("dialog.deleteAnim") + ` ${animation.name}`}
@@ -18290,6 +18322,104 @@ export class GnumarusShell extends LitElement {
       this.refreshLayers();
       this.dirty = true;
     }
+  }
+
+  /** Rename an animation from its row input (empty/duplicate names toast and revert). */
+  private onAnimationRename(name: string, event: Event): void {
+    const input = event.target as HTMLInputElement | null;
+    if (this.engine === null || this.denyEditWhileLocked()) {
+      if (input !== null) {
+        input.value = name;
+      }
+      this.requestUpdate();
+      return;
+    }
+    const wanted = (input?.value ?? "").trim();
+    if (wanted === "") {
+      this.statusMessage = tr("dialog.animNameRequired");
+      this.showToast(tr("dialog.animNameRequired"));
+      if (input !== null) {
+        input.value = name;
+      }
+      this.requestUpdate();
+      return;
+    }
+    if (wanted !== name && this.engine.getNamedAnimations().some((entry) => entry.name === wanted)) {
+      this.statusMessage = tr("dialog.animExists", { name: wanted });
+      this.showToast(tr("dialog.animExists", { name: wanted }));
+      if (input !== null) {
+        input.value = name;
+      }
+      this.requestUpdate();
+      return;
+    }
+    if (wanted !== name) {
+      if (this.engine.renameNamedAnimation(name, wanted)) {
+        this.refreshLayers();
+        this.dirty = true;
+        return;
+      }
+    }
+    if (input !== null) {
+      input.value = name;
+    }
+    this.requestUpdate();
+  }
+
+  /** Change an animation's loop mode from its row dropdown. */
+  private onAnimationLoopInput(name: string, event: Event): void {
+    if (this.engine === null || this.denyEditWhileLocked()) {
+      this.requestUpdate();
+      return;
+    }
+    const value = (event.target as HTMLSelectElement | null)?.value ?? "";
+    const loop: GnumarusAnimationLoop =
+      value === "none" || value === "ping-pong" || value === "backward" || value === "ping-pong-backward"
+        ? value
+        : "forward";
+    if (this.engine.setNamedAnimationLoop(name, loop)) {
+      this.refreshLayers();
+      this.dirty = true;
+      return;
+    }
+    this.requestUpdate();
+  }
+
+  /** Replace an animation's frame sequence from its row input (validated like the add box). */
+  private onAnimationFramesInput(name: string, event: Event): void {
+    const input = event.target as HTMLInputElement | null;
+    if (this.engine === null || this.denyEditWhileLocked()) {
+      this.requestUpdate();
+      return;
+    }
+    const current = this.engine.getNamedAnimations().find((entry) => entry.name === name);
+    if (current === undefined) {
+      this.requestUpdate();
+      return;
+    }
+    const revert = (): void => {
+      if (input !== null) {
+        input.value = serializeNamedAnimationFrames(current.frames);
+      }
+      this.requestUpdate();
+    };
+    const raw = (input?.value ?? "").trim();
+    let frames;
+    try {
+      frames = parseNamedAnimation(`${name},${current.loop},${raw}`, this.engine.getFrameCount()).frames;
+    } catch (error) {
+      const message = error instanceof GnumarusNamedAnimationError ? error.message : tr("dialog.animInvalid");
+      this.statusMessage = message;
+      this.showToast(message);
+      revert();
+      return;
+    }
+    if (this.engine.setNamedAnimationFrames(name, frames)) {
+      this.refreshLayers();
+      this.dirty = true;
+      return;
+    }
+    revert();
   }
 
   private onSelectAnimation(event: Event): void {

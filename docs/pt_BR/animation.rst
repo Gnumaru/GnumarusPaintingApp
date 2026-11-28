@@ -41,7 +41,8 @@ e exclua com confirmação. Uma faixa colapsável de etiquetas acima da
 matriz mostra um colchete por sequência contínua de quadros (a primeira
 sequência leva o chip com o nome; clicar seleciona a animação),
 empilhados em fileiras, cada animação com uma cor aleatória editável no
-diálogo de gerenciamento.
+diálogo de gerenciamento — onde cada linha também edita o nome
+(duplicados recusados), o loop (lista) e a sequência de quadros/durações.
 A paleta oferece menus de quadro/camada, navegação por setas e menus
 de contexto para excluir em massa, duração por intervalo e duração
 total (dividida igualmente).

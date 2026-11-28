@@ -246,13 +246,12 @@ export function parseNamedAnimation(
 }
 
 /**
- * Serialize back to the definition-string format, collapsing consecutive
- * frames with equal durations into ranges.
+ * Serialize only the frame list of a definition string (ranges collapse
+ * like the full form, per-frame `:s` durations kept).
  */
-export function serializeNamedAnimation(animation: GnumarusNamedAnimation): string {
+export function serializeNamedAnimationFrames(frames: readonly GnumarusNamedAnimationFrame[]): string {
   const items: string[] = [];
   let index = 0;
-  const frames = animation.frames;
   while (index < frames.length) {
     const start = frames[index];
     if (start === undefined) {
@@ -277,7 +276,15 @@ export function serializeNamedAnimation(animation: GnumarusNamedAnimation): stri
     items.push(item);
     index = end + 1;
   }
-  return `${animation.name},${animation.loop},${items.join(",")}`;
+  return items.join(",");
+}
+
+/**
+ * Serialize back to the definition-string format, collapsing consecutive
+ * frames with equal durations into ranges.
+ */
+export function serializeNamedAnimation(animation: GnumarusNamedAnimation): string {
+  return `${animation.name},${animation.loop},${serializeNamedAnimationFrames(animation.frames)}`;
 }
 
 /**

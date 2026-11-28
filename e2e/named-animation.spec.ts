@@ -154,7 +154,9 @@ test("named animations reject bad definitions and list valid ones", async ({ pag
   await dialog.locator("input#animationInput").fill("walk,forward,1,2");
   await dialog.getByRole("button", { name: "Add", exact: true }).click();
   await expect(page.locator("gnumarus-shell")).toContainText("Animation walk added (2 frames)");
-  await expect(dialog.locator('[data-testid="animation-list"]')).toContainText('"walk": forward, 2 frames: 1,2');
+  await expect(dialog.locator('[data-testid="animation-name"][data-animation="walk"]')).toHaveValue("walk");
+  await expect(dialog.locator('[data-testid="animation-loop"][data-animation="walk"]')).toHaveValue("forward");
+  await expect(dialog.locator('[data-testid="animation-frames"][data-animation="walk"]')).toHaveValue("1-2");
   await expect(page.locator('gnumarus-shell [data-testid="animation-select"]')).toContainText("walk");
   await dialog.locator("input#animationInput").fill("walk,none,3");
   await dialog.getByRole("button", { name: "Add", exact: true }).click();
@@ -169,7 +171,7 @@ test("animation delete asks for confirmation", async ({ page }) => {
   await addFrames(page, 1);
   await addAnimation(page, "walk,forward,1,2");
   const dialog = await animationDialog(page);
-  const listItem = dialog.locator("li", { hasText: '"walk"' });
+  const listItem = dialog.locator('[data-testid="animation-row"][data-animation="walk"]');
   await expect(listItem).toBeVisible();
   await listItem.getByRole("button", { name: 'Delete animation walk' }).click();
   const confirm = page.locator("gnumarus-shell dialog#animationDeleteDialog");
@@ -177,12 +179,12 @@ test("animation delete asks for confirmation", async ({ page }) => {
   await expect(confirm).toContainText("Are you sure");
   await confirm.getByRole("button", { name: "No", exact: true }).click();
   await expect(confirm).toBeHidden();
-  await expect(dialog.locator('[data-testid="animation-list"]')).toContainText('"walk"');
+  await expect(dialog.locator('[data-testid="animation-row"][data-animation="walk"]')).toBeVisible();
   await listItem.getByRole("button", { name: 'Delete animation walk' }).click();
   await expect(confirm).toBeVisible();
   await confirm.getByRole("button", { name: "Yes", exact: true }).click();
   await expect(confirm).toBeHidden();
-  await expect(dialog.locator('[data-testid="animation-list"]')).not.toContainText('"walk"');
+  await expect(dialog.locator('[data-testid="animation-row"][data-animation="walk"]')).toHaveCount(0);
   await expect(page.locator("gnumarus-shell")).toContainText("Animation walk deleted");
 });
 
@@ -337,4 +339,36 @@ test("switching animation while stopped does not start playback", async ({ page 
   await page.locator('gnumarus-shell [data-testid="animation-select"]').selectOption("run");
   await expect(page.locator("gnumarus-shell")).toContainText("Animation run selected");
   await expect(matrix.getByRole("button", { name: "Play animation", exact: true })).toBeVisible();
+});
+
+test("animation rows edit name, loop and frames with validation @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await addFrames(page, 3);
+  await addAnimation(page, "walk,forward,1,2");
+  await addAnimation(page, "jump,forward,3,4");
+  const dialog = await animationDialog(page);
+  const name = dialog.locator('[data-testid="animation-name"][data-animation="walk"]');
+  const loop = dialog.locator('[data-testid="animation-loop"][data-animation="walk"]');
+  // Rename applies live to the matrix dropdown.
+  await name.fill("stroll");
+  await name.press("Enter");
+  await expect(dialog.locator('[data-testid="animation-name"][data-animation="stroll"]')).toHaveValue("stroll");
+  await expect(page.locator("gnumarus-shell")).toContainText("stroll");
+  // Duplicate names are refused with a toast and revert.
+  await dialog.locator('[data-testid="animation-name"][data-animation="stroll"]').fill("jump");
+  await dialog.locator('[data-testid="animation-name"][data-animation="stroll"]').press("Enter");
+  await expect(page.locator("gnumarus-shell")).toContainText("already exists");
+  await expect(dialog.locator('[data-testid="animation-name"][data-animation="stroll"]')).toHaveValue("stroll");
+  // Loop switches via dropdown.
+  await dialog.locator('[data-testid="animation-loop"][data-animation="stroll"]').selectOption("ping-pong");
+  await expect(dialog.locator('[data-testid="animation-loop"][data-animation="stroll"]')).toHaveValue("ping-pong");
+  // Frames edit with per-frame durations; bad strings toast and revert.
+  await dialog.locator('[data-testid="animation-frames"][data-animation="stroll"]').fill("1,3:0.5");
+  await dialog.locator('[data-testid="animation-frames"][data-animation="stroll"]').press("Enter");
+  await expect(dialog.locator('[data-testid="animation-frames"][data-animation="stroll"]')).toHaveValue("1,3:0.5");
+  await dialog.locator('[data-testid="animation-frames"][data-animation="stroll"]').fill("nope");
+  await dialog.locator('[data-testid="animation-frames"][data-animation="stroll"]').press("Enter");
+  await expect(dialog.locator('[data-testid="animation-frames"][data-animation="stroll"]')).toHaveValue("1,3:0.5");
+  await expect(loop).toBeHidden();
 });

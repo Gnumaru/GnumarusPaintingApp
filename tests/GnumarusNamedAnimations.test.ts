@@ -13,6 +13,7 @@ import {
   randomAnimationColor,
   resolveExportSequence,
   serializeNamedAnimation,
+  serializeNamedAnimationFrames,
   GnumarusNamedAnimationError,
   type GnumarusNamedAnimation,
 } from "../src/animation/GnumarusNamedAnimations";
@@ -134,6 +135,14 @@ describe("GnumarusNamedAnimations", () => {
       ...single,
       color: expect.any(String),
     });
+  });
+
+  it("serializes only the frame list for row editing", () => {
+    expect(serializeNamedAnimationFrames(parseNamedAnimation("walk,forward,1:0.4,2-4,7,1", 7).frames)).toBe(
+      "1:0.4,2-4,7,1",
+    );
+    expect(serializeNamedAnimationFrames([])).toBe("");
+    expect(serializeNamedAnimationFrames([{ frame: 0, duration: 0.2 }])).toBe("1:0.2");
   });
 
   it("steps forward and stops a none animation at the end", () => {

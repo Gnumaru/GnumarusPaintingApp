@@ -339,7 +339,9 @@ import {
   mapNamedAnimationFrames,
   normalizeAnimationColor,
   randomAnimationColor,
+  type GnumarusAnimationLoop,
   type GnumarusNamedAnimation,
+  type GnumarusNamedAnimationFrame,
 } from "../animation/GnumarusNamedAnimations";
 import {
   DEFAULT_BACKGROUND_SETTINGS,
@@ -3365,6 +3367,69 @@ export class GnumarusCanvasEngine {
     if (this.activeAnimationName === name) {
       this.activeAnimationName = null;
     }
+    return true;
+  }
+
+  /** Rename a named animation; empty and duplicate names are rejected. */
+  renameNamedAnimation(name: string, newName: string): boolean {
+    if (this.denyEditsLocked()) {
+      return false;
+    }
+    const wanted = newName.trim().slice(0, 64);
+    if (wanted === "") {
+      return false;
+    }
+    const entry = this.namedAnimations.find((item) => item.name === name);
+    if (entry === undefined) {
+      return false;
+    }
+    if (wanted !== name && this.namedAnimations.some((item) => item.name === wanted)) {
+      return false;
+    }
+    entry.name = wanted;
+    if (this.activeAnimationName === name) {
+      this.activeAnimationName = wanted;
+    }
+    return true;
+  }
+
+  /** Change a named animation's loop mode. */
+  setNamedAnimationLoop(name: string, loop: GnumarusAnimationLoop): boolean {
+    if (this.denyEditsLocked()) {
+      return false;
+    }
+    if (!GNUMARUS_ANIMATION_LOOPS.includes(loop)) {
+      return false;
+    }
+    const entry = this.namedAnimations.find((item) => item.name === name);
+    if (entry === undefined) {
+      return false;
+    }
+    entry.loop = loop;
+    return true;
+  }
+
+  /** Replace a named animation's frame sequence (validated frame indices). */
+  setNamedAnimationFrames(name: string, frames: GnumarusNamedAnimationFrame[]): boolean {
+    if (this.denyEditsLocked()) {
+      return false;
+    }
+    if (!Array.isArray(frames)) {
+      return false;
+    }
+    for (const entry of frames) {
+      if (!Number.isInteger(entry.frame) || entry.frame < 0 || entry.frame >= this.frameCount) {
+        return false;
+      }
+      if (entry.duration !== null && (typeof entry.duration !== "number" || !Number.isFinite(entry.duration))) {
+        return false;
+      }
+    }
+    const target = this.namedAnimations.find((item) => item.name === name);
+    if (target === undefined) {
+      return false;
+    }
+    target.frames = frames.map((entry) => ({ frame: entry.frame, duration: entry.duration }));
     return true;
   }
 
