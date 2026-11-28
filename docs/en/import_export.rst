@@ -36,7 +36,8 @@ else the project default),
 a ``regions`` section with one same-shaped entry per exported region
 name, and the selected animations'
 frame order plus per-frame seconds (animation value, else the frame's
-own, else the project default) are written into that directory. The
+own, else the project default) and the source loop mode (`source_loop`)
+are written into that directory. The
 **Trim** dropdown (default none, hidden for individual frames) removes
 transparent pixels before arranging: uniform crops every frame to the
 smallest box holding all frames (same size and offsets for all),

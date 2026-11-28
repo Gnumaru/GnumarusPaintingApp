@@ -13,13 +13,15 @@ extends Node
 ##                         "ox": 0, "oy": 0, "rotated": false,
 ##                         "frame_time": 0.25 } },
 ##     "regions": { "Head": { ...same shape, no frame_time... } },
-##     "animations": { "walk": { "name": "walk",
+##     "animations": { "walk": { "name": "walk", "source_loop": "ping-pong",
 ##                               "frames": [ { "frame": 1, "secs": 0.25 } ] } }
 ##   }
 ## `frame` values inside `animations` are 1-based project frame numbers and
 ## index the `frames` section; `secs` already resolves the
-## animation > frame > project-default priority. `regions` entries are not
-## imported as animations (they hold no timing).
+## animation > frame > project-default priority. `source_loop` names the
+## source loop mode but is only read as loop-vs-once ("none" plays once,
+## anything else loops — the list is already unwound). `regions` entries
+## are not imported as animations (they hold no timing).
 ##
 ## How it works: one value track per animation on `<sprite>:texture` with
 ## discrete AtlasTexture keys (region = frame rect), key times accumulated
@@ -40,7 +42,6 @@ extends Node
 @export var m_postfix: String = '_gnumarus'
 @export var m_clean_matching_animations: bool = true ## if true, remove animations matching prefix/postfix before importing
 @export var m_wipe_all_animations: bool = false ## if true, remove every animation (except RESET) from the default library before importing
-@export var m_default_loop: bool = true ## loop mode for every imported animation (the sidecar carries no loop info)
 @export var m_autoplay_animation: String = '' ## animation name (without prefix/postfix) to set as autoplay when non-empty
 
 
@@ -152,7 +153,11 @@ func execute() -> int:
 			v_total_time += float(i_key.get('secs', v_default_secs))
 		if v_keys.size() <= 1:
 			v_total_time = 0.1 # single keys need visible length, like keyframes on a reset track
-		_print('import anim "%s": %s frames, %s total secs' % [v_name, v_keys.size(), v_total_time])
+		## `source_loop` is only read as loop-vs-once: "none" plays once,
+		## anything else (or a missing key in older sidecars) loops. The
+		## exported list is already unwound, so the exact kind is unneeded.
+		var v_loops: bool = str(v_entry.get('source_loop', '')) != 'none'
+		_print('import anim "%s": %s frames, %s total secs%s' % [v_name, v_keys.size(), v_total_time, '' if v_loops else ' (no loop)'])
 
 		var v_animation: Animation
 		if v_animator.has_animation(v_name):
@@ -168,7 +173,7 @@ func execute() -> int:
 			v_animation.remove_track(v_track_idx) # removing the old track is easier
 		v_track_idx = v_animation.add_track(Animation.TrackType.TYPE_VALUE, v_animation.get_track_count())
 		v_animation.track_set_path(v_track_idx, v_track_path)
-		v_animation.loop_mode = Animation.LOOP_LINEAR if m_default_loop else Animation.LOOP_NONE
+		v_animation.loop_mode = Animation.LOOP_LINEAR if v_loops else Animation.LOOP_NONE
 		v_animation.value_track_set_update_mode(v_track_idx, Animation.UpdateMode.UPDATE_DISCRETE)
 		v_animation.track_set_interpolation_type(v_track_idx, Animation.InterpolationType.INTERPOLATION_NEAREST)
 		v_animation.length = v_total_time

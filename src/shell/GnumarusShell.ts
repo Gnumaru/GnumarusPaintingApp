@@ -482,6 +482,7 @@ import {
   nextAnimationStep,
   parseNamedAnimation,
   GnumarusNamedAnimationError,
+  type GnumarusAnimationLoop,
   type GnumarusNamedAnimation,
 } from "../animation/GnumarusNamedAnimations";
 import {
@@ -19531,13 +19532,14 @@ export class GnumarusShell extends LitElement {
         }
       }
     }
-    const animations: Array<{ name: string; sequence: Array<{ frame: number; secs: number }> }> = [];
+    const animations: Array<{ name: string; loop: GnumarusAnimationLoop; sequence: Array<{ frame: number; secs: number }> }> = [];
     for (const animation of engine.getNamedAnimations()) {
       if (skipAnimations === true || !names.has(animation.name)) {
         continue;
       }
       animations.push({
         name: animation.name,
+        loop: animation.loop,
         sequence: resolveExportSequence(animation).map((entry) => ({
           frame: entry.frame,
           secs: entry.duration ?? engine.getEffectiveFrameDuration(entry.frame),

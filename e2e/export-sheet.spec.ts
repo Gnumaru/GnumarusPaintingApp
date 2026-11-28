@@ -164,7 +164,7 @@ test("checked animation data saves the sheet plus a JSON sidecar", async ({ page
     texture: { w: number; h: number };
     frames: Record<string, { x: number; y: number; w: number; h: number; ox: number; oy: number; frame_time: number }>;
     regions: Record<string, { x: number; y: number; w: number; h: number; ox: number; oy: number; rotated: boolean }>;
-    animations: Record<string, { name: string; frames: Array<{ frame: number; secs: number }> }>;
+    animations: Record<string, { name: string; source_loop: string; frames: Array<{ frame: number; secs: number }> }>;
   };
   expect(sidecar.texture).toEqual({ w: 192, h: 64 });
   expect(sidecar.default_frame_time).toBe(0.25);
@@ -176,6 +176,7 @@ test("checked animation data saves the sheet plus a JSON sidecar", async ({ page
   expect(sidecar.regions).toEqual({});
   expect(sidecar.animations.walk).toEqual({
     name: "walk",
+    source_loop: "none",
     frames: [
       { frame: 1, secs: 0.25 },
       { frame: 2, secs: 0.5 },
@@ -313,7 +314,7 @@ type SheetSidecar = {
   texture: { w: number; h: number };
   frames: Record<string, { x: number; y: number; w: number; h: number; ox: number; oy: number; rotated: boolean; frame_time?: number }>;
   regions: Record<string, { x: number; y: number; w: number; h: number; ox: number; oy: number; rotated: boolean }>;
-  animations: Record<string, { name: string; frames: Array<{ frame: number; secs: number }> }>;
+  animations: Record<string, { name: string; source_loop?: string; frames: Array<{ frame: number; secs: number }> }>;
 };
 
 function parseSidecar(written: Record<string, number[]>, name: string): SheetSidecar {
