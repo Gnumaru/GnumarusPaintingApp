@@ -207,6 +207,9 @@ export interface GnumarusSheetAnimationSource {
   sequence: Array<{ frame: number; secs: number }>;
 }
 
+/** Per-frame explicit durations in seconds, keyed by sidecar section key. */
+export type GnumarusSheetFrameTimes = Readonly<Record<string, number>>;
+
 /** Serializable spritesheet sidecar: texture size, frame rects, animations. */
 export interface GnumarusSheetFrameData {
   x: number;
@@ -218,9 +221,16 @@ export interface GnumarusSheetFrameData {
   oy: number;
   /** True when the crop was rotated 90 degrees clockwise into the texture. */
   rotated: boolean;
+  /**
+   * Effective frame duration in seconds (own per-frame value, else the
+   * project default). Only set on `frames` entries; regions carry none.
+   */
+  frame_time?: number;
 }
 
 export interface GnumarusSheetAnimationData {
+  /** Project default frame duration in seconds (every timing fallback). */
+  default_frame_time: number;
   texture: { w: number; h: number };
   /**
    * 1-based project frame number to rect in texture pixels (`frames`);
@@ -248,7 +258,10 @@ export interface GnumarusSheetSlotRef {
  * Frame rects use first occurrence wins when a frame repeats; per-animation
  * frame numbers are 1-based in playback order with per-position durations.
  * `offsets` carries the crop offset per resolved key and defaults to
- * { ox: 0, oy: 0 } everywhere (no trim).
+ * { ox: 0, oy: 0 } everywhere (no trim). `defaultFrameTime` lands on the
+ * root as `default_frame_time`; every `frames` entry carries `frame_time`
+ * (`frameTimes[key]` when the frame has its own duration, else the
+ * project default). Regions carry no timing.
  */
 export function buildSheetAnimationData(input: {
   sheetWidth: number;
@@ -259,11 +272,16 @@ export function buildSheetAnimationData(input: {
   animations: GnumarusSheetAnimationSource[];
   offsets?: Readonly<Record<string, { ox: number; oy: number }>>;
   resolve?: (slot: number) => GnumarusSheetSlotRef;
+  defaultFrameTime: number;
+  frameTimes?: GnumarusSheetFrameTimes;
 }): GnumarusSheetAnimationData {
   const fw = Math.floor(input.frameWidth);
   const fh = Math.floor(input.frameHeight);
   if (!Number.isInteger(fw) || !Number.isInteger(fh) || fw < 1 || fh < 1) {
     throw new Error(`Invalid spritesheet frame size ${input.frameWidth}x${input.frameHeight}.`);
+  }
+  if (!Number.isFinite(input.defaultFrameTime)) {
+    throw new Error(`Invalid spritesheet default frame time ${input.defaultFrameTime}.`);
   }
   const resolve = input.resolve ?? ((slot: number): GnumarusSheetSlotRef => ({ section: "frames", key: String(slot + 1) }));
   const frames: Record<string, GnumarusSheetFrameData> = {};
@@ -282,6 +300,9 @@ export function buildSheetAnimationData(input: {
         oy: offset?.oy ?? 0,
         rotated: false,
       };
+      if (ref.section === "frames") {
+        target[ref.key].frame_time = input.frameTimes?.[ref.key] ?? input.defaultFrameTime;
+      }
     }
   }
   const animations: GnumarusSheetAnimationData["animations"] = {};
@@ -292,6 +313,7 @@ export function buildSheetAnimationData(input: {
     };
   }
   return {
+    default_frame_time: input.defaultFrameTime,
     texture: { w: input.sheetWidth, h: input.sheetHeight },
     frames,
     regions,
@@ -968,6 +990,9 @@ export interface GnumarusSheetPackedPlacement {
  * whether its crop was rotated 90 degrees clockwise into the texture.
  * `resolve` maps each placement slot to its section and key (default:
  * every slot is a 1-based frame); region placements land in `regions`.
+ * `defaultFrameTime` lands on the root as `default_frame_time`; every
+ * `frames` entry carries `frame_time` (`frameTimes[key]` when the frame
+ * has its own duration, else the project default). Regions carry none.
  */
 export function buildPackedSheetAnimationData(input: {
   sheetWidth: number;
@@ -975,11 +1000,16 @@ export function buildPackedSheetAnimationData(input: {
   placements: GnumarusSheetPackedPlacement[];
   animations: GnumarusSheetAnimationSource[];
   resolve?: (slot: number) => GnumarusSheetSlotRef;
+  defaultFrameTime: number;
+  frameTimes?: GnumarusSheetFrameTimes;
 }): GnumarusSheetAnimationData {
   const width = Math.floor(input.sheetWidth);
   const height = Math.floor(input.sheetHeight);
   if (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1) {
     throw new Error(`Invalid packed spritesheet size ${input.sheetWidth}x${input.sheetHeight}.`);
+  }
+  if (!Number.isFinite(input.defaultFrameTime)) {
+    throw new Error(`Invalid packed spritesheet default frame time ${input.defaultFrameTime}.`);
   }
   const resolve = input.resolve ?? ((slot: number): GnumarusSheetSlotRef => ({ section: "frames", key: String(slot + 1) }));
   const frames: Record<string, GnumarusSheetFrameData> = {};
@@ -997,6 +1027,9 @@ export function buildPackedSheetAnimationData(input: {
         oy: placement.oy,
         rotated: placement.rotated,
       };
+      if (ref.section === "frames") {
+        target[ref.key].frame_time = input.frameTimes?.[ref.key] ?? input.defaultFrameTime;
+      }
     }
   }
   const animations: GnumarusSheetAnimationData["animations"] = {};
@@ -1007,6 +1040,7 @@ export function buildPackedSheetAnimationData(input: {
     };
   }
   return {
+    default_frame_time: input.defaultFrameTime,
     texture: { w: width, h: height },
     frames,
     regions,

@@ -28,11 +28,15 @@ wide packs, down for tall ones). Tick **Export animation data** (on by
 default, hidden for individual frames) to save a JSON sidecar next to
 the sheet: after a file-name prompt (defaulting to the project name)
 and a directory pick, the sheet texture and a same-named ``.json``
-with the texture size, per-frame rects (including the ``ox``/``oy``
-crop offset of each frame relative to the full frame's top-left corner),
+with the texture size, the project default frame time
+(``default_frame_time``), per-frame rects (including the ``ox``/``oy``
+crop offset of each frame relative to the full frame's top-left corner
+and its effective duration in ``frame_time`` — the frame's own duration,
+else the project default),
 a ``regions`` section with one same-shaped entry per exported region
 name, and the selected animations'
-frame order plus per-frame seconds are written into that directory. The
+frame order plus per-frame seconds (animation value, else the frame's
+own, else the project default) are written into that directory. The
 **Trim** dropdown (default none, hidden for individual frames) removes
 transparent pixels before arranging: uniform crops every frame to the
 smallest box holding all frames (same size and offsets for all),

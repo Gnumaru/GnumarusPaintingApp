@@ -160,16 +160,18 @@ test("checked animation data saves the sheet plus a JSON sidecar", async ({ page
   const written = await project.writtenBlobs();
   expect(Object.keys(written).sort()).toEqual(["my-sheet.json", "my-sheet.png"]);
   const sidecar = JSON.parse(new TextDecoder().decode(new Uint8Array(written["my-sheet.json"] ?? []))) as {
+    default_frame_time: number;
     texture: { w: number; h: number };
-    frames: Record<string, { x: number; y: number; w: number; h: number; ox: number; oy: number }>;
+    frames: Record<string, { x: number; y: number; w: number; h: number; ox: number; oy: number; frame_time: number }>;
     regions: Record<string, { x: number; y: number; w: number; h: number; ox: number; oy: number; rotated: boolean }>;
     animations: Record<string, { name: string; frames: Array<{ frame: number; secs: number }> }>;
   };
   expect(sidecar.texture).toEqual({ w: 192, h: 64 });
+  expect(sidecar.default_frame_time).toBe(0.25);
   expect(sidecar.frames).toEqual({
-    "1": { x: 0, y: 0, w: 64, h: 64, ox: 0, oy: 0, rotated: false },
-    "2": { x: 64, y: 0, w: 64, h: 64, ox: 0, oy: 0, rotated: false },
-    "3": { x: 128, y: 0, w: 64, h: 64, ox: 0, oy: 0, rotated: false },
+    "1": { x: 0, y: 0, w: 64, h: 64, ox: 0, oy: 0, rotated: false, frame_time: 0.25 },
+    "2": { x: 64, y: 0, w: 64, h: 64, ox: 0, oy: 0, rotated: false, frame_time: 0.5 },
+    "3": { x: 128, y: 0, w: 64, h: 64, ox: 0, oy: 0, rotated: false, frame_time: 0.25 },
   });
   expect(sidecar.regions).toEqual({});
   expect(sidecar.animations.walk).toEqual({
@@ -302,8 +304,9 @@ test("dismissing the sheet name prompt cancels without writing", async ({ page }
 });
 
 type SheetSidecar = {
+  default_frame_time: number;
   texture: { w: number; h: number };
-  frames: Record<string, { x: number; y: number; w: number; h: number; ox: number; oy: number; rotated: boolean }>;
+  frames: Record<string, { x: number; y: number; w: number; h: number; ox: number; oy: number; rotated: boolean; frame_time?: number }>;
   regions: Record<string, { x: number; y: number; w: number; h: number; ox: number; oy: number; rotated: boolean }>;
   animations: Record<string, { name: string; frames: Array<{ frame: number; secs: number }> }>;
 };

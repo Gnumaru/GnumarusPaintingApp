@@ -32,11 +32,15 @@ animação** (marcado por padrão, oculto em quadros individuais) para
 salvar um JSON auxiliar junto da folha: após informar o nome do
 arquivo (padrão é o nome do projeto) e escolher um diretório, a
 textura da folha e um ``.json`` de mesmo nome com o tamanho da
-textura, os retângulos dos quadros (incluindo o deslocamento de corte
+textura, o tempo padrão dos quadros do projeto
+(``default_frame_time``), os retângulos dos quadros (incluindo o deslocamento de corte
 ``ox``/``oy`` de cada quadro em relação ao canto superior esquerdo do
-quadro inteiro), uma seção ``regions`` com uma entrada de mesmo formato
+quadro inteiro e sua duração efetiva em ``frame_time`` — a duração própria
+do quadro, senão o padrão do projeto),
+uma seção ``regions`` com uma entrada de mesmo formato
 por nome de região exportada, e a ordem dos quadros mais os
-segundos por quadro das animações selecionadas são gravados nesse
+segundos por quadro das animações selecionadas (valor da animação,
+senão o do próprio quadro, senão o padrão do projeto) são gravados nesse
 diretório. O menu **Aparar** (padrão nenhum, oculto em quadros
 individuais) remove os pixels transparentes antes de organizar:
 uniforme corta todos os quadros na menor caixa que contém todos eles

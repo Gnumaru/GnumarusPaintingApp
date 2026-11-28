@@ -19471,6 +19471,17 @@ export class GnumarusShell extends LitElement {
         })),
       });
     }
+    // Sidecar timing: project default on the root, per-frame overrides by
+    // 1-based sidecar key (frames without their own copy the default), and
+    // per-animation `secs` already resolved as animation > frame > default.
+    const defaultFrameTime = engine.getDefaultFrameDuration();
+    const frameTimes: Record<string, number> = {};
+    for (let frame = 0; frame < engine.getFrameCount(); frame += 1) {
+      const own = engine.getFrameDuration(frame);
+      if (own !== null) {
+        frameTimes[String(frame + 1)] = own;
+      }
+    }
     const data = packed !== undefined
       ? buildPackedSheetAnimationData({
         sheetWidth,
@@ -19478,6 +19489,8 @@ export class GnumarusShell extends LitElement {
         placements: packed,
         animations,
         resolve,
+        defaultFrameTime,
+        frameTimes,
       })
       : buildSheetAnimationData({
         sheetWidth,
@@ -19488,6 +19501,8 @@ export class GnumarusShell extends LitElement {
         animations,
         offsets,
         resolve,
+        defaultFrameTime,
+        frameTimes,
       });
     const textureName = `${stem}.${ext}`;
     const jsonName = `${stem}.json`;
