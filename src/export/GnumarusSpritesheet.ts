@@ -1047,3 +1047,34 @@ export function buildPackedSheetAnimationData(input: {
     animations,
   };
 }
+
+/* ------------------------------------------------------------------ */
+/* Debug corners (frame orientation/placement check).                  */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Paint one solid corner pixel per frame corner (mutates `pixels`):
+ * top-left blue, top-right red, bottom-left green, bottom-right yellow
+ * (opaque, overwriting whatever was there). Paint before packing or
+ * rotation so packed/rotated frames carry their corners along; on
+ * degenerate sizes overlapping corners resolve in that same order
+ * (bottom-right wins the 1x1 tie).
+ */
+export function paintSheetDebugCorners(pixels: Uint8ClampedArray, width: number, height: number): void {
+  const w = Math.floor(width);
+  const h = Math.floor(height);
+  if (!Number.isInteger(w) || !Number.isInteger(h) || w < 1 || h < 1 || pixels.length !== w * h * 4) {
+    throw new Error(`Invalid spritesheet pixels for debug corners: ${width}x${height}.`);
+  }
+  const set = (x: number, y: number, r: number, g: number, b: number): void => {
+    const at = (y * w + x) * 4;
+    pixels[at] = r;
+    pixels[at + 1] = g;
+    pixels[at + 2] = b;
+    pixels[at + 3] = 255;
+  };
+  set(0, 0, 0, 0, 255);
+  set(w - 1, 0, 255, 0, 0);
+  set(0, h - 1, 0, 255, 0);
+  set(w - 1, h - 1, 255, 255, 0);
+}

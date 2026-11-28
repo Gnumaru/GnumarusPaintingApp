@@ -10,6 +10,7 @@ import {
   GNUMARUS_SHEET_LAYOUTS,
   packSheetRects,
   padSheetPixels,
+  paintSheetDebugCorners,
   rotatePixels90CW,
   uniformCropBox,
   type GnumarusSheetCell,
@@ -787,5 +788,51 @@ describe("GnumarusSpritesheetFrameTimes", () => {
     expect(() =>
       buildPackedSheetAnimationData({ sheetWidth: 16, sheetHeight: 16, placements: [], animations: [], defaultFrameTime: Number.POSITIVE_INFINITY }),
     ).toThrow(/default frame time/);
+  });
+});
+
+describe("GnumarusSheetDebugCorners", () => {
+  it("paints one solid corner pixel per corner", () => {
+    const pixels = new Uint8ClampedArray(4 * 3 * 4);
+    paintSheetDebugCorners(pixels, 4, 3);
+    const at = (x: number, y: number): number[] => Array.from(pixels.slice((y * 4 + x) * 4, (y * 4 + x) * 4 + 4));
+    expect(at(0, 0)).toEqual([0, 0, 255, 255]);
+    expect(at(3, 0)).toEqual([255, 0, 0, 255]);
+    expect(at(0, 2)).toEqual([0, 255, 0, 255]);
+    expect(at(3, 2)).toEqual([255, 255, 0, 255]);
+    // Interior pixels stay untouched (transparent here).
+    expect(at(1, 1)).toEqual([0, 0, 0, 0]);
+  });
+
+  it("resolves overlaps in paint order on degenerate sizes", () => {
+    const single = new Uint8ClampedArray(4);
+    paintSheetDebugCorners(single, 1, 1);
+    expect(Array.from(single)).toEqual([255, 255, 0, 255]);
+    const wide = new Uint8ClampedArray(2 * 1 * 4);
+    paintSheetDebugCorners(wide, 2, 1);
+    const left = Array.from(wide.slice(0, 4));
+    const right = Array.from(wide.slice(4, 8));
+    expect(left).toEqual([0, 255, 0, 255]);
+    expect(right).toEqual([255, 255, 0, 255]);
+  });
+
+  it("corners rotate along with the frame", () => {
+    const pixels = new Uint8ClampedArray(4 * 2 * 4);
+    paintSheetDebugCorners(pixels, 4, 2);
+    const turned = rotatePixels90CW(pixels, 4, 2);
+    expect(turned.width).toBe(2);
+    expect(turned.height).toBe(4);
+    const at = (x: number, y: number): number[] =>
+      Array.from(turned.pixels.slice((y * turned.width + x) * 4, (y * turned.width + x) * 4 + 4));
+    // 90 CW: old TL->TR, TR->BR, BL->TL, BR->BL.
+    expect(at(1, 0)).toEqual([0, 0, 255, 255]);
+    expect(at(1, 3)).toEqual([255, 0, 0, 255]);
+    expect(at(0, 0)).toEqual([0, 255, 0, 255]);
+    expect(at(0, 3)).toEqual([255, 255, 0, 255]);
+  });
+
+  it("rejects invalid buffers", () => {
+    expect(() => paintSheetDebugCorners(new Uint8ClampedArray(4), 0, 1)).toThrow(/debug corners/);
+    expect(() => paintSheetDebugCorners(new Uint8ClampedArray(4), 2, 1)).toThrow(/debug corners/);
   });
 });

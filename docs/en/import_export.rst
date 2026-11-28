@@ -46,7 +46,17 @@ offset). With individual trim, **Allow rotation** (on by default) also
 lets the packer turn non-square crops 90 degrees clockwise for an even
 smaller texture; rotated frames are flagged with ``"rotated": true`` in
 the JSON (``w``/``h`` are the on-texture dimensions), so readers must
-turn them back counter-clockwise.
+turn them back counter-clockwise. **Debug corners** (off by default)
+paints one solid corner pixel per exported frame — top-right red,
+bottom-left green, top-left blue, bottom-right yellow — so frame
+placement and orientation can be checked at a glance; packed or rotated
+frames carry their corners along.
+A Godot 4 importer tool script
+(``godot/ToolGnumarusPaintAnimationPlayerImporterTool.gd``) builds
+``AnimationPlayer`` animations from the sidecar: one discrete
+``AtlasTexture`` track per animation on the sprite's ``texture``
+property, key times from ``secs``, with prefix/postfix renaming,
+optional loop, autoplay, cleanup and animation-name enum generation.
 Fit-all-textures and crop-all-cells batch jobs
 normalize the project first; reload-all-textures restores files edited
 externally, skipping new textures (undoable).

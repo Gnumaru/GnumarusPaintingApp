@@ -328,6 +328,7 @@ import {
   GNUMARUS_SHEET_TRIMS,
   packSheetRects,
   padSheetPixels,
+  paintSheetDebugCorners,
   uniformCropBox,
   type GnumarusSheetLayout,
   type GnumarusSheetPackedPlacement,
@@ -2485,6 +2486,7 @@ export class GnumarusShell extends LitElement {
     exportAnimatedLossless: { type: Boolean },
     exportSheetLayout: { type: String },
     exportSheetTrim: { type: String },
+    exportSheetDebugCorners: { type: Boolean },
     exportSheetSource: { type: String },
     exportSheetAllowRotation: { type: Boolean },
     exportSheetAnimationData: { type: Boolean },
@@ -2794,6 +2796,7 @@ export class GnumarusShell extends LitElement {
   declare exportAnimatedLossless: boolean;
   declare exportSheetLayout: string;
   declare exportSheetTrim: GnumarusSheetTrim;
+  declare exportSheetDebugCorners: boolean;
   declare exportSheetSource: GnumarusSheetSource;
   declare exportSheetAllowRotation: boolean;
   declare exportSheetAnimationData: boolean;
@@ -3151,6 +3154,7 @@ export class GnumarusShell extends LitElement {
     this.videoSupportMp4 = true;
     this.exportSheetLayout = "line";
     this.exportSheetTrim = "none";
+    this.exportSheetDebugCorners = false;
     this.exportSheetSource = "animations";
     this.exportSheetAllowRotation = true;
     this.exportSheetAnimationData = true;
@@ -6135,6 +6139,17 @@ export class GnumarusShell extends LitElement {
               this.exportSheetAllowRotation = (event.target as HTMLInputElement).checked;
             }}
           />${tr("dialog.allowRotation")}</label
+        >
+        <label title=${tr("dialog.sheetDebugCornersTitle")}
+          ><input
+            type="checkbox"
+            id="exportSheetDebugCorners"
+            data-testid="export-sheet-debug-corners"
+            .checked=${this.exportSheetDebugCorners}
+            @change=${(event: Event): void => {
+              this.exportSheetDebugCorners = (event.target as HTMLInputElement).checked;
+            }}
+          />${tr("dialog.sheetDebugCorners")}</label
         >
         <label
           title=${tr("dialog.linesCountTitle")}
@@ -19152,6 +19167,9 @@ export class GnumarusShell extends LitElement {
     this.exportSheetFullSize = fullInput?.checked === true;
     const dataInput = this.shadowRoot?.getElementById("exportSheetAnimationData") as HTMLInputElement | null;
     this.exportSheetAnimationData = dataInput?.checked === true;
+    const debugInput = this.shadowRoot?.getElementById("exportSheetDebugCorners") as HTMLInputElement | null;
+    this.exportSheetDebugCorners = debugInput?.checked === true;
+    const debugCorners = this.exportSheetDebugCorners;
     const withAnimationData = this.exportSheetAnimationData && layoutValue !== "individual";
     const fail = (message: string): void => {
       this.closeExportDialog();
@@ -19227,6 +19245,9 @@ export class GnumarusShell extends LitElement {
             if (flatPixels === null) {
               fail(tr("status.exportBadFrame"));
               return;
+            }
+            if (debugCorners) {
+              paintSheetDebugCorners(flatPixels, size.width, size.height);
             }
             const blob = await this.encodeExportStill(
               flatPixels,
@@ -19329,6 +19350,15 @@ export class GnumarusShell extends LitElement {
           boxes.set(slot, box);
           crops.set(slot, { pixels: cropped, w: box.w, h: box.h });
         }
+        if (debugCorners) {
+          // Painted pre-rotation so packed/rotated frames carry their
+          // corners along; only frame slots (regions stay untouched).
+          for (const [slot, crop] of crops) {
+            if (frameForSlot.has(slot)) {
+              paintSheetDebugCorners(crop.pixels, crop.w, crop.h);
+            }
+          }
+        }
         const packing = packSheetRects(
           [...pixels.keys()].map((slot) => {
             const box = boxes.get(slot) as { w: number; h: number };
@@ -19407,6 +19437,14 @@ export class GnumarusShell extends LitElement {
         frameOffsets = {};
         for (const slot of pixels.keys()) {
           frameOffsets[slotKey(slot).key] = { ox: union.x, oy: union.y };
+        }
+      }
+      if (debugCorners) {
+        for (const [slot, full] of framePixels) {
+          if (frameForSlot.has(slot)) {
+            const dims = slotSizes.get(slot) as { w: number; h: number };
+            paintSheetDebugCorners(full, dims.w, dims.h);
+          }
         }
       }
       const sheet = composeSheet(framePixels, geometry, frameWidth, frameHeight);

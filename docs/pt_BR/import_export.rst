@@ -52,7 +52,18 @@ padrão) também deixa o empacotador girar recortes não-quadrados 90 graus
 no sentido horário para uma textura ainda menor; os quadros girados vêm
 marcados com ``"rotated": true`` no JSON (``w``/``h`` são as dimensões na
 textura), então quem lê precisa girá-los de volta no sentido
-anti-horário. As ações em massa de ajustar/cortar normalizam
+anti-horário. **Cantos de depuração** (desmarcado por padrão) pinta um
+pixel sólido em cada quina de cada quadro exportado — superior direita
+vermelha, inferior esquerda verde, superior esquerda azul, inferior
+direita amarela — para conferir posição e orientação dos quadros de um
+relance; quadros empacotados ou girados levam suas quinas junto.
+Um script importador para Godot 4
+(``godot/ToolGnumarusPaintAnimationPlayerImporterTool.gd``) monta
+animações de ``AnimationPlayer`` a partir do JSON auxiliar: uma track
+discreta de ``AtlasTexture`` por animação na propriedade ``texture`` do
+sprite, tempos das chaves vindos de ``secs``, com renomeação por
+prefixo/posfixo, loop opcional, autoplay, limpeza e geração de enum com
+os nomes das animações. As ações em massa de ajustar/cortar normalizam
 antes; recarregar texturas restaura edições externas, pulando
 texturas novas (desfazível).
 

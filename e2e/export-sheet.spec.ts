@@ -583,3 +583,39 @@ test("regions scope shows a regions picker instead of the animations one @recent
   expect(Object.keys(sidecar.regions)).toEqual(["Head"]);
   expect(sidecar.frames).toEqual({});
 });
+
+test("debug corners paints one solid pixel per frame corner @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  await paintCenter(page);
+  const project = await stubProjectDirectory(page, "DebugCornersDir");
+  page.on("dialog", (dialog) => void dialog.accept("debug-corners"));
+  const dialog = await openSheetTab(page);
+  await expect(dialog.locator("#exportSheetDebugCorners")).not.toBeChecked();
+  await dialog.locator("#exportSheetSource").selectOption("all");
+  await dialog.locator("#exportSheetDebugCorners").check();
+  await dialog.locator("#exportSheetOk").click();
+  await expect(page.locator("gnumarus-shell")).toContainText("Exported 2 files to DebugCornersDir");
+  const written = await project.writtenBlobs();
+  const bytes = written["debug-corners.png"] ?? [];
+  const corners = await page.evaluate(async ({ data }: { data: number[] }) => {
+    const blob = new Blob([new Uint8Array(data)], { type: "image/png" });
+    const bitmap = await createImageBitmap(blob);
+    const canvas = document.createElement("canvas");
+    canvas.width = bitmap.width;
+    canvas.height = bitmap.height;
+    const context = canvas.getContext("2d");
+    if (context === null) {
+      throw new Error("no 2d context");
+    }
+    context.drawImage(bitmap, 0, 0);
+    const px = (x: number, y: number): number[] => Array.from(context.getImageData(x, y, 1, 1).data);
+    bitmap.close();
+    return { tl: px(0, 0), tr: px(63, 0), bl: px(0, 63), br: px(63, 63) };
+  }, { data: bytes });
+  expect(corners.tl).toEqual([0, 0, 255, 255]);
+  expect(corners.tr).toEqual([255, 0, 0, 255]);
+  expect(corners.bl).toEqual([0, 255, 0, 255]);
+  expect(corners.br).toEqual([255, 255, 0, 255]);
+});
