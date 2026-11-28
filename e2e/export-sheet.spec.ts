@@ -220,12 +220,14 @@ test("sheet source defaults to animations and offers regions scopes", async ({ p
   expect(
     await source.evaluate((select: HTMLSelectElement) => Array.from(select.options).map((option) => option.value)),
   ).toEqual(["all", "animations", "regions", "both"]);
-  // Regions-only scope disables the animation picker and extra frames.
+  // Regions-only scope swaps the animation picker for the regions one.
   await source.selectOption("regions");
-  await expect(dialog.locator("#exportSheetAnimations")).toBeDisabled();
+  await expect(dialog.locator("#exportSheetAnimations")).toBeHidden();
+  await expect(dialog.locator("#exportSheetRegions")).toBeVisible();
   await expect(dialog.locator("#exportSheetFrames")).toBeHidden();
   await source.selectOption("both");
   await expect(dialog.locator("#exportSheetAnimations")).toBeEnabled();
+  await expect(dialog.locator("#exportSheetRegions")).toBeVisible();
   await expect(dialog.locator("#exportSheetFrames")).toBeVisible();
 });
 
@@ -242,6 +244,8 @@ test("regions scope exports only named regions with a regions section", async ({
   const dialog = await openSheetTab(page);
   await dialog.locator("#exportSheetSource").selectOption("regions");
   await expect(dialog.getByRole("checkbox", { name: "Export animation data" })).toBeChecked();
+  // The new regions picker lists named regions by name: select both.
+  await dialog.locator("#exportSheetRegions").selectOption([{ label: "Head" }, { label: "Body" }]);
   await dialog.locator("#exportSheetOk").click();
   await expect(page.locator("gnumarus-shell")).toContainText("Exported 2 files to SheetDir");
   const written = await project.writtenBlobs();
@@ -274,6 +278,7 @@ test("animations and regions scope mixes frames with region cells", async ({ pag
   const dialog = await openSheetTab(page);
   await dialog.locator("#exportSheetSource").selectOption("both");
   await dialog.locator("#exportSheetAnimations").selectOption(["walk"]);
+  await dialog.locator("#exportSheetRegions").selectOption([{ label: "Head" }]);
   await dialog.locator("select#exportSheetLayout").selectOption("line");
   await dialog.locator("#exportSheetOk").click();
   await expect(page.locator("gnumarus-shell")).toContainText("Exported 2 files to SheetDir");
@@ -535,4 +540,46 @@ test("individual trim exports valid sheets with rotation on and off", async ({ p
   for (const entry of Object.values(sidecar.frames)) {
     expect(entry.rotated).toBe(false);
   }
+});
+
+test("regions scope shows a regions picker instead of the animations one @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  await paintLayerRect(page, "#ff0000", 0, 0, 63, 63);
+  await selectTool(page, "Regions");
+  await drawRegion(page, 10, 10, 30, 30, "Head");
+  await drawRegion(page, 40, 40, 50, 50, "Body");
+  const dialog = await openSheetTab(page);
+  const source = dialog.locator("#exportSheetSource");
+  const anims = dialog.locator("#exportSheetAnimations");
+  const regions = dialog.locator("#exportSheetRegions");
+  const frames = dialog.locator("#exportSheetFrames");
+  // Animations scope: animations + extra frames visible, regions hidden.
+  await expect(anims).toBeVisible();
+  await expect(frames).toBeVisible();
+  await expect(regions).toBeHidden();
+  // Regions scope: regions picker replaces the animations one.
+  await source.selectOption("regions");
+  await expect(regions).toBeVisible();
+  await expect(anims).toBeHidden();
+  await expect(frames).toBeHidden();
+  await expect(regions).toHaveJSProperty("multiple", true);
+  await expect(regions.locator("option")).toHaveText(["Head", "Body"]);
+  // Both: animations, frames and regions all visible.
+  await source.selectOption("both");
+  await expect(anims).toBeVisible();
+  await expect(frames).toBeVisible();
+  await expect(regions).toBeVisible();
+  // Subset export: only the selected region lands in the sidecar.
+  await source.selectOption("regions");
+  await regions.selectOption([{ label: "Head" }]);
+  const project = await stubProjectDirectory(page, "RegionSubsetDir");
+  page.on("dialog", (prompt) => void prompt.accept("subset-sheet"));
+  await dialog.locator("#exportSheetOk").click();
+  await expect(page.locator("gnumarus-shell")).toContainText("Exported 2 files to RegionSubsetDir");
+  const written = await project.writtenBlobs();
+  const sidecar = parseSidecar(written, "subset-sheet");
+  expect(Object.keys(sidecar.regions)).toEqual(["Head"]);
+  expect(sidecar.frames).toEqual({});
 });

@@ -19,7 +19,7 @@ checkerboard); unticked keeps transparency where the format supports
 it. The **Source** dropdown (default animations) replaces the old
 all-frames checkbox: all exports every project frame, animations exports
 the selected animations plus the extra frame list, regions exports only
-the named texture regions drawn with the Regions tool (each region counts
+the selected named regions drawn with the Regions tool (each region counts
 as a single-frame animation for the layout), and both exports animations
 and regions together. Spritesheet animations are picked from a
 multi-select list (plus extra frame lists); the packed layout

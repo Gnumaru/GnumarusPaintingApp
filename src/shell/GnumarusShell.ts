@@ -2490,6 +2490,7 @@ export class GnumarusShell extends LitElement {
     exportSheetAnimationData: { type: Boolean },
     exportSheetAnimations: { type: Array },
     exportSheetFrames: { type: String },
+    exportSheetRegions: { type: Array },
     exportSheetFormat: { type: String },
     exportSheetCount: { type: Number },
     exportSheetFullSize: { type: Boolean },
@@ -2798,6 +2799,7 @@ export class GnumarusShell extends LitElement {
   declare exportSheetAnimationData: boolean;
   declare exportSheetAnimations: string[];
   declare exportSheetFrames: string;
+  declare exportSheetRegions: string[];
   declare exportSheetFormat: string;
   declare exportSheetCount: number;
   declare exportSheetFullSize: boolean;
@@ -3154,6 +3156,7 @@ export class GnumarusShell extends LitElement {
     this.exportSheetAnimationData = true;
     this.exportSheetAnimations = [];
     this.exportSheetFrames = "";
+    this.exportSheetRegions = [];
     this.exportSheetFormat = "image/png";
     this.exportSheetCount = 2;
     this.exportSheetFullSize = false;
@@ -6030,6 +6033,7 @@ export class GnumarusShell extends LitElement {
             </select>
           </label>
           <label
+            ?hidden=${this.exportSheetSource === "regions"}
             >${tr("dialog.sheetAnimations")}
             <select
               id="exportSheetAnimations"
@@ -6047,6 +6051,27 @@ export class GnumarusShell extends LitElement {
             >
               ${this.engine?.getNamedAnimations().map(
                 (animation) => html`<option value=${animation.name} ?selected=${this.exportSheetAnimations.includes(animation.name)}>${animation.name}</option>`,
+              ) ?? html``}
+            </select>
+          </label>
+          <label
+            ?hidden=${this.exportSheetSource !== "regions" && this.exportSheetSource !== "both"}
+            >${tr("dialog.sheetRegions")}
+            <select
+              id="exportSheetRegions"
+              data-testid="export-sheet-regions"
+              multiple
+              size=${Math.min(6, Math.max(3, (this.engine?.getAllRegions().length ?? 0) + 1))}
+              title=${tr("dialog.sheetRegionsHint")}
+              @change=${(event: Event): void => {
+                const select = event.target as HTMLSelectElement | null;
+                this.exportSheetRegions = select === null
+                  ? []
+                  : Array.from(select.selectedOptions).map((option) => option.value).filter((value) => value !== "");
+              }}
+            >
+              ${this.engine?.getAllRegions().map(
+                (region) => html`<option value=${region.id} ?selected=${this.exportSheetRegions.includes(region.id)}>${region.name}</option>`,
               ) ?? html``}
             </select>
           </label>
@@ -19062,15 +19087,28 @@ export class GnumarusShell extends LitElement {
       }
     }
     if (source === "regions" || source === "both") {
-      for (const region of this.engine.getAllRegions()) {
+      const regionSelect = this.shadowRoot?.getElementById("exportSheetRegions") as HTMLSelectElement | null;
+      const ids = new Set<string>();
+      if (regionSelect !== null) {
+        for (const option of Array.from(regionSelect.selectedOptions)) {
+          if (option.value !== "") {
+            ids.add(option.value);
+          }
+        }
+      }
+      const regions = this.engine.getAllRegions().filter((region) => ids.has(region.id));
+      if (source === "regions" && regions.length === 0) {
+        if (this.engine.getAllRegions().length === 0) {
+          throw new Error("Export failed: no named regions (draw some with the Regions tool)");
+        }
+        throw new Error("Export failed: select at least one region");
+      }
+      for (const region of regions) {
         strips.push({ frames: [slots.length] });
         slots.push({ kind: "region", region });
       }
     }
     if (strips.length === 0) {
-      if (source === "regions") {
-        throw new Error("Export failed: no named regions (draw some with the Regions tool)");
-      }
       throw new Error("Export failed: select an animation or list frames like 1,3-5");
     }
     return { strips, slots };
