@@ -18264,9 +18264,14 @@ export class GnumarusShell extends LitElement {
   }
 
   private toggleTagPanel(): void {
-    this.tagsPanelOpen = !this.tagsPanelOpen;
+    this.setTagPanelOpen(!this.tagsPanelOpen);
+  }
+
+  /** Set the tag panel state, persisting it for the next session. */
+  private setTagPanelOpen(open: boolean): void {
+    this.tagsPanelOpen = open;
     try {
-      window.localStorage.setItem(TAG_PANEL_STORAGE_KEY, this.tagsPanelOpen ? "1" : "0");
+      window.localStorage.setItem(TAG_PANEL_STORAGE_KEY, open ? "1" : "0");
     } catch {
       // Storage failures must not break the panel toggle.
     }
@@ -21912,6 +21917,8 @@ export class GnumarusShell extends LitElement {
     const frametimeSec = fpsToFrametimeSec(this.newFps);
     this.defaultFrameDuration = frametimeSec;
     this.engine?.setDefaultFrameDuration(frametimeSec);
+    // Fresh projects start with the tag lane visible, whatever the stored toggle says.
+    this.setTagPanelOpen(true);
     this.refreshLayers();
     this.selectSingleFrame(0);
     this.collapseLayerSelectionToActive();

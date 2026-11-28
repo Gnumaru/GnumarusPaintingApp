@@ -134,3 +134,26 @@ test("tag colors survive a save/reload round-trip @recent", async ({ page }) => 
     "rgb(255, 0, 0)",
   );
 });
+
+test("new projects reopen the tag panel @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  const toggle = page.locator('gnumarus-shell [data-testid="tags-toggle"]');
+  const panel = page.locator('gnumarus-shell [data-testid="animation-tags"]');
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await page.getByRole("button", { name: "File", exact: true }).click();
+  await page.getByRole("button", { name: "New Project" }).click();
+  const dialog = page.locator("gnumarus-shell dialog#newDialog");
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: "Create", exact: true }).click();
+  await expect(dialog).toBeHidden();
+  // The toggle is back open even though the persisted state said closed.
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  // And the first animation of the fresh project shows its tag.
+  await addFrames(page, 1);
+  await addAnimation(page, "walk,forward,1-2");
+  await expect(panel).toBeVisible();
+  await expect(panel).toContainText("walk");
+});
