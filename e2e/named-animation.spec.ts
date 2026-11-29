@@ -348,6 +348,14 @@ test("animation rows edit name, loop and frames with validation @recent", async 
   await addAnimation(page, "walk,forward,1,2");
   await addAnimation(page, "jump,forward,3,4");
   const dialog = await animationDialog(page);
+  await expect(dialog.locator("h3").first()).toHaveText("Animations");
+  await expect(dialog.locator("p").first()).toContainText("Define one animation as");
+  await expect(dialog.locator("p").first()).toContainText("<name>,<loop>,<frame-list>");
+  await expect(dialog.locator("p").first()).toContainText("walk,forward,1:400,2");
+  await expect(dialog.locator("code").first()).toHaveCSS("border-top-width", "1px");
+  for (const label of ["Tag color", "Animation name", "Loop direction", "Frame list"]) {
+    await expect(dialog.locator("li", { hasText: label }).first()).toBeVisible();
+  }
   const name = dialog.locator('[data-testid="animation-name"][data-animation="walk"]');
   const loop = dialog.locator('[data-testid="animation-loop"][data-animation="walk"]');
   // Rename applies live to the matrix dropdown.

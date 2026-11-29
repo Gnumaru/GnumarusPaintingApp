@@ -1829,6 +1829,14 @@ export class GnumarusShell extends LitElement {
       color: #f48771;
       margin: 8px 0 0 0;
     }
+    /* Inline syntax reference: bordered box, not just a tinted run. */
+    #animationDialog code {
+      border: 1px solid #8a8a8a;
+      border-radius: 4px;
+      padding: 1px 6px;
+      background: #1e1e1e;
+      white-space: nowrap;
+    }
     .embedded-list {
       display: flex;
       flex-direction: column;
@@ -5692,7 +5700,7 @@ export class GnumarusShell extends LitElement {
       <dialog id="animationDialog">
         <h3>${tr("dialog.animations")}</h3>
         <p>
-          ${tr("dialog.animHintStart")} <code>name,loop,frames</code>${tr("dialog.animHintMiddle")}
+          ${tr("dialog.animHintStart")} <code>&lt;name&gt;,&lt;loop&gt;,&lt;frame-list&gt;</code>${tr("dialog.animHintMiddle")}
           <code>${tr("dialog.animExample")}</code>${tr("dialog.animHintEnd")}
         </p>
         <label
@@ -5719,48 +5727,60 @@ export class GnumarusShell extends LitElement {
           ${(this.engine?.getNamedAnimations() ?? []).map(
             (animation) => html`
               <li data-testid="animation-row" data-animation=${animation.name}>
-                <input
-                  type="color"
-                  data-testid="animation-color"
-                  data-animation=${animation.name}
-                  .value=${animation.color}
-                  title=${tr("dialog.animColor")}
-                  aria-label=${tr("dialog.animColor")}
-                  @input=${(event: Event): void => this.onAnimationColorInput(animation.name, event)}
-                />
-                <input
-                  type="text"
-                  data-testid="animation-name"
-                  data-animation=${animation.name}
-                  maxlength="64"
-                  .value=${animation.name}
-                  title=${tr("dialog.animNameEdit", { name: animation.name })}
-                  aria-label=${tr("dialog.animNameEdit", { name: animation.name })}
-                  @change=${(event: Event): void => this.onAnimationRename(animation.name, event)}
-                />
-                <select
-                  data-testid="animation-loop"
-                  data-animation=${animation.name}
-                  .value=${animation.loop}
-                  title=${tr("dialog.animLoopEdit", { name: animation.name })}
-                  aria-label=${tr("dialog.animLoopEdit", { name: animation.name })}
-                  @change=${(event: Event): void => this.onAnimationLoopInput(animation.name, event)}
-                >
-                  <option value="none">none</option>
-                  <option value="forward">forward</option>
-                  <option value="ping-pong">ping-pong</option>
-                  <option value="backward">backward</option>
-                  <option value="ping-pong-backward">ping-pong-backward</option>
-                </select>
-                <input
-                  type="text"
-                  data-testid="animation-frames"
-                  data-animation=${animation.name}
-                  .value=${serializeNamedAnimationFrames(animation.frames)}
-                  title=${tr("dialog.animFramesEdit", { name: animation.name })}
-                  aria-label=${tr("dialog.animFramesEdit", { name: animation.name })}
-                  @change=${(event: Event): void => this.onAnimationFramesInput(animation.name, event)}
-                />
+                <label
+                  >${tr("dialog.animColor")}
+                  <input
+                    type="color"
+                    data-testid="animation-color"
+                    data-animation=${animation.name}
+                    .value=${animation.color}
+                    title=${tr("dialog.animColor")}
+                    aria-label=${tr("dialog.animColor")}
+                    @input=${(event: Event): void => this.onAnimationColorInput(animation.name, event)}
+                  />
+                </label>
+                <label
+                  >${tr("dialog.animNameField")}
+                  <input
+                    type="text"
+                    data-testid="animation-name"
+                    data-animation=${animation.name}
+                    maxlength="64"
+                    .value=${animation.name}
+                    title=${tr("dialog.animNameEdit", { name: animation.name })}
+                    aria-label=${tr("dialog.animNameEdit", { name: animation.name })}
+                    @change=${(event: Event): void => this.onAnimationRename(animation.name, event)}
+                  />
+                </label>
+                <label
+                  >${tr("dialog.animLoopField")}
+                  <select
+                    data-testid="animation-loop"
+                    data-animation=${animation.name}
+                    .value=${animation.loop}
+                    title=${tr("dialog.animLoopEdit", { name: animation.name })}
+                    aria-label=${tr("dialog.animLoopEdit", { name: animation.name })}
+                    @change=${(event: Event): void => this.onAnimationLoopInput(animation.name, event)}
+                  >
+                    <option value="none">none</option>
+                    <option value="forward">forward</option>
+                    <option value="ping-pong">ping-pong</option>
+                    <option value="backward">backward</option>
+                    <option value="ping-pong-backward">ping-pong-backward</option>
+                  </select>
+                </label>
+                <label
+                  >${tr("dialog.animFramesField")}
+                  <input
+                    type="text"
+                    data-testid="animation-frames"
+                    data-animation=${animation.name}
+                    .value=${serializeNamedAnimationFrames(animation.frames)}
+                    title=${tr("dialog.animFramesEdit", { name: animation.name })}
+                    aria-label=${tr("dialog.animFramesEdit", { name: animation.name })}
+                    @change=${(event: Event): void => this.onAnimationFramesInput(animation.name, event)}
+                  />
+                </label>
                 <button
                   aria-label=${tr("dialog.deleteAnim") + ` ${animation.name}`}
                   title=${tr("dialog.deleteAnim") + ` ${animation.name}`}
