@@ -171,7 +171,7 @@ test("new animation dialog lists the selected frames in Brazilian Portuguese @re
   await dialog.locator('[data-testid="animation-create-cancel"]').click();
 });
 
-test("new animation dialog offers three loops plus a backward flag @recent", async ({ page }) => {
+test("new animation dialog offers loop, ping-pong and reverse checkboxes @recent", async ({ page }) => {
   await page.goto("/");
   await page.waitForSelector("gnumarus-shell canvas");
   const matrix = page.locator('gnumarus-shell [data-testid="animation-matrix"]');
@@ -179,27 +179,26 @@ test("new animation dialog offers three loops plus a backward flag @recent", asy
   await page.getByRole("button", { name: "New animation" }).click();
   const dialog = page.locator('gnumarus-shell dialog#animationCreateDialog');
   await expect(dialog).toBeVisible();
-  const loop = dialog.locator('[data-testid="animation-create-loop"]');
-  await expect(loop.locator("option")).toHaveText(["none", "forward", "ping-pong"]);
-  const backward = dialog.locator('[data-testid="animation-create-backward"]');
-  await expect(backward).not.toBeChecked();
+  await expect(dialog.locator('[data-testid="animation-create-loop"]')).toBeChecked();
+  await expect(dialog.locator('[data-testid="animation-create-pingpong"]')).not.toBeChecked();
+  await expect(dialog.locator('[data-testid="animation-create-reverse"]')).not.toBeChecked();
   await dialog.locator('[data-testid="animation-create-name"]').fill("Back");
-  await loop.selectOption("forward");
-  await backward.check();
+  await dialog.locator('[data-testid="animation-create-loop"]').check();
+  await dialog.locator('[data-testid="animation-create-reverse"]').check();
   await dialog.locator('[data-testid="animation-create-ok"]').click();
-  expect(await namedAnimations(page)).toEqual([{ name: "Back", loop: "forward", backward: true, frames: [{ frame: 0, duration: null }] }]);
+  expect(await namedAnimations(page)).toEqual([{ name: "Back", loop: true, pingpong: false, reverse: true, frames: [{ frame: 0, duration: null }] }]);
 });
 
-test("new animation from a string accepts the backward flag @recent", async ({ page }) => {
+test("new animation from a string accepts the loop flags @recent", async ({ page }) => {
   await page.goto("/");
   await page.waitForSelector("gnumarus-shell canvas");
   await page.getByRole("button", { name: "Add frame", exact: true }).click();
   await page.getByRole("button", { name: "Add frame", exact: true }).click();
-  await addAnimation(page, "Back,forward,true,3,2,1");
-  await addAnimation(page, "Yo,ping-pong,true,1,2");
+  await addAnimation(page, "Back,true,false,true,3,2,1");
+  await addAnimation(page, "Yo,true,true,false,1,2");
   expect(await namedAnimations(page)).toEqual([
-    { name: "Back", loop: "forward", backward: true, frames: [{ frame: 2, duration: null }, { frame: 1, duration: null }, { frame: 0, duration: null }] },
-    { name: "Yo", loop: "ping-pong", backward: true, frames: [{ frame: 0, duration: null }, { frame: 1, duration: null }] },
+    { name: "Back", loop: true, pingpong: false, reverse: true, frames: [{ frame: 2, duration: null }, { frame: 1, duration: null }, { frame: 0, duration: null }] },
+    { name: "Yo", loop: true, pingpong: true, reverse: false, frames: [{ frame: 0, duration: null }, { frame: 1, duration: null }] },
   ]);
 });
 
@@ -212,12 +211,13 @@ test("new animation from a single frame menu @recent", async ({ page }) => {
   const dialog = page.locator('gnumarus-shell dialog#animationCreateDialog');
   await expect(dialog).toBeVisible();
   await dialog.locator('[data-testid="animation-create-name"]').fill("Walk");
-  await dialog.locator('[data-testid="animation-create-loop"]').selectOption("ping-pong");
+  await dialog.locator('[data-testid="animation-create-loop"]').check();
+  await dialog.locator('[data-testid="animation-create-pingpong"]').check();
   await dialog.locator('[data-testid="animation-create-ok"]').click();
   await expect(dialog).toBeHidden();
   await expect(page.locator('gnumarus-shell [data-testid="animation-select"]')).toHaveValue("Walk");
   await expect(page.locator("gnumarus-shell")).toContainText("Animation Walk added (1 frame)");
-  expect(await namedAnimations(page)).toEqual([{ name: "Walk", loop: "ping-pong", backward: false, frames: [{ frame: 0, duration: null }] }]);
+  expect(await namedAnimations(page)).toEqual([{ name: "Walk", loop: true, pingpong: true, reverse: false, frames: [{ frame: 0, duration: null }] }]);
 });
 
 test("new animation from multiple frames rejects duplicate names @recent", async ({ page }) => {
@@ -255,8 +255,8 @@ test("new animation from multiple frames rejects duplicate names @recent", async
   await dialog.locator('[data-testid="animation-create-ok"]').click();
   await expect(dialog).toBeHidden();
   expect(await namedAnimations(page)).toEqual([
-    { name: "Run", loop: "forward", backward: false, frames: [{ frame: 0, duration: null }, { frame: 1, duration: null }] },
-    { name: "Idle", loop: "forward", backward: false, frames: [{ frame: 0, duration: null }] },
+    { name: "Run", loop: true, pingpong: false, reverse: false, frames: [{ frame: 0, duration: null }, { frame: 1, duration: null }] },
+    { name: "Idle", loop: true, pingpong: false, reverse: false, frames: [{ frame: 0, duration: null }] },
   ]);
 });
 
@@ -275,7 +275,7 @@ test("new animation from the run action palette @recent", async ({ page }) => {
   await dialog.locator('[data-testid="animation-create-name"]').fill("Jump");
   await dialog.locator('[data-testid="animation-create-ok"]').click();
   await expect(page.locator('gnumarus-shell [data-testid="animation-select"]')).toHaveValue("Jump");
-  expect(await namedAnimations(page)).toEqual([{ name: "Jump", loop: "forward", backward: false, frames: [{ frame: 1, duration: null }] }]);
+  expect(await namedAnimations(page)).toEqual([{ name: "Jump", loop: true, pingpong: false, reverse: false, frames: [{ frame: 1, duration: null }] }]);
 });
 
 test("Ctrl+Shift+Arrows create layers and frames @recent", async ({ page }) => {

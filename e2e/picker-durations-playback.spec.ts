@@ -275,7 +275,7 @@ test("playback advances frames by duration and stops on demand", async ({ page }
   await expect(matrix.getByRole("button", { name: "Play animation", exact: true })).toBeVisible();
 });
 
-test("backward animation plays frames in reverse order @recent", async ({ page }) => {
+test("reverse animation plays frames in reverse order @recent", async ({ page }) => {
   await page.goto("/");
   await page.waitForSelector("gnumarus-shell canvas");
   const matrix = page.locator('gnumarus-shell [data-testid="animation-matrix"]');
@@ -295,8 +295,8 @@ test("backward animation plays frames in reverse order @recent", async ({ page }
   const dialog = page.locator("gnumarus-shell dialog#animationCreateDialog");
   await expect(dialog).toBeVisible();
   await dialog.locator('[data-testid="animation-create-name"]').fill("Back");
-  await dialog.locator('[data-testid="animation-create-loop"]').selectOption("forward");
-  await dialog.locator('[data-testid="animation-create-backward"]').check();
+  await dialog.locator('[data-testid="animation-create-loop"]').check();
+  await dialog.locator('[data-testid="animation-create-reverse"]').check();
   await dialog.locator('[data-testid="animation-create-ok"]').click();
   await matrix.getByRole("button", { name: "Play animation", exact: true }).click();
   await expect.poll(async () => getMatrixFrame(page), { timeout: 5000 }).toBe(1);

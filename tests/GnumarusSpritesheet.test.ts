@@ -216,8 +216,9 @@ describe("GnumarusSpritesheet", () => {
       animations: [
         {
           name: "walk",
-          loop: "ping-pong",
-          backward: true,
+          loop: true,
+          pingpong: true,
+          reverse: true,
           sequence: [
             { frame: 0, secs: 0.2 },
             { frame: 1, secs: 0.25 },
@@ -240,8 +241,9 @@ describe("GnumarusSpritesheet", () => {
       animations: {
         walk: {
           name: "walk",
-          source_loop: "ping-pong",
-          backward: true,
+          loop: true,
+          pingpong: true,
+          reverse: true,
           frames: [
             { frame: 1, secs: 0.2 },
             { frame: 2, secs: 0.25 },
@@ -615,7 +617,7 @@ describe("GnumarusSpritesheetTrim", () => {
         { frame: 0, x: 0, y: 0, w: 98, h: 98, ox: 1, oy: 1, rotated: false },
         { frame: 1, x: 98, y: 0, w: 49, h: 49, ox: 50, oy: 50, rotated: false },
       ],
-      animations: [{ name: "spin", loop: "forward", backward: false, sequence: [{ frame: 1, secs: 0.5 }, { frame: 0, secs: 0.5 }] }],
+      animations: [{ name: "spin", loop: true, pingpong: false, reverse: false, sequence: [{ frame: 1, secs: 0.5 }, { frame: 0, secs: 0.5 }] }],
       defaultFrameTime: 0.25,
       frameTimes: { "2": 1.5 },
     });
@@ -625,7 +627,7 @@ describe("GnumarusSpritesheetTrim", () => {
       "2": { x: 98, y: 0, w: 49, h: 49, ox: 50, oy: 50, rotated: false, frame_time: 1.5 },
     });
     expect(data.default_frame_time).toBe(0.25);
-    expect(data.animations.spin).toMatchObject({ name: "spin", source_loop: "forward" });
+    expect(data.animations.spin).toMatchObject({ name: "spin", loop: true, pingpong: false, reverse: false });
     expect(data.animations.spin?.frames).toEqual([
       { frame: 2, secs: 0.5 },
       { frame: 1, secs: 0.5 },

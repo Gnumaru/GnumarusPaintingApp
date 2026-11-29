@@ -2708,12 +2708,12 @@ export async function onionGhostBox(
   }, which);
 }
 
-export async function namedAnimations(page: import("@playwright/test").Page): Promise<Array<{ name: string; loop: string; backward: boolean; frames: Array<{ frame: number; duration: number | null }> }>> {
+export async function namedAnimations(page: import("@playwright/test").Page): Promise<Array<{ name: string; loop: boolean; pingpong: boolean; reverse: boolean; frames: Array<{ frame: number; duration: number | null }> }>> {
   return page.evaluate(() => {
     const root = window as unknown as {
       __gnumarus?: {
         engine?: {
-          getNamedAnimations(): Array<{ name: string; loop: string; backward?: boolean; color?: string; frames: Array<{ frame: number; duration: number | null }> }>;
+          getNamedAnimations(): Array<{ name: string; loop: boolean; pingpong: boolean; reverse: boolean; color?: string; frames: Array<{ frame: number; duration: number | null }> }>;
         };
       };
     };
@@ -2722,7 +2722,8 @@ export async function namedAnimations(page: import("@playwright/test").Page): Pr
     return (root.__gnumarus?.engine?.getNamedAnimations() ?? []).map((entry) => ({
       name: entry.name,
       loop: entry.loop,
-      backward: entry.backward ?? false,
+      pingpong: entry.pingpong,
+      reverse: entry.reverse,
       frames: entry.frames,
     }));
   });

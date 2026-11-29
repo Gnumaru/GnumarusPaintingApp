@@ -40,8 +40,9 @@ do quadro, senão o padrão do projeto),
 uma seção ``regions`` com uma entrada de mesmo formato
 por nome de região exportada, e a ordem dos quadros mais os
 segundos por quadro das animações selecionadas (valor da animação,
-senão o do próprio quadro, senão o padrão do projeto) e o modo de loop
-de origem (`source_loop`) são gravados nesse
+senão o do próprio quadro, senão o padrão do projeto) e as flags
+booleanas ``loop``/``pingpong``/``reverse`` (a lista de quadros
+desenrolada já codifica direção e repetições) são gravados nesse
 diretório. O menu **Aparar** (padrão nenhum, oculto em quadros
 individuais) remove os pixels transparentes antes de organizar:
 uniforme corta todos os quadros na menor caixa que contém todos eles

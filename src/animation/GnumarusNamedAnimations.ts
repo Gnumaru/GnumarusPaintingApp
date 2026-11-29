@@ -1,18 +1,17 @@
 /**
  * Named animations defined from strings like
- * `walk,forward,1:0.4,2-4,7,1`: an animation name, a loop mode, an
- * optional backward flag (`true` plays the list from the last frame to
- * the first), then a comma-separated frame list where `A-B` spans a range
+ * `walk,true,false,false,1:0.4,2-4,7,1`: an animation name, three
+ * true/false flags (`loop` restarts from the first frame, `pingpong`
+ * walks back without repeating the turn frame, `reverse` starts from the
+ * last frame), then a comma-separated frame list where `A-B` spans a range
  * and `:s` overrides the duration in seconds of one frame (or every frame
- * of a range). Frames are numbered from 1. Pure data + parsing/stepping
- * rules (no DOM or WebGL) so everything stays unit-testable; the engine
- * owns the live list.
+ * of a range). Frames are numbered from 1. Legacy `name,<loop>,frames`
+ * strings (loop `none`/`forward`/`ping-pong`/`backward`/`ping-pong-backward`,
+ * optional middle `backward` flag) still parse and map onto the flags.
+ * Pure data + parsing/stepping rules (no DOM or WebGL) so everything stays
+ * unit-testable; the engine owns the live list.
  */
 import { clampFrameDurationSec } from "./GnumarusAnimationModel";
-
-export type GnumarusAnimationLoop = "none" | "forward" | "ping-pong";
-
-export const GNUMARUS_ANIMATION_LOOPS: GnumarusAnimationLoop[] = ["none", "forward", "ping-pong"];
 
 export interface GnumarusNamedAnimationFrame {
   /** 0-based project frame index. */
@@ -23,9 +22,12 @@ export interface GnumarusNamedAnimationFrame {
 
 export interface GnumarusNamedAnimation {
   name: string;
-  loop: GnumarusAnimationLoop;
-  /** When true, the frame list plays from the last entry back to the first. */
-  backward: boolean;
+  /** Restart from the first frame after the last one (unchecked plays once). */
+  loop: boolean;
+  /** After the last frame, walk back without repeating the turn frame. */
+  pingpong: boolean;
+  /** Play the frame list from the last entry back to the first. */
+  reverse: boolean;
   frames: GnumarusNamedAnimationFrame[];
   /** Tag color as `#rrggbb` (shown in the tag lane; random per new animation). */
   color: string;
@@ -220,11 +222,12 @@ export function parseNamedAnimationFrames(text: string, frameCount: number): Gnu
 }
 
 /**
- * Parse `name,loop[,backward],frames...` against a project with `frameCount`
- * frames (1-based numbers must exist). The optional `backward` segment is
- * literally `true` or `false` and makes the list play from the last frame
- * back to the first. Throws GnumarusNamedAnimationError with a user-facing
- * message on any problem.
+ * Parse `name,loop,pingpong,reverse,frames...` against a project with
+ * `frameCount` frames (1-based numbers must exist). Legacy
+ * `name,<loop>,frames` strings (loop `none`/`forward`/`ping-pong`/
+ * `backward`/`ping-pong-backward`, optional middle `backward` flag) still
+ * parse and map onto the three flags. Throws GnumarusNamedAnimationError
+ * with a user-facing message on any problem.
  */
 export function parseNamedAnimation(
   text: string,
@@ -234,33 +237,58 @@ export function parseNamedAnimation(
   const parts = text.split(",");
   if (parts.length < 3) {
     throw new GnumarusNamedAnimationError(
-      'Animation needs a name, a loop mode and at least one frame, like "walk,forward,1,2,3".',
+      'Animation needs a name, loop, ping-pong and reverse flags, and at least one frame, like "walk,true,false,false,1,2,3".',
     );
   }
   const name = (parts[0] ?? "").trim();
   if (name === "") {
     throw new GnumarusNamedAnimationError("Animation name is empty.");
   }
-  const loopText = (parts[1] ?? "").trim().toLowerCase();
-  if (loopText !== "none" && loopText !== "forward" && loopText !== "ping-pong") {
-    throw new GnumarusNamedAnimationError(
-      `Unknown loop mode "${(parts[1] ?? "").trim()}": use none, forward or ping-pong.`,
-    );
-  }
-  const loop: GnumarusAnimationLoop = loopText;
-  // Optional backward flag right after the loop (frame specs can never be
-  // bare "true"/"false", so a boolean there is unambiguous).
-  let backward = false;
-  let frameText = parts.slice(2).join(",");
-  if (parts.length > 3) {
-    const flag = (parts[2] ?? "").trim().toLowerCase();
-    if (flag === "true" || flag === "false") {
-      backward = flag === "true";
-      frameText = parts.slice(3).join(",");
+  const isBool = (raw: string | undefined): boolean => {
+    const flag = (raw ?? "").trim().toLowerCase();
+    return flag === "true" || flag === "false";
+  };
+  let loop = false;
+  let pingpong = false;
+  let reverse = false;
+  let frameText: string;
+  if (parts.length >= 5 && isBool(parts[1]) && isBool(parts[2]) && isBool(parts[3])) {
+    loop = (parts[1] ?? "").trim().toLowerCase() === "true";
+    pingpong = (parts[2] ?? "").trim().toLowerCase() === "true";
+    reverse = (parts[3] ?? "").trim().toLowerCase() === "true";
+    frameText = parts.slice(4).join(",");
+  } else {
+    // Legacy loop-name form (including the short-lived middle flag).
+    const loopText = (parts[1] ?? "").trim().toLowerCase();
+    if (loopText === "backward") {
+      loop = true;
+      reverse = true;
+    } else if (loopText === "ping-pong-backward") {
+      loop = true;
+      pingpong = true;
+      reverse = true;
+    } else if (loopText === "forward") {
+      loop = true;
+    } else if (loopText === "ping-pong") {
+      loop = true;
+      pingpong = true;
+    } else if (loopText !== "none") {
+      throw new GnumarusNamedAnimationError(
+        `Unknown loop mode "${(parts[1] ?? "").trim()}": use true/false flags like "walk,true,false,false,1,2,3" or a legacy mode (none, forward, ping-pong).`,
+      );
     }
+    let rest = parts.slice(2);
+    if (rest.length > 1) {
+      const flag = (rest[0] ?? "").trim().toLowerCase();
+      if (flag === "true" || flag === "false") {
+        reverse = flag === "true";
+        rest = rest.slice(1);
+      }
+    }
+    frameText = rest.join(",");
   }
   const frames = parseNamedAnimationFrames(frameText, frameCount);
-  return { name, loop, backward, frames, color: normalizeAnimationColor(color) };
+  return { name, loop, pingpong, reverse, frames, color: normalizeAnimationColor(color) };
 }
 
 /**
@@ -302,8 +330,8 @@ export function serializeNamedAnimationFrames(frames: readonly GnumarusNamedAnim
  * frames with equal durations into ranges.
  */
 export function serializeNamedAnimation(animation: GnumarusNamedAnimation): string {
-  const middle = animation.backward ? ",true," : ",";
-  return `${animation.name},${animation.loop}${middle}${serializeNamedAnimationFrames(animation.frames)}`;
+  const flags = [animation.loop, animation.pingpong, animation.reverse].map((flag) => (flag ? "true" : "false")).join(",");
+  return `${animation.name},${flags},${serializeNamedAnimationFrames(animation.frames)}`;
 }
 
 /**
@@ -321,23 +349,31 @@ export function nextAnimationStep(
     return null;
   }
   if (length === 1) {
-    if (animation.loop === "none") {
+    if (!animation.loop && !animation.pingpong) {
       return null;
     }
-    return { index: 0, direction: animation.loop === "ping-pong" ? ((direction * -1) as 1 | -1) : direction };
+    return { index: 0, direction: animation.pingpong ? ((direction * -1) as 1 | -1) : direction };
   }
   const candidate = index + direction;
   if (candidate >= 0 && candidate < length) {
     return { index: candidate, direction };
   }
-  if (animation.loop === "none") {
+  if (animation.pingpong) {
+    // Without loop the return leg ends the walk: the first turnaround
+    // happens at the far end, the second one is back at the start.
+    if (!animation.loop) {
+      const startIndex = animation.reverse ? length - 1 : 0;
+      if (index === startIndex) {
+        return null;
+      }
+    }
+    const flipped = (direction * -1) as 1 | -1;
+    return { index: index + flipped, direction: flipped };
+  }
+  if (!animation.loop) {
     return null;
   }
-  if (animation.loop === "forward") {
-    return direction === 1 ? { index: 0, direction } : { index: length - 1, direction };
-  }
-  const flipped = (direction * -1) as 1 | -1;
-  return { index: index + flipped, direction: flipped };
+  return direction === 1 ? { index: 0, direction } : { index: length - 1, direction };
 }
 
 /**
@@ -373,7 +409,9 @@ export function describeNamedAnimation(
   const count = new Set(animation.frames.map((entry) => entry.frame)).size;
   const ranges = formatNamedAnimationFrames(animation.frames);
   const noun = count === 1 ? nouns.frame : nouns.frames;
-  return `"${animation.name}": ${animation.loop}, ${count} ${noun}${ranges === "" ? "" : `: ${ranges}`}`;
+  const mode = animation.loop ? (animation.pingpong ? "ping-pong" : "forward") : "none";
+  const direction = animation.reverse ? ", backward" : "";
+  return `"${animation.name}": ${mode}${direction}, ${count} ${noun}${ranges === "" ? "" : `: ${ranges}`}`;
 }
 
 /**
@@ -387,7 +425,8 @@ export function mapNamedAnimationFrames(
   return animations.map((animation) => ({
     name: animation.name,
     loop: animation.loop,
-    backward: animation.backward,
+    pingpong: animation.pingpong,
+    reverse: animation.reverse,
     color: normalizeAnimationColor(animation.color),
     frames: animation.frames.flatMap((entry) => {
       const mapped = map(entry.frame);
@@ -413,10 +452,10 @@ export function resolveExportSequence(animation: GnumarusNamedAnimation): Gnumar
   if (animation.frames.length === 0) {
     return sequence;
   }
-  const reversedStart = animation.backward;
+  const reversedStart = animation.reverse;
   const seen = new Set<string>();
   let index = reversedStart ? animation.frames.length - 1 : 0;
-  let direction: 1 | -1 = animation.loop === "ping-pong" || !animation.backward ? 1 : -1;
+  let direction: 1 | -1 = animation.pingpong || !animation.reverse ? 1 : -1;
   for (;;) {
     const key = `${index}:${direction}`;
     if (seen.has(key)) {

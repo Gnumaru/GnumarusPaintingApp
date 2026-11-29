@@ -33,16 +33,18 @@ show tooltips naming every animation that includes the frame.
 Named animations
 ----------------
 
-Define ``name,loop[,backward],frames`` strings (loop is one of ``none``,
-``forward`` or ``ping-pong``, with an optional ``true``/``false`` backward
-flag that plays the list from the last frame back to the first;
+Define ``name,loop,ping-pong,reverse,frames`` strings (three ``true``/``false``
+flags: ``loop`` restarts from the first frame, ``ping-pong`` walks back
+without repeating the turn frame, ``reverse`` plays the list from the
+last frame back to the first; legacy ``name,loop[,backward],frames``
+strings with ``none``/``forward``/``ping-pong`` still parse;
 dropdown + highlight + scoped playback, Aseprite tag import) and delete
 with confirmation. A collapsible tag lane above the matrix shows one
 bracket per contiguous frame run (first run carries the name chip;
 clicking selects the animation), stacked in lanes, each animation with
 a random color editable in the manage dialog — where each row also edits
-the name (duplicates refused), the loop (dropdown) and the frame/duration
-sequence. The
+the name (duplicates refused), the loop/ping-pong/reverse checkboxes
+and the frame/duration sequence. The
 action palette offers frame/layer menus, arrows navigation and the
 matrix context menus for bulk delete, per-range duration and total
 duration (evenly split).

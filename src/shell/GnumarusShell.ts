@@ -484,7 +484,6 @@ import {
   randomAnimationColor,
   serializeNamedAnimationFrames,
   GnumarusNamedAnimationError,
-  type GnumarusAnimationLoop,
   type GnumarusNamedAnimation,
 } from "../animation/GnumarusNamedAnimations";
 import {
@@ -2483,8 +2482,9 @@ export class GnumarusShell extends LitElement {
     durationValue: { type: Number },
     animationInput: { type: String },
     animationCreateName: { type: String },
-    animationCreateLoop: { type: String },
-    animationCreateBackward: { type: Boolean },
+    animationCreateLoop: { type: Boolean },
+    animationCreatePingpong: { type: Boolean },
+    animationCreateReverse: { type: Boolean },
     animationCreateColor: { type: String },
     animationCreateFramesText: { type: String },
     animationCreateFramesError: { type: String },
@@ -2798,8 +2798,9 @@ export class GnumarusShell extends LitElement {
   declare durationValue: number | null;
   declare animationInput: string;
   declare animationCreateName: string;
-  declare animationCreateLoop: string;
-  declare animationCreateBackward: boolean;
+  declare animationCreateLoop: boolean;
+  declare animationCreatePingpong: boolean;
+  declare animationCreateReverse: boolean;
   declare animationCreateColor: string;
   declare animationCreateFramesText: string;
   declare animationCreateFramesError: string | null;
@@ -3160,8 +3161,9 @@ export class GnumarusShell extends LitElement {
     this.animationInput = "";
     this.animationError = null;
     this.animationCreateName = "";
-    this.animationCreateLoop = "forward";
-    this.animationCreateBackward = false;
+    this.animationCreateLoop = true;
+    this.animationCreatePingpong = false;
+    this.animationCreateReverse = false;
     this.animationCreateColor = "#ffffff";
     this.animationCreateFramesText = "";
     this.animationCreateFramesError = null;
@@ -5717,8 +5719,8 @@ export class GnumarusShell extends LitElement {
       <dialog id="animationDialog">
         <h3>${tr("dialog.animations")}</h3>
         <p>
-          ${tr("dialog.animHintStart")} <code>&lt;name&gt;,&lt;loop&gt;,&lt;frame-list&gt;</code>${tr("dialog.animHintMiddle")}
-          <code>${tr("dialog.animExample")}</code>. ${tr("dialog.animHintLoop")} <code>none</code>, <code>forward</code>, <code>ping-pong</code>${tr("dialog.animHintEnd")}
+          ${tr("dialog.animHintStart")} <code>&lt;name&gt;,&lt;loop&gt;,&lt;ping-pong&gt;,&lt;reverse&gt;,&lt;frame-list&gt;</code>${tr("dialog.animHintMiddle")}
+          <code>${tr("dialog.animExample")}</code>. ${tr("dialog.animHintLoop")}${tr("dialog.animHintEnd")}
         </p>
         <label
           >${tr("dialog.animDefinition")}
@@ -5771,29 +5773,38 @@ export class GnumarusShell extends LitElement {
                 </label>
                 <label
                   >${tr("dialog.animLoopField")}
-                  <select
+                  <input
+                    type="checkbox"
                     data-testid="animation-loop"
                     data-animation=${animation.name}
-                    .value=${animation.loop}
+                    .checked=${animation.loop}
                     title=${tr("dialog.animLoopEdit", { name: animation.name })}
                     aria-label=${tr("dialog.animLoopEdit", { name: animation.name })}
                     @change=${(event: Event): void => this.onAnimationLoopInput(animation.name, event)}
-                  >
-                    <option value="none">none</option>
-                    <option value="forward">forward</option>
-                    <option value="ping-pong">ping-pong</option>
-                  </select>
+                  />
                 </label>
                 <label
-                  >${tr("dialog.animBackwardField")}
+                  >${tr("dialog.animPingpongField")}
                   <input
                     type="checkbox"
-                    data-testid="animation-backward"
+                    data-testid="animation-pingpong"
                     data-animation=${animation.name}
-                    .checked=${animation.backward}
-                    title=${tr("dialog.animBackwardEdit", { name: animation.name })}
-                    aria-label=${tr("dialog.animBackwardEdit", { name: animation.name })}
-                    @change=${(event: Event): void => this.onAnimationBackwardInput(animation.name, event)}
+                    .checked=${animation.pingpong}
+                    title=${tr("dialog.animPingpongEdit", { name: animation.name })}
+                    aria-label=${tr("dialog.animPingpongEdit", { name: animation.name })}
+                    @change=${(event: Event): void => this.onAnimationPingpongInput(animation.name, event)}
+                  />
+                </label>
+                <label
+                  >${tr("dialog.animReverseField")}
+                  <input
+                    type="checkbox"
+                    data-testid="animation-reverse"
+                    data-animation=${animation.name}
+                    .checked=${animation.reverse}
+                    title=${tr("dialog.animReverseEdit", { name: animation.name })}
+                    aria-label=${tr("dialog.animReverseEdit", { name: animation.name })}
+                    @change=${(event: Event): void => this.onAnimationReverseInput(animation.name, event)}
                   />
                 </label>
                 <label
@@ -5827,14 +5838,15 @@ export class GnumarusShell extends LitElement {
       >
         <h3>${tr("action.newAnimation")}</h3>
         <label
-          >${tr("dialog.animColor")}
+          >${tr("dialog.animName")}
           <input
-            type="color"
-            id="animationCreateColor"
-            data-testid="animation-create-color"
-            .value=${this.animationCreateColor}
+            type="text"
+            id="animationCreateName"
+            data-testid="animation-create-name"
+            maxlength="64"
+            .value=${this.animationCreateName}
             @input=${(event: Event): void => {
-              this.animationCreateColor = (event.target as HTMLInputElement).value;
+              this.animationCreateName = (event.target as HTMLInputElement).value;
             }}
           />
         </label>
@@ -5855,42 +5867,50 @@ export class GnumarusShell extends LitElement {
           ? html`<p class="dialog-error" role="alert" data-testid="animation-create-frames-error">${this.animationCreateFramesError}</p>`
           : html``}
         <label
-          >${tr("dialog.animName")}
+          >${tr("dialog.animColor")}
           <input
-            type="text"
-            id="animationCreateName"
-            data-testid="animation-create-name"
-            maxlength="64"
-            .value=${this.animationCreateName}
+            type="color"
+            id="animationCreateColor"
+            data-testid="animation-create-color"
+            .value=${this.animationCreateColor}
             @input=${(event: Event): void => {
-              this.animationCreateName = (event.target as HTMLInputElement).value;
+              this.animationCreateColor = (event.target as HTMLInputElement).value;
             }}
           />
         </label>
         <label
-          >${tr("dialog.animLoop")}
-          <select
-            id="animationCreateLoop"
-            data-testid="animation-create-loop"
-            .value=${this.animationCreateLoop}
-            @change=${(event: Event): void => {
-              this.animationCreateLoop = (event.target as HTMLSelectElement).value;
-            }}
-          >
-            <option value="none">none</option>
-            <option value="forward">forward</option>
-            <option value="ping-pong">ping-pong</option>
-          </select>
-        </label>
-        <label
-          >${tr("dialog.animBackward")}
+          >${tr("dialog.animLoopField")}
           <input
             type="checkbox"
-            id="animationCreateBackward"
-            data-testid="animation-create-backward"
-            .checked=${this.animationCreateBackward}
+            id="animationCreateLoop"
+            data-testid="animation-create-loop"
+            .checked=${this.animationCreateLoop}
             @change=${(event: Event): void => {
-              this.animationCreateBackward = (event.target as HTMLInputElement).checked;
+              this.animationCreateLoop = (event.target as HTMLInputElement).checked;
+            }}
+          />
+        </label>
+        <label
+          >${tr("dialog.animPingpongField")}
+          <input
+            type="checkbox"
+            id="animationCreatePingpong"
+            data-testid="animation-create-pingpong"
+            .checked=${this.animationCreatePingpong}
+            @change=${(event: Event): void => {
+              this.animationCreatePingpong = (event.target as HTMLInputElement).checked;
+            }}
+          />
+        </label>
+        <label
+          >${tr("dialog.animReverseField")}
+          <input
+            type="checkbox"
+            id="animationCreateReverse"
+            data-testid="animation-create-reverse"
+            .checked=${this.animationCreateReverse}
+            @change=${(event: Event): void => {
+              this.animationCreateReverse = (event.target as HTMLInputElement).checked;
             }}
           />
         </label>
@@ -18137,8 +18157,9 @@ export class GnumarusShell extends LitElement {
     this.closeMatrixMenu();
     this.animationCreateFrames = valid;
     this.animationCreateName = "";
-    this.animationCreateLoop = "forward";
-    this.animationCreateBackward = false;
+    this.animationCreateLoop = true;
+    this.animationCreatePingpong = false;
+    this.animationCreateReverse = false;
     this.animationCreateColor = randomAnimationColor();
     this.animationCreateFramesText = formatFrameRanges(valid);
     this.animationCreateFramesError = null;
@@ -18173,10 +18194,6 @@ export class GnumarusShell extends LitElement {
       this.animationCreateError = tr("dialog.animNameRequired");
       return;
     }
-    const loop =
-      this.animationCreateLoop === "none" || this.animationCreateLoop === "ping-pong"
-        ? (this.animationCreateLoop as GnumarusAnimationLoop)
-        : "forward";
     let frames;
     try {
       frames = parseNamedAnimationFrames(this.animationCreateFramesText, this.engine.getFrameCount());
@@ -18188,8 +18205,9 @@ export class GnumarusShell extends LitElement {
     if (
       !this.engine.addNamedAnimation({
         name,
-        loop,
-        backward: this.animationCreateBackward,
+        loop: this.animationCreateLoop,
+        pingpong: this.animationCreatePingpong,
+        reverse: this.animationCreateReverse,
         color: this.animationCreateColor,
         frames,
       })
@@ -18482,14 +18500,13 @@ export class GnumarusShell extends LitElement {
     this.requestUpdate();
   }
 
-  /** Change an animation's loop mode from its row dropdown. */
+  /** Toggle an animation's loop flag from its row checkbox. */
   private onAnimationLoopInput(name: string, event: Event): void {
     if (this.engine === null || this.denyEditWhileLocked()) {
       this.requestUpdate();
       return;
     }
-    const value = (event.target as HTMLSelectElement | null)?.value ?? "";
-    const loop: GnumarusAnimationLoop = value === "none" || value === "ping-pong" ? value : "forward";
+    const loop = (event.target as HTMLInputElement | null)?.checked ?? false;
     if (this.engine.setNamedAnimationLoop(name, loop)) {
       this.refreshLayers();
       this.dirty = true;
@@ -18498,14 +18515,29 @@ export class GnumarusShell extends LitElement {
     this.requestUpdate();
   }
 
-  /** Toggle an animation's backward playback from its row checkbox. */
-  private onAnimationBackwardInput(name: string, event: Event): void {
+  /** Toggle an animation's ping-pong flag from its row checkbox. */
+  private onAnimationPingpongInput(name: string, event: Event): void {
     if (this.engine === null || this.denyEditWhileLocked()) {
       this.requestUpdate();
       return;
     }
-    const backward = (event.target as HTMLInputElement | null)?.checked ?? false;
-    if (this.engine.setNamedAnimationBackward(name, backward)) {
+    const pingpong = (event.target as HTMLInputElement | null)?.checked ?? false;
+    if (this.engine.setNamedAnimationPingpong(name, pingpong)) {
+      this.refreshLayers();
+      this.dirty = true;
+      return;
+    }
+    this.requestUpdate();
+  }
+
+  /** Toggle an animation's reverse flag from its row checkbox. */
+  private onAnimationReverseInput(name: string, event: Event): void {
+    if (this.engine === null || this.denyEditWhileLocked()) {
+      this.requestUpdate();
+      return;
+    }
+    const reverse = (event.target as HTMLInputElement | null)?.checked ?? false;
+    if (this.engine.setNamedAnimationReverse(name, reverse)) {
       this.refreshLayers();
       this.dirty = true;
       return;
@@ -18534,7 +18566,7 @@ export class GnumarusShell extends LitElement {
     const raw = (input?.value ?? "").trim();
     let frames;
     try {
-      frames = parseNamedAnimation(`${name},${current.loop},${raw}`, this.engine.getFrameCount()).frames;
+      frames = parseNamedAnimationFrames(raw, this.engine.getFrameCount());
     } catch (error) {
       const message = error instanceof GnumarusNamedAnimationError ? error.message : tr("dialog.animInvalid");
       this.statusMessage = message;
@@ -18999,7 +19031,7 @@ export class GnumarusShell extends LitElement {
       frame: entry.frame,
       delayMs: frameDurationTimeoutMs(entry.duration ?? this.engine?.getEffectiveFrameDuration(entry.frame) ?? 0),
     }));
-    return { frames, loop: animation.loop !== "none", label: name };
+    return { frames, loop: animation.loop || animation.pingpong, label: name };
   }
 
   private failAnimatedExport(message: string): void {
@@ -19807,7 +19839,7 @@ export class GnumarusShell extends LitElement {
         }
       }
     }
-    const animations: Array<{ name: string; loop: GnumarusAnimationLoop; backward: boolean; sequence: Array<{ frame: number; secs: number }> }> = [];
+    const animations: Array<{ name: string; loop: boolean; pingpong: boolean; reverse: boolean; sequence: Array<{ frame: number; secs: number }> }> = [];
     for (const animation of engine.getNamedAnimations()) {
       if (skipAnimations === true || !names.has(animation.name)) {
         continue;
@@ -19815,7 +19847,8 @@ export class GnumarusShell extends LitElement {
       animations.push({
         name: animation.name,
         loop: animation.loop,
-        backward: animation.backward,
+        pingpong: animation.pingpong,
+        reverse: animation.reverse,
         sequence: resolveExportSequence(animation).map((entry) => ({
           frame: entry.frame,
           secs: entry.duration ?? engine.getEffectiveFrameDuration(entry.frame),
@@ -20147,11 +20180,11 @@ export class GnumarusShell extends LitElement {
     this.playing = true;
     this.playbackAnimation = animation;
     this.syncEditsLocked();
-    // Backward animations start at the last entry: backwards walks down
-    // with direction -1, the backward-starting ping-pong turns around from
+    // Reverse animations start at the last entry: backwards walks down
+    // with direction -1, the reverse-starting ping-pong turns around from
     // the end with direction +1.
-    const reversedStart = animation !== null && animation.backward && animation.frames.length > 0;
-    this.playbackDirection = animation !== null && animation.backward && animation.loop !== "ping-pong" ? -1 : 1;
+    const reversedStart = animation !== null && animation.reverse && animation.frames.length > 0;
+    this.playbackDirection = animation !== null && animation.reverse && !animation.pingpong ? -1 : 1;
     // Onion ghosts smear across playing frames: suspend them silently and
     // restore the previous state on stop.
     this.onionBeforePlayback = this.onionEnabled;
@@ -22292,7 +22325,8 @@ export class GnumarusShell extends LitElement {
         namedAnimations: project.animation.namedAnimations.map((entry) => ({
           name: entry.name,
           loop: entry.loop,
-          backward: entry.backward,
+          pingpong: entry.pingpong,
+          reverse: entry.reverse,
           color: entry.color ?? "#000000",
           frames: entry.frames.map((item) => ({ ...item })),
         })),
@@ -22844,7 +22878,8 @@ export class GnumarusShell extends LitElement {
         namedAnimations: imported.namedAnimations.map((entry) => ({
           name: entry.name,
           loop: entry.loop,
-          backward: entry.backward,
+          pingpong: entry.pingpong,
+          reverse: entry.reverse,
           color: entry.color ?? "#000000",
           frames: entry.frames.map((item) => ({ ...item })),
         })),
@@ -23290,7 +23325,8 @@ export class GnumarusShell extends LitElement {
         namedAnimations: exported.namedAnimations.map((entry) => ({
           name: entry.name,
           loop: entry.loop,
-          backward: entry.backward,
+          pingpong: entry.pingpong,
+          reverse: entry.reverse,
           color: entry.color,
           frames: entry.frames.map((item) => ({ ...item })),
         })),

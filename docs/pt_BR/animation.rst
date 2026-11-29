@@ -34,16 +34,20 @@ em dica quais animações incluem o quadro.
 Animações nomeadas
 ------------------
 
-Defina strings ``nome,loop[,backward],quadros`` (loop é um de ``none``,
-``forward`` ou ``ping-pong``, com um ``true``/``false`` opcional que toca
-a lista do último quadro de volta ao primeiro;
+Defina strings ``nome,loop,ping-pong,reverse,quadros`` (três flags
+``true``/``false``: ``loop`` recomeça do primeiro quadro, ``ping-pong``
+volta sem repetir o quadro de virada, ``reverse`` toca a lista do
+último quadro de volta ao primeiro; strings legadas
+``nome,loop[,backward],quadros`` com ``none``/``forward``/``ping-pong``
+continuam valendo;
 lista + destaque + reprodução restrita, importação de tags do Aseprite)
 e exclua com confirmação. Uma faixa colapsável de etiquetas acima da
 matriz mostra um colchete por sequência contínua de quadros (a primeira
 sequência leva o chip com o nome; clicar seleciona a animação),
 empilhados em fileiras, cada animação com uma cor aleatória editável no
 diálogo de gerenciamento — onde cada linha também edita o nome
-(duplicados recusados), o loop (lista) e a sequência de quadros/durações.
+(duplicados recusados), as caixas loop/ping-pong/reverse e a sequência
+de quadros/durações.
 A paleta oferece menus de quadro/camada, navegação por setas e menus
 de contexto para excluir em massa, duração por intervalo e duração
 total (dividida igualmente).

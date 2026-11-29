@@ -10,7 +10,6 @@
  * row or column, leaving unused cells transparent.
  */
 
-import type { GnumarusAnimationLoop } from "../animation/GnumarusNamedAnimations";
 
 export type GnumarusSheetLayout =
   | "line"
@@ -205,10 +204,12 @@ export function computeSheetGeometry(
 /** One exported animation for the sheet JSON: playback order with seconds. */
 export interface GnumarusSheetAnimationSource {
   name: string;
-  /** Loop mode of the source animation (the sequence is already unwound). */
-  loop: GnumarusAnimationLoop;
-  /** Plays from the last frame back to the first (also already unwound). */
-  backward: boolean;
+  /** Restart from the first frame after the last one. */
+  loop: boolean;
+  /** Walk back without repeating the turn frame. */
+  pingpong: boolean;
+  /** Play from the last frame back to the first (also already unwound). */
+  reverse: boolean;
   /** Playback order: 0-based project frame plus effective duration in seconds. */
   sequence: Array<{ frame: number; secs: number }>;
 }
@@ -248,7 +249,7 @@ export interface GnumarusSheetAnimationData {
    */
   frames: Record<string, GnumarusSheetFrameData>;
   regions: Record<string, GnumarusSheetFrameData>;
-  animations: Record<string, { name: string; source_loop: GnumarusAnimationLoop; backward: boolean; frames: Array<{ frame: number; secs: number }> }>;
+  animations: Record<string, { name: string; loop: boolean; pingpong: boolean; reverse: boolean; frames: Array<{ frame: number; secs: number }> }>;
 }
 
 /** Which sidecar section one export slot lands in, and under which key. */
@@ -263,7 +264,7 @@ export interface GnumarusSheetSlotRef {
  * its sidecar section and key (default: every slot is a 1-based frame).
  * Frame rects use first occurrence wins when a frame repeats; per-animation
  * frame numbers are 1-based in playback order with per-position durations,
- * plus the source loop mode (`source_loop`) since the sequence is unwound.
+ * plus the boolean `loop`/`pingpong`/`reverse` flags since the sequence is unwound.
  * `offsets` carries the crop offset per resolved key and defaults to
  * { ox: 0, oy: 0 } everywhere (no trim). `defaultFrameTime` lands on the
  * root as `default_frame_time`; every `frames` entry carries `frame_time`
@@ -316,8 +317,9 @@ export function buildSheetAnimationData(input: {
   for (const animation of input.animations) {
     animations[animation.name] = {
       name: animation.name,
-      source_loop: animation.loop,
-      backward: animation.backward,
+      loop: animation.loop,
+      pingpong: animation.pingpong,
+      reverse: animation.reverse,
       frames: animation.sequence.map((entry) => ({ frame: entry.frame + 1, secs: entry.secs })),
     };
   }
@@ -1045,8 +1047,9 @@ export function buildPackedSheetAnimationData(input: {
   for (const animation of input.animations) {
     animations[animation.name] = {
       name: animation.name,
-      source_loop: animation.loop,
-      backward: animation.backward,
+      loop: animation.loop,
+      pingpong: animation.pingpong,
+      reverse: animation.reverse,
       frames: animation.sequence.map((entry) => ({ frame: entry.frame + 1, secs: entry.secs })),
     };
   }

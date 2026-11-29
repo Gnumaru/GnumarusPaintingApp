@@ -13,15 +13,17 @@ extends Node
 ##                         "ox": 0, "oy": 0, "rotated": false,
 ##                         "frame_time": 0.25 } },
 ##     "regions": { "Head": { ...same shape, no frame_time... } },
-##     "animations": { "walk": { "name": "walk", "source_loop": "ping-pong",
+##     "animations": { "walk": { "name": "walk", "loop": true,
+##                               "pingpong": false, "reverse": false,
 ##                               "frames": [ { "frame": 1, "secs": 0.25 } ] } }
 ##   }
 ## `frame` values inside `animations` are 1-based project frame numbers and
 ## index the `frames` section; `secs` already resolves the
-## animation > frame > project-default priority. `source_loop` names the
-## source loop mode but is only read as loop-vs-once ("none" plays once,
-## anything else loops — the list is already unwound). `regions` entries
-## are not imported as animations (they hold no timing).
+## animation > frame > project-default priority. Only `loop` and `pingpong`
+## drive the Godot loop mode (`LOOP_NONE` when both are off, since the
+## unwound `frames` already encode direction and repeats); `reverse` needs
+## no handling here. `regions` entries are not imported as animations
+## (they hold no timing).
 ##
 ## How it works: one value track per animation on `<sprite>:texture` with
 ## discrete AtlasTexture keys (region = frame rect), key times accumulated
@@ -153,10 +155,10 @@ func execute() -> int:
 			v_total_time += float(i_key.get('secs', v_default_secs))
 		if v_keys.size() <= 1:
 			v_total_time = 0.1 # single keys need visible length, like keyframes on a reset track
-		## `source_loop` is only read as loop-vs-once: "none" plays once,
-		## anything else (or a missing key in older sidecars) loops. The
-		## exported list is already unwound, so the exact kind is unneeded.
-		var v_loops: bool = str(v_entry.get('source_loop', '')) != 'none'
+		## `loop`/`pingpong` decide the Godot loop mode: anything looping plays
+		## forever, both off plays once. The `reverse` flag needs no handling
+		## (the unwound frame list already encodes direction and repeats).
+		var v_loops: bool = bool(v_entry.get('loop', false)) or bool(v_entry.get('pingpong', false))
 		_print('import anim "%s": %s frames, %s total secs%s' % [v_name, v_keys.size(), v_total_time, '' if v_loops else ' (no loop)'])
 
 		var v_animation: Animation

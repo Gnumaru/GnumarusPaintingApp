@@ -31,7 +31,6 @@ import {
 } from "../animation/GnumarusAnimationModel";
 import {
   randomAnimationColor,
-  type GnumarusAnimationLoop,
   type GnumarusNamedAnimation,
 } from "../animation/GnumarusNamedAnimations";
 import type { GnumarusChannelLock } from "../canvas/GnumarusPixelBuffer";
@@ -714,20 +713,13 @@ export function tagsToNamedAnimations(tags: GnumarusAseTag[]): GnumarusNamedAnim
   const taken = new Set<string>();
   const animations: GnumarusNamedAnimation[] = [];
   tags.forEach((tag, order) => {
-    const reversed = tag.loop === ASE_TAG_LOOP_REVERSE || tag.loop === ASE_TAG_LOOP_PING_PONG_REVERSE;
-    const pingPong =
+    const reverse = tag.loop === ASE_TAG_LOOP_REVERSE || tag.loop === ASE_TAG_LOOP_PING_PONG_REVERSE;
+    const pingpong =
       tag.loop === ASE_TAG_LOOP_PING_PONG || tag.loop === ASE_TAG_LOOP_PING_PONG_REVERSE;
-    const loop: GnumarusAnimationLoop =
-      pingPong || tag.repeat !== 1 ? (pingPong ? "ping-pong" : "forward") : "none";
+    const loop = pingpong || tag.repeat !== 1;
     const frames: Array<{ frame: number; duration: null }> = [];
-    if (reversed) {
-      for (let frame = tag.to; frame >= tag.from; frame -= 1) {
-        frames.push({ frame, duration: null });
-      }
-    } else {
-      for (let frame = tag.from; frame <= tag.to; frame += 1) {
-        frames.push({ frame, duration: null });
-      }
+    for (let frame = tag.from; frame <= tag.to; frame += 1) {
+      frames.push({ frame, duration: null });
     }
     let name = tag.name.trim().slice(0, 64);
     if (name === "") {
@@ -740,7 +732,7 @@ export function tagsToNamedAnimations(tags: GnumarusAseTag[]): GnumarusNamedAnim
       suffix += 1;
     }
     taken.add(candidate);
-    animations.push({ name: candidate, loop, backward: false, frames, color: randomAnimationColor() });
+    animations.push({ name: candidate, loop, pingpong, reverse, frames, color: randomAnimationColor() });
   });
   return animations;
 }

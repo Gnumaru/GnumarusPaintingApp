@@ -533,8 +533,9 @@ describe("GnumarusAseprite", () => {
     expect(doc.namedAnimations).toEqual([
       {
         name: "walk",
-        loop: "forward",
-        backward: false,
+        loop: true,
+        pingpong: false,
+        reverse: false,
         color: expect.any(String),
         frames: [
           { frame: 0, duration: null },
@@ -544,19 +545,21 @@ describe("GnumarusAseprite", () => {
       },
       {
         name: "back",
-        loop: "forward",
-        backward: false,
+        loop: true,
+        pingpong: false,
+        reverse: true,
         color: expect.any(String),
         frames: [
-          { frame: 3, duration: null },
-          { frame: 2, duration: null },
           { frame: 1, duration: null },
+          { frame: 2, duration: null },
+          { frame: 3, duration: null },
         ],
       },
       {
         name: "boing",
-        loop: "ping-pong",
-        backward: false,
+        loop: true,
+        pingpong: true,
+        reverse: false,
         color: expect.any(String),
         frames: [
           { frame: 0, duration: null },
@@ -566,13 +569,14 @@ describe("GnumarusAseprite", () => {
       },
       {
         name: "gnob",
-        loop: "ping-pong",
-        backward: false,
+        loop: true,
+        pingpong: true,
+        reverse: true,
         color: expect.any(String),
         frames: [
-          { frame: 2, duration: null },
-          { frame: 1, duration: null },
           { frame: 0, duration: null },
+          { frame: 1, duration: null },
+          { frame: 2, duration: null },
         ],
       },
     ]);
@@ -605,16 +609,17 @@ describe("GnumarusAseprite", () => {
     expect(doc.namedAnimations).toEqual([
       {
         name: "once",
-        loop: "none",
-        backward: false,
+        loop: false,
+        pingpong: false,
+        reverse: false,
         color: expect.any(String),
         frames: [
           { frame: 0, duration: null },
           { frame: 1, duration: null },
         ],
       },
-      { name: "Tag 2", loop: "forward", backward: false, color: expect.any(String), frames: [{ frame: 0, duration: null }] },
-      { name: "once (2)", loop: "ping-pong", backward: false, color: expect.any(String), frames: [{ frame: 1, duration: null }] },
+      { name: "Tag 2", loop: true, pingpong: false, reverse: false, color: expect.any(String), frames: [{ frame: 0, duration: null }] },
+      { name: "once (2)", loop: true, pingpong: true, reverse: false, color: expect.any(String), frames: [{ frame: 1, duration: null }] },
     ]);
   });
 
