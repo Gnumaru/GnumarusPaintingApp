@@ -178,6 +178,48 @@ export function assignTagLanes(runs: readonly GnumarusAnimationRun[]): number[] 
 }
 
 /**
+ * Parse a bare frame list like `1,3-5,7:0.2` (1-based, ranges with hyphens,
+ * `:s` durations in seconds). Throws GnumarusNamedAnimationError on empty
+ * input, malformed entries or out-of-range frames.
+ */
+export function parseNamedAnimationFrames(text: string, frameCount: number): GnumarusNamedAnimationFrame[] {
+  const frames: GnumarusNamedAnimationFrame[] = [];
+  for (const rawItem of text.split(",")) {
+    const item = rawItem.trim();
+    const match = /^(\d+)(?:-(\d+))?(?::(\d+(?:\.\d+)?))?$/.exec(item);
+    if (match === null || match[1] === undefined) {
+      throw new GnumarusNamedAnimationError(
+        `Invalid frame entry "${item}": use 7, 3-5 or 2:0.2 (ranges expand, :s sets the frame duration in seconds).`,
+      );
+    }
+    const first = parsePositiveInt(match[1], "frame number");
+    const last = match[2] === undefined ? first : parsePositiveInt(match[2], "range end");
+    if (last < first) {
+      throw new GnumarusNamedAnimationError(
+        `Invalid range "${item}": the range end comes before its start.`,
+      );
+    }
+    let duration: number | null = null;
+    if (match[3] !== undefined) {
+      const overrideSec = parsePositiveSeconds(match[3], "duration");
+      duration = clampFrameDurationSec(overrideSec);
+    }
+    for (let frame = first; frame <= last; frame += 1) {
+      if (frame < 1 || frame > frameCount) {
+        throw new GnumarusNamedAnimationError(
+          `Frame ${frame} does not exist: this project has ${frameCount} frame${frameCount === 1 ? "" : "s"}.`,
+        );
+      }
+      frames.push({ frame: frame - 1, duration });
+    }
+  }
+  if (frames.length === 0) {
+    throw new GnumarusNamedAnimationError('Animation needs at least one frame, like "1,2,3".');
+  }
+  return frames;
+}
+
+/**
  * Parse `name,loop[,backward],frames...` against a project with `frameCount`
  * frames (1-based numbers must exist). The optional `backward` segment is
  * literally `true` or `false` and makes the list play from the last frame
@@ -209,44 +251,15 @@ export function parseNamedAnimation(
   // Optional backward flag right after the loop (frame specs can never be
   // bare "true"/"false", so a boolean there is unambiguous).
   let backward = false;
-  let frameParts = parts.slice(2);
+  let frameText = parts.slice(2).join(",");
   if (parts.length > 3) {
     const flag = (parts[2] ?? "").trim().toLowerCase();
     if (flag === "true" || flag === "false") {
       backward = flag === "true";
-      frameParts = parts.slice(3);
+      frameText = parts.slice(3).join(",");
     }
   }
-  const frames: GnumarusNamedAnimationFrame[] = [];
-  for (const rawItem of frameParts) {
-    const item = rawItem.trim();
-    const match = /^(\d+)(?:-(\d+))?(?::(\d+(?:\.\d+)?))?$/.exec(item);
-    if (match === null || match[1] === undefined) {
-      throw new GnumarusNamedAnimationError(
-        `Invalid frame entry "${item}": use 7, 3-5 or 2:0.2 (ranges expand, :s overrides each frame).`,
-      );
-    }
-    const first = parsePositiveInt(match[1], "frame number");
-    const last = match[2] === undefined ? first : parsePositiveInt(match[2], "range end");
-    if (last < first) {
-      throw new GnumarusNamedAnimationError(
-        `Invalid range "${item}": the range end comes before its start.`,
-      );
-    }
-    let duration: number | null = null;
-    if (match[3] !== undefined) {
-      const overrideSec = parsePositiveSeconds(match[3], "duration");
-      duration = clampFrameDurationSec(overrideSec);
-    }
-    for (let frame = first; frame <= last; frame += 1) {
-      if (frame < 1 || frame > frameCount) {
-        throw new GnumarusNamedAnimationError(
-          `Frame ${frame} does not exist: this project has ${frameCount} frame${frameCount === 1 ? "" : "s"}.`,
-        );
-      }
-      frames.push({ frame: frame - 1, duration });
-    }
-  }
+  const frames = parseNamedAnimationFrames(frameText, frameCount);
   return { name, loop, backward, frames, color: normalizeAnimationColor(color) };
 }
 

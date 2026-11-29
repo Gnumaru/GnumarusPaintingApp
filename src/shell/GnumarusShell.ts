@@ -480,6 +480,8 @@ import {
   countAnimationFrames,
   nextAnimationStep,
   parseNamedAnimation,
+  parseNamedAnimationFrames,
+  randomAnimationColor,
   serializeNamedAnimationFrames,
   GnumarusNamedAnimationError,
   type GnumarusAnimationLoop,
@@ -1829,6 +1831,9 @@ export class GnumarusShell extends LitElement {
       color: #f48771;
       margin: 8px 0 0 0;
     }
+    dialog input.input-invalid {
+      border-color: #f48771;
+    }
     /* Inline syntax reference: bordered box, not just a tinted run. */
     #animationDialog code {
       border: 1px solid #8a8a8a;
@@ -2480,6 +2485,9 @@ export class GnumarusShell extends LitElement {
     animationCreateName: { type: String },
     animationCreateLoop: { type: String },
     animationCreateBackward: { type: Boolean },
+    animationCreateColor: { type: String },
+    animationCreateFramesText: { type: String },
+    animationCreateFramesError: { type: String },
     animationCreateError: { type: String },
     animationCreateFrames: { type: Array },
     animationDeleteTarget: { type: String },
@@ -2792,6 +2800,9 @@ export class GnumarusShell extends LitElement {
   declare animationCreateName: string;
   declare animationCreateLoop: string;
   declare animationCreateBackward: boolean;
+  declare animationCreateColor: string;
+  declare animationCreateFramesText: string;
+  declare animationCreateFramesError: string | null;
   declare animationCreateError: string | null;
   declare animationCreateFrames: number[] | null;
   declare animationDeleteTarget: string | null;
@@ -3151,6 +3162,9 @@ export class GnumarusShell extends LitElement {
     this.animationCreateName = "";
     this.animationCreateLoop = "forward";
     this.animationCreateBackward = false;
+    this.animationCreateColor = "#ffffff";
+    this.animationCreateFramesText = "";
+    this.animationCreateFramesError = null;
     this.animationCreateError = null;
     this.animationCreateFrames = null;
     this.animationDeleteTarget = null;
@@ -5812,7 +5826,34 @@ export class GnumarusShell extends LitElement {
         @close=${(): void => this.closeNewAnimationDialog()}
       >
         <h3>${tr("action.newAnimation")}</h3>
-        <p data-testid="animation-create-frames">${tr("dialog.animFrames", { frames: formatFrameRanges(this.animationCreateFrames ?? []) })}</p>
+        <label
+          >${tr("dialog.animColor")}
+          <input
+            type="color"
+            id="animationCreateColor"
+            data-testid="animation-create-color"
+            .value=${this.animationCreateColor}
+            @input=${(event: Event): void => {
+              this.animationCreateColor = (event.target as HTMLInputElement).value;
+            }}
+          />
+        </label>
+        <label
+          >${tr("dialog.animCreateFrames")}
+          <input
+            type="text"
+            id="animationCreateFrames"
+            data-testid="animation-create-frames"
+            class=${this.animationCreateFramesError !== null ? "input-invalid" : ""}
+            .value=${this.animationCreateFramesText}
+            @input=${(event: Event): void => {
+              this.onAnimationCreateFramesInput((event.target as HTMLInputElement).value);
+            }}
+          />
+        </label>
+        ${this.animationCreateFramesError !== null
+          ? html`<p class="dialog-error" role="alert" data-testid="animation-create-frames-error">${this.animationCreateFramesError}</p>`
+          : html``}
         <label
           >${tr("dialog.animName")}
           <input
@@ -18098,6 +18139,9 @@ export class GnumarusShell extends LitElement {
     this.animationCreateName = "";
     this.animationCreateLoop = "forward";
     this.animationCreateBackward = false;
+    this.animationCreateColor = randomAnimationColor();
+    this.animationCreateFramesText = formatFrameRanges(valid);
+    this.animationCreateFramesError = null;
     this.animationCreateError = null;
     this.requestUpdate();
     void this.updateComplete.then(() => {
@@ -18112,6 +18156,7 @@ export class GnumarusShell extends LitElement {
     const dialog = this.shadowRoot?.getElementById("animationCreateDialog") as HTMLDialogElement | null;
     dialog?.close();
     this.animationCreateFrames = null;
+    this.animationCreateFramesError = null;
     this.animationCreateError = null;
   }
 
@@ -18119,8 +18164,7 @@ export class GnumarusShell extends LitElement {
     if (this.denyEditWhileLocked()) {
       return;
     }
-    const targets = this.animationCreateFrames;
-    if (targets === null || targets.length === 0 || this.engine === null) {
+    if (this.engine === null) {
       this.closeNewAnimationDialog();
       return;
     }
@@ -18133,12 +18177,21 @@ export class GnumarusShell extends LitElement {
       this.animationCreateLoop === "none" || this.animationCreateLoop === "ping-pong"
         ? (this.animationCreateLoop as GnumarusAnimationLoop)
         : "forward";
+    let frames;
+    try {
+      frames = parseNamedAnimationFrames(this.animationCreateFramesText, this.engine.getFrameCount());
+    } catch (error) {
+      const message = error instanceof GnumarusNamedAnimationError ? error.message : tr("dialog.animInvalid");
+      this.animationCreateFramesError = message;
+      return;
+    }
     if (
       !this.engine.addNamedAnimation({
         name,
         loop,
         backward: this.animationCreateBackward,
-        frames: targets.map((frame) => ({ frame, duration: null })),
+        color: this.animationCreateColor,
+        frames,
       })
     ) {
       this.animationCreateError = tr("dialog.animExists", { name });
@@ -18148,11 +18201,27 @@ export class GnumarusShell extends LitElement {
     this.refreshLayers();
     this.dirty = true;
     this.statusMessage =
-      targets.length === 1
+      frames.length === 1
         ? tr("status.animAddedOne", { name })
-        : tr("status.animAdded", { name, count: targets.length });
+        : tr("status.animAdded", { name, count: frames.length });
     this.showToast(this.statusMessage);
     this.closeNewAnimationDialog();
+  }
+
+  /** Live-validate the create dialog's frame sequence (empty/invalid blocks OK). */
+  private onAnimationCreateFramesInput(raw: string): void {
+    this.animationCreateFramesText = raw;
+    if (this.engine === null) {
+      this.animationCreateFramesError = null;
+      return;
+    }
+    try {
+      parseNamedAnimationFrames(raw, this.engine.getFrameCount());
+      this.animationCreateFramesError = null;
+    } catch (error) {
+      this.animationCreateFramesError =
+        error instanceof GnumarusNamedAnimationError ? error.message : tr("dialog.animInvalid");
+    }
   }
 
   private onDeleteAnimation(name: string): void {

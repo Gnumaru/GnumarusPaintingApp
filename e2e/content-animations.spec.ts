@@ -140,9 +140,7 @@ test("new animation dialog lists the selected frames @recent", async ({ page }) 
   await page.getByRole("button", { name: "New animation" }).click();
   const dialog = page.locator("gnumarus-shell dialog#animationCreateDialog");
   await expect(dialog).toBeVisible();
-  await expect(dialog.locator('[data-testid="animation-create-frames"]')).toHaveText(
-    "The animation will use the following frames: 1, 3",
-  );
+  await expect(dialog.locator('[data-testid="animation-create-frames"]')).toHaveValue("1, 3");
   await dialog.locator('[data-testid="animation-create-cancel"]').click();
   await expect(dialog).toBeHidden();
   // A contiguous run collapses to a hyphen range.
@@ -150,9 +148,7 @@ test("new animation dialog lists the selected frames @recent", async ({ page }) 
   await matrix.locator('[data-testid="anim-frame"][data-frame="2"]').click({ modifiers: ["Shift"] });
   await matrix.locator('[data-testid="anim-frame"][data-frame="2"]').click({ button: "right" });
   await page.getByRole("button", { name: "New animation" }).click();
-  await expect(dialog.locator('[data-testid="animation-create-frames"]')).toHaveText(
-    "The animation will use the following frames: 1-3",
-  );
+  await expect(dialog.locator('[data-testid="animation-create-frames"]')).toHaveValue("1-3");
   await dialog.locator('[data-testid="animation-create-cancel"]').click();
 });
 
@@ -171,9 +167,7 @@ test("new animation dialog lists the selected frames in Brazilian Portuguese @re
   await matrix.locator('[data-testid="anim-frame"][data-frame="1"]').click({ button: "right" });
   await page.getByRole("button", { name: "Nova animação" }).click();
   const dialog = page.locator("gnumarus-shell dialog#animationCreateDialog");
-  await expect(dialog.locator('[data-testid="animation-create-frames"]')).toHaveText(
-    "A animação usará os seguintes quadros: 1-2",
-  );
+  await expect(dialog.locator('[data-testid="animation-create-frames"]')).toHaveValue("1-2");
   await dialog.locator('[data-testid="animation-create-cancel"]').click();
 });
 
@@ -318,4 +312,46 @@ test("first painted cell content is named C1 @recent", async ({ page }) => {
   const contentItem = dialog.locator('[data-testid="content-manager-item"][data-kind="content"]');
   await expect(contentItem).toHaveCount(1);
   await expect(contentItem.locator(".picker-name")).toHaveText("C1");
+});
+
+test("new animation dialog has a color field and blocks OK on bad frames @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  await page.getByRole("button", { name: "Add frame", exact: true }).click();
+  await page.getByRole("button", { name: "Add frame", exact: true }).click();
+  const matrix = page.locator('gnumarus-shell [data-testid="animation-matrix"]');
+  await matrix.locator('[data-testid="anim-frame"][data-frame="0"]').click({ button: "right" });
+  await page.getByRole("button", { name: "New animation" }).click();
+  const dialog = page.locator("gnumarus-shell dialog#animationCreateDialog");
+  await expect(dialog).toBeVisible();
+  // Tag color defaults to a valid hex color and is editable.
+  const color = dialog.locator('[data-testid="animation-create-color"]');
+  await expect(color).toHaveValue(/^#[0-9a-f]{6}$/);
+  await color.fill("#123456");
+  // An out-of-range frame highlights the field and blocks OK.
+  const frames = dialog.locator('[data-testid="animation-create-frames"]');
+  await frames.fill("1,99");
+  await expect(dialog.locator('[data-testid="animation-create-frames-error"]')).toContainText("does not exist");
+  await expect(frames).toHaveClass(/input-invalid/);
+  await dialog.locator('[data-testid="animation-create-ok"]').click();
+  await expect(dialog).toBeVisible();
+  await expect(page.locator("gnumarus-shell")).not.toContainText("Animation Walk added");
+  // An empty sequence is invalid too.
+  await frames.fill("");
+  await expect(dialog.locator('[data-testid="animation-create-frames-error"]')).toBeVisible();
+  await dialog.locator('[data-testid="animation-create-ok"]').click();
+  await expect(dialog).toBeVisible();
+  // Fixing the sequence clears the error and OK creates with the color.
+  await frames.fill("1,2:0.5");
+  await expect(dialog.locator('[data-testid="animation-create-frames-error"]')).toHaveCount(0);
+  await expect(frames).not.toHaveClass(/input-invalid/);
+  await dialog.locator('[data-testid="animation-create-name"]').fill("Walk");
+  await dialog.locator('[data-testid="animation-create-ok"]').click();
+  await expect(dialog).toBeHidden();
+  const stored = await page.evaluate(() => {
+    const root = window as unknown as { __gnumarus?: { engine?: { getNamedAnimations(): Array<{ color?: string }> } } };
+    return root.__gnumarus?.engine?.getNamedAnimations()[0]?.color ?? null;
+  });
+  expect(stored).toBe("#123456");
 });

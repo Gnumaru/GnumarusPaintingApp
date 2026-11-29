@@ -14,6 +14,7 @@ import {
   resolveExportSequence,
   serializeNamedAnimation,
   serializeNamedAnimationFrames,
+  parseNamedAnimationFrames,
   GnumarusNamedAnimationError,
   type GnumarusNamedAnimation,
 } from "../src/animation/GnumarusNamedAnimations";
@@ -156,6 +157,21 @@ describe("GnumarusNamedAnimations", () => {
       ...single,
       color: expect.any(String),
     });
+  });
+
+  it("parses bare frame lists with seconds and rejects bad ones", () => {
+    expect(parseNamedAnimationFrames("1,3-5,7:0.2", 7)).toEqual([
+      { frame: 0, duration: null },
+      { frame: 2, duration: null },
+      { frame: 3, duration: null },
+      { frame: 4, duration: null },
+      { frame: 6, duration: 0.2 },
+    ]);
+    expect(parseNamedAnimationFrames("2:0.125", 4)).toEqual([{ frame: 1, duration: 0.125 }]);
+    expect(() => parseNamedAnimationFrames("", 4)).toThrow(/Invalid frame entry/);
+    expect(() => parseNamedAnimationFrames("0", 4)).toThrow(/positive frame number/);
+    expect(() => parseNamedAnimationFrames("9", 4)).toThrow(/does not exist/);
+    expect(() => parseNamedAnimationFrames("abc", 4)).toThrow(/Invalid frame entry/);
   });
 
   it("serializes only the frame list for row editing", () => {
