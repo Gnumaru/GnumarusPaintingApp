@@ -295,7 +295,8 @@ test("backward animation plays frames in reverse order @recent", async ({ page }
   const dialog = page.locator("gnumarus-shell dialog#animationCreateDialog");
   await expect(dialog).toBeVisible();
   await dialog.locator('[data-testid="animation-create-name"]').fill("Back");
-  await dialog.locator('[data-testid="animation-create-loop"]').selectOption("backward");
+  await dialog.locator('[data-testid="animation-create-loop"]').selectOption("forward");
+  await dialog.locator('[data-testid="animation-create-backward"]').check();
   await dialog.locator('[data-testid="animation-create-ok"]').click();
   await matrix.getByRole("button", { name: "Play animation", exact: true }).click();
   await expect.poll(async () => getMatrixFrame(page), { timeout: 5000 }).toBe(1);

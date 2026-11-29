@@ -740,7 +740,7 @@ export function tagsToNamedAnimations(tags: GnumarusAseTag[]): GnumarusNamedAnim
       suffix += 1;
     }
     taken.add(candidate);
-    animations.push({ name: candidate, loop, frames, color: randomAnimationColor() });
+    animations.push({ name: candidate, loop, backward: false, frames, color: randomAnimationColor() });
   });
   return animations;
 }

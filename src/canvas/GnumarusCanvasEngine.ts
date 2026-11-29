@@ -3041,6 +3041,7 @@ export class GnumarusCanvasEngine {
     return this.namedAnimations.map((animation) => ({
       name: animation.name,
       loop: animation.loop,
+      backward: animation.backward,
       color: normalizeAnimationColor(animation.color),
       frames: animation.frames.map((entry) => ({ frame: entry.frame, duration: entry.duration })),
     }));
@@ -3323,7 +3324,7 @@ export class GnumarusCanvasEngine {
    * name is already taken. Out-of-range frame entries are dropped. A
    * missing color becomes a random tag color.
    */
-  addNamedAnimation(animation: Omit<GnumarusNamedAnimation, "color"> & { color?: string }): boolean {
+  addNamedAnimation(animation: Omit<GnumarusNamedAnimation, "color" | "backward"> & { color?: string; backward?: boolean }): boolean {
     if (this.denyEditsLocked()) {
       return false;
     }
@@ -3347,6 +3348,7 @@ export class GnumarusCanvasEngine {
     this.namedAnimations.push({
       name: animation.name,
       loop,
+      backward: animation.backward === true,
       color:
         animation.color === undefined ? randomAnimationColor() : normalizeAnimationColor(animation.color),
       frames: frames.map((entry) => ({ frame: entry.frame, duration: entry.duration })),
@@ -3406,6 +3408,19 @@ export class GnumarusCanvasEngine {
       return false;
     }
     entry.loop = loop;
+    return true;
+  }
+
+  /** Toggle a named animation's backward playback. */
+  setNamedAnimationBackward(name: string, backward: boolean): boolean {
+    if (this.denyEditsLocked()) {
+      return false;
+    }
+    const entry = this.namedAnimations.find((item) => item.name === name);
+    if (entry === undefined) {
+      return false;
+    }
+    entry.backward = backward;
     return true;
   }
 

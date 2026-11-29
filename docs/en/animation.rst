@@ -33,8 +33,9 @@ show tooltips naming every animation that includes the frame.
 Named animations
 ----------------
 
-Define ``name,loop,frames`` strings (loop is one of ``none``,
-``forward``, ``ping-pong``, ``backward`` or ``ping-pong-backward``;
+Define ``name,loop[,backward],frames`` strings (loop is one of ``none``,
+``forward`` or ``ping-pong``, with an optional ``true``/``false`` backward
+flag that plays the list from the last frame back to the first;
 dropdown + highlight + scoped playback, Aseprite tag import) and delete
 with confirmation. A collapsible tag lane above the matrix shows one
 bracket per contiguous frame run (first run carries the name chip;

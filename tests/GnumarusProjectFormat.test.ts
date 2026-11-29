@@ -430,7 +430,7 @@ describe("GnumarusProjectFormat", () => {
     expect(parsed.animation.defaultFrameDuration).toBe(0.25);
     expect(parsed.animation.frameDurations).toEqual([{ frame: 1, duration: 0.5 }]);
     expect(parsed.animation.namedAnimations).toEqual([
-      { name: "walk", loop: "forward", color: "#000000", frames: [{ frame: 0, duration: 0.4 }] },
+      { name: "walk", loop: "forward", backward: false, color: "#000000", frames: [{ frame: 0, duration: 0.4 }] },
     ]);
   });
 
@@ -454,6 +454,7 @@ describe("GnumarusProjectFormat", () => {
       {
         name: "walk",
         loop: "forward",
+        backward: false,
         color: "#123456",
         frames: [
           { frame: 0, duration: 0.4 },
@@ -462,9 +463,9 @@ describe("GnumarusProjectFormat", () => {
           { frame: 3, duration: null },
         ],
       },
-      { name: "idle", loop: "ping-pong", color: "#000000", frames: [{ frame: 1, duration: 0.2 }] },
-      { name: "moon", loop: "backward", frames: [{ frame: 2, duration: null }] },
-      { name: "yoyo", loop: "ping-pong-backward", frames: [{ frame: 0, duration: null }] },
+      { name: "idle", loop: "ping-pong", backward: false, color: "#000000", frames: [{ frame: 1, duration: 0.2 }] },
+      { name: "moon", loop: "forward", backward: true, frames: [{ frame: 2, duration: null }] },
+      { name: "yoyo", loop: "ping-pong", backward: true, frames: [{ frame: 0, duration: null }] },
     ];
     project.animation.activeAnimation = "walk";
     const parsed = parseProject(serializeProject(project));
@@ -472,6 +473,7 @@ describe("GnumarusProjectFormat", () => {
       {
         name: "walk",
         loop: "forward",
+        backward: false,
         color: "#123456",
         frames: [
           { frame: 0, duration: 0.4 },
@@ -480,11 +482,31 @@ describe("GnumarusProjectFormat", () => {
           { frame: 3, duration: null },
         ],
       },
-      { name: "idle", loop: "ping-pong", color: "#000000", frames: [{ frame: 1, duration: 0.2 }] },
-      { name: "moon", loop: "backward", color: "#000000", frames: [{ frame: 2, duration: null }] },
-      { name: "yoyo", loop: "ping-pong-backward", color: "#000000", frames: [{ frame: 0, duration: null }] },
+      { name: "idle", loop: "ping-pong", backward: false, color: "#000000", frames: [{ frame: 1, duration: 0.2 }] },
+      { name: "moon", loop: "forward", backward: true, color: "#000000", frames: [{ frame: 2, duration: null }] },
+      { name: "yoyo", loop: "ping-pong", backward: true, color: "#000000", frames: [{ frame: 0, duration: null }] },
     ]);
     expect(parsed.animation.activeAnimation).toBe("walk");
+  });
+
+  it("migrates legacy reverse loops to the backward flag and validates it", () => {
+    const base = createDefaultProject(8, 8);
+    base.animation.frames = 2;
+    base.animation.frameNames = ["F1", "F2"];
+    const raw = JSON.parse(serializeProject(base)) as {
+      animation: Record<string, unknown>;
+    } & Record<string, unknown>;
+    const animation = raw.animation;
+    animation["namedAnimations"] = [
+      { name: "Back", loop: "backward", frames: [{ frame: 0, duration: null }] },
+      { name: "Yo", loop: "ping-pong-backward", frames: [{ frame: 1, duration: null }] },
+    ];
+    expect(parseProject(JSON.stringify(raw)).animation.namedAnimations).toEqual([
+      { name: "Back", loop: "forward", backward: true, color: "#000000", frames: [{ frame: 0, duration: null }] },
+      { name: "Yo", loop: "ping-pong", backward: true, color: "#000000", frames: [{ frame: 1, duration: null }] },
+    ]);
+    animation["namedAnimations"] = [{ name: "Bad", loop: "forward", backward: "yes", frames: [] }];
+    expect(() => parseProject(JSON.stringify(raw))).toThrow(/invalid backward flag/);
   });
 
   it("round-trips the active layer and coerces unknown ids to the top layer", () => {

@@ -23,6 +23,7 @@ describe("GnumarusNamedAnimations", () => {
     expect(parseNamedAnimation("nome-da-animacao,forward,1:0.4,2-4,7,1", 7, "#12ab34")).toEqual({
       name: "nome-da-animacao",
       loop: "forward",
+      backward: false,
       color: "#12ab34",
       frames: [
         { frame: 0, duration: 0.4 },
@@ -39,6 +40,7 @@ describe("GnumarusNamedAnimations", () => {
     expect(parseNamedAnimation("nome-da-outra,ping-pong,1,2:0.2,3", 3, "#ABCDEF")).toEqual({
       name: "nome-da-outra",
       loop: "ping-pong",
+      backward: false,
       color: "#abcdef",
       frames: [
         { frame: 0, duration: null },
@@ -52,6 +54,7 @@ describe("GnumarusNamedAnimations", () => {
     expect(parseNamedAnimation("run,forward,2-4:0.15", 5, "#000000")).toEqual({
       name: "run",
       loop: "forward",
+      backward: false,
       color: "#000000",
       frames: [
         { frame: 1, duration: 0.15 },
@@ -61,18 +64,33 @@ describe("GnumarusNamedAnimations", () => {
     });
   });
 
-  it("parses the reverse loop modes", () => {
-    expect(parseNamedAnimation("moon,backward,1,2,3", 3).loop).toBe("backward");
-    expect(parseNamedAnimation("moon,Ping-Pong-Backward,1,2,3", 3).loop).toBe("ping-pong-backward");
-    expect(serializeNamedAnimation(parseNamedAnimation("moon,backward,1-3", 3))).toBe("moon,backward,1-3");
-    expect(serializeNamedAnimation(parseNamedAnimation("moon,ping-pong-backward,1-3", 3))).toBe(
-      "moon,ping-pong-backward,1-3",
+  it("parses the backward flag after the loop mode", () => {
+    expect(parseNamedAnimation("moon,forward,true,1,2,3", 3)).toEqual({
+      name: "moon",
+      loop: "forward",
+      backward: true,
+      color: expect.any(String),
+      frames: [
+        { frame: 0, duration: null },
+        { frame: 1, duration: null },
+        { frame: 2, duration: null },
+      ],
+    });
+    expect(parseNamedAnimation("moon,forward,1,2,3", 3).backward).toBe(false);
+    expect(parseNamedAnimation("moon,ping-pong,FaLsE,1,2,3", 3).backward).toBe(false);
+    expect(serializeNamedAnimation(parseNamedAnimation("moon,forward,true,1-3", 3))).toBe(
+      "moon,forward,true,1-3",
     );
+    expect(serializeNamedAnimation(parseNamedAnimation("moon,forward,1-3", 3))).toBe("moon,forward,1-3");
+    expect(() => parseNamedAnimation("moon,forward,yes,1", 3)).toThrow(/Invalid frame entry/);
+    expect(() => parseNamedAnimation("moon,backward,1,2,3", 3)).toThrow(/none, forward or ping-pong/);
+    expect(() => parseNamedAnimation("moon,ping-pong-backward,1,2,3", 3)).toThrow(/none, forward or ping-pong/);
   });
   it("tolerates whitespace and loop casing", () => {
     expect(parseNamedAnimation("  walk , Forward , 1 , 2-3 ", 3, "not-a-color")).toEqual({
       name: "walk",
       loop: "forward",
+      backward: false,
       color: "#000000",
       frames: [
         { frame: 0, duration: null },
@@ -86,7 +104,7 @@ describe("GnumarusNamedAnimations", () => {
     expect(() => parseNamedAnimation("", 4)).toThrow(GnumarusNamedAnimationError);
     expect(() => parseNamedAnimation("walk,forward", 4)).toThrow(GnumarusNamedAnimationError);
     expect(() => parseNamedAnimation(",forward,1", 4)).toThrow(GnumarusNamedAnimationError);
-    expect(() => parseNamedAnimation("walk,sidestep,1", 4)).toThrow(/none, forward, ping-pong, backward or ping-pong-backward/);
+    expect(() => parseNamedAnimation("walk,sidestep,1", 4)).toThrow(/none, forward or ping-pong/);
     expect(() => parseNamedAnimation("walk,forward,0", 4)).toThrow(GnumarusNamedAnimationError);
     expect(() => parseNamedAnimation("walk,forward,5", 4)).toThrow(/does not exist/);
     expect(() => parseNamedAnimation("walk,forward,4-2", 4)).toThrow(/before its start/);
@@ -105,12 +123,14 @@ describe("GnumarusNamedAnimations", () => {
     expect(parseNamedAnimation("walk,forward,1:999999", 2, "#445566")).toEqual({
       name: "walk",
       loop: "forward",
+      backward: false,
       color: "#445566",
       frames: [{ frame: 0, duration: 60 }],
     });
     expect(parseNamedAnimation("walk,forward,1:0.00001", 2, "#445566")).toEqual({
       name: "walk",
       loop: "forward",
+      backward: false,
       color: "#445566",
       frames: [{ frame: 0, duration: 0.001 }],
     });
@@ -126,6 +146,7 @@ describe("GnumarusNamedAnimations", () => {
     const single: GnumarusNamedAnimation = {
       name: "idle",
       loop: "none",
+      backward: false,
       color: "#445566",
       frames: [{ frame: 2, duration: null }],
     };
@@ -149,6 +170,7 @@ describe("GnumarusNamedAnimations", () => {
     const anim: GnumarusNamedAnimation = {
       name: "once",
       loop: "none",
+      backward: false,
       color: "#112233",
       frames: [
         { frame: 0, duration: null },
@@ -164,6 +186,7 @@ describe("GnumarusNamedAnimations", () => {
     const anim: GnumarusNamedAnimation = {
       name: "walk",
       loop: "forward",
+      backward: false,
       color: "#112233",
       frames: [
         { frame: 2, duration: null },
@@ -179,6 +202,7 @@ describe("GnumarusNamedAnimations", () => {
     const anim: GnumarusNamedAnimation = {
       name: "boing",
       loop: "ping-pong",
+      backward: false,
       color: "#112233",
       frames: [
         { frame: 0, duration: null },
@@ -197,6 +221,7 @@ describe("GnumarusNamedAnimations", () => {
     const single: GnumarusNamedAnimation = {
       name: "idle",
       loop: "forward",
+      backward: false,
       color: "#112233",
       frames: [{ frame: 1, duration: null }],
     };
@@ -209,7 +234,8 @@ describe("GnumarusNamedAnimations", () => {
   it("steps backward like a mirrored forward loop", () => {
     const anim: GnumarusNamedAnimation = {
       name: "moon",
-      loop: "backward",
+      loop: "forward",
+      backward: true,
       color: "#112233",
       frames: [
         { frame: 0, duration: null },
@@ -227,7 +253,8 @@ describe("GnumarusNamedAnimations", () => {
   it("starts the backward ping-pong at the last frame", () => {
     const anim: GnumarusNamedAnimation = {
       name: "yoyo",
-      loop: "ping-pong-backward",
+      loop: "ping-pong",
+      backward: true,
       color: "#112233",
       frames: [
         { frame: 0, duration: null },
@@ -245,6 +272,7 @@ describe("GnumarusNamedAnimations", () => {
       {
         name: "walk",
         loop: "forward",
+        backward: false,
         color: "#112233",
         frames: [
           { frame: 0, duration: null },
@@ -257,6 +285,7 @@ describe("GnumarusNamedAnimations", () => {
       {
         name: "walk",
         loop: "forward",
+        backward: false,
         color: "#112233",
         frames: [
           { frame: 0, duration: null },
@@ -271,6 +300,7 @@ describe("GnumarusNamedAnimations", () => {
       {
         name: "walk",
         loop: "forward",
+        backward: false,
         color: "#112233",
         frames: [{ frame: 1, duration: 100 }],
       },
@@ -282,6 +312,7 @@ describe("GnumarusNamedAnimations", () => {
       {
         name: "walk",
         loop: "forward",
+        backward: false,
         color: "#112233",
         frames: [
           { frame: 2, duration: null },
@@ -295,6 +326,7 @@ describe("GnumarusNamedAnimations", () => {
     const forward: GnumarusNamedAnimation = {
       name: "walk",
       loop: "forward",
+      backward: false,
       color: "#112233",
       frames: [
         { frame: 2, duration: null },
@@ -308,6 +340,7 @@ describe("GnumarusNamedAnimations", () => {
     const once: GnumarusNamedAnimation = {
       name: "once",
       loop: "none",
+      backward: false,
       color: "#112233",
       frames: [
         { frame: 0, duration: null },
@@ -321,6 +354,7 @@ describe("GnumarusNamedAnimations", () => {
     const boing: GnumarusNamedAnimation = {
       name: "boing",
       loop: "ping-pong",
+      backward: false,
       color: "#112233",
       frames: [
         { frame: 0, duration: null },
@@ -338,11 +372,12 @@ describe("GnumarusNamedAnimations", () => {
     const single: GnumarusNamedAnimation = {
       name: "idle",
       loop: "forward",
+      backward: false,
       color: "#112233",
       frames: [{ frame: 1, duration: 50 }],
     };
     expect(resolveExportSequence(single)).toEqual([{ frame: 1, duration: 50 }]);
-    const empty: GnumarusNamedAnimation = { name: "empty", loop: "forward", color: "#000000", frames: [] };
+    const empty: GnumarusNamedAnimation = { name: "empty", loop: "forward", backward: false, color: "#000000", frames: [] };
     expect(resolveExportSequence(empty)).toEqual([]);
   });
 
@@ -363,6 +398,7 @@ describe("GnumarusNamedAnimations", () => {
     const walk: GnumarusNamedAnimation = {
       name: "walk",
       loop: "forward",
+      backward: false,
       color: "#112233",
       frames: [
         { frame: 0, duration: null },
@@ -372,6 +408,7 @@ describe("GnumarusNamedAnimations", () => {
     const run: GnumarusNamedAnimation = {
       name: "run",
       loop: "forward",
+      backward: false,
       color: "#112233",
       frames: [
         { frame: 2, duration: null },
@@ -404,11 +441,11 @@ describe("GnumarusNamedAnimations", () => {
       ),
     ).toBe("1,3-5,10");
     expect(
-      describeNamedAnimation({ name: "walk", loop: "forward", color: "#123456", frames: [{ frame: 0, duration: null }, { frame: 1, duration: null }] }),
+      describeNamedAnimation({ name: "walk", loop: "forward", backward: false, color: "#123456", frames: [{ frame: 0, duration: null }, { frame: 1, duration: null }] }),
     ).toBe('"walk": forward, 2 frames: 1,2');
-    expect(describeNamedAnimation({ name: "idle", loop: "none", color: "#000000", frames: [] })).toBe('"idle": none, 0 frames');
+    expect(describeNamedAnimation({ name: "idle", loop: "none", backward: false, color: "#000000", frames: [] })).toBe('"idle": none, 0 frames');
     expect(
-      describeNamedAnimation({ name: "x", loop: "ping-pong", color: "#000000", frames: [{ frame: 4, duration: 0.5 }] }),
+      describeNamedAnimation({ name: "x", loop: "ping-pong", backward: false, color: "#000000", frames: [{ frame: 4, duration: 0.5 }] }),
     ).toBe('"x": ping-pong, 1 frame: 5');
   });
 });

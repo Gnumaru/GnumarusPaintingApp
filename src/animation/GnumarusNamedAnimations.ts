@@ -1,22 +1,18 @@
 /**
  * Named animations defined from strings like
- * `walk,forward,1:0.4,2-4,7,1`: an animation name, a loop mode, then a
- * comma-separated frame list where `A-B` spans a range and `:s` overrides
- * the duration in seconds of one frame (or every frame of a range). Frames
- * are numbered from 1. Pure data + parsing/stepping rules (no DOM or WebGL)
- * so everything stays unit-testable; the engine owns the live list.
+ * `walk,forward,1:0.4,2-4,7,1`: an animation name, a loop mode, an
+ * optional backward flag (`true` plays the list from the last frame to
+ * the first), then a comma-separated frame list where `A-B` spans a range
+ * and `:s` overrides the duration in seconds of one frame (or every frame
+ * of a range). Frames are numbered from 1. Pure data + parsing/stepping
+ * rules (no DOM or WebGL) so everything stays unit-testable; the engine
+ * owns the live list.
  */
 import { clampFrameDurationSec } from "./GnumarusAnimationModel";
 
-export type GnumarusAnimationLoop = "none" | "forward" | "ping-pong" | "backward" | "ping-pong-backward";
+export type GnumarusAnimationLoop = "none" | "forward" | "ping-pong";
 
-export const GNUMARUS_ANIMATION_LOOPS: GnumarusAnimationLoop[] = [
-  "none",
-  "forward",
-  "ping-pong",
-  "backward",
-  "ping-pong-backward",
-];
+export const GNUMARUS_ANIMATION_LOOPS: GnumarusAnimationLoop[] = ["none", "forward", "ping-pong"];
 
 export interface GnumarusNamedAnimationFrame {
   /** 0-based project frame index. */
@@ -28,6 +24,8 @@ export interface GnumarusNamedAnimationFrame {
 export interface GnumarusNamedAnimation {
   name: string;
   loop: GnumarusAnimationLoop;
+  /** When true, the frame list plays from the last entry back to the first. */
+  backward: boolean;
   frames: GnumarusNamedAnimationFrame[];
   /** Tag color as `#rrggbb` (shown in the tag lane; random per new animation). */
   color: string;
@@ -180,9 +178,11 @@ export function assignTagLanes(runs: readonly GnumarusAnimationRun[]): number[] 
 }
 
 /**
- * Parse `name,loop,frames...` against a project with `frameCount` frames
- * (1-based numbers must exist). Throws GnumarusNamedAnimationError with a
- * user-facing message on any problem.
+ * Parse `name,loop[,backward],frames...` against a project with `frameCount`
+ * frames (1-based numbers must exist). The optional `backward` segment is
+ * literally `true` or `false` and makes the list play from the last frame
+ * back to the first. Throws GnumarusNamedAnimationError with a user-facing
+ * message on any problem.
  */
 export function parseNamedAnimation(
   text: string,
@@ -200,20 +200,25 @@ export function parseNamedAnimation(
     throw new GnumarusNamedAnimationError("Animation name is empty.");
   }
   const loopText = (parts[1] ?? "").trim().toLowerCase();
-  if (
-    loopText !== "none" &&
-    loopText !== "forward" &&
-    loopText !== "ping-pong" &&
-    loopText !== "backward" &&
-    loopText !== "ping-pong-backward"
-  ) {
+  if (loopText !== "none" && loopText !== "forward" && loopText !== "ping-pong") {
     throw new GnumarusNamedAnimationError(
-      `Unknown loop mode "${(parts[1] ?? "").trim()}": use none, forward, ping-pong, backward or ping-pong-backward.`,
+      `Unknown loop mode "${(parts[1] ?? "").trim()}": use none, forward or ping-pong.`,
     );
   }
   const loop: GnumarusAnimationLoop = loopText;
+  // Optional backward flag right after the loop (frame specs can never be
+  // bare "true"/"false", so a boolean there is unambiguous).
+  let backward = false;
+  let frameParts = parts.slice(2);
+  if (parts.length > 3) {
+    const flag = (parts[2] ?? "").trim().toLowerCase();
+    if (flag === "true" || flag === "false") {
+      backward = flag === "true";
+      frameParts = parts.slice(3);
+    }
+  }
   const frames: GnumarusNamedAnimationFrame[] = [];
-  for (const rawItem of parts.slice(2)) {
+  for (const rawItem of frameParts) {
     const item = rawItem.trim();
     const match = /^(\d+)(?:-(\d+))?(?::(\d+(?:\.\d+)?))?$/.exec(item);
     if (match === null || match[1] === undefined) {
@@ -242,7 +247,7 @@ export function parseNamedAnimation(
       frames.push({ frame: frame - 1, duration });
     }
   }
-  return { name, loop, frames, color: normalizeAnimationColor(color) };
+  return { name, loop, backward, frames, color: normalizeAnimationColor(color) };
 }
 
 /**
@@ -284,7 +289,8 @@ export function serializeNamedAnimationFrames(frames: readonly GnumarusNamedAnim
  * frames with equal durations into ranges.
  */
 export function serializeNamedAnimation(animation: GnumarusNamedAnimation): string {
-  return `${animation.name},${animation.loop},${serializeNamedAnimationFrames(animation.frames)}`;
+  const middle = animation.backward ? ",true," : ",";
+  return `${animation.name},${animation.loop}${middle}${serializeNamedAnimationFrames(animation.frames)}`;
 }
 
 /**
@@ -301,28 +307,20 @@ export function nextAnimationStep(
   if (length === 0 || !Number.isInteger(index) || index < 0 || index >= length) {
     return null;
   }
-  // Backward mirrors forward (reverse start handled by the caller); the
-  // backward-starting ping-pong flips exactly like the forward one.
-  const effective =
-    animation.loop === "backward"
-      ? "forward"
-      : animation.loop === "ping-pong-backward"
-        ? "ping-pong"
-        : animation.loop;
   if (length === 1) {
-    if (effective === "none") {
+    if (animation.loop === "none") {
       return null;
     }
-    return { index: 0, direction: effective === "ping-pong" ? ((direction * -1) as 1 | -1) : direction };
+    return { index: 0, direction: animation.loop === "ping-pong" ? ((direction * -1) as 1 | -1) : direction };
   }
   const candidate = index + direction;
   if (candidate >= 0 && candidate < length) {
     return { index: candidate, direction };
   }
-  if (effective === "none") {
+  if (animation.loop === "none") {
     return null;
   }
-  if (effective === "forward") {
+  if (animation.loop === "forward") {
     return direction === 1 ? { index: 0, direction } : { index: length - 1, direction };
   }
   const flipped = (direction * -1) as 1 | -1;
@@ -376,6 +374,7 @@ export function mapNamedAnimationFrames(
   return animations.map((animation) => ({
     name: animation.name,
     loop: animation.loop,
+    backward: animation.backward,
     color: normalizeAnimationColor(animation.color),
     frames: animation.frames.flatMap((entry) => {
       const mapped = map(entry.frame);
@@ -401,10 +400,10 @@ export function resolveExportSequence(animation: GnumarusNamedAnimation): Gnumar
   if (animation.frames.length === 0) {
     return sequence;
   }
-  const reversedStart = animation.loop === "backward" || animation.loop === "ping-pong-backward";
+  const reversedStart = animation.backward;
   const seen = new Set<string>();
   let index = reversedStart ? animation.frames.length - 1 : 0;
-  let direction: 1 | -1 = animation.loop === "backward" ? -1 : 1;
+  let direction: 1 | -1 = animation.loop === "ping-pong" || !animation.backward ? 1 : -1;
   for (;;) {
     const key = `${index}:${direction}`;
     if (seen.has(key)) {

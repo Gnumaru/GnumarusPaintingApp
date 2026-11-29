@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { addAnimation, addFrames, animationDialog, getLayers, getMatrixFrame, loadBlankProject, loadRedProject, paintCenter, readPixel, selectAnimation } from "./e2e-helpers";
+import { addAnimation, addFrames, animationDialog, getLayers, getMatrixFrame, loadBlankProject, loadRedProject, namedAnimations, paintCenter, readPixel, selectAnimation } from "./e2e-helpers";
 
 test("layer menu Resize to canvas crops excess and pads to cover", async ({ page }) => {
   await page.goto("/");
@@ -150,7 +150,7 @@ test("named animations reject bad definitions and list valid ones", async ({ pag
   const dialog = await animationDialog(page);
   await dialog.locator("input#animationInput").fill("walk,sideways,1");
   await dialog.getByRole("button", { name: "Add", exact: true }).click();
-  await expect(dialog.locator('[role="alert"]')).toContainText("none, forward, ping-pong, backward or ping-pong-backward");
+  await expect(dialog.locator('[role="alert"]')).toContainText("none, forward or ping-pong");
   await dialog.locator("input#animationInput").fill("walk,forward,1,2");
   await dialog.getByRole("button", { name: "Add", exact: true }).click();
   await expect(page.locator("gnumarus-shell")).toContainText("Animation walk added (2 frames)");
@@ -351,7 +351,7 @@ test("animation rows edit name, loop and frames with validation @recent", async 
   await expect(dialog.locator("h3").first()).toHaveText("Animations");
   await expect(dialog.locator("p").first()).toContainText("Define one animation as");
   await expect(dialog.locator("p").first()).toContainText("<name>,<loop>,<frame-list>");
-  await expect(dialog.locator("p").first()).toContainText("walk,forward,1:400,2");
+  await expect(dialog.locator("p").first()).toContainText("walk,forward,1:0.4,2-4,7");
   await expect(dialog.locator("code").first()).toHaveCSS("border-top-width", "1px");
   for (const label of ["Tag color", "Animation name", "Loop direction", "Frame list"]) {
     await expect(dialog.locator("li", { hasText: label }).first()).toBeVisible();
@@ -378,5 +378,12 @@ test("animation rows edit name, loop and frames with validation @recent", async 
   await dialog.locator('[data-testid="animation-frames"][data-animation="stroll"]').fill("nope");
   await dialog.locator('[data-testid="animation-frames"][data-animation="stroll"]').press("Enter");
   await expect(dialog.locator('[data-testid="animation-frames"][data-animation="stroll"]')).toHaveValue("1,3:0.5");
+  // Backward checkbox flips playback direction; the string form carries it too.
+  await dialog.locator('[data-testid="animation-backward"][data-animation="stroll"]').check();
+  await expect(dialog.locator('[data-testid="animation-backward"][data-animation="stroll"]')).toBeChecked();
+  expect(await namedAnimations(page)).toEqual([
+    { name: "stroll", loop: "ping-pong", backward: true, frames: [{ frame: 0, duration: null }, { frame: 2, duration: 0.5 }] },
+    { name: "jump", loop: "forward", backward: false, frames: [{ frame: 2, duration: null }, { frame: 3, duration: null }] },
+  ]);
   await expect(loop).toBeHidden();
 });

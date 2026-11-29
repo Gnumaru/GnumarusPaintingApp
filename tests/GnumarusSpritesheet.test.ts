@@ -217,6 +217,7 @@ describe("GnumarusSpritesheet", () => {
         {
           name: "walk",
           loop: "ping-pong",
+          backward: true,
           sequence: [
             { frame: 0, secs: 0.2 },
             { frame: 1, secs: 0.25 },
@@ -240,6 +241,7 @@ describe("GnumarusSpritesheet", () => {
         walk: {
           name: "walk",
           source_loop: "ping-pong",
+          backward: true,
           frames: [
             { frame: 1, secs: 0.2 },
             { frame: 2, secs: 0.25 },
@@ -613,7 +615,7 @@ describe("GnumarusSpritesheetTrim", () => {
         { frame: 0, x: 0, y: 0, w: 98, h: 98, ox: 1, oy: 1, rotated: false },
         { frame: 1, x: 98, y: 0, w: 49, h: 49, ox: 50, oy: 50, rotated: false },
       ],
-      animations: [{ name: "spin", loop: "forward", sequence: [{ frame: 1, secs: 0.5 }, { frame: 0, secs: 0.5 }] }],
+      animations: [{ name: "spin", loop: "forward", backward: false, sequence: [{ frame: 1, secs: 0.5 }, { frame: 0, secs: 0.5 }] }],
       defaultFrameTime: 0.25,
       frameTimes: { "2": 1.5 },
     });

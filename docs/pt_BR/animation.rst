@@ -34,8 +34,9 @@ em dica quais animações incluem o quadro.
 Animações nomeadas
 ------------------
 
-Defina strings ``nome,loop,quadros`` (loop é um de ``none``,
-``forward``, ``ping-pong``, ``backward`` ou ``ping-pong-backward``;
+Defina strings ``nome,loop[,backward],quadros`` (loop é um de ``none``,
+``forward`` ou ``ping-pong``, com um ``true``/``false`` opcional que toca
+a lista do último quadro de volta ao primeiro;
 lista + destaque + reprodução restrita, importação de tags do Aseprite)
 e exclua com confirmação. Uma faixa colapsável de etiquetas acima da
 matriz mostra um colchete por sequência contínua de quadros (a primeira

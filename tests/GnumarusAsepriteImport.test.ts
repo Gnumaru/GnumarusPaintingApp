@@ -534,6 +534,7 @@ describe("GnumarusAseprite", () => {
       {
         name: "walk",
         loop: "forward",
+        backward: false,
         color: expect.any(String),
         frames: [
           { frame: 0, duration: null },
@@ -544,6 +545,7 @@ describe("GnumarusAseprite", () => {
       {
         name: "back",
         loop: "forward",
+        backward: false,
         color: expect.any(String),
         frames: [
           { frame: 3, duration: null },
@@ -554,6 +556,7 @@ describe("GnumarusAseprite", () => {
       {
         name: "boing",
         loop: "ping-pong",
+        backward: false,
         color: expect.any(String),
         frames: [
           { frame: 0, duration: null },
@@ -564,6 +567,7 @@ describe("GnumarusAseprite", () => {
       {
         name: "gnob",
         loop: "ping-pong",
+        backward: false,
         color: expect.any(String),
         frames: [
           { frame: 2, duration: null },
@@ -602,14 +606,15 @@ describe("GnumarusAseprite", () => {
       {
         name: "once",
         loop: "none",
+        backward: false,
         color: expect.any(String),
         frames: [
           { frame: 0, duration: null },
           { frame: 1, duration: null },
         ],
       },
-      { name: "Tag 2", loop: "forward", color: expect.any(String), frames: [{ frame: 0, duration: null }] },
-      { name: "once (2)", loop: "ping-pong", color: expect.any(String), frames: [{ frame: 1, duration: null }] },
+      { name: "Tag 2", loop: "forward", backward: false, color: expect.any(String), frames: [{ frame: 0, duration: null }] },
+      { name: "once (2)", loop: "ping-pong", backward: false, color: expect.any(String), frames: [{ frame: 1, duration: null }] },
     ]);
   });
 

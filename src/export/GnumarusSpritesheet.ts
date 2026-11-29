@@ -207,6 +207,8 @@ export interface GnumarusSheetAnimationSource {
   name: string;
   /** Loop mode of the source animation (the sequence is already unwound). */
   loop: GnumarusAnimationLoop;
+  /** Plays from the last frame back to the first (also already unwound). */
+  backward: boolean;
   /** Playback order: 0-based project frame plus effective duration in seconds. */
   sequence: Array<{ frame: number; secs: number }>;
 }
@@ -246,7 +248,7 @@ export interface GnumarusSheetAnimationData {
    */
   frames: Record<string, GnumarusSheetFrameData>;
   regions: Record<string, GnumarusSheetFrameData>;
-  animations: Record<string, { name: string; source_loop: GnumarusAnimationLoop; frames: Array<{ frame: number; secs: number }> }>;
+  animations: Record<string, { name: string; source_loop: GnumarusAnimationLoop; backward: boolean; frames: Array<{ frame: number; secs: number }> }>;
 }
 
 /** Which sidecar section one export slot lands in, and under which key. */
@@ -315,6 +317,7 @@ export function buildSheetAnimationData(input: {
     animations[animation.name] = {
       name: animation.name,
       source_loop: animation.loop,
+      backward: animation.backward,
       frames: animation.sequence.map((entry) => ({ frame: entry.frame + 1, secs: entry.secs })),
     };
   }
@@ -1043,6 +1046,7 @@ export function buildPackedSheetAnimationData(input: {
     animations[animation.name] = {
       name: animation.name,
       source_loop: animation.loop,
+      backward: animation.backward,
       frames: animation.sequence.map((entry) => ({ frame: entry.frame + 1, secs: entry.secs })),
     };
   }

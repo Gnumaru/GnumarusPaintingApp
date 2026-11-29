@@ -130,6 +130,8 @@ export interface GnumarusNamedAnimationFrameMeta {
 export interface GnumarusNamedAnimationMeta {
   name: string;
   loop: GnumarusAnimationLoop;
+  /** Plays the frame list from the last entry back to the first. */
+  backward: boolean;
   frames: GnumarusNamedAnimationFrameMeta[];
   /** Tag color as `#rrggbb`; optional for legacy files (defaults to black). */
   color?: string;
@@ -1098,7 +1100,7 @@ function parseNamedAnimationMetas(value: unknown, frameCount: number, durationsI
     if (!isRecord(entry)) {
       throw new GnumarusProjectError("project.json has an invalid named animation");
     }
-    const { name, loop, frames } = entry;
+    const { name, loop, backward, frames } = entry;
     const color = (entry as { color?: unknown }).color;
     if (typeof name !== "string" || name.trim().length === 0) {
       throw new GnumarusProjectError("project.json has a named animation with an invalid name");
@@ -1108,7 +1110,12 @@ function parseNamedAnimationMetas(value: unknown, frameCount: number, durationsI
       throw new GnumarusProjectError(`project.json has a duplicated animation name "${trimmed}"`);
     }
     seenNames.add(trimmed);
-    if (typeof loop !== "string" || !GNUMARUS_ANIMATION_LOOPS.includes(loop as GnumarusAnimationLoop)) {
+    if (
+      typeof loop !== "string" ||
+      (!GNUMARUS_ANIMATION_LOOPS.includes(loop as GnumarusAnimationLoop) &&
+        loop !== "backward" &&
+        loop !== "ping-pong-backward")
+    ) {
       throw new GnumarusProjectError(`project.json has an animation with an invalid loop mode`);
     }
     if (!Array.isArray(frames)) {
@@ -1131,12 +1138,27 @@ function parseNamedAnimationMetas(value: unknown, frameCount: number, durationsI
         duration: duration === undefined || duration === null ? null : clampFrameDurationSec(durationsInMs ? (duration as number) / 1000 : (duration as number)),
       });
     }
-    const checkedLoop: GnumarusAnimationLoop = loop as GnumarusAnimationLoop;
+    // Legacy reverse loop modes map onto the backward flag with identical playback.
+    let checkedLoop: GnumarusAnimationLoop;
+    let checkedBackward: boolean;
+    if (loop === "backward") {
+      checkedLoop = "forward";
+      checkedBackward = true;
+    } else if (loop === "ping-pong-backward") {
+      checkedLoop = "ping-pong";
+      checkedBackward = true;
+    } else {
+      checkedLoop = loop as GnumarusAnimationLoop;
+      if (backward !== undefined && typeof backward !== "boolean") {
+        throw new GnumarusProjectError("project.json has an animation with an invalid backward flag");
+      }
+      checkedBackward = backward === true;
+    }
     const checkedColor =
       typeof color === "string" && /^#[0-9a-fA-F]{6}$/.test(color)
         ? `#${color.slice(1).toLowerCase()}`
         : "#000000";
-    checked.push({ name: trimmed, loop: checkedLoop, frames: checkedFrames, color: checkedColor });
+    checked.push({ name: trimmed, loop: checkedLoop, backward: checkedBackward, frames: checkedFrames, color: checkedColor });
   }
   return checked;
 }
