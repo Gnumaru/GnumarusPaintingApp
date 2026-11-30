@@ -1834,11 +1834,14 @@ export class GnumarusShell extends LitElement {
       border-color: #f48771;
     }
     /* Inline syntax reference: bordered box, not just a tinted run. */
-    #animationDialog code {
+    #animationDialog code,
+    #animationCreateDialog code {
       border: 1px solid #8a8a8a;
       border-radius: 4px;
       padding: 1px 6px;
       background: #1e1e1e;
+    }
+    #animationDialog code {
       white-space: nowrap;
     }
     /* The create dialog is intentionally narrow: the hint wraps instead of
@@ -18109,7 +18112,7 @@ export class GnumarusShell extends LitElement {
     return html`
       <p>
         ${tr("dialog.animHintStart")} <code>&lt;name&gt;,&lt;loop&gt;,&lt;ping-pong&gt;,&lt;reverse&gt;,&lt;frame-list&gt;</code>${tr("dialog.animHintMiddle")}
-        <code>${tr("dialog.animExample")}</code>. ${tr("dialog.animHintLoop")}${tr("dialog.animHintEnd")}
+        <code>${tr("dialog.animExample")}</code>${tr("dialog.animHintEnd")}
       </p>
     `;
   }
