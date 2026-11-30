@@ -175,6 +175,7 @@ test("brush anti-aliasing smooths diagonal edges", async ({ page }) => {
   });
   await setBrushColor(page, "#ff0000");
   await page.getByRole("button", { name: "Brush", exact: true }).click();
+  await page.locator('gnumarus-shell [aria-label="Brush options"] select#brushPreset').selectOption("Pixel Hard");
   await expect(page.locator('gnumarus-shell [data-testid="tool-options"]')).toContainText("Anti-aliasing");
   const flagOf = (): Promise<boolean> =>
     page.evaluate(() => {
@@ -392,6 +393,7 @@ test("brush and line widths accept floats with AA-dependent rounding", async ({ 
   });
   await setBrushColor(page, "#ff0000");
   await page.getByRole("button", { name: "Brush", exact: true }).click();
+  await page.locator('gnumarus-shell [aria-label="Brush options"] select#brushPreset').selectOption("Pixel Hard");
   await page.locator("gnumarus-shell select#brushShape").selectOption("square");
   const brushOf = (): Promise<number> =>
     page.evaluate(() => {
@@ -564,6 +566,7 @@ test("normal blend accumulates translucent paint and eraser subtracts alpha", as
   });
   await setBrushColor(page, "#00000080");
   await page.getByRole("button", { name: "Brush", exact: true }).click();
+  await page.locator('gnumarus-shell [aria-label="Brush options"] select#brushPreset').selectOption("Pixel Hard");
   await page.locator("gnumarus-shell input#brushSize").fill("1");
   await page.locator("gnumarus-shell select#blendMode").selectOption("normal");
   await expect(page.locator("gnumarus-shell")).toContainText("Blend mode: Normal");
@@ -670,6 +673,7 @@ test("E toggles eraser and strokes can opt out of accumulation", async ({ page }
   });
   await setBrushColor(page, "#00000080");
   await page.getByRole("button", { name: "Brush", exact: true }).click();
+  await page.locator('gnumarus-shell [aria-label="Brush options"] select#brushPreset').selectOption("Pixel Hard");
   await page.locator("gnumarus-shell input#brushSize").fill("1");
   await page.locator("gnumarus-shell select#blendMode").selectOption("normal");
   await expect(page.locator('gnumarus-shell input#accumulate')).toBeChecked();

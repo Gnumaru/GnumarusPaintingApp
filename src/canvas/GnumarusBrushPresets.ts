@@ -973,7 +973,7 @@ export const BUILT_IN_BRUSH_PRESETS: GnumarusBrushPreset[] = [  {
 ];
 
 /** Default brush preset for fresh sessions (fresh projects start here too). */
-export const DEFAULT_BRUSH_PRESET_NAME = "Pixel Hard";
+export const DEFAULT_BRUSH_PRESET_NAME = "Soft Round";
 
 /** The default preset entry, falling back to the first built-in. */
 export function defaultBrushPreset(): GnumarusBrushPreset {

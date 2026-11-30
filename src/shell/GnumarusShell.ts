@@ -9075,8 +9075,7 @@ export class GnumarusShell extends LitElement {
       this.engine.setShadeDirection(this.shadeDirection);
       this.refreshShadingPalette();
       this.engine.setEmptyCellHold(this.emptyCellMode === "hold");
-      // Fresh sessions start on the default brush (pixel hard), matching
-      // the constructor's field values.
+      // Fresh sessions start on the default brush (soft round).
       this.applyBrushPreset(defaultBrushPreset());
       this.statusMessage = tr("status.ready");
       this.refreshLayers();
@@ -22299,6 +22298,8 @@ export class GnumarusShell extends LitElement {
     this.engine?.setDefaultFrameDuration(frametimeSec);
     // Fresh projects start with the tag lane visible, whatever the stored toggle says.
     this.setTagPanelOpen(true);
+    // Fresh projects start on the default brush (soft round).
+    this.applyBrushPreset(defaultBrushPreset());
     this.refreshLayers();
     this.selectSingleFrame(0);
     this.collapseLayerSelectionToActive();

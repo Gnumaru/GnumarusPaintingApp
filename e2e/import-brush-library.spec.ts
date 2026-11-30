@@ -138,7 +138,7 @@ test("brush preset names translate to Brazilian Portuguese @recent", async ({ pa
   const options = page.locator('gnumarus-shell [aria-label="Opções do pincel"]');
   await expect(options.locator("select#brushPreset")).toContainText("Giz");
   // Values stay the stable English identity names.
-  await expect(options.locator("select#brushPreset")).toHaveValue("Pixel Hard");
+  await expect(options.locator("select#brushPreset")).toHaveValue("Soft Round");
   await options.locator("select#brushPreset").selectOption("Pixel Dither");
   await expect(page.locator("gnumarus-shell")).toContainText("Predefinição: Dithering de pixels");
   await expect(options.locator("select#brushPreset")).toHaveValue("Pixel Dither");

@@ -8,13 +8,21 @@ async function switchToBrush(page: import("@playwright/test").Page): Promise<voi
   });
 }
 
-test("fresh projects default to the Pixel Hard brush @recent", async ({ page }) => {
+test("fresh projects default to the Soft Round brush @recent", async ({ page }) => {
   await page.goto("/");
   await page.waitForSelector("gnumarus-shell canvas");
   await loadBlankProject(page, 64);
   const options = page.locator('gnumarus-shell [aria-label="Brush options"]');
-  await expect(options.locator("select#brushPreset")).toHaveValue("Pixel Hard");
-  await expect(options.locator("input#brushSize")).toHaveValue("1");
+  await expect(options.locator("select#brushPreset")).toHaveValue("Soft Round");
+  await expect(options.locator("input#brushSize")).toHaveValue("16");
+  // Diverging then using File > New Project resets to the default preset.
+  await options.locator("select#brushPreset").selectOption("Chalk");
+  await page.getByRole("button", { name: "File" }).click();
+  await page.getByRole("button", { name: "New Project" }).click();
+  await page.getByRole("button", { name: "Create" }).click();
+  await expect(page.locator("gnumarus-shell")).toContainText("New canvas");
+  await expect(options.locator("select#brushPreset")).toHaveValue("Soft Round");
+  await expect(options.locator("input#brushSize")).toHaveValue("16");
 });
 
 test("tool options survive save and reopen @recent", async ({ page }) => {

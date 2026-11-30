@@ -6,6 +6,7 @@ test("brush size range paints max without pressure response @recent", async ({ p
   await page.waitForSelector("gnumarus-shell canvas");
   await page.getByRole("button", { name: "Brush", exact: true }).click();
   await expect(page.locator('gnumarus-shell [data-testid="tool-options"]')).toContainText("Min size");
+  await page.locator('gnumarus-shell [aria-label="Brush options"] select#brushPreset').selectOption("Pixel Hard");
   await page.locator("gnumarus-shell input#brushSize").fill("8");
   await page.locator("gnumarus-shell input#brushSizeMin").fill("2");
   await expect(page.locator("gnumarus-shell")).toContainText("Brush size: 2 – 8");
@@ -162,6 +163,7 @@ test("blur tool softens a hard dot @recent", async ({ page }) => {
   await page.goto("/");
   await page.waitForSelector("gnumarus-shell canvas");
   await loadBlankProject(page, 64);
+  await page.locator('gnumarus-shell [aria-label="Brush options"] select#brushPreset').selectOption("Pixel Hard");
   await setBrushColor(page, "#000000");
   const box = await canvasBox(page);
   await mouseDot(page, box.width / 2, box.height / 2);

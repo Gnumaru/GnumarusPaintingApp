@@ -158,6 +158,7 @@ test("brush brush size and shape paint thick strokes", async ({ page }) => {
       };
     });
   await expect(page.locator('gnumarus-shell [data-testid="tool-options"]')).toContainText("Brush size");
+  await page.locator('gnumarus-shell [aria-label="Brush options"] select#brushPreset').selectOption("Pixel Hard");
   await page.locator("gnumarus-shell input#brushSize").fill("3");
   await expect(page.locator("gnumarus-shell")).toContainText("Brush size: 1 – 3");
   expect(await brushOf()).toEqual({ size: 3, shape: "circle" });
@@ -770,6 +771,7 @@ test("painting outside the texture does nothing with wrap off", async ({ page })
   await page.goto("/");
   await page.waitForSelector("gnumarus-shell canvas");
   await loadBlankProject(page, 64);
+  await page.locator('gnumarus-shell [aria-label="Brush options"] select#brushPreset').selectOption("Pixel Hard");
   await setBrushColor(page, "#ff0000");
   const outside = await outsideLayerTarget(page, 70, 32);
   await page.mouse.click(outside.x, outside.y);

@@ -24,7 +24,7 @@ test("tool options window mirrors the bar vertically and edits live", async ({ p
   await expect(page.locator('gnumarus-shell [data-testid="tool-options-window"]')).toHaveCSS("flex-direction", "column");
   // Same brush size control as the bar; editing in the window updates the bar.
   const winSize = win.locator("#brushSizeWindow");
-  await expect(winSize).toHaveValue("1");
+  await expect(winSize).toHaveValue("16");
   await winSize.fill("7.5");
   await expect(page.locator("gnumarus-shell #brushSize")).toHaveValue("7.5");
   // Switching tools swaps the window content.

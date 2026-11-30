@@ -225,6 +225,7 @@ test("shift-drag adjusts the brush brush size live without painting", async ({ p
   await page.goto("/");
   await page.waitForSelector("gnumarus-shell canvas");
   await page.getByRole("button", { name: "Brush", exact: true }).click();
+  await page.locator('gnumarus-shell [aria-label="Brush options"] select#brushPreset').selectOption("Pixel Hard");
   const sizeOf = (): Promise<number> =>
     page.evaluate(() => {
       const root = window as unknown as { __gnumarus?: { engine?: { getBrushSize(): number } } };
@@ -345,6 +346,7 @@ test("brush pressure none ignores pen pressure", async ({ page }) => {
   await loadBlankProject(page, 64);
   await stubPenPointerCapture(page);
   await page.getByRole("button", { name: "Brush", exact: true }).click();
+  await page.locator('gnumarus-shell [aria-label="Brush options"] select#brushPreset').selectOption("Pixel Hard");
   await expect(page.locator("gnumarus-shell select#pressureResponse")).toHaveValue("none");
   await page.locator("gnumarus-shell input#brushSize").fill("10");
   const center = await canvasCenter(page);
@@ -364,6 +366,7 @@ test("brush pressure size+opacity applies both", async ({ page }) => {
   await loadBlankProject(page, 64);
   await stubPenPointerCapture(page);
   await page.getByRole("button", { name: "Brush", exact: true }).click();
+  await page.locator('gnumarus-shell [aria-label="Brush options"] select#brushPreset').selectOption("Pixel Hard");
   await page.locator("gnumarus-shell input#brushSize").fill("10");
   await page.locator("gnumarus-shell select#pressureResponse").selectOption("size+opacity");
   await setBrushColor(page, "#00000080");
@@ -377,6 +380,7 @@ test("brush pixel perfect snaps size to 1 and thins tight turns @recent", async 
   await page.goto("/");
   await page.waitForSelector("gnumarus-shell canvas");
   await page.getByRole("button", { name: "Brush", exact: true }).click();
+  await page.locator('gnumarus-shell [aria-label="Brush options"] select#brushPreset').selectOption("Pixel Hard");
   const options = page.locator('gnumarus-shell [data-testid="tool-options"]');
   await expect(options).toContainText("Pixel perfect");
   const pixelPerfect = page.locator("gnumarus-shell input#brushPixelPerfect");
@@ -437,6 +441,7 @@ test("brush pixel perfect still paints crossings and revisits", async ({ page })
   await page.goto("/");
   await page.waitForSelector("gnumarus-shell canvas");
   await page.getByRole("button", { name: "Brush", exact: true }).click();
+  await page.locator('gnumarus-shell [aria-label="Brush options"] select#brushPreset').selectOption("Pixel Hard");
   await loadTinyLayer(page, 8);
   await setBrushColor(page, "#ff0000");
   await page.locator("gnumarus-shell input#brushPixelPerfect").check();
