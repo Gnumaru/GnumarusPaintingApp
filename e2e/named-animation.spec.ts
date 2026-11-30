@@ -143,28 +143,63 @@ test("fit alpha threshold default flows into the dialog and persists", async ({ 
   await expect(page.locator("gnumarus-shell input#fitDefaultThreshold")).toHaveValue("0");
 });
 
-test("named animations reject bad definitions and list valid ones", async ({ page }) => {
+test("new animation dialog rejects bad definitions", async ({ page }) => {
   await page.goto("/");
   await page.waitForSelector("gnumarus-shell canvas");
   await addFrames(page, 2);
   const dialog = await animationDialog(page);
-  await dialog.locator("input#animationInput").fill("walk,sideways,1");
-  await dialog.getByRole("button", { name: "Add", exact: true }).click();
-  await expect(dialog.locator('[role="alert"]')).toContainText("true/false flags");
-  await dialog.locator("input#animationInput").fill("walk,forward,1,2");
-  await dialog.getByRole("button", { name: "Add", exact: true }).click();
-  await expect(page.locator("gnumarus-shell")).toContainText("Animation walk added (2 frames)");
+  await dialog.getByRole("button", { name: "Create new animation" }).click();
+  const create = page.locator("gnumarus-shell dialog#animationCreateDialog");
+  await expect(create).toBeVisible();
+  // Empty name and bad frames block OK with inline errors.
+  await create.locator('[data-testid="animation-create-frames"]').fill("sideways");
+  await expect(create.locator('[data-testid="animation-create-frames-error"]')).toBeVisible();
+  await create.getByRole("button", { name: "OK", exact: true }).click();
+  await expect(create).toBeVisible();
+  await expect(create.locator('[data-testid="animation-create-error"]')).toContainText("Name");
+  // A valid definition creates, selects and lists the animation.
+  await create.locator('[data-testid="animation-create-name"]').fill("walk");
+  await create.locator('[data-testid="animation-create-frames"]').fill("1,2");
+  await expect(create.locator('[data-testid="animation-create-frames-error"]')).toHaveCount(0);
+  await create.getByRole("button", { name: "OK", exact: true }).click();
+  await expect(create).toBeHidden();
   await expect(dialog.locator('[data-testid="animation-name"][data-animation="walk"]')).toHaveValue("walk");
   await expect(dialog.locator('[data-testid="animation-loop"][data-animation="walk"]')).toBeChecked();
   await expect(dialog.locator('[data-testid="animation-pingpong"][data-animation="walk"]')).not.toBeChecked();
   await expect(dialog.locator('[data-testid="animation-reverse"][data-animation="walk"]')).not.toBeChecked();
   await expect(dialog.locator('[data-testid="animation-frames"][data-animation="walk"]')).toHaveValue("1-2");
   await expect(page.locator('gnumarus-shell [data-testid="animation-select"]')).toContainText("walk");
-  await dialog.locator("input#animationInput").fill("walk,none,3");
-  await dialog.getByRole("button", { name: "Add", exact: true }).click();
-  await expect(dialog.locator('[role="alert"]')).toContainText("already exists");
+  // Duplicates are refused on OK.
+  await dialog.getByRole("button", { name: "Create new animation" }).click();
+  await expect(create).toBeVisible();
+  await create.locator('[data-testid="animation-create-name"]').fill("walk");
+  await create.locator('[data-testid="animation-create-frames"]').fill("1");
+  await create.getByRole("button", { name: "OK", exact: true }).click();
+  await expect(create.locator('[data-testid="animation-create-error"]')).toContainText("already exists");
+  await create.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(create).toBeHidden();
   await dialog.getByRole("button", { name: "Close", exact: true }).click();
   await expect(dialog).toBeHidden();
+});
+
+test("manage dialog creates through the new animation dialog and reveals tags @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  await addFrames(page, 2);
+  await page.locator('gnumarus-shell [data-testid="tags-toggle"]').click();
+  await expect(page.locator('gnumarus-shell [data-testid="animation-tags"]')).toBeHidden();
+  const dialog = await animationDialog(page);
+  await dialog.getByRole("button", { name: "Create new animation" }).click();
+  const create = page.locator("gnumarus-shell dialog#animationCreateDialog");
+  await expect(create).toBeVisible();
+  await create.locator('[data-testid="animation-create-name"]').fill("walk");
+  await create.locator('[data-testid="animation-create-frames"]').fill("1,2");
+  await create.getByRole("button", { name: "OK", exact: true }).click();
+  await expect(create).toBeHidden();
+  await expect(dialog.locator('[data-testid="animation-row"][data-animation="walk"]')).toBeVisible();
+  await expect(page.locator('gnumarus-shell [data-testid="animation-tags"]')).toBeVisible();
+  await expect(page.locator('gnumarus-shell [data-testid="animation-tags"]')).toContainText("walk");
 });
 
 test("animation delete asks for confirmation", async ({ page }) => {

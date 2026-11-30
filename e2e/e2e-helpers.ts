@@ -1704,8 +1704,49 @@ export async function animationDialog(page: import("@playwright/test").Page): Pr
 
 export async function addAnimation(page: import("@playwright/test").Page, text: string): Promise<void> {
   const dialog = await animationDialog(page);
-  await dialog.locator("input#animationInput").fill(text);
-  await dialog.getByRole("button", { name: "Add", exact: true }).click();
+  await dialog.getByRole("button", { name: "Create new animation" }).click();
+  const create = page.locator("gnumarus-shell dialog#animationCreateDialog");
+  await expect(create).toBeVisible();
+  // Same grammar as the app parser: new-style flags or a legacy loop name.
+  const parts = text.split(",");
+  const isBool = (raw: string | undefined): boolean => raw !== undefined && /^(true|false)$/i.test(raw.trim());
+  let loop = true;
+  let pingpong = false;
+  let reverse = false;
+  let frames: string[];
+  if (parts.length >= 5 && isBool(parts[1]) && isBool(parts[2]) && isBool(parts[3])) {
+    loop = parts[1]?.toLowerCase() === "true";
+    pingpong = parts[2]?.toLowerCase() === "true";
+    reverse = parts[3]?.toLowerCase() === "true";
+    frames = parts.slice(4);
+  } else {
+    const loopName = (parts[1] ?? "").trim().toLowerCase();
+    loop = loopName !== "none";
+    pingpong = loopName === "ping-pong" || loopName === "ping-pong-backward";
+    reverse = loopName === "backward" || loopName === "ping-pong-backward";
+    let rest = parts.slice(2);
+    if (rest.length > 1 && isBool(rest[0])) {
+      reverse = (rest[0] as string).trim().toLowerCase() === "true";
+      rest = rest.slice(1);
+    }
+    frames = rest;
+  }
+  await create.locator('[data-testid="animation-create-name"]').fill(parts[0] ?? "");
+  await create.locator('[data-testid="animation-create-frames"]').fill(frames.join(","));
+  const loopBox = create.locator('[data-testid="animation-create-loop"]');
+  if (loop) {
+    await loopBox.check();
+  } else {
+    await loopBox.uncheck();
+  }
+  if (pingpong) {
+    await create.locator('[data-testid="animation-create-pingpong"]').check();
+  }
+  if (reverse) {
+    await create.locator('[data-testid="animation-create-reverse"]').check();
+  }
+  await create.getByRole("button", { name: "OK", exact: true }).click();
+  await expect(create).toBeHidden();
   await dialog.getByRole("button", { name: "Close", exact: true }).click();
   await expect(dialog).toBeHidden();
 }

@@ -23,13 +23,14 @@ test("tag panel toggles and remembers its state", async ({ page }) => {
   const toggle = page.locator('gnumarus-shell [data-testid="tags-toggle"]');
   await toggle.click();
   await expect(panel).toBeHidden();
-  // A reload resets the project (no animations), so the stored closed
-  // state only shows once an animation exists again.
+  expect(await page.evaluate(() => window.localStorage.getItem("gnumarus.tagsPanelOpen"))).toBe("0");
+  // Creating an animation reveals a hidden panel (and persists the open state).
   await setup();
-  await expect(page.locator('gnumarus-shell [data-testid="animation-tags"]')).toBeHidden();
+  await expect(page.locator('gnumarus-shell [data-testid="animation-tags"]')).toBeVisible();
+  expect(await page.evaluate(() => window.localStorage.getItem("gnumarus.tagsPanelOpen"))).toBe("1");
   // Reopen: the open state persists across reloads too.
   await page.locator('gnumarus-shell [data-testid="tags-toggle"]').click();
-  await expect(page.locator('gnumarus-shell [data-testid="animation-tags"]')).toBeVisible();
+  await expect(page.locator('gnumarus-shell [data-testid="animation-tags"]')).toBeHidden();
   await setup();
   await expect(page.locator('gnumarus-shell [data-testid="animation-tags"]')).toBeVisible();
 });

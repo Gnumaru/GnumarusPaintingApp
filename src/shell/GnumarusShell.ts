@@ -479,7 +479,6 @@ import {
   animationRuns,
   countAnimationFrames,
   nextAnimationStep,
-  parseNamedAnimation,
   parseNamedAnimationFrames,
   randomAnimationColor,
   serializeNamedAnimationFrames,
@@ -2492,7 +2491,6 @@ export class GnumarusShell extends LitElement {
     durationTargetFrames: { type: Array },
     durationTotal: { type: Boolean },
     durationValue: { type: Number },
-    animationInput: { type: String },
     animationCreateName: { type: String },
     animationCreateLoop: { type: Boolean },
     animationCreatePingpong: { type: Boolean },
@@ -2503,7 +2501,6 @@ export class GnumarusShell extends LitElement {
     animationCreateError: { type: String },
     animationCreateFrames: { type: Array },
     animationDeleteTarget: { type: String },
-    animationError: { type: String },
     exportFrame: { type: Number },
     exportTab: { type: String },
     exportFormat: { type: String },
@@ -2808,7 +2805,6 @@ export class GnumarusShell extends LitElement {
   declare durationTargetFrames: number[] | null;
   declare durationTotal: boolean;
   declare durationValue: number | null;
-  declare animationInput: string;
   declare animationCreateName: string;
   declare animationCreateLoop: boolean;
   declare animationCreatePingpong: boolean;
@@ -2819,7 +2815,6 @@ export class GnumarusShell extends LitElement {
   declare animationCreateError: string | null;
   declare animationCreateFrames: number[] | null;
   declare animationDeleteTarget: string | null;
-  declare animationError: string | null;
   declare exportFrame: number;
   declare exportTab: string;
   declare exportFormat: string;
@@ -3170,8 +3165,6 @@ export class GnumarusShell extends LitElement {
     this.durationTargetFrames = null;
     this.durationTotal = false;
     this.durationValue = null;
-    this.animationInput = "";
-    this.animationError = null;
     this.animationCreateName = "";
     this.animationCreateLoop = true;
     this.animationCreatePingpong = false;
@@ -5730,26 +5723,9 @@ export class GnumarusShell extends LitElement {
       </dialog>
       <dialog id="animationDialog">
         <h3>${tr("dialog.animations")}</h3>
-        ${this.renderAnimationSyntaxHint()}
-        <label
-          >${tr("dialog.animDefinition")}
-          <input
-            type="text"
-            id="animationInput"
-            maxlength="256"
-            placeholder=${tr("dialog.animPlaceholder")}
-            .value=${this.animationInput}
-            @input=${(event: Event): void => {
-              this.animationInput = (event.target as HTMLInputElement).value;
-            }}
-          />
-        </label>
-        ${this.animationError !== null
-          ? html`<p class="dialog-error" role="alert">${this.animationError}</p>`
-          : html``}
         <div class="dialog-actions">
           <button @click=${(): void => this.closeAnimationDialog()}>${tr("btn.close")}</button>
-          <button @click=${(): void => this.confirmAddAnimation()}>${tr("btn.add")}</button>
+          <button @click=${(): void => this.openNewAnimationDialog([...this.selectedFrameSet()])}>${tr("dialog.animCreateNew")}</button>
         </div>
         <ul class="animation-list" data-testid="animation-list">
           ${(this.engine?.getNamedAnimations() ?? []).map(
@@ -18118,8 +18094,6 @@ export class GnumarusShell extends LitElement {
   }
 
   private openAnimationDialog(): void {
-    this.animationInput = "";
-    this.animationError = null;
     const dialog = this.shadowRoot?.getElementById("animationDialog") as HTMLDialogElement | null;
     dialog?.showModal();
   }
@@ -18127,39 +18101,6 @@ export class GnumarusShell extends LitElement {
   private closeAnimationDialog(): void {
     const dialog = this.shadowRoot?.getElementById("animationDialog") as HTMLDialogElement | null;
     dialog?.close();
-    this.animationError = null;
-  }
-
-  private confirmAddAnimation(): void {
-    if (this.denyEditWhileLocked()) {
-      return;
-    }
-    if (this.engine === null) {
-      this.closeAnimationDialog();
-      return;
-    }
-    const input = this.shadowRoot?.getElementById("animationInput") as HTMLInputElement | null;
-    const text = (input?.value ?? "").trim();
-    let parsed;
-    try {
-      parsed = parseNamedAnimation(text, this.engine.getFrameCount());
-    } catch (error) {
-      this.animationError =
-        error instanceof GnumarusNamedAnimationError ? error.message : tr("dialog.animInvalid");
-      return;
-    }
-    if (!this.engine.addNamedAnimation(parsed)) {
-      this.animationError = tr("dialog.animExists", { name: parsed.name });
-      return;
-    }
-    this.animationInput = "";
-    this.animationError = null;
-    this.refreshLayers();
-    this.dirty = true;
-    this.statusMessage =
-      parsed.frames.length === 1
-        ? tr("status.animAddedOne", { name: parsed.name })
-        : tr("status.animAdded", { name: parsed.name, count: parsed.frames.length });
   }
 
   /** Open the New-animation dialog for the given frames (sorted, deduped). */
@@ -18236,6 +18177,7 @@ export class GnumarusShell extends LitElement {
       return;
     }
     this.engine.setActiveAnimation(name);
+    this.setTagPanelOpen(true);
     this.refreshLayers();
     this.dirty = true;
     this.statusMessage =
