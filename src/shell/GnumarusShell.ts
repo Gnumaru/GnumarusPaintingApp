@@ -5718,10 +5718,7 @@ export class GnumarusShell extends LitElement {
       </dialog>
       <dialog id="animationDialog">
         <h3>${tr("dialog.animations")}</h3>
-        <p>
-          ${tr("dialog.animHintStart")} <code>&lt;name&gt;,&lt;loop&gt;,&lt;ping-pong&gt;,&lt;reverse&gt;,&lt;frame-list&gt;</code>${tr("dialog.animHintMiddle")}
-          <code>${tr("dialog.animExample")}</code>. ${tr("dialog.animHintLoop")}${tr("dialog.animHintEnd")}
-        </p>
+        ${this.renderAnimationSyntaxHint()}
         <label
           >${tr("dialog.animDefinition")}
           <input
@@ -5837,6 +5834,7 @@ export class GnumarusShell extends LitElement {
         @close=${(): void => this.closeNewAnimationDialog()}
       >
         <h3>${tr("action.newAnimation")}</h3>
+        ${this.renderAnimationSyntaxHint()}
         <label
           >${tr("dialog.animName")}
           <input
@@ -18095,6 +18093,16 @@ export class GnumarusShell extends LitElement {
     this.durationTargetFrame = null;
     this.durationTargetFrames = null;
     this.durationTotal = false;
+  }
+
+  /** Shared syntax reference shown in both animation dialogs. */
+  private renderAnimationSyntaxHint() {
+    return html`
+      <p>
+        ${tr("dialog.animHintStart")} <code>&lt;name&gt;,&lt;loop&gt;,&lt;ping-pong&gt;,&lt;reverse&gt;,&lt;frame-list&gt;</code>${tr("dialog.animHintMiddle")}
+        <code>${tr("dialog.animExample")}</code>. ${tr("dialog.animHintLoop")}${tr("dialog.animHintEnd")}
+      </p>
+    `;
   }
 
   private openAnimationDialog(): void {

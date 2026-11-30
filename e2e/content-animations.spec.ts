@@ -355,3 +355,27 @@ test("new animation dialog has a color field and blocks OK on bad frames @recent
   });
   expect(stored).toBe("#123456");
 });
+
+test("new animation dialog shows the same syntax hint as manage animations @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  await page.locator('gnumarus-shell [data-testid="animation-matrix"]').getByRole("button", { name: "Manage animations" }).click();
+  const manage = page.locator("gnumarus-shell dialog#animationDialog");
+  await expect(manage).toBeVisible();
+  const manageHint = await manage.locator("h3 + p").innerText();
+  await manage.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(manage).toBeHidden();
+  const matrix = page.locator('gnumarus-shell [data-testid="animation-matrix"]');
+  await matrix.locator('[data-testid="anim-frame"][data-frame="0"]').click({ button: "right" });
+  await page.getByRole("button", { name: "New animation" }).click();
+  const create = page.locator("gnumarus-shell dialog#animationCreateDialog");
+  await expect(create).toBeVisible();
+  await expect(create.locator("h3 + p")).toHaveText(manageHint);
+  // The dialog fits the hint without scrolling.
+  const overflow = await create.evaluate((element) => ({
+    scrollHeight: (element as HTMLElement).scrollHeight,
+    clientHeight: (element as HTMLElement).clientHeight,
+  }));
+  expect(overflow.scrollHeight).toBeLessThanOrEqual(overflow.clientHeight);
+});
