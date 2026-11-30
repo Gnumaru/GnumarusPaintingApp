@@ -1142,6 +1142,9 @@ export class GnumarusShell extends LitElement {
       min-height: 0;
     }
     .anim-tags {
+      position: sticky;
+      top: 0;
+      z-index: 4;
       overflow-y: auto;
       overflow-x: hidden;
       max-height: 118px;
@@ -1240,7 +1243,7 @@ export class GnumarusShell extends LitElement {
       opacity: 0.35;
     }
     .anim-corner {
-      top: 0;
+      top: var(--tagsH, 0px);
       left: 0;
       z-index: 3;
       display: flex;
@@ -1287,7 +1290,7 @@ export class GnumarusShell extends LitElement {
       max-width: 100%;
     }
     .anim-frame-header {
-      top: 0;
+      top: var(--tagsH, 0px);
       text-align: center;
       padding: 2px;
     }
@@ -8597,6 +8600,28 @@ export class GnumarusShell extends LitElement {
   protected updated(): void {
     this.fitContextMenusToViewport();
     this.syncFloatTrail();
+    this.syncTagsOffset();
+  }
+
+  /**
+   * Keep the sticky header row below the sticky tag panel: the tags height
+   * depends on the lane count, so measure it and expose it as --tagsH on the
+   * scroll container (0 when the panel is hidden).
+   */
+  private syncTagsOffset(): void {
+    const root = this.shadowRoot;
+    if (root === undefined || root === null) {
+      return;
+    }
+    const scroller = root.querySelector(".anim-scroll") as HTMLElement | null;
+    if (scroller === null) {
+      return;
+    }
+    const tags = scroller.querySelector(".anim-tags") as HTMLElement | null;
+    const height = tags === null ? 0 : Math.ceil(tags.getBoundingClientRect().height);
+    if (scroller.style.getPropertyValue("--tagsH") !== `${height}px`) {
+      scroller.style.setProperty("--tagsH", `${height}px`);
+    }
   }
 
   override connectedCallback(): void {

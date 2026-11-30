@@ -158,3 +158,36 @@ test("new projects reopen the tag panel @recent", async ({ page }) => {
   await expect(panel).toBeVisible();
   await expect(panel).toContainText("walk");
 });
+
+test("tag panel stays visible while scrolled to the bottom layer @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  await addFrames(page, 2);
+  await addAnimation(page, "walk,forward,1-3");
+  for (let index = 0; index < 12; index += 1) {
+    await page.getByRole("button", { name: "Add layer" }).click();
+  }
+  const panel = page.locator('gnumarus-shell [data-testid="animation-tags"]');
+  await expect(panel).toBeVisible();
+  const header = page.locator("gnumarus-shell .anim-frame-header").first();
+  const beforePanel = await panel.boundingBox();
+  expect(beforePanel).not.toBeNull();
+  // Scroll the matrix to the very bottom layer.
+  const scrolled = await page.locator("gnumarus-shell .anim-scroll").evaluate((element) => {
+    const scroller = element as HTMLElement;
+    scroller.scrollTop = scroller.scrollHeight;
+    return scroller.scrollTop;
+  });
+  expect(scrolled).toBeGreaterThan(0);
+  // Tags stay pinned at the same spot instead of scrolling away...
+  const afterPanel = await panel.boundingBox();
+  expect(afterPanel).not.toBeNull();
+  expect(Math.abs((afterPanel?.y ?? -1) - (beforePanel?.y ?? 0))).toBeLessThan(2);
+  // ...with the frame headers right below them (no overlap) and still clickable (selects the animation).
+  const headerBox = await header.boundingBox();
+  expect(headerBox).not.toBeNull();
+  expect(headerBox?.y ?? 0).toBeGreaterThanOrEqual((afterPanel?.y ?? 0) + (afterPanel?.height ?? 0) - 1);
+  await panel.getByRole("button", { name: "walk", exact: true }).click();
+  await expect(page.locator('gnumarus-shell [data-testid="animation-select"]')).toHaveValue("walk");
+});
