@@ -5,9 +5,11 @@ Project format
 --------------
 
 A folder project is ``project.json`` (layers, transforms, locks,
-cells, animations) plus one PNG or WebP/JXL texture per cell under
+cells, animations, plus a ``toolOptions`` snapshot with the brush
+preset and every tool setting) plus one PNG or WebP/JXL texture per cell under
 ``cells/``. Native opens never alter stored textures; a
 ``.gpp`` package uploads the same content into browser storage.
+Reopening a saved project restores the saved tool options.
 
 Stills and sheets
 -----------------

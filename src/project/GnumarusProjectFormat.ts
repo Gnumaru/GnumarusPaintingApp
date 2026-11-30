@@ -12,6 +12,9 @@ import { parseModelLighting, type GnumarusModelLighting } from "../settings/Gnum
 import type { GnumarusLayerTransform } from "../canvas/GnumarusViewportMath";
 import { IDENTITY_LAYER_TRANSFORM } from "../canvas/GnumarusViewportMath";
 import { parseChannelLock, parseLayerBlendMode, type GnumarusChannelLock, type GnumarusLayerBlendMode } from "../canvas/GnumarusPixelBuffer";
+import { parseBrushPreset, type GnumarusBrushPreset } from "../canvas/GnumarusBrushPresets";
+import { parseSelectionBrushMode, type GnumarusSelectionBrushMode } from "../canvas/GnumarusPixelBuffer";
+import { parseBlurMode, parseShadeMode, type GnumarusBlurMode, type GnumarusShadeMode } from "../retouch/GnumarusRetouch";
 import { sanitizeLayerMasks, sanitizeLayerParents } from "../canvas/GnumarusLayerTree";
 import {
   clampFrameDurationSec,
@@ -192,6 +195,44 @@ export interface GnumarusProjectMeta {
   height: number;
   layers: GnumarusLayerMeta[];
   animation: GnumarusAnimationMeta;
+  /** Snapshot of the tool options at save time; absent means keep current settings. */
+  toolOptions?: GnumarusToolOptions;
+}
+
+/** Tool options snapshot: every per-tool setting plus the selected brush preset. */
+export interface GnumarusToolOptions {
+  brushPresetName: string;
+  brush: GnumarusBrushPreset;
+  brushAngle: number;
+  brushSource: "tip" | "selection";
+  selectionBrushMode: GnumarusSelectionBrushMode;
+  paintTipName: string;
+  paintDualName: string;
+  maxBrushSize: number;
+  lineWidth: number;
+  lineWidthMin: number;
+  lineShape: "square" | "circle" | "line";
+  lineAntialias: boolean;
+  curveWidth: number;
+  curveWidthMin: number;
+  curveShape: "square" | "circle" | "line";
+  curveAntialias: boolean;
+  shapeWidth: number;
+  shapeFilled: boolean;
+  shapeAntialias: boolean;
+  gradientMode: "linear" | "radial";
+  gradientDither: boolean;
+  retouchSize: number;
+  shadeMode: GnumarusShadeMode;
+  shadeAmount: number;
+  blurMode: GnumarusBlurMode;
+  recolorTolerance: number;
+  bucketThreshold: number;
+  bucketContiguous: boolean;
+  featherRadius: number;
+  growShrinkPx: number;
+  tileTilesetId: string | null;
+  pressureSensitivity: boolean;
 }
 
 export const GNUMARUS_APP_ID = "GnumarusPaintingAndAnimationApp";
@@ -596,6 +637,103 @@ export function findStaleProjectPaths(
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function parseFinite(value: unknown, what: string, min: number, max: number): number {
+  if (typeof value !== "number" || !Number.isFinite(value) || value < min || value > max) {
+    throw new GnumarusProjectError(`project.json has invalid tool options (${what})`);
+  }
+  return value;
+}
+
+function parseIntIn(value: unknown, what: string, min: number, max: number): number {
+  if (typeof value !== "number" || !Number.isInteger(value) || value < min || value > max) {
+    throw new GnumarusProjectError(`project.json has invalid tool options (${what})`);
+  }
+  return value;
+}
+
+function parseBool(value: unknown, what: string): boolean {
+  if (typeof value !== "boolean") {
+    throw new GnumarusProjectError(`project.json has invalid tool options (${what})`);
+  }
+  return value;
+}
+
+function parseNonEmptyString(value: unknown, what: string): string {
+  if (typeof value !== "string" || value.length === 0) {
+    throw new GnumarusProjectError(`project.json has invalid tool options (${what})`);
+  }
+  return value;
+}
+
+function parseEnum<T extends string>(value: unknown, what: string, allowed: readonly T[]): T {
+  if (typeof value !== "string" || !(allowed as readonly string[]).includes(value)) {
+    throw new GnumarusProjectError(`project.json has invalid tool options (${what})`);
+  }
+  return value as T;
+}
+
+/** Strict tool-options snapshot (absent section means keep current settings). */
+export function parseToolOptions(value: unknown): GnumarusToolOptions | undefined {
+  if (value === undefined || value === null) {
+    return undefined;
+  }
+  if (!isRecord(value)) {
+    throw new GnumarusProjectError("project.json has invalid tool options");
+  }
+  let brush: GnumarusBrushPreset;
+  try {
+    brush = parseBrushPreset(JSON.stringify(value.brush));
+  } catch (error) {
+    throw new GnumarusProjectError(
+      `project.json has invalid tool options (brush): ${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+  return {
+    brushPresetName: parseNonEmptyString(value.brushPresetName, "brushPresetName"),
+    brush,
+    brushAngle: Math.round(parseFinite(value.brushAngle, "brushAngle", -180, 180)),
+    brushSource: parseEnum(value.brushSource, "brushSource", ["tip", "selection"] as const),
+    selectionBrushMode: parseSelectionBrushMode(value.selectionBrushMode),
+    paintTipName: typeof value.paintTipName === "string" ? value.paintTipName : missingToolOption("paintTipName"),
+    paintDualName: typeof value.paintDualName === "string" ? value.paintDualName : missingToolOption("paintDualName"),
+    maxBrushSize: parseIntIn(value.maxBrushSize, "maxBrushSize", 1, 2048),
+    lineWidth: parseFinite(value.lineWidth, "lineWidth", 0.1, 2048),
+    lineWidthMin: parseFinite(value.lineWidthMin, "lineWidthMin", 0.1, 2048),
+    lineShape: parseEnum(value.lineShape, "lineShape", ["square", "circle", "line"] as const),
+    lineAntialias: parseBool(value.lineAntialias, "lineAntialias"),
+    curveWidth: parseFinite(value.curveWidth, "curveWidth", 0.1, 2048),
+    curveWidthMin: parseFinite(value.curveWidthMin, "curveWidthMin", 0.1, 2048),
+    curveShape: parseEnum(value.curveShape, "curveShape", ["square", "circle", "line"] as const),
+    curveAntialias: parseBool(value.curveAntialias, "curveAntialias"),
+    shapeWidth: parseFinite(value.shapeWidth, "shapeWidth", 0.1, 2048),
+    shapeFilled: parseBool(value.shapeFilled, "shapeFilled"),
+    shapeAntialias: parseBool(value.shapeAntialias, "shapeAntialias"),
+    gradientMode: parseEnum(value.gradientMode, "gradientMode", ["linear", "radial"] as const),
+    gradientDither: parseBool(value.gradientDither, "gradientDither"),
+    retouchSize: parseFinite(value.retouchSize, "retouchSize", 0.1, 2048),
+    shadeMode: parseShadeMode(value.shadeMode),
+    shadeAmount: parseFinite(value.shadeAmount, "shadeAmount", 0, 1),
+    blurMode: parseBlurMode(value.blurMode),
+    recolorTolerance: parseIntIn(value.recolorTolerance, "recolorTolerance", 0, 100),
+    bucketThreshold: parseIntIn(value.bucketThreshold, "bucketThreshold", 0, 100),
+    bucketContiguous: parseBool(value.bucketContiguous, "bucketContiguous"),
+    featherRadius: parseIntIn(value.featherRadius, "featherRadius", 0, 32),
+    growShrinkPx: parseIntIn(value.growShrinkPx, "growShrink", 1, 64),
+    tileTilesetId:
+      value.tileTilesetId === null
+        ? null
+        : typeof value.tileTilesetId === "string" && value.tileTilesetId.length > 0
+          ? value.tileTilesetId
+          : missingToolOption("tileTilesetId"),
+    pressureSensitivity: parseBool(value.pressureSensitivity, "pressureSensitivity"),
+  };
+}
+
+/** Throw for a missing/invalid tool-options field (keeps the parse table readable). */
+function missingToolOption(what: string): never {
+  throw new GnumarusProjectError(`project.json has invalid tool options (${what})`);
 }
 
 function parseLayerTransform(value: unknown): GnumarusLayerTransform {
@@ -1268,7 +1406,7 @@ export function parseProject(jsonText: string): GnumarusProjectMeta {
   if (!isRecord(parsed)) {
     throw new GnumarusProjectError("project.json root must be an object");
   }
-  const { app, version, width, height, layers, animation } = parsed;
+  const { app, version, width, height, layers, animation, toolOptions } = parsed;
   if (app !== GNUMARUS_APP_ID) {
     throw new GnumarusProjectError("project.json app id mismatch");
   }
@@ -1396,5 +1534,6 @@ export function parseProject(jsonText: string): GnumarusProjectMeta {
     height: Math.floor(height),
     layers: checkedLayers,
     animation: checkedAnimation,
+    toolOptions: parseToolOptions(toolOptions),
   };
 }

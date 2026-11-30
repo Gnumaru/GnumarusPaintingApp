@@ -256,8 +256,7 @@ export function serializeBrushPresetList(presets: GnumarusBrushPreset[]): string
 }
 
 /** Built-in presets shipped with the app (always valid by construction). */
-export const BUILT_IN_BRUSH_PRESETS: GnumarusBrushPreset[] = [
-  {
+export const BUILT_IN_BRUSH_PRESETS: GnumarusBrushPreset[] = [  {
     version: 1,
     name: "Pixel Hard",
     labelPt: "Pixel duro",
@@ -972,3 +971,17 @@ export const BUILT_IN_BRUSH_PRESETS: GnumarusBrushPreset[] = [
     wrapMode: "off",
   },
 ];
+
+/** Default brush preset for fresh sessions (fresh projects start here too). */
+export const DEFAULT_BRUSH_PRESET_NAME = "Pixel Hard";
+
+/** The default preset entry, falling back to the first built-in. */
+export function defaultBrushPreset(): GnumarusBrushPreset {
+  return (
+    BUILT_IN_BRUSH_PRESETS.find((entry) => entry.name === DEFAULT_BRUSH_PRESET_NAME) ??
+    BUILT_IN_BRUSH_PRESETS[0] ??
+    (() => {
+      throw new GnumarusBrushPresetError("no built-in brush presets");
+    })()
+  );
+}

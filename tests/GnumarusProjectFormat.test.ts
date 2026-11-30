@@ -12,6 +12,8 @@ import {
   encodeTextArchive,
   findStaleProjectPaths,
   parseProject,
+  parseToolOptions,
+  type GnumarusToolOptions,
   parseTextFilePath,
   serializeProject,
   staleTextureCandidates,
@@ -1022,5 +1024,104 @@ describe("GnumarusProjectFormat", () => {
     dual.animation.contents[0] = { ...dual.animation.contents[0], textId: "t", tilemapId: "t" };
     dual.animation.texts.push({ id: "t", name: "T", document: { html: "<div>x</div>" } });
     expect(() => parseProject(serializeProject(dual))).toThrow(GnumarusProjectError);
+  });
+});
+
+describe("GnumarusToolOptions", () => {
+  function validToolOptions(): GnumarusToolOptions {
+    return {
+      brushPresetName: "Soft Round",
+      brush: {
+        version: 1,
+        name: "Soft Round",
+        brushSize: 16,
+        brushSizeMin: 4,
+        brushShape: "circle",
+        brushTipKind: "soft",
+        brushHardness: 0.5,
+        brushSpacing: 0.15,
+        brushFlow: 1,
+        pressureResponse: "size+opacity",
+        pressureSizeCurve: "linear",
+        pressureAlphaCurve: "linear",
+        paintFuzzy: 0,
+        paintGrainStrength: 0,
+        paintGrainScale: 8,
+        tiltSizeAmount: 0,
+        speedFadeAmount: 0,
+        tipAngleMode: "none",
+        airbrushRate: 0,
+        smudgeRate: 0,
+        smudgeWet: 0,
+        paintDualScale: 1,
+        paintDualStrength: 0.5,
+        pixelSprayDensity: 1,
+        brushDither: false,
+        brushColorMode: "solid",
+        shadeDirection: "forward",
+        blendMode: "normal",
+        accumulate: true,
+        symmetryMode: "off",
+        wrapMode: "off",
+      },
+      brushAngle: 10,
+      brushSource: "tip",
+      selectionBrushMode: "stamp",
+      paintTipName: "",
+      paintDualName: "",
+      maxBrushSize: 512,
+      lineWidth: 2,
+      lineWidthMin: 1,
+      lineShape: "circle",
+      lineAntialias: true,
+      curveWidth: 2,
+      curveWidthMin: 1,
+      curveShape: "square",
+      curveAntialias: true,
+      shapeWidth: 4,
+      shapeFilled: true,
+      shapeAntialias: false,
+      gradientMode: "radial",
+      gradientDither: true,
+      retouchSize: 12,
+      shadeMode: "darken",
+      shadeAmount: 0.5,
+      blurMode: "sharpen",
+      recolorTolerance: 30,
+      bucketThreshold: 16,
+      bucketContiguous: false,
+      featherRadius: 3,
+      growShrinkPx: 2,
+      tileTilesetId: null,
+      pressureSensitivity: false,
+    };
+  }
+
+  it("round-trips a complete snapshot through JSON", () => {
+    const parsed = parseToolOptions(JSON.parse(JSON.stringify(validToolOptions())));
+    expect(parsed).toEqual(validToolOptions());
+  });
+
+  it("treats a missing section as keep-current-settings", () => {
+    expect(parseToolOptions(undefined)).toBeUndefined();
+    expect(parseToolOptions(null)).toBeUndefined();
+  });
+
+  it("rejects malformed snapshots", () => {
+    expect(() => parseToolOptions(42)).toThrow(GnumarusProjectError);
+    expect(() => parseToolOptions({ ...validToolOptions(), brushPresetName: "" })).toThrow(GnumarusProjectError);
+    expect(() => parseToolOptions({ ...validToolOptions(), brush: { version: 1 } })).toThrow(GnumarusProjectError);
+    expect(() => parseToolOptions({ ...validToolOptions(), brushAngle: "x" })).toThrow(GnumarusProjectError);
+    expect(() => parseToolOptions({ ...validToolOptions(), maxBrushSize: 0 })).toThrow(GnumarusProjectError);
+    expect(() => parseToolOptions({ ...validToolOptions(), lineWidth: -1 })).toThrow(GnumarusProjectError);
+    expect(() => parseToolOptions({ ...validToolOptions(), gradientMode: "conic" })).toThrow(GnumarusProjectError);
+    expect(() => parseToolOptions({ ...validToolOptions(), bucketContiguous: 1 })).toThrow(GnumarusProjectError);
+    expect(() => parseToolOptions({ ...validToolOptions(), featherRadius: 99 })).toThrow(GnumarusProjectError);
+  });
+
+  it("omits tool options from legacy projects", () => {
+    const project = createDefaultProject(8, 8);
+    expect(project.toolOptions).toBeUndefined();
+    expect(parseProject(serializeProject(project)).toolOptions).toBeUndefined();
   });
 });

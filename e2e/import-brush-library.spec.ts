@@ -21,6 +21,8 @@ test("native project open keeps textures exact despite cleanup setting @recent",
   await page.waitForSelector("gnumarus-shell canvas");
   await loadBlankProject(page, 64);
   await setBrushColor(page, "#ff0000");
+  // Single-pixel dot regardless of the Soft Round session default.
+  await page.locator('gnumarus-shell [aria-label="Brush options"] select#brushPreset').selectOption("Pixel Hard");
   await paintCenter(page);
   await stubProjectDirectory(page);
   await page.getByRole("button", { name: "File" }).click();

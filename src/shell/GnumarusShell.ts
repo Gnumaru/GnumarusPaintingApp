@@ -118,6 +118,7 @@ import {
   type GnumarusTextureMeta,
   type GnumarusTextMeta,
   type GnumarusTilemapMeta,
+  type GnumarusToolOptions,
 } from "../project/GnumarusProjectFormat";
 import type { GnumarusHistoryEntry } from "../history/GnumarusHistory";
 import {
@@ -441,6 +442,8 @@ import {
 import {
   BRUSH_PRESET_STORAGE_KEY,
   BUILT_IN_BRUSH_PRESETS,
+  DEFAULT_BRUSH_PRESET_NAME,
+  defaultBrushPreset,
   displayBrushPresetName,
   parseBrushPreset,
   parseBrushPresetList,
@@ -3272,7 +3275,7 @@ export class GnumarusShell extends LitElement {
     this.brushSource = "tip";
     this.selectionBrushMode = "stamp";
     this.presetName = "";
-    this.brushPresetName = BUILT_IN_BRUSH_PRESETS[0]?.name ?? "Pixel Hard";
+    this.brushPresetName = DEFAULT_BRUSH_PRESET_NAME;
     this.brushPresets = [];
     this.brushTipKind = "pixel";
     this.brushHardness = DEFAULT_BRUSH_HARDNESS;
@@ -9072,6 +9075,10 @@ export class GnumarusShell extends LitElement {
       this.engine.setShadeDirection(this.shadeDirection);
       this.refreshShadingPalette();
       this.engine.setEmptyCellHold(this.emptyCellMode === "hold");
+      // Fresh sessions start on the default brush (pixel hard), matching
+      // the constructor's field values.
+      this.applyBrushPreset(defaultBrushPreset());
+      this.statusMessage = tr("status.ready");
       this.refreshLayers();
       this.syncShortcutsToEngine();
       // The engine fits the zoom during construction, before the animation
@@ -13657,6 +13664,149 @@ export class GnumarusShell extends LitElement {
     return true;
   }
 
+  /** Snapshot every tool option for project save. */
+  private collectToolOptions(): GnumarusToolOptions {
+    return {
+      brushPresetName: this.brushPresetName,
+      brush: {
+        version: 1,
+        name: this.brushPresetName,
+        brushSize: this.brushSize,
+        brushSizeMin: this.brushSizeMin,
+        brushShape: this.brushShape,
+        brushTipKind: this.brushTipKind,
+        brushHardness: this.brushHardness,
+        brushSpacing: this.brushSpacing,
+        brushFlow: this.brushFlow,
+        pressureResponse: this.pressureResponse,
+        pressureSizeCurve: this.pressureSizeCurve,
+        pressureAlphaCurve: this.pressureAlphaCurve,
+        paintFuzzy: this.paintFuzzy,
+        paintGrainStrength: this.paintGrainStrength,
+        paintGrainScale: this.paintGrainScale,
+        tiltSizeAmount: this.tiltSizeAmount,
+        speedFadeAmount: this.speedFadeAmount,
+        tipAngleMode: this.tipAngleMode,
+        airbrushRate: this.airbrushRate,
+        smudgeRate: this.smudgeRate,
+        smudgeWet: this.smudgeWet,
+        paintDualScale: this.paintDualScale,
+        paintDualStrength: this.paintDualStrength,
+        pixelSprayDensity: this.pixelSprayDensity,
+        brushDither: this.brushDither,
+        brushColorMode: this.brushColorMode,
+        shadeDirection: this.shadeDirection,
+        blendMode: this.blendMode,
+        accumulate: this.accumulate,
+        symmetryMode: this.symmetryMode,
+        wrapMode: this.wrapMode,
+      },
+      brushAngle: this.brushAngle,
+      brushSource: this.brushSource,
+      selectionBrushMode: this.selectionBrushMode,
+      paintTipName: this.paintTipName,
+      paintDualName: this.paintDualName,
+      maxBrushSize: this.maxBrushSize,
+      lineWidth: this.lineWidth,
+      lineWidthMin: this.lineWidthMin,
+      lineShape: this.lineShape,
+      lineAntialias: this.lineAntialias,
+      curveWidth: this.curveWidth,
+      curveWidthMin: this.curveWidthMin,
+      curveShape: this.curveShape,
+      curveAntialias: this.curveAntialias,
+      shapeWidth: this.shapeWidth,
+      shapeFilled: this.shapeFilled,
+      shapeAntialias: this.shapeAntialias,
+      gradientMode: this.gradientMode,
+      gradientDither: this.gradientDither,
+      retouchSize: this.retouchSize,
+      shadeMode: this.shadeMode,
+      shadeAmount: this.shadeAmount,
+      blurMode: this.blurMode,
+      recolorTolerance: this.recolorTolerance,
+      bucketThreshold: this.colorThreshold,
+      bucketContiguous: this.colorContiguous,
+      featherRadius: this.featherRadius,
+      growShrinkPx: this.growShrinkPx,
+      tileTilesetId: this.engine?.getTileBrushTilesetId() ?? null,
+      pressureSensitivity: this.pressureSensitivity,
+    };
+  }
+
+  /** Restore tool options saved in the project (validated on load). */
+  private applyToolOptionsSnapshot(tools: GnumarusToolOptions): void {
+    // Session-only: loading a project must not rewrite the global maximum.
+    this.maxBrushSize = clampMaxBrushSize(tools.maxBrushSize);
+    this.engine?.setMaxBrushSize(this.maxBrushSize);
+    this.applyBrushPreset(tools.brush);
+    this.brushPresetName = tools.brush.name;
+    this.syncBrushPresetSelects();
+    this.setBrushAngle(tools.brushAngle);
+    // A saved "selection" source has no captured pixels after a reload.
+    this.setBrushSource(tools.brushSource === "selection" ? "tip" : tools.brushSource);
+    this.setSelectionBrushMode(tools.selectionBrushMode);
+    this.setLineWidth(tools.lineWidth);
+    this.lineWidthMin = Math.min(tools.lineWidthMin, this.lineWidth);
+    this.engine?.setLineWidthMin(this.lineWidthMin);
+    this.setLineShape(tools.lineShape);
+    this.setLineAntialias(tools.lineAntialias);
+    this.setCurveWidth(tools.curveWidth);
+    this.curveWidthMin = Math.min(tools.curveWidthMin, this.curveWidth);
+    this.engine?.setCurveWidthMin(this.curveWidthMin);
+    this.setCurveShape(tools.curveShape);
+    this.setCurveAntialias(tools.curveAntialias);
+    this.shapeWidth = tools.shapeWidth;
+    this.engine?.setShapeWidth(tools.shapeWidth);
+    this.shapeFilled = tools.shapeFilled;
+    this.engine?.setShapeFilled(tools.shapeFilled);
+    this.shapeAntialias = tools.shapeAntialias;
+    this.engine?.setShapeAntialias(tools.shapeAntialias);
+    this.gradientMode = tools.gradientMode;
+    this.engine?.setGradientMode(tools.gradientMode);
+    this.gradientDither = tools.gradientDither;
+    this.engine?.setGradientDither(tools.gradientDither);
+    this.retouchSize = tools.retouchSize;
+    this.engine?.setRetouchSize(tools.retouchSize);
+    this.shadeMode = tools.shadeMode;
+    this.engine?.setShadeMode(tools.shadeMode);
+    this.shadeAmount = tools.shadeAmount;
+    this.engine?.setShadeAmount(tools.shadeAmount);
+    this.blurMode = tools.blurMode;
+    this.engine?.setBlurMode(tools.blurMode);
+    this.recolorTolerance = tools.recolorTolerance;
+    this.engine?.setRecolorTolerance(tools.recolorTolerance);
+    this.colorThreshold = tools.bucketThreshold;
+    this.engine?.setColorThreshold(tools.bucketThreshold);
+    this.colorContiguous = tools.bucketContiguous;
+    this.engine?.setColorContiguous(tools.bucketContiguous);
+    this.featherRadius = tools.featherRadius;
+    this.growShrinkPx = tools.growShrinkPx;
+    // Tilesets live outside the project; a missing id clears the brush.
+    this.engine?.setTileBrushTileset(tools.tileTilesetId);
+    // Image/dual tips are session pixels (not stored in the project): keep
+    // the saved names only when the pixels are still installed, otherwise
+    // fall back to empty so the UI never names a missing tip.
+    if (this.engine?.getPaintTipImage() != null) {
+      this.paintTipName = tools.paintTipName;
+    } else {
+      this.paintTipName = "";
+    }
+    if (this.engine?.getPaintDualTip() != null) {
+      this.paintDualName = tools.paintDualName;
+    } else {
+      this.paintDualName = "";
+    }
+    // An "image" tip kind without installed pixels paints nothing; fall
+    // back to pixels so a reopened project stays paintable.
+    if (this.brushTipKind === "image" && this.engine?.getPaintTipImage() == null) {
+      this.brushTipKind = "pixel";
+      this.engine?.setBrushTipKind("pixel");
+    }
+    this.setPressureSensitivity(tools.pressureSensitivity);
+    this.refreshLayers();
+  }
+
   /** Test hook: name of the currently selected brush preset. */
   brushPresetSelected(): string {
     return this.brushPresetName;
@@ -13716,7 +13866,7 @@ export class GnumarusShell extends LitElement {
     this.brushPresets = this.brushPresets.filter((entry) => entry.name !== name);
     this.persistBrushPresets();
     if (this.brushPresetName === name) {
-      this.brushPresetName = BUILT_IN_BRUSH_PRESETS[0]?.name ?? "Pixel Hard";
+      this.brushPresetName = DEFAULT_BRUSH_PRESET_NAME;
       this.syncBrushPresetSelects();
     }
     this.statusMessage = tr("status.presetDeleted", { value: name });
@@ -22409,6 +22559,9 @@ export class GnumarusShell extends LitElement {
         regions: project.animation.regions?.map((region) => ({ ...region })) ?? [],
         activeAnimation: project.animation.activeAnimation,
       });
+      if (project.toolOptions !== undefined) {
+        this.applyToolOptionsSnapshot(project.toolOptions);
+      }
       this.refreshLayers();
       this.directoryHandle = dir;
       this.embeddedProjectName = embeddedName;
@@ -23416,6 +23569,7 @@ export class GnumarusShell extends LitElement {
         contents: contentsMeta,
         cells: exported.cells.map((cell) => ({ ...cell })),
       },
+      toolOptions: this.collectToolOptions(),
     };
     const jsonText = serializeProject(meta);
     if (this.storageProjectFile === "json") {
