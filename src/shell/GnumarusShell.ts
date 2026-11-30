@@ -18083,13 +18083,10 @@ export class GnumarusShell extends LitElement {
     this.durationTotal = false;
   }
 
-  /** Shared syntax reference shown in both animation dialogs. */
+  /** Shared explanatory text for the New-animation dialog. */
   private renderAnimationSyntaxHint() {
     return html`
-      <p>
-        ${tr("dialog.animHintStart")} <code>&lt;name&gt;,&lt;loop&gt;,&lt;ping-pong&gt;,&lt;reverse&gt;,&lt;frame-list&gt;</code>${tr("dialog.animHintMiddle")}
-        <code>${tr("dialog.animExample")}</code>${tr("dialog.animHintEnd")}
-      </p>
+      <p>${tr("dialog.animFramesHint")} ${tr("dialog.animFramesExampleIntro")} <code>${tr("dialog.animExample")}</code></p>
     `;
   }
 

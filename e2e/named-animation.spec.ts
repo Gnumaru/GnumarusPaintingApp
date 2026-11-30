@@ -386,10 +386,12 @@ test("animation rows edit name, loop and frames with validation @recent", async 
   await addAnimation(page, "jump,forward,3,4");
   const dialog = await animationDialog(page);
   await expect(dialog.locator("h3").first()).toHaveText("Animations");
-  await expect(dialog.locator("p").first()).toContainText("Define one animation as");
-  await expect(dialog.locator("p").first()).toContainText("<name>,<loop>,<ping-pong>,<reverse>,<frame-list>");
-  await expect(dialog.locator("p").first()).toContainText("walk,true,false,false,1:0.4,2-4,7");
-  await expect(dialog.locator("code").first()).toHaveCSS("border-top-width", "1px");
+  await dialog.getByRole("button", { name: "Create new animation" }).click();
+  const create = page.locator("gnumarus-shell dialog#animationCreateDialog");
+  await expect(create.locator("h3 + p")).toContainText("comma separated list of frame numbers starting from 1");
+  await expect(create.locator("h3 + p code")).toHaveText("1:0.4, 2-4, 7, 3, 6");
+  await create.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(create).toBeHidden();
   for (const label of ["Tag color", "Animation name", "Loop", "Ping-pong", "Reverse", "Frame list"]) {
     await expect(dialog.locator("li", { hasText: label }).first()).toBeVisible();
   }
