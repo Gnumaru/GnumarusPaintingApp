@@ -1841,6 +1841,15 @@ export class GnumarusShell extends LitElement {
       background: #1e1e1e;
       white-space: nowrap;
     }
+    /* The create dialog is intentionally narrow: the hint wraps instead of
+    stretching the modal across the screen. */
+    #animationCreateDialog {
+      max-width: 620px;
+    }
+    #animationCreateDialog code {
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
     .embedded-list {
       display: flex;
       flex-direction: column;

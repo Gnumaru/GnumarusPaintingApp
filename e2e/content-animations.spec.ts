@@ -372,10 +372,24 @@ test("new animation dialog shows the same syntax hint as manage animations @rece
   const create = page.locator("gnumarus-shell dialog#animationCreateDialog");
   await expect(create).toBeVisible();
   await expect(create.locator("h3 + p")).toHaveText(manageHint);
-  // The dialog fits the hint without scrolling.
-  const overflow = await create.evaluate((element) => ({
-    scrollHeight: (element as HTMLElement).scrollHeight,
-    clientHeight: (element as HTMLElement).clientHeight,
-  }));
-  expect(overflow.scrollHeight).toBeLessThanOrEqual(overflow.clientHeight);
+  // Narrow modal: the hint wraps instead of stretching the dialog.
+  const layout = await create.evaluate((element) => {
+    const hint = element.querySelector("h3 + p") as HTMLElement | null;
+    const style = hint ? getComputedStyle(hint) : null;
+    const parsed = style ? parseFloat(style.lineHeight) : NaN;
+    const base = Number.isFinite(parsed) && parsed > 0 ? parsed : parseFloat(style?.fontSize ?? "16") * 1.2;
+    const height = hint?.getBoundingClientRect().height ?? 0;
+    return {
+      width: element.getBoundingClientRect().width,
+      hintLines: base > 0 ? height / base : 0,
+      scrollWidth: (element as HTMLElement).scrollWidth,
+      clientWidth: (element as HTMLElement).clientWidth,
+      scrollHeight: (element as HTMLElement).scrollHeight,
+      clientHeight: (element as HTMLElement).clientHeight,
+    };
+  });
+  expect(layout.width).toBeLessThanOrEqual(700);
+  expect(layout.hintLines).toBeGreaterThan(1);
+  expect(layout.scrollWidth).toBeLessThanOrEqual(layout.clientWidth);
+  expect(layout.scrollHeight).toBeLessThanOrEqual(layout.clientHeight);
 });
