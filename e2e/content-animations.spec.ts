@@ -368,6 +368,17 @@ test("new animation dialog explains the frame list @recent", async ({ page }) =>
   const hint = create.locator("h3 + p");
   await expect(hint).toContainText("comma separated list of frame numbers starting from 1");
   await expect(hint.locator("code")).toHaveText("1:0.4, 2-4, 7, 3, 6");
+  for (const testId of [
+    "animation-create-name",
+    "animation-create-frames",
+    "animation-create-color",
+    "animation-create-loop",
+    "animation-create-pingpong",
+    "animation-create-reverse",
+  ]) {
+    const field = create.locator(`[data-testid="${testId}"]`);
+    await expect(field).toHaveAttribute("title", /.+/);
+  }
   // Narrow modal: the hint wraps instead of stretching the dialog.
   const layout = await create.evaluate((element) => {
     const hint = element.querySelector("h3 + p") as HTMLElement | null;

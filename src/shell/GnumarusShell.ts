@@ -5829,6 +5829,7 @@ export class GnumarusShell extends LitElement {
             type="text"
             id="animationCreateName"
             data-testid="animation-create-name"
+            title=${tr("dialog.animCreateNameHint")}
             maxlength="64"
             .value=${this.animationCreateName}
             @input=${(event: Event): void => {
@@ -5842,6 +5843,7 @@ export class GnumarusShell extends LitElement {
             type="text"
             id="animationCreateFrames"
             data-testid="animation-create-frames"
+            title=${tr("dialog.animCreateFramesHint")}
             class=${this.animationCreateFramesError !== null ? "input-invalid" : ""}
             .value=${this.animationCreateFramesText}
             @input=${(event: Event): void => {
@@ -5858,6 +5860,7 @@ export class GnumarusShell extends LitElement {
             type="color"
             id="animationCreateColor"
             data-testid="animation-create-color"
+            title=${tr("dialog.animCreateColorHint")}
             .value=${this.animationCreateColor}
             @input=${(event: Event): void => {
               this.animationCreateColor = (event.target as HTMLInputElement).value;
@@ -5870,6 +5873,7 @@ export class GnumarusShell extends LitElement {
             type="checkbox"
             id="animationCreateLoop"
             data-testid="animation-create-loop"
+            title=${tr("dialog.animCreateLoopHint")}
             .checked=${this.animationCreateLoop}
             @change=${(event: Event): void => {
               this.animationCreateLoop = (event.target as HTMLInputElement).checked;
@@ -5882,6 +5886,7 @@ export class GnumarusShell extends LitElement {
             type="checkbox"
             id="animationCreatePingpong"
             data-testid="animation-create-pingpong"
+            title=${tr("dialog.animCreatePingpongHint")}
             .checked=${this.animationCreatePingpong}
             @change=${(event: Event): void => {
               this.animationCreatePingpong = (event.target as HTMLInputElement).checked;
@@ -5894,6 +5899,7 @@ export class GnumarusShell extends LitElement {
             type="checkbox"
             id="animationCreateReverse"
             data-testid="animation-create-reverse"
+            title=${tr("dialog.animCreateReverseHint")}
             .checked=${this.animationCreateReverse}
             @change=${(event: Event): void => {
               this.animationCreateReverse = (event.target as HTMLInputElement).checked;
