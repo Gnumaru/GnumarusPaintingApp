@@ -18147,7 +18147,10 @@ export class GnumarusShell extends LitElement {
       this.showToast(tr("status.animSelectFirst"));
       return;
     }
-    this.statusMessage = tr("status.animFramesRemoved", { frames: formatFrameRanges(removed), name });
+    this.statusMessage = tr("status.animFramesRemoved", { frames: formatFrameRanges(removed.removed), name });
+    if (removed.ignored.length > 0) {
+      this.statusMessage += " " + tr("status.animFramesRemovedMissing");
+    }
     this.showToast(this.statusMessage);
     this.refreshLayers();
     this.dirty = true;

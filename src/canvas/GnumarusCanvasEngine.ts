@@ -3460,8 +3460,8 @@ export class GnumarusCanvasEngine {
     return true;
   }
 
-  /** Remove frame occurrences from a named animation; returns the removed 0-based frames in animation order, or null when missing/locked. */
-  removeFramesFromAnimation(name: string, frames: readonly number[]): number[] | null {
+  /** Remove frame occurrences from a named animation; selected frames already outside it are ignored. Returns removed/ignored 0-based frames, or null when missing/locked. */
+  removeFramesFromAnimation(name: string, frames: readonly number[]): { removed: number[]; ignored: number[] } | null {
     if (this.denyEditsLocked()) {
       return null;
     }
@@ -3472,7 +3472,9 @@ export class GnumarusCanvasEngine {
     const drop = new Set(frames);
     const removed = target.frames.map((entry) => entry.frame).filter((frame) => drop.has(frame));
     target.frames = target.frames.filter((entry) => !drop.has(entry.frame));
-    return removed;
+    const kept = new Set(target.frames.map((entry) => entry.frame));
+    const ignored = [...new Set(frames)].filter((frame) => !removed.includes(frame) && !kept.has(frame));
+    return { removed, ignored };
   }
 
   /**

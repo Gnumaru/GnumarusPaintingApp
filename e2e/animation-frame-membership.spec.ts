@@ -117,6 +117,15 @@ test("remove selected frames from the current animation @recent", async ({ page 
     { frame: 2, duration: null },
     { frame: 4, duration: null },
   ]);
+  // Missing frames are reported and ignored.
+  await selectAnimation(page, "walk");
+  await selectFrames(page, [2, 3]);
+  await frameMenu(page, 3, "Remove selected frames from current animation");
+  await expect(page.locator("gnumarus-shell")).toContainText("no longer part of the animation");
+  expect((await namedAnimations(page))[0]?.frames).toEqual([
+    { frame: 0, duration: null },
+    { frame: 4, duration: null },
+  ]);
 });
 
 test("frame membership also runs from the action palette @recent", async ({ page }) => {
