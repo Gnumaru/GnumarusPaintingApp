@@ -8502,6 +8502,8 @@ export class GnumarusShell extends LitElement {
           <button @click=${(): void => this.onOpenFrameDuration()}>${tr("matrix.setDuration")}</button>
           <button @click=${(): void => this.onRenameFrameFromMenu()}>${tr("matrix.renameFrame")}</button>
           <button ?disabled=${count <= 1} @click=${(): void => this.onRemoveFrame(frame)}>${tr("matrix.removeFrame")}</button>
+          <button @click=${(): void => this.addSelectedFramesToAnimation([frame])}>${tr("action.addFramesToAnimation")}</button>
+          <button @click=${(): void => this.removeSelectedFramesFromAnimation([frame])}>${tr("action.removeFramesFromAnimation")}</button>
           <button @click=${(): void => this.openNewAnimationDialog([frame])}>${tr("action.newAnimation")}</button>
         </div>
       `;
@@ -8519,6 +8521,8 @@ export class GnumarusShell extends LitElement {
           </button>
           <button @click=${(): void => this.onOpenFramesDuration(false)}>${tr("matrix.setDuration")}</button>
           <button @click=${(): void => this.onOpenFramesDuration(true)}>${tr("matrix.setTotalDuration")}</button>
+          <button @click=${(): void => this.addSelectedFramesToAnimation([...frames])}>${tr("action.addFramesToAnimation")}</button>
+          <button @click=${(): void => this.removeSelectedFramesFromAnimation([...frames])}>${tr("action.removeFramesFromAnimation")}</button>
           <button @click=${(): void => this.openNewAnimationDialog([...frames])}>${tr("action.newAnimation")}</button>
         </div>
       `;
@@ -10594,6 +10598,22 @@ export class GnumarusShell extends LitElement {
       requirements: [],
       run: (): void => {
         this.openNewAnimationDialog([...this.selectedFrameSet()]);
+      },
+    });
+    this.actionRegistry.register({
+      id: "add-frames-to-animation",
+      name: tr("action.addFramesToAnimation"),
+      requirements: [],
+      run: (): void => {
+        this.addSelectedFramesToAnimation([...this.selectedFrameSet()]);
+      },
+    });
+    this.actionRegistry.register({
+      id: "remove-frames-from-animation",
+      name: tr("action.removeFramesFromAnimation"),
+      requirements: [],
+      run: (): void => {
+        this.removeSelectedFramesFromAnimation([...this.selectedFrameSet()]);
       },
     });
     this.actionRegistry.register({
@@ -18104,6 +18124,69 @@ export class GnumarusShell extends LitElement {
   private closeAnimationDialog(): void {
     const dialog = this.shadowRoot?.getElementById("animationDialog") as HTMLDialogElement | null;
     dialog?.close();
+  }
+
+  /** Remove frame occurrences from the active animation (error toast without one). */
+  private removeSelectedFramesFromAnimation(frames: number[]): void {
+    if (this.denyEditWhileLocked()) {
+      return;
+    }
+    if (this.engine === null) {
+      return;
+    }
+    this.closeMatrixMenu();
+    const name = this.engine.getActiveAnimationName();
+    if (name === null) {
+      this.statusMessage = tr("status.animSelectFirst");
+      this.showToast(tr("status.animSelectFirst"));
+      return;
+    }
+    const removed = this.engine.removeFramesFromAnimation(name, frames);
+    if (removed === null) {
+      this.statusMessage = tr("status.animSelectFirst");
+      this.showToast(tr("status.animSelectFirst"));
+      return;
+    }
+    this.statusMessage = tr("status.animFramesRemoved", { frames: formatFrameRanges(removed), name });
+    this.showToast(this.statusMessage);
+    this.refreshLayers();
+    this.dirty = true;
+  }
+
+  /** Add frames to the active linear animation, skipping repeats (error toast otherwise). */
+  private addSelectedFramesToAnimation(frames: number[]): void {
+    if (this.denyEditWhileLocked()) {
+      return;
+    }
+    if (this.engine === null) {
+      return;
+    }
+    this.closeMatrixMenu();
+    const name = this.engine.getActiveAnimationName();
+    if (name === null) {
+      this.statusMessage = tr("status.animSelectFirst");
+      this.showToast(tr("status.animSelectFirst"));
+      return;
+    }
+    const result = this.engine.addFramesToAnimation(name, frames);
+    if (result === null) {
+      this.statusMessage = tr("status.animNotLinear", { name });
+      this.showToast(tr("status.animNotLinear", { name }));
+      return;
+    }
+    if (result.added.length === 0 && result.ignored.length === 0) {
+      return;
+    }
+    if (result.ignored.length === 0) {
+      this.statusMessage = tr("status.animFramesAdded", { frames: formatFrameRanges(result.added), name });
+    } else if (result.added.length === 0) {
+      this.statusMessage = tr("status.animFramesAlreadyIn", { frames: formatFrameRanges(result.ignored), name });
+    } else {
+      this.statusMessage = tr("status.animFramesAddedDupes", { frames: formatFrameRanges(result.added), name });
+    }
+    this.showToast(this.statusMessage);
+    this.refreshLayers();
+    this.dirty = true;
   }
 
   /** Open the New-animation dialog for the given frames (sorted, deduped). */

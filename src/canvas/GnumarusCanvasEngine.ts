@@ -335,6 +335,7 @@ import {
   type GnumarusTexturePixels,
 } from "../animation/GnumarusAnimationModel";
 import {
+  isLinearFrameSequence,
   mapNamedAnimationFrames,
   normalizeAnimationColor,
   randomAnimationColor,
@@ -3457,6 +3458,56 @@ export class GnumarusCanvasEngine {
     }
     target.frames = frames.map((entry) => ({ frame: entry.frame, duration: entry.duration }));
     return true;
+  }
+
+  /** Remove frame occurrences from a named animation; returns the removed 0-based frames in animation order, or null when missing/locked. */
+  removeFramesFromAnimation(name: string, frames: readonly number[]): number[] | null {
+    if (this.denyEditsLocked()) {
+      return null;
+    }
+    const target = this.namedAnimations.find((item) => item.name === name);
+    if (target === undefined) {
+      return null;
+    }
+    const drop = new Set(frames);
+    const removed = target.frames.map((entry) => entry.frame).filter((frame) => drop.has(frame));
+    target.frames = target.frames.filter((entry) => !drop.has(entry.frame));
+    return removed;
+  }
+
+  /**
+   * Add frames (0-based) to a strictly linear named animation, skipping
+   * repeats already in the sequence; new frames land in their sorted slot
+   * (ascending runs grow at the right end, descending runs at the left end,
+   * gaps fill in place). Single-frame and empty animations sort ascending.
+   * Returns added/ignored 0-based frames, or null when missing, locked or
+   * not linear (then the animation is untouched).
+   */
+  addFramesToAnimation(name: string, frames: readonly number[]): { added: number[]; ignored: number[] } | null {
+    if (this.denyEditsLocked()) {
+      return null;
+    }
+    const target = this.namedAnimations.find((item) => item.name === name);
+    if (target === undefined) {
+      return null;
+    }
+    const current = target.frames.map((entry) => entry.frame);
+    if (!isLinearFrameSequence(current)) {
+      return null;
+    }
+    const have = new Set(current);
+    const fresh = [...new Set(frames)].filter(
+      (frame) => Number.isInteger(frame) && frame >= 0 && frame < this.frameCount && !have.has(frame),
+    );
+    const ignored = [...new Set(frames)].filter((frame) => have.has(frame));
+    const ascending = current.length < 2 || (current[1] as number) > (current[0] as number);
+    const merged = [...current, ...fresh].sort((first, second) => (ascending ? first - second : second - first));
+    if (!isLinearFrameSequence(merged)) {
+      return null;
+    }
+    const kept = new Map(target.frames.map((entry) => [entry.frame, entry] as const));
+    target.frames = merged.map((frame) => kept.get(frame) ?? { frame, duration: null });
+    return { added: [...fresh].sort((first, second) => first - second), ignored: ignored.sort((first, second) => first - second) };
   }
 
   /** Recolor a named animation tag (`#rrggbb`); false for unknown names or bad colors. */

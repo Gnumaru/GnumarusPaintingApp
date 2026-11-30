@@ -5,6 +5,7 @@ import {
   countAnimationFrames,
   describeNamedAnimation,
   formatNamedAnimationFrames,
+  isLinearFrameSequence,
   mapNamedAnimationFrames,
   nextAnimationStep,
   normalizeAnimationColor,
@@ -591,5 +592,24 @@ describe("assignTagLanes", () => {
       ]),
     ).toEqual([0, 0, 0]);
     expect(assignTagLanes([])).toEqual([]);
+  });
+});
+
+describe("isLinearFrameSequence", () => {
+  it("accepts strictly monotonic runs with no repeats or turn-backs", () => {
+    expect(isLinearFrameSequence([])).toBe(true);
+    expect(isLinearFrameSequence([0])).toBe(true);
+    expect(isLinearFrameSequence([0, 1, 2])).toBe(true);
+    expect(isLinearFrameSequence([2, 1, 0])).toBe(true);
+    expect(isLinearFrameSequence([0, 2, 5])).toBe(true);
+    expect(isLinearFrameSequence([5, 2, 0])).toBe(true);
+  });
+
+  it("rejects repeats and direction changes", () => {
+    expect(isLinearFrameSequence([0, 1, 1, 2])).toBe(false);
+    expect(isLinearFrameSequence([0, 2, 1])).toBe(false);
+    expect(isLinearFrameSequence([2, 0, 1])).toBe(false);
+    expect(isLinearFrameSequence([1, 1])).toBe(false);
+    expect(isLinearFrameSequence([0, 1, 2, 1])).toBe(false);
   });
 });

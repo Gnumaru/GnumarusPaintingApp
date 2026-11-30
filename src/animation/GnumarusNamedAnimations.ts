@@ -184,6 +184,32 @@ export function assignTagLanes(runs: readonly GnumarusAnimationRun[]): number[] 
  * `:s` durations in seconds). Throws GnumarusNamedAnimationError on empty
  * input, malformed entries or out-of-range frames.
  */
+export function isLinearFrameSequence(frames: readonly number[]): boolean {
+  // A linear sequence follows a single numeric direction from start to
+  // finish: strictly monotonic, so no repeats and no turning back
+  // (1,2,3 and 3,2,1 are linear; 1,2,2,3 repeats one, 1,3,2 and 3,1,2 turn
+  // back). Empty and single-frame sequences count as linear.
+  if (frames.length < 2) {
+    return true;
+  }
+  const first = (frames[1] ?? 0) - (frames[0] ?? 0);
+  if (first === 0) {
+    return false;
+  }
+  for (let index = 2; index < frames.length; index += 1) {
+    const step = (frames[index] ?? 0) - (frames[index - 1] ?? 0);
+    if (step === 0 || Math.sign(step) !== Math.sign(first)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/**
+ * Parse a bare frame list like `1,3-5,7:0.2` (1-based, ranges with hyphens,
+ * `:s` durations in seconds). Throws GnumarusNamedAnimationError on empty
+ * input, malformed entries or out-of-range frames.
+ */
 export function parseNamedAnimationFrames(text: string, frameCount: number): GnumarusNamedAnimationFrame[] {
   const frames: GnumarusNamedAnimationFrame[] = [];
   for (const rawItem of text.split(",")) {
