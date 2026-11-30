@@ -22,8 +22,9 @@ Every stroke on a floating selection is a single undo entry. The
 Clipboard
 ---------
 
-* ``Ctrl+C`` copies the floating selection (pixels + mask) into memory.
-* ``Ctrl+Shift+C`` copies the visible composite instead.
+* ``Ctrl+C`` copies the floating selection (pixels + mask) into memory
+  and as a PNG onto the OS clipboard (paste it in Aseprite, Krita, GIMP).
+* ``Ctrl+Shift+C`` copies the visible composite instead (also to the OS clipboard).
 * ``Ctrl+X`` cuts, ``Ctrl+V`` pastes memory back as a floating
   selection — or the first image in the OS clipboard (Print Screen,
   other apps), centered and clipped to the layer. A fresh screenshot

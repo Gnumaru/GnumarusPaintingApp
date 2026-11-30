@@ -13773,6 +13773,36 @@ export class GnumarusCanvasEngine {
   }
 
   /**
+   * Copy-memory pixels flattened for the OS clipboard (mask applied, so
+   * other programs receive the visible shape with transparency). A copy;
+   * the caller owns the buffer. Null when memory is empty.
+   */
+  getClipboardImage(): { buffer: Uint8ClampedArray; width: number; height: number } | null {
+    const clip = this.clipboard;
+    if (clip === null || clip.width < 1 || clip.height < 1) {
+      return null;
+    }
+    if (clip.buffer.length !== clip.width * clip.height * 4) {
+      return null;
+    }
+    if (!clip.maskFull && clip.mask.length !== clip.width * clip.height) {
+      return null;
+    }
+    const buffer = clip.buffer.slice();
+    if (!clip.maskFull) {
+      // Feathered/partial masks scale the alpha so other programs get the
+      // same soft edge instead of a hard cut.
+      for (let index = 0; index < clip.width * clip.height; index += 1) {
+        const coverage = clip.mask[index] as number;
+        if (coverage !== 255) {
+          buffer[index * 4 + 3] = Math.round((buffer[index * 4 + 3] as number) * (coverage / 255));
+        }
+      }
+    }
+    return { buffer, width: clip.width, height: clip.height };
+  }
+
+  /**
    * Copy the active floating selection (pixels + mask + origin) into
    * memory for a later paste. Read-only: no history entry. False without
    * an active floating selection.

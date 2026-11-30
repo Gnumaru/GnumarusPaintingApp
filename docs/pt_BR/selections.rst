@@ -22,8 +22,9 @@ seleção.
 Área de transferência
 ---------------------
 
-* ``Ctrl+C`` copia a seleção flutuante (pixels + máscara).
-* ``Ctrl+Shift+C`` copia o composto visível.
+* ``Ctrl+C`` copia a seleção flutuante (pixels + máscara) para a memória
+  e como PNG para a área do sistema (cole no Aseprite, Krita, GIMP).
+* ``Ctrl+Shift+C`` copia o composto visível (também para a área do sistema).
 * ``Ctrl+X`` recorta, ``Ctrl+V`` cola de volta como flutuante — ou a
   primeira imagem da área de transferência do sistema (Print Screen,
   outros apps), centralizada e recortada na camada. Um print novo

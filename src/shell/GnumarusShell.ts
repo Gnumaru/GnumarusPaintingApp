@@ -11340,6 +11340,7 @@ export class GnumarusShell extends LitElement {
       return false;
     }
     this.statusMessage = tr("status.cut");
+    void this.publishClipboardImage();
     return true;
   }
 
@@ -11353,6 +11354,7 @@ export class GnumarusShell extends LitElement {
       return false;
     }
     this.statusMessage = tr("status.copySelection");
+    void this.publishClipboardImage();
     return true;
   }
 
@@ -11366,7 +11368,32 @@ export class GnumarusShell extends LitElement {
       return false;
     }
     this.statusMessage = tr("status.copyMerged");
+    void this.publishClipboardImage();
     return true;
+  }
+
+  /**
+   * Publish copy memory as a PNG on the OS clipboard so other programs
+   * (Aseprite, Krita, GIMP) can paste it. Best-effort and silent: a
+   * denied permission or missing API never breaks the internal copy.
+   */
+  private async publishClipboardImage(): Promise<void> {
+    try {
+      const clipboard = navigator.clipboard as unknown as
+        | { write?: (items: unknown[]) => Promise<void> }
+        | undefined;
+      if (typeof clipboard?.write !== "function" || typeof ClipboardItem === "undefined") {
+        return;
+      }
+      const image = this.engine?.getClipboardImage() ?? null;
+      if (image === null) {
+        return;
+      }
+      const blob = await encodeBufferToPngBlob(image.buffer, image.width, image.height);
+      await clipboard.write([new ClipboardItem({ "image/png": blob })]);
+    } catch {
+      // OS publish is a bonus; the internal copy already succeeded.
+    }
   }
 
   /** Identity of the last system image pasted (fresh screenshots win over copy memory). */
