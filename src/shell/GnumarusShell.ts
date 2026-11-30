@@ -1575,6 +1575,14 @@ export class GnumarusShell extends LitElement {
       position: absolute;
       z-index: 30;
     }
+    /* Windows hung on an anchor can't use percentage maxima (the anchor is
+    shrink-to-fit around an absolutely-positioned child, so % resolves
+    against ~zero and min-width wins, collapsing fixed-size windows): use
+    viewport maxima like .size-auto does. */
+    .float-anchor > .preview-window {
+      max-width: 80vw;
+      max-height: 80vh;
+    }
     .preview-header {
       display: flex;
       align-items: center;
@@ -3094,8 +3102,8 @@ export class GnumarusShell extends LitElement {
     this.backgroundColor = DEFAULT_BACKGROUND_SETTINGS.color;
     this.previewOpen = false;
     this.previewZoom = 4;
-    this.previewX = 0;
-    this.previewY = 0;
+    this.previewX = 280;
+    this.previewY = 140;
     this.canUndo = false;
     this.canRedo = false;
     this.layers = [];
@@ -3949,70 +3957,6 @@ export class GnumarusShell extends LitElement {
           </button>
         </div>
         <div class="canvas-host" id="canvasHost">
-          ${this.previewOpen
-            ? html`
-                <div
-                  class="preview-window ${this.floatFocus === "preview" ? "float-focused" : ""}"
-                  style="left: ${this.previewX}px; top: ${this.previewY}px; z-index: ${this.floatZ("preview")};"
-                  data-testid="final-preview"
-                  data-float-window="preview"
-                >
-                  <div
-                    class="preview-header"
-                    @pointerdown=${(event: PointerEvent): void => this.onPreviewDragStart(event)}
-                  >
-                    <span>${tr("preview.title")}</span>
-                    <span class="spacer"></span>
-                    <button aria-label=${tr("preview.close")} title=${tr("preview.close")} @click=${(): void => this.togglePreview()}>
-                      ×
-                    </button>
-                  </div>
-                  <div class="preview-toolbar">
-                    <button aria-label=${tr("preview.zoomOut")} title=${tr("preview.zoomOut")} @click=${(): void => this.zoomPreview(0.5)}>
-                      −
-                    </button>
-                    <input
-                      type="number"
-                      id="previewZoomInput"
-                      data-testid="preview-zoom-input"
-                      min="1"
-                      max="6400"
-                      step="1"
-                      aria-label=${tr("preview.zoomAria")}
-                      .value=${String(Math.round(this.previewZoom * 100))}
-                      @change=${(): void => this.applyPreviewZoomInput()}
-                    />
-                    <button aria-label=${tr("preview.zoomIn")} title=${tr("preview.zoomIn")} @click=${(): void => this.zoomPreview(2)}>
-                      +
-                    </button>
-                    <button aria-label=${tr("preview.resetZoom")} title=${tr("preview.resetZoom")} @click=${(): void => this.resetPreviewZoom()}>
-                      1:1
-                    </button>
-                    <button aria-label=${tr("preview.fit")} title=${tr("preview.fitTitle")} @click=${(): void => this.fitPreviewZoom()}>
-                      ${tr("preview.fit")}
-                    </button>
-                  </div>
-                  <div
-                    class="preview-body"
-                    @wheel=${(event: WheelEvent): void => {
-                      event.preventDefault();
-                      this.zoomPreview(event.deltaY < 0 ? 1.25 : 0.8);
-                    }}
-                    @pointerdown=${(event: PointerEvent): void => this.onPreviewPanStart(event)}
-                    @mousedown=${(event: MouseEvent): void => {
-                      if (event.button === 1) {
-                        event.preventDefault();
-                      }
-                    }}
-                    @contextmenu=${(event: Event): void => {
-                      event.preventDefault();
-                    }}
-                  >
-                    <canvas id="previewCanvas"></canvas>
-                  </div>
-                </div>
-              `
-            : html``}
           ${this.bcOpen
             ? html`
               <div
@@ -6438,6 +6382,7 @@ export class GnumarusShell extends LitElement {
       ${this.toolOptionsWindowOpen ? this.renderToolOptionsWindow() : html``}
       ${this.backgroundWindowOpen ? this.renderBackgroundWindow() : html``}
       ${this.undoHistoryOpen ? this.renderUndoHistoryWindow() : html``}
+      ${this.previewOpen ? this.renderPreviewWindow() : html``}
       ${this.textPickerTarget !== null ? this.renderTextPickerDialog() : html``}
       ${this.textEditor !== null ? this.renderTextEditorDialog() : html``}
     `;
@@ -14974,9 +14919,11 @@ export class GnumarusShell extends LitElement {
       this.previewDragState = null;
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", up);
     };
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
   }
 
   /** Canvas background settings shaped for the final compositor. */
@@ -17865,6 +17812,72 @@ export class GnumarusShell extends LitElement {
   }
 
   private tileWindowDragState: { startX: number; startY: number; originX: number; originY: number } | null = null;
+
+  /**
+   * Final preview window at the shell root (same float-anchor pattern as
+   * the tool options: position bindings live on the outer anchor, so the
+   * inner .preview-window keeps user-resized dimensions across renders,
+   * and coordinates are shell-relative so it drags over the toolbar and
+   * menu bars instead of stopping at the canvas edges).
+   */
+  private renderPreviewWindow() {
+    return html`
+      <div class="float-anchor" style="left: ${this.previewX}px; top: ${this.previewY}px; z-index: ${this.floatZ("preview")};" data-float-window="preview" ?hidden=${this.uiHidden}>
+        <div class="preview-window ${this.floatFocus === "preview" ? "float-focused" : ""}" data-testid="final-preview">
+          <div class="preview-header" @pointerdown=${(event: PointerEvent): void => this.onPreviewDragStart(event)}>
+            <span>${tr("preview.title")}</span>
+            <span class="spacer"></span>
+            <button aria-label=${tr("preview.close")} title=${tr("preview.close")} @click=${(): void => this.togglePreview()}>
+              ×
+            </button>
+          </div>
+          <div class="preview-toolbar">
+            <button aria-label=${tr("preview.zoomOut")} title=${tr("preview.zoomOut")} @click=${(): void => this.zoomPreview(0.5)}>
+              −
+            </button>
+            <input
+              type="number"
+              id="previewZoomInput"
+              data-testid="preview-zoom-input"
+              min="1"
+              max="6400"
+              step="1"
+              aria-label=${tr("preview.zoomAria")}
+              .value=${String(Math.round(this.previewZoom * 100))}
+              @change=${(): void => this.applyPreviewZoomInput()}
+            />
+            <button aria-label=${tr("preview.zoomIn")} title=${tr("preview.zoomIn")} @click=${(): void => this.zoomPreview(2)}>
+              +
+            </button>
+            <button aria-label=${tr("preview.resetZoom")} title=${tr("preview.resetZoom")} @click=${(): void => this.resetPreviewZoom()}>
+              1:1
+            </button>
+            <button aria-label=${tr("preview.fit")} title=${tr("preview.fitTitle")} @click=${(): void => this.fitPreviewZoom()}>
+              ${tr("preview.fit")}
+            </button>
+          </div>
+          <div
+            class="preview-body"
+            @wheel=${(event: WheelEvent): void => {
+              event.preventDefault();
+              this.zoomPreview(event.deltaY < 0 ? 1.25 : 0.8);
+            }}
+            @pointerdown=${(event: PointerEvent): void => this.onPreviewPanStart(event)}
+            @mousedown=${(event: MouseEvent): void => {
+              if (event.button === 1) {
+                event.preventDefault();
+              }
+            }}
+            @contextmenu=${(event: Event): void => {
+              event.preventDefault();
+            }}
+          >
+            <canvas id="previewCanvas"></canvas>
+          </div>
+        </div>
+      </div>
+    `;
+  }
 
   /** Floating window with the active tool's options, stacked vertically. */
   private renderToolOptionsWindow() {

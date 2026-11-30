@@ -474,6 +474,7 @@ test("right-click with brush shows the brush settings side panel @recent", async
   await expect(panel.getByRole("button", { name: "Export", exact: true })).toHaveCount(0);
   await expect(panel.getByRole("button", { name: "Import", exact: true })).toHaveCount(0);
   // Panel edits apply to the brush like the toolbar does.
+  await panel.locator("select#brushPresetPanel").selectOption("Pixel Hard");
   await panel.locator("input#brushSizePanel").fill("7");
   await expect(page.locator("gnumarus-shell")).toContainText("Brush size: 1 – 7");
   await expect(panel.locator("select#brushPresetPanel")).toContainText("Soft Round");

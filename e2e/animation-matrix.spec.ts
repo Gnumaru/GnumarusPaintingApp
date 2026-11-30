@@ -165,6 +165,7 @@ test("fit texture to size crops transparent borders and keeps apparent position"
   await page.goto("/");
   await page.waitForSelector("gnumarus-shell canvas");
   await loadBlankProject(page, 64);
+  await page.locator('gnumarus-shell [aria-label="Brush options"] select#brushPreset').selectOption("Pixel Hard");
   await paintCenter(page);
   expect(await readPixel(page, 32, 32)).toEqual({ r: 0, g: 0, b: 0, a: 255 });
   const matrix = page.locator('gnumarus-shell [data-testid="animation-matrix"]');
@@ -195,6 +196,7 @@ test("fit texture to size crops transparent borders and keeps apparent position"
 test("fit texture to size from the layer menu honors the threshold and no-ops", async ({ page }) => {
   await page.goto("/");
   await page.waitForSelector("gnumarus-shell canvas");
+  await page.locator('gnumarus-shell [aria-label="Brush options"] select#brushPreset').selectOption("Pixel Hard");
   await paintCenter(page);
   const row = page.locator('gnumarus-shell [data-layer-id="layer0"]');
   await row.click({ button: "right" });
