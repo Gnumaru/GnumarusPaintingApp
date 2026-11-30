@@ -25,7 +25,7 @@ test("quick action palette filters and runs actions", async ({ page }) => {
     "Crop All Cells to Canvas",
     "Cut",
     "Export project",
-    "Fit All Textures to Size",
+    "Fit All Textures to Size (trim transparent borders)",
     "Import 3D Model as layer",
     "Import full project",
     "Import raster image as layer",
@@ -77,6 +77,7 @@ test("quick action palette filters and runs actions", async ({ page }) => {
   await input.fill("reset");
   await expect(dialog.locator('[data-testid="action-palette-item"]')).toHaveText([
     "Reset Canvas Transform",
+    "Remove selected frames from current animation",
     "Rectangular selection",
     "Reload All Contents Except Textures",
   ]);
@@ -115,10 +116,11 @@ test("Digit0 resets the canvas transform", async ({ page }) => {
   await expect(page.locator("gnumarus-shell")).toContainText("Canvas transform reset");
 });
 
-test("Fit All Textures to Size fits every texture at once", async ({ page }) => {
+test("Fit All Textures to Size (trim transparent borders) fits every texture at once", async ({ page }) => {
   await page.goto("/");
   await page.waitForSelector("gnumarus-shell canvas");
   await loadBlankProject(page, 64);
+  await page.locator('gnumarus-shell [aria-label="Brush options"] select#brushPreset').selectOption("Pixel Hard");
   await setBrushColor(page, "#ff0000");
   await paintCenter(page);
   await page.getByRole("button", { name: "Add layer" }).click();
@@ -126,7 +128,7 @@ test("Fit All Textures to Size fits every texture at once", async ({ page }) => 
   const dialog = page.locator("gnumarus-shell dialog#actionPaletteDialog");
   await expect(dialog).toBeVisible();
   await dialog.locator('[data-testid="action-palette-input"]').fill("fit all");
-  await expect(dialog.locator('[data-testid="action-palette-item"]')).toHaveText(["Fit All Textures to Size"]);
+  await expect(dialog.locator('[data-testid="action-palette-item"]')).toHaveText(["Fit All Textures to Size (trim transparent borders)"]);
   await page.keyboard.press("Enter");
   const fitDialog = page.locator("gnumarus-shell dialog#fitTextureDialog");
   await expect(fitDialog).toBeVisible();
