@@ -491,7 +491,6 @@ import {
 import {
   actionBlockedMessage,
   GnumarusActionRegistry,
-  requireClipboard,
   requireFloatingSelection,
   searchActions,
   type GnumarusAction,
@@ -8831,6 +8830,7 @@ export class GnumarusShell extends LitElement {
     }
     window.addEventListener("keydown", this.onGlobalKeyDown);
     window.addEventListener("keyup", this.onGlobalKeyUp);
+    window.addEventListener("paste", this.onSystemPaste);
     window.addEventListener("pointerdown", this.onGlobalPointerDown);
     // Mobile pinch gesture interception (capture: runs before the engine's
     // canvas listeners so multi-touch can be swallowed or rerouted).
@@ -9932,7 +9932,7 @@ export class GnumarusShell extends LitElement {
   };
 
   /** Detect focus inside the custom color picker, whose ring/triangle/bars own the arrow keys. */
-  private eventInColorPicker(event: KeyboardEvent): boolean {
+  private eventInColorPicker(event: Event): boolean {
     if (typeof event.composedPath === "function") {
       for (const node of event.composedPath()) {
         if (node instanceof Element && node.localName === "gnumarus-color-picker") {
@@ -10467,9 +10467,9 @@ export class GnumarusShell extends LitElement {
     this.actionRegistry.register({
       id: "paste",
       name: tr("menu.paste"),
-      requirements: [requireClipboard()],
+      requirements: [],
       run: (): void => {
-        this.pasteFromMemory();
+        void this.pasteFromMemory();
       },
     });
     this.actionRegistry.register({
@@ -11368,20 +11368,104 @@ export class GnumarusShell extends LitElement {
     return true;
   }
 
-  /** Paste copy memory as a floating selection in the current cell. */
-  private pasteFromMemory(): boolean {
+  /** Paste copy memory (or a system image) as a floating selection. */
+  private async pasteFromMemory(): Promise<boolean> {
     if (this.denyEditWhileLocked()) {
       return false;
     }
     this.editMenuOpen = false;
     this.viewMenuOpen = false;
     this.fileMenuOpen = false;
-    if (this.engine?.pasteClipboard() !== true) {
-      this.showToast(tr("status.pasteBlocked"));
+    if (this.engine?.pasteClipboard() === true) {
+      return true;
+    }
+    if (await this.pasteFromSystemClipboard()) {
+      return true;
+    }
+    this.showToast(tr("status.pasteBlocked"));
+    return false;
+  }
+
+  /**
+   * Paste the first image found in the OS clipboard (Print Screen, other
+   * apps) as a centered floating selection. False when the clipboard has
+   * no image, permission is denied, or the cell cannot take it.
+   */
+  private async pasteFromSystemClipboard(): Promise<boolean> {
+    if (this.denyEditWhileLocked()) {
       return false;
     }
-    return true;
+    if (this.engine === null) {
+      return false;
+    }
+    let items: unknown[];
+    try {
+      const clipboard = navigator.clipboard as unknown as
+        | { read?: () => Promise<unknown[]> }
+        | undefined;
+      if (typeof clipboard?.read !== "function") {
+        return false;
+      }
+      items = await clipboard.read();
+    } catch {
+      return false;
+    }
+    for (const item of items) {
+      const record = item as { types?: readonly string[]; getType?: (type: string) => Promise<Blob> };
+      const types = Array.isArray(record.types) ? record.types : [];
+      const imageType = types.find((type) => typeof type === "string" && type.startsWith("image/"));
+      if (imageType === undefined || typeof record.getType !== "function") {
+        continue;
+      }
+      try {
+        const blob = await record.getType(imageType);
+        const decoded = await this.decodeRasterBytes(new Uint8Array(await blob.arrayBuffer()) as Uint8Array<ArrayBuffer>);
+        if (this.engine.pasteExternalImage(decoded.buffer, decoded.width, decoded.height)) {
+          return true;
+        }
+        return false;
+      } catch {
+        return false;
+      }
+    }
+    return false;
   }
+
+  /**
+   * DOM paste fallback: image files carried by the paste event itself
+   * (used when the async clipboard read is unavailable or denied).
+   */
+  private onSystemPaste = (event: ClipboardEvent): void => {
+    if (this.eventInField(event) || this.eventInColorPicker(event)) {
+      return;
+    }
+    if (this.shadowRoot?.querySelector("dialog[open]") !== null) {
+      return;
+    }
+    const files = event.clipboardData?.files;
+    if (files === null || files === undefined || files.length === 0) {
+      return;
+    }
+    const image = Array.from(files).find((file) => file.type.startsWith("image/"));
+    if (image === undefined) {
+      return;
+    }
+    event.preventDefault();
+    void (async (): Promise<void> => {
+      if (this.denyEditWhileLocked() || this.engine === null) {
+        this.showToast(tr("status.pasteBlocked"));
+        return;
+      }
+      try {
+        const decoded = await this.decodeRasterBytes(new Uint8Array(await image.arrayBuffer()) as Uint8Array<ArrayBuffer>);
+        if (!this.engine.pasteExternalImage(decoded.buffer, decoded.width, decoded.height)) {
+          this.showToast(tr("status.pasteBlocked"));
+        }
+      } catch {
+        this.showToast(tr("status.pasteBlocked"));
+      }
+    })();
+  };
 
   private openSettingsDialog(): void {
     this.editMenuOpen = false;

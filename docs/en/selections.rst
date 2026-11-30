@@ -25,7 +25,9 @@ Clipboard
 * ``Ctrl+C`` copies the floating selection (pixels + mask) into memory.
 * ``Ctrl+Shift+C`` copies the visible composite instead.
 * ``Ctrl+X`` cuts, ``Ctrl+V`` pastes memory back as a floating
-  selection. Pasting alpha-blends over the layer.
+  selection — or the first image in the OS clipboard (Print Screen,
+  other apps), centered and clipped to the layer. Pasting
+  alpha-blends over the layer.
 
 Boolean and reshape operations
 ------------------------------

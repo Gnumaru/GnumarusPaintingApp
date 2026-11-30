@@ -783,6 +783,64 @@ export function shiftTransformForCrop(
   };
 }
 
+/** Centered placement of an external image inside a texture, clipped to it. */
+export interface GnumarusCenteredPasteRect {
+  /** Top-left origin of the full image in texture pixels (may be negative). */
+  originX: number;
+  originY: number;
+  /** Top-left of the visible part inside the texture. */
+  minX: number;
+  minY: number;
+  /** Visible size inside the texture. */
+  width: number;
+  height: number;
+  /** Offset into the source image where the visible part starts. */
+  shiftX: number;
+  shiftY: number;
+}
+
+/**
+ * Clip a `imgW` x `imgH` image centered in a `texW` x `texH` texture.
+ * Null when dimensions are invalid or nothing overlaps.
+ */
+export function clipCenteredPasteRect(
+  imgW: number,
+  imgH: number,
+  texW: number,
+  texH: number,
+): GnumarusCenteredPasteRect | null {
+  if (
+    !Number.isInteger(imgW) ||
+    !Number.isInteger(imgH) ||
+    !Number.isInteger(texW) ||
+    !Number.isInteger(texH)
+  ) {
+    return null;
+  }
+  if (imgW < 1 || imgH < 1 || texW < 1 || texH < 1) {
+    return null;
+  }
+  const originX = Math.round((texW - imgW) / 2);
+  const originY = Math.round((texH - imgH) / 2);
+  const minX = Math.max(0, originX);
+  const minY = Math.max(0, originY);
+  const width = Math.max(0, Math.min(imgW - (minX - originX), texW - minX));
+  const height = Math.max(0, Math.min(imgH - (minY - originY), texH - minY));
+  if (width < 1 || height < 1) {
+    return null;
+  }
+  return {
+    originX,
+    originY,
+    minX,
+    minY,
+    width,
+    height,
+    shiftX: minX - originX,
+    shiftY: minY - originY,
+  };
+}
+
 const LAYER_VERTEX_SHADER = [
   "varying vec2 vUv;",
   "void main() {",
@@ -13934,7 +13992,108 @@ export class GnumarusCanvasEngine {
     return true;
   }
 
-  /** Floating placement as the pure affine module expects it. */
+  /**
+   * Paste an external image (OS clipboard, Print Screen, other apps) as a
+   * floating selection in the current cell, centered and clipped to the
+   * layer texture. Full opaque mask; also installs the pasted pixels into
+   * copy memory so repeats work through the internal path. False on
+   * invalid pixels, locked/derived cells, or empty cells that cannot be
+   * materialized. Merging stays a separate undoable step.
+   */
+  pasteExternalImage(buffer: Uint8ClampedArray, width: number, height: number): boolean {
+    if (this.denyEditsLocked()) {
+      return false;
+    }
+    if (!(buffer instanceof Uint8ClampedArray)) {
+      return false;
+    }
+    if (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1) {
+      return false;
+    }
+    if (buffer.length !== width * height * 4) {
+      return false;
+    }
+    const layer = this.activeLayer();
+    if (layer === null) {
+      return false;
+    }
+    if (this.denyEditIfLayerNotEditable(layer.id)) {
+      return false;
+    }
+    const ensured = this.ensureCellContent(layer.id, this.currentFrame);
+    if (ensured === null) {
+      return false;
+    }
+    const tex = ensured.texture;
+    const rect = clipCenteredPasteRect(width, height, tex.width, tex.height);
+    if (rect === null) {
+      return false;
+    }
+    this.commitFloating();
+    const outBuffer = new Uint8ClampedArray(rect.width * rect.height * 4);
+    for (let row = 0; row < rect.height; row += 1) {
+      const from = ((rect.shiftY + row) * width + rect.shiftX) * 4;
+      outBuffer.set(buffer.subarray(from, from + rect.width * 4), row * rect.width * 4);
+    }
+    const mask = new Uint8Array(rect.width * rect.height).fill(255);
+    this.clipboard = {
+      buffer: outBuffer.slice(),
+      width: rect.width,
+      height: rect.height,
+      mask: mask.slice(),
+      maskFull: true,
+      originX: rect.minX,
+      originY: rect.minY,
+    };
+    this.floating = {
+      buffer: outBuffer,
+      width: rect.width,
+      height: rect.height,
+      mask,
+      maskFull: true,
+      cx: rect.minX + rect.width / 2,
+      cy: rect.minY + rect.height / 2,
+      rotation: 0,
+      scaleX: 1,
+      scaleY: 1,
+      skewX: 0,
+      skewY: 0,
+      rotationX: 0,
+      rotationY: 0,
+      flipX: false,
+      flipY: false,
+      initial: {
+        cx: rect.minX + rect.width / 2,
+        cy: rect.minY + rect.height / 2,
+        rotation: 0,
+        scaleX: 1,
+        scaleY: 1,
+        skewX: 0,
+        skewY: 0,
+        rotationX: 0,
+        rotationY: 0,
+        flipX: false,
+        flipY: false,
+      },
+      layerId: layer.id,
+      frame: this.currentFrame,
+      textureId: tex.id,
+      cutDepth: this.history.undoDepth(),
+      active: true,
+      pendingCut: false,
+      selectionKind: null,
+    };
+    this.markTextureViewsDirty(tex.id);
+    this.syncAllLayerRenders();
+    this.syncFloatingPlane();
+    this.refreshLayerStacking();
+    this.render();
+    this.onPixelsChanged();
+    this.onLayersChanged?.();
+    this.emitStats();
+    this.updatePreviews();
+    return true;
+  }
   private floatingPlacement(floating: GnumarusFloatingSelection): GnumarusSelectionPlacement {
     return {
       cx: floating.cx,

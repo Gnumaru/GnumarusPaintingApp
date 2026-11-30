@@ -24,7 +24,9 @@ seleção.
 
 * ``Ctrl+C`` copia a seleção flutuante (pixels + máscara).
 * ``Ctrl+Shift+C`` copia o composto visível.
-* ``Ctrl+X`` recorta, ``Ctrl+V`` cola de volta como flutuante. Colar
+* ``Ctrl+X`` recorta, ``Ctrl+V`` cola de volta como flutuante — ou a
+  primeira imagem da área de transferência do sistema (Print Screen,
+  outros apps), centralizada e recortada na camada. Colar
   mescla o alfa sobre a camada.
 
 Operações booleanas

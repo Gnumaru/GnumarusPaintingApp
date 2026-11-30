@@ -74,7 +74,7 @@ test("wheel alone zooms, wheel with modifiers does not", async ({ page }) => {
 test("ctrl+wheel resizes the brush in whole steps", async ({ page }) => {
   await page.goto("/");
   await page.waitForSelector("gnumarus-shell canvas");
-  expect(await engineBrushSize(page)).toBe(1);
+  expect(await engineBrushSize(page)).toBe(16);
   const canvas = page.locator("gnumarus-shell canvas");
   const box = await canvas.boundingBox();
   if (box === null) {
@@ -84,11 +84,11 @@ test("ctrl+wheel resizes the brush in whole steps", async ({ page }) => {
   await page.keyboard.down("Control");
   await page.mouse.wheel(0, -240);
   await page.keyboard.up("Control");
-  expect(await engineBrushSize(page)).toBe(2);
+  expect(await engineBrushSize(page)).toBe(17);
   await page.keyboard.down("Control");
   await page.mouse.wheel(0, 240);
   await page.keyboard.up("Control");
-  expect(await engineBrushSize(page)).toBe(1);
+  expect(await engineBrushSize(page)).toBe(16);
 });
 
 test("polygonal lasso commits on Enter", async ({ page }) => {
@@ -240,6 +240,7 @@ test("lasso selection cuts a freehand shape", async ({ page }) => {
 test("color selection cuts the contiguous region", async ({ page }) => {
   await page.goto("/");
   await page.waitForSelector("gnumarus-shell canvas");
+  await page.locator('gnumarus-shell [aria-label="Brush options"] select#brushPreset').selectOption("Pixel Hard");
   await paintDot(page, "#ff0000", 32, 32);
   await paintDot(page, "#0000ff", 10, 10);
   await paintDot(page, "#0000ff", 40, 40);
@@ -254,6 +255,7 @@ test("color selection cuts the contiguous region", async ({ page }) => {
 test("color selection matches the whole texture when not contiguous", async ({ page }) => {
   await page.goto("/");
   await page.waitForSelector("gnumarus-shell canvas");
+  await page.locator('gnumarus-shell [aria-label="Brush options"] select#brushPreset').selectOption("Pixel Hard");
   await paintDot(page, "#ff0000", 32, 32);
   await paintDot(page, "#0000ff", 10, 10);
   await paintDot(page, "#0000ff", 40, 40);
@@ -275,6 +277,7 @@ test("color selection threshold gates near matches", async ({ page }) => {
   const corner = await layerScreenTarget(page, 0, 0);
   await page.mouse.click(corner.x, corner.y);
   await page.getByRole("button", { name: "Brush", exact: true }).click();
+  await page.locator('gnumarus-shell [aria-label="Brush options"] select#brushPreset').selectOption("Pixel Hard");
   await paintDot(page, "#fe0000", 20, 20);
   await page.keyboard.press("w");
   // Exact match selects only the contiguous near-red dot.
@@ -430,6 +433,7 @@ test("rectangular selection cuts to floating and destructive transform moves and
   await page.waitForSelector("gnumarus-shell canvas");
   await loadBlankProject(page, 64);
   await setBrushColor(page, "#ff0000");
+  await page.locator('gnumarus-shell [aria-label="Brush options"] select#brushPreset').selectOption("Pixel Hard");
   await page.evaluate(() => {
     const root = window as unknown as { __gnumarus?: { shell?: { setBrushSize(size: number): void } } };
     root.__gnumarus?.shell?.setBrushSize(3);
@@ -492,6 +496,7 @@ test("undo and redo track the floating selection lifecycle", async ({ page }) =>
   await page.goto("/");
   await page.waitForSelector("gnumarus-shell canvas");
   await setBrushColor(page, "#ff0000");
+  await page.locator('gnumarus-shell [aria-label="Brush options"] select#brushPreset').selectOption("Pixel Hard");
   await page.evaluate(() => {
     const root = window as unknown as { __gnumarus?: { shell?: { setBrushSize(size: number): void } } };
     root.__gnumarus?.shell?.setBrushSize(3);
@@ -671,6 +676,7 @@ test("pending rect resizes via corner handle without touching pixels @recent", a
   await page.goto("/");
   await page.waitForSelector("gnumarus-shell canvas");
   await loadBlankProject(page, 64);
+  await page.locator('gnumarus-shell [aria-label="Brush options"] select#brushPreset').selectOption("Pixel Hard");
   await setBrushColor(page, "#ff0000");
   await paintCenter(page);
   await selectTool(page, "Rectangular selection");

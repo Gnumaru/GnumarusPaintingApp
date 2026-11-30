@@ -46,6 +46,7 @@ test("copy merged flattens visible layers @recent", async ({ page }) => {
   await page.goto("/");
   await page.waitForSelector("gnumarus-shell canvas");
   await loadBlankProject(page, 64);
+  await page.locator('gnumarus-shell [aria-label="Brush options"] select#brushPreset').selectOption("Pixel Hard");
   await paintDot(page, "#ff0000", 32, 32);
   await page.keyboard.press("Control+Shift+ArrowUp");
   await paintDot(page, "#0000ff", 40, 32);
@@ -61,6 +62,7 @@ test("copy merged includes the visible floating selection @recent", async ({ pag
   await page.goto("/");
   await page.waitForSelector("gnumarus-shell canvas");
   await loadBlankProject(page, 64);
+  await page.locator('gnumarus-shell [aria-label="Brush options"] select#brushPreset').selectOption("Pixel Hard");
   await paintDot(page, "#ff0000", 32, 32);
   await page.keyboard.press("Control+Shift+ArrowUp");
   await paintDot(page, "#0000ff", 40, 32);
@@ -84,8 +86,14 @@ test("copy without floating and paste without memory show error toasts @recent",
   await loadBlankProject(page, 64);
   expect(await runAction(page, "copy-selection")).toBe(false);
   await expect(toast(page)).toContainText("floating selection");
-  expect(await runAction(page, "paste")).toBe(false);
-  await expect(toast(page)).toContainText("memory");
+  // No internal memory and an empty OS clipboard: paste runs but reports
+  // that there is nothing to paste.
+  await page.evaluate(() => {
+    const clipboard = navigator.clipboard as unknown as { read?: () => Promise<unknown[]> };
+    clipboard.read = async (): Promise<unknown[]> => [];
+  });
+  expect(await runAction(page, "paste")).toBe(true);
+  await expect(toast(page)).toContainText("Cannot paste here");
 });
 
 test("shortcuts and Edit menu invoke copy and paste @recent", async ({ page }) => {
@@ -109,6 +117,7 @@ test("persisting a paste keeps what transparent pixels cover @recent", async ({ 
   await page.goto("/");
   await page.waitForSelector("gnumarus-shell canvas");
   await loadBlankProject(page, 64);
+  await page.locator('gnumarus-shell [aria-label="Brush options"] select#brushPreset').selectOption("Pixel Hard");
   await setBrushColor(page, "#ff0000");
   await paintCenter(page);
   await selectTool(page, "Rectangular selection");
