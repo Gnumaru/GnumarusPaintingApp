@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clipCenteredPasteRect } from "../src/canvas/GnumarusCanvasEngine";
+import { clipCenteredPasteRect, hashImageBytes } from "../src/canvas/GnumarusCanvasEngine";
 
 describe("clipCenteredPasteRect", () => {
   it("centers a smaller image in the texture", () => {
@@ -73,5 +73,20 @@ describe("clipCenteredPasteRect", () => {
     expect(clipCenteredPasteRect(-4, 8, 64, 64)).toBeNull();
     expect(clipCenteredPasteRect(8.5, 8, 64, 64)).toBeNull();
     expect(clipCenteredPasteRect(Number.NaN, 8, 64, 64)).toBeNull();
+  });
+});
+
+describe("hashImageBytes", () => {
+  it("is deterministic for identical pixels", () => {
+    const first = new Uint8ClampedArray([255, 0, 0, 255, 0, 0, 255, 255]);
+    const second = new Uint8ClampedArray([255, 0, 0, 255, 0, 0, 255, 255]);
+    expect(hashImageBytes(first, 2, 1)).toBe(hashImageBytes(second, 2, 1));
+  });
+
+  it("changes with a single byte or different dimensions", () => {
+    const base = new Uint8ClampedArray([255, 0, 0, 255, 0, 0, 255, 255]);
+    const tweaked = new Uint8ClampedArray([255, 0, 0, 255, 0, 0, 254, 255]);
+    expect(hashImageBytes(tweaked, 2, 1)).not.toBe(hashImageBytes(base, 2, 1));
+    expect(hashImageBytes(base, 1, 2)).not.toBe(hashImageBytes(base, 2, 1));
   });
 });

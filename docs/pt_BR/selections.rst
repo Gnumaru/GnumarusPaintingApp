@@ -26,8 +26,9 @@ seleção.
 * ``Ctrl+Shift+C`` copia o composto visível.
 * ``Ctrl+X`` recorta, ``Ctrl+V`` cola de volta como flutuante — ou a
   primeira imagem da área de transferência do sistema (Print Screen,
-  outros apps), centralizada e recortada na camada. Colar
-  mescla o alfa sobre a camada.
+  outros apps), centralizada e recortada na camada. Um print novo
+  sempre vence uma colagem anterior; com a área inalterada, vale a
+  memória interna. Colar mescla o alfa sobre a camada.
 
 Operações booleanas
 -------------------

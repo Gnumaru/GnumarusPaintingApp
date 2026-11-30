@@ -841,6 +841,21 @@ export function clipCenteredPasteRect(
   };
 }
 
+/**
+ * Short identity key for system clipboard images (`width` x `height` plus
+ * a 32-bit FNV-1a hash of the raw bytes). Lets the shell tell a fresh
+ * screenshot apart from the one already pasted without keeping a second
+ * full-size copy around.
+ */
+export function hashImageBytes(buffer: Uint8ClampedArray, width: number, height: number): string {
+  let hash = 0x811c9dc5;
+  for (let index = 0; index < buffer.length; index += 1) {
+    hash ^= buffer[index] as number;
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return `${width}x${height}:${(hash >>> 0).toString(16)}`;
+}
+
 const LAYER_VERTEX_SHADER = [
   "varying vec2 vUv;",
   "void main() {",

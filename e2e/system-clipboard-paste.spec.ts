@@ -1,9 +1,13 @@
 import { expect, test } from "@playwright/test";
 import {
+  dragRect,
   getFloatingSelection,
   loadBlankProject,
+  paintDot,
   readFloatingPixel,
   readPixel,
+  selectTool,
+  setBrushColor,
 } from "./e2e-helpers";
 
 async function stubClipboardImage(
@@ -127,4 +131,51 @@ test("paste with empty system clipboard shows a blocked toast @recent", async ({
   await pasteViaAction(page);
   await expect(page.locator("gnumarus-shell")).toContainText("Cannot paste here");
   expect(await getFloatingSelection(page)).toBeNull();
+});
+
+test("a second screenshot replaces the first one @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  await stubClipboardImage(page, 8, 8, "#ff0000");
+  await pasteViaAction(page);
+  await expect
+    .poll(() => readFloatingPixel(page, 4, 4), { timeout: 10000 })
+    .toEqual({ r: 255, g: 0, b: 0, a: 255 });
+  // A fresh screenshot supersedes copy memory, even on a new layer/frame.
+  await stubClipboardImage(page, 8, 8, "#0000ff");
+  await page.keyboard.press("Control+Shift+ArrowUp");
+  await pasteViaAction(page);
+  await expect
+    .poll(() => readFloatingPixel(page, 4, 4), { timeout: 10000 })
+    .toEqual({ r: 0, g: 0, b: 255, a: 255 });
+  await expect
+    .poll(() => getFloatingSelection(page), { timeout: 10000 })
+    .toEqual({ x: 28, y: 28, width: 8, height: 8, selected: 64 });
+});
+
+test("an internal copy wins while the system image is unchanged @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  await page.locator('gnumarus-shell [aria-label="Brush options"] select#brushPreset').selectOption("Pixel Hard");
+  await stubClipboardImage(page, 8, 8, "#ff0000");
+  await pasteViaAction(page);
+  await expect
+    .poll(() => readFloatingPixel(page, 4, 4), { timeout: 10000 })
+    .toEqual({ r: 255, g: 0, b: 0, a: 255 });
+  await page.keyboard.press("Enter");
+  // Copy a different region internally; the unchanged OS image must not override it.
+  await setBrushColor(page, "#00ff00");
+  await paintDot(page, "#00ff00", 10, 10);
+  await selectTool(page, "Rectangular selection");
+  await dragRect(page, 8, 8, 12, 12);
+  await page.evaluate(() => {
+    const root = window as unknown as { __gnumarus?: { shell?: { runAction(id: string): boolean } } };
+    root.__gnumarus?.shell?.runAction("copy-selection");
+  });
+  await pasteViaAction(page);
+  await expect
+    .poll(() => readFloatingPixel(page, 2, 2), { timeout: 10000 })
+    .toEqual({ r: 0, g: 255, b: 0, a: 255 });
 });

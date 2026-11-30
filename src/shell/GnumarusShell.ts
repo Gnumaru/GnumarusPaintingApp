@@ -2,6 +2,7 @@ import { LitElement, css, html } from "lit";
 import {
   GnumarusCanvasEngine,
   GnumarusWebGlError,
+  hashImageBytes,
   type GnumarusCanvasTool,
   type GnumarusLayerInfo,
   type GnumarusRegion,
@@ -11368,7 +11369,15 @@ export class GnumarusShell extends LitElement {
     return true;
   }
 
-  /** Paste copy memory (or a system image) as a floating selection. */
+  /** Identity of the last system image pasted (fresh screenshots win over copy memory). */
+  private lastOsImageKey: string | null = null;
+
+  /**
+   * Paste as a floating selection: a fresh system image (Print Screen,
+   * other apps) wins; otherwise copy memory. The OS clipboard is read on
+   * every paste and compared by hash, so a second screenshot pastes the
+   * new pixels instead of the previous paste.
+   */
   private async pasteFromMemory(): Promise<boolean> {
     if (this.denyEditWhileLocked()) {
       return false;
@@ -11376,39 +11385,48 @@ export class GnumarusShell extends LitElement {
     this.editMenuOpen = false;
     this.viewMenuOpen = false;
     this.fileMenuOpen = false;
+    const system = await this.readSystemImage();
+    if (system !== null) {
+      const key = hashImageBytes(system.buffer, system.width, system.height);
+      if (key !== this.lastOsImageKey) {
+        if (this.engine?.pasteExternalImage(system.buffer, system.width, system.height) === true) {
+          this.lastOsImageKey = key;
+          return true;
+        }
+        this.showToast(tr("status.pasteBlocked"));
+        return false;
+      }
+    }
     if (this.engine?.pasteClipboard() === true) {
       return true;
     }
-    if (await this.pasteFromSystemClipboard()) {
-      return true;
+    if (system !== null) {
+      // Known system image but empty copy memory (e.g. a fresh project
+      // cleared it): paste the system pixels again instead of failing.
+      if (this.engine?.pasteExternalImage(system.buffer, system.width, system.height) === true) {
+        return true;
+      }
     }
     this.showToast(tr("status.pasteBlocked"));
     return false;
   }
 
   /**
-   * Paste the first image found in the OS clipboard (Print Screen, other
-   * apps) as a centered floating selection. False when the clipboard has
-   * no image, permission is denied, or the cell cannot take it.
+   * Read the first image in the OS clipboard, decoded to raw pixels.
+   * Null when there is no image, the API is missing, or reading fails.
    */
-  private async pasteFromSystemClipboard(): Promise<boolean> {
-    if (this.denyEditWhileLocked()) {
-      return false;
-    }
-    if (this.engine === null) {
-      return false;
-    }
+  private async readSystemImage(): Promise<{ buffer: Uint8ClampedArray; width: number; height: number } | null> {
     let items: unknown[];
     try {
       const clipboard = navigator.clipboard as unknown as
         | { read?: () => Promise<unknown[]> }
         | undefined;
       if (typeof clipboard?.read !== "function") {
-        return false;
+        return null;
       }
       items = await clipboard.read();
     } catch {
-      return false;
+      return null;
     }
     for (const item of items) {
       const record = item as { types?: readonly string[]; getType?: (type: string) => Promise<Blob> };
@@ -11419,16 +11437,12 @@ export class GnumarusShell extends LitElement {
       }
       try {
         const blob = await record.getType(imageType);
-        const decoded = await this.decodeRasterBytes(new Uint8Array(await blob.arrayBuffer()) as Uint8Array<ArrayBuffer>);
-        if (this.engine.pasteExternalImage(decoded.buffer, decoded.width, decoded.height)) {
-          return true;
-        }
-        return false;
+        return await this.decodeRasterBytes(new Uint8Array(await blob.arrayBuffer()) as Uint8Array<ArrayBuffer>);
       } catch {
-        return false;
+        return null;
       }
     }
-    return false;
+    return null;
   }
 
   /**
@@ -11460,7 +11474,10 @@ export class GnumarusShell extends LitElement {
         const decoded = await this.decodeRasterBytes(new Uint8Array(await image.arrayBuffer()) as Uint8Array<ArrayBuffer>);
         if (!this.engine.pasteExternalImage(decoded.buffer, decoded.width, decoded.height)) {
           this.showToast(tr("status.pasteBlocked"));
+          return;
         }
+        // Pasted from a real user gesture: definitely the newest image.
+        this.lastOsImageKey = hashImageBytes(decoded.buffer, decoded.width, decoded.height);
       } catch {
         this.showToast(tr("status.pasteBlocked"));
       }
