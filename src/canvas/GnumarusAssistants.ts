@@ -42,6 +42,9 @@ export const GNUMARUS_ASSISTANT_TYPES: readonly GnumarusAssistantType[] = [
 /** Assistant kinds with geometry + snapping implemented (the rest parse but stay inert). */
 const IMPLEMENTED_ASSISTANT_TYPES: ReadonlySet<GnumarusAssistantType> = new Set([
   "ruler",
+  "parallel-ruler",
+  "vanishing-point",
+  "ellipse",
 ] as const);
 
 /** True when the type has projectPoint/guideDistance/defaultHandles support. */
@@ -196,24 +199,45 @@ export function defaultAssistantHandles(
   }
   switch (type) {
     case "ruler":
+    case "parallel-ruler":
       return [
         { x: from.x, y: from.y },
         { x: to.x, y: to.y },
       ];
+    case "vanishing-point":
+      // A single point: the creation click is the VP (drag ignored).
+      return [{ x: from.x, y: from.y }];
+    case "ellipse": {
+      // The drag defines opposite bbox corners; handles are center + axis ends.
+      const cx = (from.x + to.x) / 2;
+      const cy = (from.y + to.y) / 2;
+      return [
+        { x: cx, y: cy },
+        { x: cx + Math.abs(to.x - from.x) / 2, y: cy },
+        { x: cx, y: cy + Math.abs(to.y - from.y) / 2 },
+      ];
+    }
     default:
       return null;
   }
 }
 
+/** Snap context: the stroke origin, in project pixels (vanishing-point needs it). */
+export interface GnumarusAssistantSnapContext {
+  strokeBegin?: { x: number; y: number };
+}
+
 /**
  * Guided point nearest to `pt` (project space); null when the type is not
- * implemented or the guide is degenerate (then the stroke stays free).
+ * implemented, the guide is degenerate, or the context lacks a required
+ * stroke origin (then the stroke stays free).
  */
 export function projectAssistantPoint(
   type: GnumarusAssistantType,
   handles: readonly GnumarusAssistantHandle[],
   options: Readonly<Record<string, number>>,
   pt: { x: number; y: number },
+  context: GnumarusAssistantSnapContext = {},
 ): { x: number; y: number } | null {
   void options;
   if (!isAssistantTypeImplemented(type)) {
@@ -233,13 +257,85 @@ export function projectAssistantPoint(
       const uy = second.y - first.y;
       const lengthSquared = ux * ux + uy * uy;
       if (!(lengthSquared > 0)) {
-        return { x: pt.x, y: pt.y };
+        return null;
       }
       const t = Math.min(
         1,
         Math.max(0, ((pt.x - first.x) * ux + (pt.y - first.y) * uy) / lengthSquared),
       );
       return { x: first.x + t * ux, y: first.y + t * uy };
+    }
+    case "parallel-ruler": {
+      // Infinite line through the handles (direction only, no clamping).
+      if (handles.length !== 2) {
+        return null;
+      }
+      const first = handles[0];
+      const second = handles[1];
+      if (first === undefined || second === undefined) {
+        return null;
+      }
+      const ux = second.x - first.x;
+      const uy = second.y - first.y;
+      const lengthSquared = ux * ux + uy * uy;
+      if (!(lengthSquared > 0)) {
+        return null;
+      }
+      const t = ((pt.x - first.x) * ux + (pt.y - first.y) * uy) / lengthSquared;
+      return { x: first.x + t * ux, y: first.y + t * uy };
+    }
+    case "vanishing-point": {
+      // Lock the stroke to the ray through the VP established at stroke start.
+      if (handles.length !== 1) {
+        return null;
+      }
+      const vp = handles[0];
+      const begin = context.strokeBegin;
+      if (vp === undefined || begin === undefined) {
+        return null;
+      }
+      const ux = begin.x - vp.x;
+      const uy = begin.y - vp.y;
+      const lengthSquared = ux * ux + uy * uy;
+      if (!(lengthSquared > 0)) {
+        return null;
+      }
+      const t = ((pt.x - vp.x) * ux + (pt.y - vp.y) * uy) / lengthSquared;
+      return { x: vp.x + t * ux, y: vp.y + t * uy };
+    }
+    case "ellipse": {
+      // Nearest point on the axis-aligned ellipse (center, x-radius, y-radius
+      // read off the handles); Newton-refined from the parametric guess.
+      if (handles.length !== 3) {
+        return null;
+      }
+      const center = handles[0];
+      const xAxis = handles[1];
+      const yAxis = handles[2];
+      if (center === undefined || xAxis === undefined || yAxis === undefined) {
+        return null;
+      }
+      const rx = Math.abs(xAxis.x - center.x);
+      const ry = Math.abs(yAxis.y - center.y);
+      if (!(rx > 0) || !(ry > 0)) {
+        return null;
+      }
+      const dx = pt.x - center.x;
+      const dy = pt.y - center.y;
+      let angle = Math.atan2(dy / ry, dx / rx);
+      for (let iteration = 0; iteration < 6; iteration += 1) {
+        const s = Math.sin(angle);
+        const c = Math.cos(angle);
+        const first =
+          rx * dx * s - ry * dy * c - (rx * rx - ry * ry) * s * c;
+        const second =
+          rx * dx * c + ry * dy * s - (rx * rx - ry * ry) * (c * c - s * s);
+        if (Math.abs(second) < 1e-12) {
+          break;
+        }
+        angle -= first / second;
+      }
+      return { x: center.x + rx * Math.cos(angle), y: center.y + ry * Math.sin(angle) };
     }
     default:
       return null;
@@ -252,20 +348,24 @@ export function assistantGuideDistance(
   handles: readonly GnumarusAssistantHandle[],
   options: Readonly<Record<string, number>>,
   pt: { x: number; y: number },
+  context: GnumarusAssistantSnapContext = {},
 ): number {
-  const guided = projectAssistantPoint(type, handles, options, pt);
+  const guided = projectAssistantPoint(type, handles, options, pt, context);
   if (guided === null) {
     return Number.POSITIVE_INFINITY;
   }
   return Math.hypot(pt.x - guided.x, pt.y - guided.y);
 }
 
-/** Guide polyline in project space for rendering (sampled for curves). */
-export function assistantGuidePolyline(
+/**
+ * Guide polylines in project space for rendering. Infinite guides use long
+ * segments (±1e6); callers clip to the visible rect (see clipPolylineToRect).
+ */
+export function assistantGuidePolylines(
   type: GnumarusAssistantType,
   handles: readonly GnumarusAssistantHandle[],
   options: Readonly<Record<string, number>>,
-): Array<{ x: number; y: number }> | null {
+): Array<Array<{ x: number; y: number }>> | null {
   void options;
   if (!isAssistantTypeImplemented(type)) {
     return null;
@@ -281,9 +381,78 @@ export function assistantGuidePolyline(
         return null;
       }
       return [
-        { x: first.x, y: first.y },
-        { x: second.x, y: second.y },
+        [
+          { x: first.x, y: first.y },
+          { x: second.x, y: second.y },
+        ],
       ];
+    }
+    case "parallel-ruler": {
+      if (handles.length !== 2) {
+        return null;
+      }
+      const first = handles[0];
+      const second = handles[1];
+      if (first === undefined || second === undefined) {
+        return null;
+      }
+      const ux = second.x - first.x;
+      const uy = second.y - first.y;
+      const length = Math.hypot(ux, uy);
+      if (!(length > 0)) {
+        return null;
+      }
+      const far = 1e6;
+      return [
+        [
+          { x: first.x - (ux / length) * far, y: first.y - (uy / length) * far },
+          { x: second.x + (ux / length) * far, y: second.y + (uy / length) * far },
+        ],
+      ];
+    }
+    case "vanishing-point": {
+      if (handles.length !== 1) {
+        return null;
+      }
+      const vp = handles[0];
+      if (vp === undefined) {
+        return null;
+      }
+      // Twelve full lines through the VP (every 15 degrees); callers clip.
+      const far = 1e6;
+      const lines: Array<Array<{ x: number; y: number }>> = [];
+      for (let index = 0; index < 12; index += 1) {
+        const angle = (index * Math.PI) / 12;
+        const dx = Math.cos(angle);
+        const dy = Math.sin(angle);
+        lines.push([
+          { x: vp.x - dx * far, y: vp.y - dy * far },
+          { x: vp.x + dx * far, y: vp.y + dy * far },
+        ]);
+      }
+      return lines;
+    }
+    case "ellipse": {
+      if (handles.length !== 3) {
+        return null;
+      }
+      const center = handles[0];
+      const xAxis = handles[1];
+      const yAxis = handles[2];
+      if (center === undefined || xAxis === undefined || yAxis === undefined) {
+        return null;
+      }
+      const rx = Math.abs(xAxis.x - center.x);
+      const ry = Math.abs(yAxis.y - center.y);
+      if (!(rx > 0) || !(ry > 0)) {
+        return null;
+      }
+      const points: Array<{ x: number; y: number }> = [];
+      for (let index = 0; index < 64; index += 1) {
+        const angle = (index / 64) * Math.PI * 2;
+        points.push({ x: center.x + rx * Math.cos(angle), y: center.y + ry * Math.sin(angle) });
+      }
+      return [points];
     }
     default:
       return null;

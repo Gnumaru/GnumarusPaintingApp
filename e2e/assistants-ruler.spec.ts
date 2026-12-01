@@ -12,7 +12,7 @@ type AssistantOverlayEntry = {
   id: string;
   name: string;
   type: string;
-  polyline: Array<{ x: number; y: number }>;
+  polylines: Array<Array<{ x: number; y: number }>>;
   handles: Array<{ x: number; y: number }>;
 };
 
@@ -53,12 +53,7 @@ test("assistants tool draws a ruler snapped by later strokes @recent", async ({ 
   expect(assistants).toHaveLength(1);
   expect(assistants[0]?.type).toBe("ruler");
   expect(assistants[0]?.handles).toHaveLength(2);
-  // A dot 1px below the line snaps onto it with the magnet on (fixed zoom
-  // keeps the 12px screen snap threshold deterministic).
-  await page.evaluate(() => {
-    const root = window as unknown as { __gnumarus?: { engine?: { setZoom(zoom: number): void } } };
-    root.__gnumarus?.engine?.setZoom(8);
-  });
+  // A dot 1px below the line snaps onto it with the magnet on.
   await runAction(page, "tool-brush");
   await paintDot(page, "#ff0000", 32, 33);
   expect(await readPixel(page, 32, 32)).toEqual({ r: 255, g: 0, b: 0, a: 255 });

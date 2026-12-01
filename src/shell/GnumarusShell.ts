@@ -7982,10 +7982,11 @@ export class GnumarusShell extends LitElement {
 
   private applyAssistantKindFromDialog(scope = ""): void {
     const select = this.shadowRoot?.getElementById(`assistantKind${scope}`) as HTMLSelectElement | null;
-    const raw = select?.value ?? "ruler";
-    const type: GnumarusAssistantType = raw === "ruler" && isAssistantTypeImplemented(raw) ? raw : this.assistantType;
+    const raw = (select?.value ?? "ruler") as GnumarusAssistantType;
+    const type: GnumarusAssistantType = isAssistantTypeImplemented(raw) ? raw : "ruler";
     this.assistantType = type;
     this.engine?.setAssistantType(type);
+    this.refreshLayers();
   }
 
   private applyAssistantMagnetFromDialog(scope = ""): void {

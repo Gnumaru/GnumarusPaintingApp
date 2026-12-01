@@ -5,6 +5,7 @@ import {
   canvasVisibleTextureBox,
   clampCropBoxToMin1,
   clampZoom,
+  clipPolylineToRect,
   clipSegmentToRect,
   constrainSquareDrag,
   growTextureBoxForPlacement,
@@ -508,6 +509,61 @@ describe("GnumarusViewportMath", () => {  it("maps the container center to the i
     expect(clipSegmentToRect(-100, 10, 100, 10, 0, 0, 64, 64)).toEqual({ ax: 0, ay: 10, bx: 64, by: 10 });
     expect(clipSegmentToRect(5, 5, 5, 5, 0, 0, 64, 64)).toEqual({ ax: 5, ay: 5, bx: 5, by: 5 });
     expect(clipSegmentToRect(0, 0, 0, 0, 10, 10, 64, 64)).toBeNull();
+  });
+
+  it("clips polylines to a box preserving runs", () => {
+    const box = { minX: 0, minY: 0, maxX: 64, maxY: 64 };
+    // Fully inside stays whole.
+    expect(
+      clipPolylineToRect(
+        [
+          { x: 10, y: 10 },
+          { x: 20, y: 20 },
+          { x: 30, y: 10 },
+        ],
+        box,
+      ),
+    ).toEqual([
+      [
+        { x: 10, y: 10 },
+        { x: 20, y: 20 },
+        { x: 30, y: 10 },
+      ],
+    ]);
+    // Fully outside vanishes.
+    expect(
+      clipPolylineToRect(
+        [
+          { x: -100, y: 0 },
+          { x: -10, y: 0 },
+        ],
+        box,
+      ),
+    ).toEqual([]);
+    // A path that leaves the box and re-enters splits into runs.
+    expect(
+      clipPolylineToRect(
+        [
+          { x: 10, y: 10 },
+          { x: -10, y: 10 },
+          { x: -10, y: 96 },
+          { x: 10, y: 96 },
+          { x: 10, y: 32 },
+        ],
+        box,
+      ),
+    ).toEqual([
+      [
+        { x: 10, y: 10 },
+        { x: 0, y: 10 },
+      ],
+      [
+        { x: 10, y: 64 },
+        { x: 10, y: 32 },
+      ],
+    ]);
+    // Degenerate single-point input yields no runs.
+    expect(clipPolylineToRect([{ x: 5, y: 5 }], box)).toEqual([]);
   });
 });
 

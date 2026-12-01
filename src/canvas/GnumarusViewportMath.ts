@@ -967,3 +967,49 @@ export function proportionalResizeScale(
   }
   return { scaleX: scaleY * (startScaleX / startScaleY), scaleY };
 }
+
+/** Project-space clip box (inclusive edges) for infinite guide polylines. */
+export interface GnumarusClipBox {
+  minX: number;
+  minY: number;
+  maxX: number;
+  maxY: number;
+}
+
+/**
+ * Clip a polyline to an axis-aligned box, preserving runs: consecutive
+ * kept segments merge, corner crossings split into separate runs.
+ * Built on clipSegmentToRect (Liang-Barsky core).
+ */
+export function clipPolylineToRect(
+  points: ReadonlyArray<{ x: number; y: number }>,
+  box: GnumarusClipBox,
+): Array<Array<{ x: number; y: number }>> {
+  const runs: Array<Array<{ x: number; y: number }>> = [];
+  let current: Array<{ x: number; y: number }> | null = null;
+  const flush = (): void => {
+    if (current !== null && current.length > 1) {
+      runs.push(current);
+    }
+    current = null;
+  };
+  for (let index = 0; index + 1 < points.length; index += 1) {
+    const a = points[index];
+    const b = points[index + 1];
+    if (a === undefined || b === undefined) {
+      flush();
+      continue;
+    }
+    const clipped = clipSegmentToRect(a.x, a.y, b.x, b.y, box.minX, box.minY, box.maxX, box.maxY);
+    if (clipped === null) {
+      flush();
+      continue;
+    }
+    if (current === null) {
+      current = [{ x: clipped.ax, y: clipped.ay }];
+    }
+    current.push({ x: clipped.bx, y: clipped.by });
+  }
+  flush();
+  return runs;
+}

@@ -71,12 +71,14 @@ Assistants
 ----------
 
 **Assistants** (own toolbar drawer) are canvas-space guides that brush
-strokes snap to: drag on the canvas to draw the selected guide, drag a
+strokes snap to: ruler (clamped segment), parallel-ruler (infinite
+line), vanishing-point (click to plant, locks strokes to the ray from
+the stroke start) and ellipse (nearest curve point). Drag on the canvas
+to draw the selected guide, drag a
 handle to move it, drag the guide itself to move the whole assistant.
 ``Delete`` removes the selected assistant, ``Esc`` cancels the gesture.
 Guides ignore frames and layers — they stay visible on every frame and
 always paint above everything — and never touch pixels or exports.
 The tool options list every assistant with per-guide visibility, lock
 and magnet toggles plus delete; the magnet checkbox enables snapping
-for the brush (nearest guide within a few screen pixels wins). Phase 1
-ships the **ruler**; more Krita-style guides follow the same pattern.
+for the brush (nearest guide within 12 screen pixels wins).

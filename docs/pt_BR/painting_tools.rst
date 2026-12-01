@@ -73,7 +73,10 @@ Assistentes
 -----------
 
 **Assistentes** (gaveta própria na barra) são guias no espaço do canvas
-para as quais o pincel gruda: arraste no canvas para desenhar a guia
+para as quais o pincel gruda: régua (segmento), régua paralela (reta
+infinita), ponto de fuga (clique para plantar, trava o traço no raio
+desde o início) e elipse (ponto mais próximo da curva). Arraste no
+canvas para desenhar a guia
 selecionada, arraste uma alça para movê-la, arraste a guia para mover o
 assistente inteiro. ``Delete`` apaga o assistente selecionado, ``Esc``
 cancela o gesto. As guias ignoram quadros e camadas — ficam visíveis em
@@ -81,5 +84,4 @@ todos os quadros e sempre por cima de tudo — e nunca tocam nos pixels
 nem nas exportações. As opções da ferramenta listam todos os
 assistentes com visibilidade, trava e magnetismo por guia, além de
 apagar; a caixa do magnetismo ativa a cola para o pincel (a guia mais
-próxima dentro de alguns pixels de tela vence). A fase 1 traz a
-**régua**; mais guias estilo Krita seguem o mesmo padrão.
+próxima dentro de 12 pixels de tela vence).

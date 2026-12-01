@@ -181,6 +181,7 @@ import {
   type GnumarusMaskContribution,
 } from "./GnumarusLayerTree";
 import {
+  clipPolylineToRect,
   clipSegmentToRect,
   constrainSquareDrag,
   parseWrapMode,
@@ -237,7 +238,7 @@ import {
   type GnumarusStabilizerMode,
 } from "./GnumarusStabilizer";
 import {
-  assistantGuidePolyline,
+  assistantGuidePolylines,
   defaultAssistantHandles,
   isAssistantTypeImplemented,
   nextAssistantName,
@@ -245,6 +246,7 @@ import {
   projectAssistantPoint,
   type GnumarusAssistant,
   type GnumarusAssistantHandle,
+  type GnumarusAssistantSnapContext,
   type GnumarusAssistantType,
 } from "./GnumarusAssistants";
 import {
@@ -1188,6 +1190,8 @@ export class GnumarusCanvasEngine {
   private assistantType: GnumarusAssistantType = "ruler";
   /** Global magnet: paint strokes snap to visible snapping assistants. */
   private magnetEnabled = true;
+  /** Stroke origin in project space, latched on the first snapped dab (vanishing-point lock). */
+  private strokeStartProject: { x: number; y: number } | null = null;
   private frameNameCounter = 2;
   private contentCounter = 1;
   private textureCounter = 1;
@@ -10371,7 +10375,8 @@ export class GnumarusCanvasEngine {
     if (handles === null || handles.length === 0) {
       return null;
     }
-    if (Math.hypot(to.x - from.x, to.y - from.y) < 1) {
+    // Single-handle guides (vanishing point) create on click; the rest need a drag.
+    if (handles.length > 1 && Math.hypot(to.x - from.x, to.y - from.y) < 1) {
       return null;
     }
     const id = `a${this.assistantCounter}`;
@@ -10498,21 +10503,63 @@ export class GnumarusCanvasEngine {
     return { x: client.x - rect.left, y: client.y - rect.top };
   }
 
-  /** Screen polyline of one assistant's guide (container pixels). */
-  private assistantScreenPolyline(assistant: GnumarusAssistant): Array<{ x: number; y: number }> | null {
-    const polyline = assistantGuidePolyline(assistant.type, assistant.handles, assistant.options);
-    if (polyline === null) {
+  /** Project-space viewport box for clipping infinite guides. Null when unmappable. */
+  private projectViewportBox(): { minX: number; minY: number; maxX: number; maxY: number } | null {
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) {
       return null;
     }
-    const out: Array<{ x: number; y: number }> = [];
-    for (const point of polyline) {
-      const client = this.assistantToClient(point);
-      if (client === null) {
+    const box = { left: rect.left, top: rect.top, width: rect.width, height: rect.height };
+    const corners = [
+      screenToProject(rect.left, rect.top, box, this.viewTransform()),
+      screenToProject(rect.left + rect.width, rect.top, box, this.viewTransform()),
+      screenToProject(rect.left + rect.width, rect.top + rect.height, box, this.viewTransform()),
+      screenToProject(rect.left, rect.top + rect.height, box, this.viewTransform()),
+    ];
+    const xs: number[] = [];
+    const ys: number[] = [];
+    for (const corner of corners) {
+      if (corner === null) {
         return null;
       }
-      out.push(client);
+      xs.push(corner.x);
+      ys.push(corner.y);
     }
-    return out;
+    return {
+      minX: Math.min(...xs),
+      minY: Math.min(...ys),
+      maxX: Math.max(...xs),
+      maxY: Math.max(...ys),
+    };
+  }
+
+  /** Screen polylines of one assistant's guides (container pixels, clipped to view). */
+  private assistantScreenPolylines(assistant: GnumarusAssistant): Array<Array<{ x: number; y: number }>> | null {
+    const polylines = assistantGuidePolylines(assistant.type, assistant.handles, assistant.options);
+    if (polylines === null || polylines.length === 0) {
+      return null;
+    }
+    const box = this.projectViewportBox();
+    const out: Array<Array<{ x: number; y: number }>> = [];
+    for (const polyline of polylines) {
+      const runs = box === null ? [polyline] : clipPolylineToRect(polyline, box);
+      for (const run of runs) {
+        const screen: Array<{ x: number; y: number }> = [];
+        let ok = true;
+        for (const point of run) {
+          const client = this.assistantToClient(point);
+          if (client === null) {
+            ok = false;
+            break;
+          }
+          screen.push(client);
+        }
+        if (ok && screen.length > 1) {
+          out.push(screen);
+        }
+      }
+    }
+    return out.length > 0 ? out : null;
   }
 
   /** Sync the assistant overlay (guides always; handles only with the assistants tool). */
@@ -10570,11 +10617,13 @@ export class GnumarusCanvasEngine {
       if (!assistant.visible) {
         continue;
       }
-      const polyline = this.assistantScreenPolyline(assistant);
-      if (polyline === null || polyline.length === 0) {
+      const polylines = this.assistantScreenPolylines(assistant);
+      if (polylines === null) {
         continue;
       }
-      drawGuide(polyline, assistant.id === this.activeAssistantId);
+      for (const polyline of polylines) {
+        drawGuide(polyline, assistant.id === this.activeAssistantId);
+      }
       drawn = true;
       if (showHandles) {
         for (const handle of assistant.handles) {
@@ -10585,39 +10634,49 @@ export class GnumarusCanvasEngine {
         }
       }
     }
-    // In-progress draw (not a committed assistant yet): dashed guide.
+    // In-progress draw (not a committed assistant yet): dashed guides.
     if (this.assistantDraw !== null) {
       const draft = defaultAssistantHandles(this.assistantDraw.type, { x: this.assistantDraw.x0, y: this.assistantDraw.y0 }, { x: this.assistantDraw.x1, y: this.assistantDraw.y1 });
       if (draft !== null) {
-        const points: Array<{ x: number; y: number }> = [];
-        for (const handle of draft) {
-          const client = this.assistantToClient(handle);
-          if (client === null) {
-            break;
+        const draftPolylines = assistantGuidePolylines(this.assistantDraw.type, draft, {});
+        if (draftPolylines !== null) {
+          const box = this.projectViewportBox();
+          for (const draftPolyline of draftPolylines) {
+            const runs = box === null ? [draftPolyline] : clipPolylineToRect(draftPolyline, box);
+            for (const run of runs) {
+              const points: Array<{ x: number; y: number }> = [];
+              for (const handle of run) {
+                const client = this.assistantToClient(handle);
+                if (client === null) {
+                  break;
+                }
+                points.push(client);
+              }
+              if (points.length < 2) {
+                continue;
+              }
+              let path = this.previewAssistantGuides[guideIndex];
+              if (path === undefined) {
+                path = document.createElementNS("http://www.w3.org/2000/svg", "path") as SVGPathElement;
+                path.setAttribute("data-testid", "assistant-guide");
+                path.setAttribute("fill", "none");
+                path.setAttribute("stroke", "#c678dd");
+                path.setAttribute("stroke-width", "1.5");
+                path.style.display = "none";
+                path.style.pointerEvents = "none";
+                this.previewSvg.appendChild(path);
+                this.previewAssistantGuides.push(path);
+              }
+              path.setAttribute(
+                "d",
+                points.map((point, index) => `${index === 0 ? "M" : "L"}${point.x.toFixed(1)},${point.y.toFixed(1)}`).join(" "),
+              );
+              path.setAttribute("stroke-dasharray", "6 4");
+              path.style.display = "block";
+              guideIndex += 1;
+              drawn = true;
+            }
           }
-          points.push(client);
-        }
-        if (points.length === draft.length) {
-          let path = this.previewAssistantGuides[guideIndex];
-          if (path === undefined) {
-            path = document.createElementNS("http://www.w3.org/2000/svg", "path") as SVGPathElement;
-            path.setAttribute("data-testid", "assistant-guide");
-            path.setAttribute("fill", "none");
-            path.setAttribute("stroke", "#c678dd");
-            path.setAttribute("stroke-width", "1.5");
-            path.style.display = "none";
-            path.style.pointerEvents = "none";
-            this.previewSvg.appendChild(path);
-            this.previewAssistantGuides.push(path);
-          }
-          path.setAttribute(
-            "d",
-            points.map((point, index) => `${index === 0 ? "M" : "L"}${point.x.toFixed(1)},${point.y.toFixed(1)}`).join(" "),
-          );
-          path.setAttribute("stroke-dasharray", "6 4");
-          path.style.display = "block";
-          guideIndex += 1;
-          drawn = true;
         }
       }
     }
@@ -10647,7 +10706,7 @@ export class GnumarusCanvasEngine {
     visible: boolean;
     locked: boolean;
     selected: boolean;
-    polyline: Array<{ x: number; y: number }>;
+    polylines: Array<Array<{ x: number; y: number }>>;
     handles: Array<{ x: number; y: number }>;
   }> {
     const out: Array<{
@@ -10657,7 +10716,7 @@ export class GnumarusCanvasEngine {
       visible: boolean;
       locked: boolean;
       selected: boolean;
-      polyline: Array<{ x: number; y: number }>;
+      polylines: Array<Array<{ x: number; y: number }>>;
       handles: Array<{ x: number; y: number }>;
     }> = [];
     const showHandles = this.tool === "assistants";
@@ -10665,8 +10724,8 @@ export class GnumarusCanvasEngine {
       if (!assistant.visible) {
         continue;
       }
-      const polyline = this.assistantScreenPolyline(assistant);
-      if (polyline === null) {
+      const polylines = this.assistantScreenPolylines(assistant);
+      if (polylines === null) {
         continue;
       }
       const handles: Array<{ x: number; y: number }> = [];
@@ -10685,7 +10744,7 @@ export class GnumarusCanvasEngine {
         visible: assistant.visible,
         locked: assistant.locked,
         selected: assistant.id === this.activeAssistantId,
-        polyline,
+        polylines,
         handles,
       });
     }
@@ -10732,25 +10791,28 @@ export class GnumarusCanvasEngine {
    * Snap a container-space point to the nearest guide of the given
    * assistants (screen-space threshold). Null when nothing is close enough.
    * When `screenSpace` is true the point is already in container pixels;
-   * otherwise it is a project point.
+   * otherwise it is a project point. `strokeBegin` feeds direction-locked
+   * guides (vanishing point).
    */
   private snapPointToAssistantList(
     list: readonly GnumarusAssistant[],
     point: { x: number; y: number },
     screenSpace: boolean,
+    strokeBegin?: { x: number; y: number },
   ): { x: number; y: number } | null {
     const zoom = this.viewTransform().zoom;
     if (!(zoom > 0)) {
       return null;
     }
     const threshold = 12 / zoom;
+    const context: GnumarusAssistantSnapContext = strokeBegin === undefined ? {} : { strokeBegin };
     let best: { x: number; y: number } | null = null;
     let bestDistance = threshold;
     for (const assistant of list) {
       if (!assistant.visible || !assistant.snapping || !isAssistantTypeImplemented(assistant.type)) {
         continue;
       }
-      const guided = projectAssistantPoint(assistant.type, assistant.handles, assistant.options, point);
+      const guided = projectAssistantPoint(assistant.type, assistant.handles, assistant.options, point, context);
       if (guided === null) {
         continue;
       }
@@ -10767,11 +10829,11 @@ export class GnumarusCanvasEngine {
   }
 
   /** Snap a project-space point to visible snapping assistants (magnet). */
-  snapProjectPoint(point: { x: number; y: number }): { x: number; y: number } {
+  snapProjectPoint(point: { x: number; y: number }, strokeBegin?: { x: number; y: number }): { x: number; y: number } {
     if (!this.magnetEnabled) {
       return point;
     }
-    const guided = this.snapPointToAssistantList([...this.assistants.values()], point, false);
+    const guided = this.snapPointToAssistantList([...this.assistants.values()], point, false, strokeBegin);
     return guided ?? point;
   }
 
@@ -10799,8 +10861,14 @@ export class GnumarusCanvasEngine {
     ) {
       return { x, y };
     }
-    const project = layerImageToProject(x, y, layer.width, layer.height, layer.transform);
-    const guided = this.snapProjectPoint(project);
+    const project = layerImageToProject(x + 0.5, y + 0.5, layer.width, layer.height, layer.transform);
+    if (this.strokeBase !== null && this.strokeStartProject === null) {
+      // Latch the stroke origin once per stroke for direction-locked guides.
+      // Use the pixel center (like layerPixelCenterToProject) so the latched
+      // ray lines up with guides planted at pixel centers via clientToProject.
+      this.strokeStartProject = { ...project };
+    }
+    const guided = this.snapProjectPoint(project, this.strokeStartProject ?? undefined);
     if (guided.x === project.x && guided.y === project.y) {
       return { x, y };
     }
@@ -11356,6 +11424,7 @@ export class GnumarusCanvasEngine {
     this.dropFloating();
     this.strokeBase = null;
     this.strokeLayerId = null;
+    this.strokeStartProject = null;
     this.stabilizerPos = null;
     this.stabilizerTarget = null;
     this.stopFollowLoop();
@@ -11753,6 +11822,7 @@ export class GnumarusCanvasEngine {
     this.dropFloating();
     this.strokeBase = null;
     this.strokeLayerId = null;
+    this.strokeStartProject = null;
     this.stabilizerPos = null;
     this.stabilizerTarget = null;
     this.stopFollowLoop();
@@ -11858,6 +11928,7 @@ export class GnumarusCanvasEngine {
     this.dropFloating();
     this.strokeBase = null;
     this.strokeLayerId = null;
+    this.strokeStartProject = null;
     this.resetSymmetryCenter();
     this.syncImageUniforms();
     this.syncAllLayerRenders();
@@ -19975,6 +20046,7 @@ export class GnumarusCanvasEngine {
       this.strokeBase = null;
       this.strokeLayerId = null;
       this.strokeMask = null;
+      this.strokeStartProject = null;
     }
     this.drawing = false;
     this.panning = false;
@@ -22675,11 +22747,8 @@ export class GnumarusCanvasEngine {
         this.assistantGesture = null;
         canvas.style.cursor = "";
         if (draw !== null) {
-          // A plain click without a drag creates nothing.
-          const created =
-            Math.hypot(draw.x1 - draw.x0, draw.y1 - draw.y0) >= 1
-              ? this.createAssistant(draw.type, { x: draw.x0, y: draw.y0 }, { x: draw.x1, y: draw.y1 })
-              : null;
+          // Single-handle guides create on click; the rest need a drag.
+          const created = this.createAssistant(draw.type, { x: draw.x0, y: draw.y0 }, { x: draw.x1, y: draw.y1 });
           if (created === null) {
             this.activeAssistantId = null;
           }
