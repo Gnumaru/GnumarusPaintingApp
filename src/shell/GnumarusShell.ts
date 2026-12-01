@@ -871,6 +871,16 @@ export class GnumarusShell extends LitElement {
       overflow-x: auto;
       white-space: nowrap;
     }
+    /* Classic (space-taking) scrollbars only: pin the bar to a fixed
+    content height that fits the tallest row plus any scrollbar, so the
+    row no longer grows when a tool's options overflow horizontally and
+    shrinks back for option-less tools (e.g. the Ctrl-held eyedropper),
+    which bounced the whole top stack on every Ctrl press.
+    Overlay scrollbars take no space, so other platforms keep the
+    content-sized bar untouched. */
+    :host(.classic-scrollbars) [data-testid="tool-options"] {
+      height: 44px;
+    }
     .tool-options label {
       display: flex;
       gap: 6px;
@@ -8804,6 +8814,26 @@ export class GnumarusShell extends LitElement {
     }
   }
 
+  /**
+   * Flag classic (space-taking) scrollbars on the host so layout can
+   * reserve for them (e.g. pin the tool options bar height). Measured
+   * once with a throwaway probe: overlay scrollbars report zero width
+   * and keep today's content-sized look untouched.
+   */
+  private detectScrollbarStyle(): void {
+    try {
+      const probe = document.createElement("div");
+      probe.style.cssText =
+        "width:100px;height:100px;overflow:scroll;position:absolute;visibility:hidden;top:0;left:0;";
+      document.body.appendChild(probe);
+      const classic = probe.offsetWidth - probe.clientWidth > 0;
+      probe.remove();
+      this.classList.toggle("classic-scrollbars", classic);
+    } catch {
+      // Unmeasurable (no layout yet): overlay behavior is the safe default.
+    }
+  }
+
   firstUpdated(): void {
     // Drop our own reload cache-buster (?v=<sha>) after booting the fresh
     // build so copied/shared URLs stay clean. The versioned URL already did
@@ -8821,6 +8851,7 @@ export class GnumarusShell extends LitElement {
     if (this.shadowRoot !== null) {
       installNumberInputHelpers(this.shadowRoot);
     }
+    this.detectScrollbarStyle();
     window.addEventListener("keydown", this.onGlobalKeyDown);
     window.addEventListener("keyup", this.onGlobalKeyUp);
     window.addEventListener("paste", this.onSystemPaste);

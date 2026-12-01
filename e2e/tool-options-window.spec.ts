@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { loadBlankProject, selectTool } from "./e2e-helpers";
+import { loadBlankProject } from "./e2e-helpers";
 
 test("general bar has a Tool options button and 3D Lighting label", async ({ page }) => {
   await page.goto("/");
@@ -27,8 +27,12 @@ test("tool options window mirrors the bar vertically and edits live", async ({ p
   await expect(winSize).toHaveValue("16");
   await winSize.fill("7.5");
   await expect(page.locator("gnumarus-shell #brushSize")).toHaveValue("7.5");
-  // Switching tools swaps the window content.
-  await selectTool(page, "Line");
+  // Switching tools swaps the window content (run via action so the
+  // floating window, which sits over the toolbar, never covers the click).
+  await page.evaluate(() => {
+    const root = window as unknown as { __gnumarus?: { shell?: { runAction(id: string): boolean } } };
+    root.__gnumarus?.shell?.runAction("tool-line");
+  });
   await expect(win.locator("#lineWidthWindow")).toBeVisible();
   await expect(win.locator("#brushSizeWindow")).toBeHidden();
   await win.locator("#lineWidthWindow").fill("3");
