@@ -237,6 +237,17 @@ import {
   type GnumarusStabilizerMode,
 } from "./GnumarusStabilizer";
 import {
+  assistantGuidePolyline,
+  defaultAssistantHandles,
+  isAssistantTypeImplemented,
+  nextAssistantName,
+  parseAssistant,
+  projectAssistantPoint,
+  type GnumarusAssistant,
+  type GnumarusAssistantHandle,
+  type GnumarusAssistantType,
+} from "./GnumarusAssistants";
+import {
   canvasResizeTextureBox,
   canvasVisibleTextureBox,
   clampCropBoxToMin1,
@@ -363,6 +374,7 @@ import {
   type GnumarusAddedContentSnapshot,
   type GnumarusAddedFrameSnapshot,
   type GnumarusAddedLayerSnapshot,
+  type GnumarusAssistantSnapshot,
   type GnumarusFitRecord,
   type GnumarusHistoryEntry,
   type GnumarusMergedLayerSnapshot,
@@ -395,6 +407,7 @@ export type GnumarusCanvasTool =
   | "transform"
   | "transform3d"
   | "eyedropper"
+  | "assistants"
   | "rectselect"
   | "ellipse"
   | "lasso"
@@ -722,6 +735,8 @@ export interface GnumarusAnimationProjectData {
   /** Active layer id at export time; absent for fresh imports (top layer). */
   activeLayer?: string | null;
   regions: GnumarusRegion[];
+  /** Painting assistants (frame-independent guides). */
+  assistants: GnumarusAssistant[];
 }
 
 export interface GnumarusProjectLayerInput {
@@ -1164,6 +1179,15 @@ export class GnumarusCanvasEngine {
   /** Named frame regions (arbitrary crops of composited frames), insertion-ordered. */
   private regions = new Map<string, GnumarusRegion>();
   private regionCounter = 1;
+  /** Painting assistants (canvas-space guides), insertion-ordered, frame-independent. */
+  private assistants = new Map<string, GnumarusAssistant>();
+  private assistantCounter = 1;
+  /** Assistant picked for editing (session selection, never persisted). */
+  private activeAssistantId: string | null = null;
+  /** Assistant kind created by the next drag with the assistants tool. */
+  private assistantType: GnumarusAssistantType = "ruler";
+  /** Global magnet: paint strokes snap to visible snapping assistants. */
+  private magnetEnabled = true;
   private frameNameCounter = 2;
   private contentCounter = 1;
   private textureCounter = 1;
@@ -1561,6 +1585,10 @@ export class GnumarusCanvasEngine {
   private readonly previewRegionRects: SVGPolygonElement[] = [];
   /** Region corner dots (four pooled circles per displayed region). */
   private readonly previewRegionCorners: SVGCircleElement[] = [];
+  /** Assistant guide polylines (one pooled path per displayed assistant). */
+  private readonly previewAssistantGuides: SVGPathElement[] = [];
+  /** Assistant handle dots (pooled circles, only with the assistants tool). */
+  private readonly previewAssistantHandles: SVGCircleElement[] = [];
   /** Floating region-name editor layer (HTML inputs above the canvas). */
   private readonly regionOverlay: HTMLDivElement;
   private readonly regionInputs = new Map<string, { wrap: HTMLDivElement; input: HTMLInputElement; del: HTMLButtonElement }>();
@@ -1571,6 +1599,17 @@ export class GnumarusCanvasEngine {
     id: string;
     edge: GnumarusGrowBoxHandle | "move";
     orig: GnumarusRegion;
+    downX: number;
+    downY: number;
+  } | null = null;
+  /** In-progress assistant draw (project pixels), or null. */
+  private assistantDraw: { type: GnumarusAssistantType; x0: number; y0: number; x1: number; y1: number } | null = null;
+  /** Active assistant handle-drag/move gesture, or null. */
+  private assistantGesture: {
+    id: string;
+    handle: number | null;
+    orig: GnumarusAssistant;
+    beforeAll: GnumarusAssistant[];
     downX: number;
     downY: number;
   } | null = null;
@@ -7862,6 +7901,7 @@ export class GnumarusCanvasEngine {
       activeAnimation: this.activeAnimationName,
       activeLayer: this.activeLayerId,
       regions: [...this.regions.values()].map((region) => ({ ...region })),
+      assistants: this.exportAssistants(),
     };
   }
 
@@ -10194,6 +10234,629 @@ export class GnumarusCanvasEngine {
     entry.input.select();
   }
 
+  /* Painting assistants (canvas-space guides, frame-independent).        */
+  /* ------------------------------------------------------------------- */
+
+  /** Deep-copy snapshot of the assistant list (history + export). */
+  private snapshotAssistants(): GnumarusAssistant[] {
+    return [...this.assistants.values()].map((assistant) => ({
+      ...assistant,
+      handles: assistant.handles.map((handle) => ({ ...handle })),
+      options: { ...assistant.options },
+    }));
+  }
+
+  private pushAssistantHistory(before: GnumarusAssistant[]): void {
+    this.pushHistory({
+      type: "assistant",
+      assistant: { before, after: this.snapshotAssistants() },
+    });
+  }
+
+  /** Apply a full assistant list from undo/redo (unknown ids are dropped). */
+  private applyAssistantsForHistory(snapshots: GnumarusAssistantSnapshot[]): boolean {
+    this.assistants.clear();
+    for (const snapshot of snapshots) {
+      const parsed = parseAssistant({
+        id: snapshot.id,
+        name: snapshot.name,
+        type: snapshot.type,
+        visible: snapshot.visible,
+        locked: snapshot.locked,
+        snapping: snapshot.snapping,
+        handles: snapshot.handles,
+        options: snapshot.options,
+      });
+      if (parsed === null) {
+        continue;
+      }
+      this.assistants.set(parsed.id, { ...parsed, handles: [...parsed.handles], options: { ...parsed.options } });
+    }
+    this.renumberAssistants();
+    if (this.activeAssistantId !== null && !this.assistants.has(this.activeAssistantId)) {
+      this.activeAssistantId = null;
+    }
+    this.assistantDraw = null;
+    this.assistantGesture = null;
+    this.syncAssistantsOverlay();
+    this.updatePreviews();
+    this.onLayersChanged?.();
+    return true;
+  }
+
+  /** Keep the auto-name counter past every restored id (`a12` -> 13). */
+  private renumberAssistants(): void {
+    let next = 1;
+    for (const id of this.assistants.keys()) {
+      const match = /^a(\d+)$/.exec(id);
+      if (match !== null) {
+        next = Math.max(next, Number.parseInt(match[1] as string, 10) + 1);
+      }
+    }
+    this.assistantCounter = next;
+  }
+
+  /** All assistants in creation order (deep copies). */
+  getAssistants(): GnumarusAssistant[] {
+    return this.snapshotAssistants();
+  }
+
+  /** Replace the assistant list without history (project open / new project). */
+  loadAssistants(list: readonly GnumarusAssistant[]): void {
+    this.assistants.clear();
+    for (const entry of list) {
+      const parsed = parseAssistant({
+        id: entry.id,
+        name: entry.name,
+        type: entry.type,
+        visible: entry.visible,
+        locked: entry.locked,
+        snapping: entry.snapping,
+        handles: entry.handles,
+        options: entry.options,
+      });
+      if (parsed === null) {
+        continue;
+      }
+      this.assistants.set(parsed.id, { ...parsed, handles: [...parsed.handles], options: { ...parsed.options } });
+    }
+    this.renumberAssistants();
+    this.activeAssistantId = null;
+    this.assistantDraw = null;
+    this.assistantGesture = null;
+  }
+
+  /** Exported assistant list for project save (deep copies). */
+  exportAssistants(): GnumarusAssistant[] {
+    return this.snapshotAssistants();
+  }
+
+  getAssistantType(): GnumarusAssistantType {
+    return this.assistantType;
+  }
+
+  setAssistantType(type: GnumarusAssistantType): void {
+    if (!isAssistantTypeImplemented(type)) {
+      return;
+    }
+    this.assistantType = type;
+  }
+
+  getMagnetEnabled(): boolean {
+    return this.magnetEnabled;
+  }
+
+  setMagnetEnabled(enabled: boolean): void {
+    this.magnetEnabled = enabled;
+  }
+
+  getActiveAssistantId(): string | null {
+    return this.activeAssistantId;
+  }
+
+  setActiveAssistantId(id: string | null): void {
+    if (id !== null && !this.assistants.has(id)) {
+      return;
+    }
+    this.activeAssistantId = id;
+    this.syncAssistantsOverlay();
+  }
+
+  /** Create an assistant from a drag (project pixels); null when rejected. */
+  createAssistant(type: GnumarusAssistantType, from: { x: number; y: number }, to: { x: number; y: number }): string | null {
+    if (this.denyEditsLocked()) {
+      return null;
+    }
+    const handles = defaultAssistantHandles(type, from, to);
+    if (handles === null || handles.length === 0) {
+      return null;
+    }
+    if (Math.hypot(to.x - from.x, to.y - from.y) < 1) {
+      return null;
+    }
+    const id = `a${this.assistantCounter}`;
+    this.assistantCounter += 1;
+    const taken = new Set([...this.assistants.values()].map((entry) => entry.name));
+    const before = this.snapshotAssistants();
+    this.assistants.set(id, {
+      id,
+      name: nextAssistantName(taken),
+      type,
+      visible: true,
+      locked: false,
+      snapping: true,
+      handles,
+      options: {},
+    });
+    this.activeAssistantId = id;
+    this.pushAssistantHistory(before);
+    this.syncAssistantsOverlay();
+    this.updatePreviews();
+    this.onLayersChanged?.();
+    return id;
+  }
+
+  /** Replace an assistant's handles (records one history entry). */
+  setAssistantHandles(id: string, handles: GnumarusAssistantHandle[]): boolean {
+    const assistant = this.assistants.get(id);
+    if (assistant === undefined || assistant.locked) {
+      return false;
+    }
+    if (this.denyEditsLocked()) {
+      return false;
+    }
+    if (handles.length !== assistant.handles.length) {
+      return false;
+    }
+    if (!handles.every((handle) => Number.isFinite(handle.x) && Number.isFinite(handle.y))) {
+      return false;
+    }
+    const before = this.snapshotAssistants();
+    assistant.handles = handles.map((handle) => ({ ...handle }));
+    this.pushAssistantHistory(before);
+    this.syncAssistantsOverlay();
+    this.updatePreviews();
+    this.onLayersChanged?.();
+    return true;
+  }
+
+  /** Apply handles without history (gestures record one entry on release). */
+  private applyAssistantHandlesSilent(id: string, handles: GnumarusAssistantHandle[]): boolean {
+    const assistant = this.assistants.get(id);
+    if (assistant === undefined || handles.length !== assistant.handles.length) {
+      return false;
+    }
+    assistant.handles = handles.map((handle) => ({ ...handle }));
+    return true;
+  }
+
+  private setAssistantFlag(id: string, flag: "visible" | "locked" | "snapping", value: boolean): boolean {
+    const assistant = this.assistants.get(id);
+    if (assistant === undefined) {
+      return false;
+    }
+    if (this.denyEditsLocked()) {
+      return false;
+    }
+    if (assistant[flag] === value) {
+      return true;
+    }
+    const before = this.snapshotAssistants();
+    assistant[flag] = value;
+    this.pushAssistantHistory(before);
+    this.syncAssistantsOverlay();
+    this.updatePreviews();
+    this.onLayersChanged?.();
+    return true;
+  }
+
+  setAssistantVisible(id: string, visible: boolean): boolean {
+    return this.setAssistantFlag(id, "visible", visible);
+  }
+
+  setAssistantLocked(id: string, locked: boolean): boolean {
+    return this.setAssistantFlag(id, "locked", locked);
+  }
+
+  setAssistantSnapping(id: string, snapping: boolean): boolean {
+    return this.setAssistantFlag(id, "snapping", snapping);
+  }
+
+  /** Delete an assistant (records history); locked assistants refuse. */
+  deleteAssistant(id: string): boolean {
+    const assistant = this.assistants.get(id);
+    if (assistant === undefined || assistant.locked) {
+      return false;
+    }
+    if (this.denyEditsLocked()) {
+      return false;
+    }
+    const before = this.snapshotAssistants();
+    this.assistants.delete(id);
+    if (this.activeAssistantId === id) {
+      this.activeAssistantId = null;
+    }
+    this.pushAssistantHistory(before);
+    this.syncAssistantsOverlay();
+    this.updatePreviews();
+    this.onLayersChanged?.();
+    return true;
+  }
+
+  /** Project point to container CSS pixels (the overlay's coordinate space). */
+  private assistantToClient(point: { x: number; y: number }): { x: number; y: number } | null {
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    const client = projectToScreen(
+      point.x,
+      point.y,
+      { left: rect.left, top: rect.top, width: rect.width, height: rect.height },
+      this.viewTransform(),
+    );
+    if (client === null) {
+      return null;
+    }
+    return { x: client.x - rect.left, y: client.y - rect.top };
+  }
+
+  /** Screen polyline of one assistant's guide (container pixels). */
+  private assistantScreenPolyline(assistant: GnumarusAssistant): Array<{ x: number; y: number }> | null {
+    const polyline = assistantGuidePolyline(assistant.type, assistant.handles, assistant.options);
+    if (polyline === null) {
+      return null;
+    }
+    const out: Array<{ x: number; y: number }> = [];
+    for (const point of polyline) {
+      const client = this.assistantToClient(point);
+      if (client === null) {
+        return null;
+      }
+      out.push(client);
+    }
+    return out;
+  }
+
+  /** Sync the assistant overlay (guides always; handles only with the assistants tool). */
+  private syncAssistantsOverlay(): void {
+    if (this.disposed) {
+      return;
+    }
+    const showHandles = this.tool === "assistants";
+    let guideIndex = 0;
+    let handleIndex = 0;
+    const drawGuide = (points: Array<{ x: number; y: number }>, selected: boolean): void => {
+      let path = this.previewAssistantGuides[guideIndex];
+      if (path === undefined) {
+        path = document.createElementNS("http://www.w3.org/2000/svg", "path") as SVGPathElement;
+        path.setAttribute("data-testid", "assistant-guide");
+        path.setAttribute("fill", "none");
+        path.setAttribute("stroke", "#c678dd");
+        path.setAttribute("stroke-width", "1.5");
+        path.style.display = "none";
+        path.style.pointerEvents = "none";
+        this.previewSvg.appendChild(path);
+        this.previewAssistantGuides.push(path);
+      }
+      path.setAttribute(
+        "d",
+        points.map((point, index) => `${index === 0 ? "M" : "L"}${point.x.toFixed(1)},${point.y.toFixed(1)}`).join(" "),
+      );
+      path.setAttribute("stroke", selected ? "#ff7bff" : "#c678dd");
+      path.style.display = "block";
+      guideIndex += 1;
+    };
+    const drawHandle = (point: { x: number; y: number }, locked: boolean): void => {
+      let dot = this.previewAssistantHandles[handleIndex];
+      if (dot === undefined) {
+        dot = document.createElementNS("http://www.w3.org/2000/svg", "circle") as SVGCircleElement;
+        dot.setAttribute("data-testid", "assistant-handle");
+        dot.setAttribute("r", "5");
+        dot.setAttribute("fill", "#ffffff");
+        dot.setAttribute("stroke", "#c678dd");
+        dot.setAttribute("stroke-width", "1.5");
+        dot.style.display = "none";
+        dot.style.pointerEvents = "none";
+        this.previewSvg.appendChild(dot);
+        this.previewAssistantHandles.push(dot);
+      }
+      dot.setAttribute("cx", String(point.x));
+      dot.setAttribute("cy", String(point.y));
+      dot.setAttribute("opacity", locked ? "0.45" : "1");
+      dot.style.display = "block";
+      handleIndex += 1;
+    };
+    let drawn = false;
+    const ordered = [...this.assistants.values()];
+    for (const assistant of ordered) {
+      if (!assistant.visible) {
+        continue;
+      }
+      const polyline = this.assistantScreenPolyline(assistant);
+      if (polyline === null || polyline.length === 0) {
+        continue;
+      }
+      drawGuide(polyline, assistant.id === this.activeAssistantId);
+      drawn = true;
+      if (showHandles) {
+        for (const handle of assistant.handles) {
+          const client = this.assistantToClient(handle);
+          if (client !== null) {
+            drawHandle(client, assistant.locked);
+          }
+        }
+      }
+    }
+    // In-progress draw (not a committed assistant yet): dashed guide.
+    if (this.assistantDraw !== null) {
+      const draft = defaultAssistantHandles(this.assistantDraw.type, { x: this.assistantDraw.x0, y: this.assistantDraw.y0 }, { x: this.assistantDraw.x1, y: this.assistantDraw.y1 });
+      if (draft !== null) {
+        const points: Array<{ x: number; y: number }> = [];
+        for (const handle of draft) {
+          const client = this.assistantToClient(handle);
+          if (client === null) {
+            break;
+          }
+          points.push(client);
+        }
+        if (points.length === draft.length) {
+          let path = this.previewAssistantGuides[guideIndex];
+          if (path === undefined) {
+            path = document.createElementNS("http://www.w3.org/2000/svg", "path") as SVGPathElement;
+            path.setAttribute("data-testid", "assistant-guide");
+            path.setAttribute("fill", "none");
+            path.setAttribute("stroke", "#c678dd");
+            path.setAttribute("stroke-width", "1.5");
+            path.style.display = "none";
+            path.style.pointerEvents = "none";
+            this.previewSvg.appendChild(path);
+            this.previewAssistantGuides.push(path);
+          }
+          path.setAttribute(
+            "d",
+            points.map((point, index) => `${index === 0 ? "M" : "L"}${point.x.toFixed(1)},${point.y.toFixed(1)}`).join(" "),
+          );
+          path.setAttribute("stroke-dasharray", "6 4");
+          path.style.display = "block";
+          guideIndex += 1;
+          drawn = true;
+        }
+      }
+    }
+    for (let index = guideIndex; index < this.previewAssistantGuides.length; index += 1) {
+      const path = this.previewAssistantGuides[index];
+      if (path !== undefined) {
+        path.style.display = "none";
+        path.removeAttribute("stroke-dasharray");
+      }
+    }
+    for (let index = handleIndex; index < this.previewAssistantHandles.length; index += 1) {
+      const dot = this.previewAssistantHandles[index];
+      if (dot !== undefined) {
+        dot.style.display = "none";
+      }
+    }
+    if (drawn) {
+      this.previewSvg.style.display = "block";
+    }
+  }
+
+  /** Assistant overlay state in container CSS pixels, for tests and UI. */
+  getAssistantsOverlayState(): Array<{
+    id: string;
+    name: string;
+    type: string;
+    visible: boolean;
+    locked: boolean;
+    selected: boolean;
+    polyline: Array<{ x: number; y: number }>;
+    handles: Array<{ x: number; y: number }>;
+  }> {
+    const out: Array<{
+      id: string;
+      name: string;
+      type: string;
+      visible: boolean;
+      locked: boolean;
+      selected: boolean;
+      polyline: Array<{ x: number; y: number }>;
+      handles: Array<{ x: number; y: number }>;
+    }> = [];
+    const showHandles = this.tool === "assistants";
+    for (const assistant of this.assistants.values()) {
+      if (!assistant.visible) {
+        continue;
+      }
+      const polyline = this.assistantScreenPolyline(assistant);
+      if (polyline === null) {
+        continue;
+      }
+      const handles: Array<{ x: number; y: number }> = [];
+      if (showHandles) {
+        for (const handle of assistant.handles) {
+          const client = this.assistantToClient(handle);
+          if (client !== null) {
+            handles.push(client);
+          }
+        }
+      }
+      out.push({
+        id: assistant.id,
+        name: assistant.name,
+        type: assistant.type,
+        visible: assistant.visible,
+        locked: assistant.locked,
+        selected: assistant.id === this.activeAssistantId,
+        polyline,
+        handles,
+      });
+    }
+    return out;
+  }
+
+  /** Hit-test assistants topmost-first: unlocked handle, then guide, else null. */
+  private hitAssistant(clientX: number, clientY: number): { id: string; handle: number | null } | null {
+    const view = this.renderer.domElement.getBoundingClientRect();
+    const px = clientX - view.left;
+    const py = clientY - view.top;
+    const ordered = [...this.assistants.values()];
+    const radius = 10;
+    for (let index = ordered.length - 1; index >= 0; index -= 1) {
+      const assistant = ordered[index];
+      if (assistant === undefined || !assistant.visible || assistant.locked) {
+        continue;
+      }
+      for (let handleIndex = 0; handleIndex < assistant.handles.length; handleIndex += 1) {
+        const handle = assistant.handles[handleIndex];
+        if (handle === undefined) {
+          continue;
+        }
+        const client = this.assistantToClient(handle);
+        if (client !== null && Math.hypot(client.x - px, client.y - py) <= radius) {
+          return { id: assistant.id, handle: handleIndex };
+        }
+      }
+    }
+    for (let index = ordered.length - 1; index >= 0; index -= 1) {
+      const assistant = ordered[index];
+      if (assistant === undefined || !assistant.visible || assistant.locked) {
+        continue;
+      }
+      const guided = this.snapPointToAssistantList([assistant], { x: px, y: py }, true);
+      if (guided !== null && Math.hypot(guided.x - px, guided.y - py) <= radius) {
+        return { id: assistant.id, handle: null };
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Snap a container-space point to the nearest guide of the given
+   * assistants (screen-space threshold). Null when nothing is close enough.
+   * When `screenSpace` is true the point is already in container pixels;
+   * otherwise it is a project point.
+   */
+  private snapPointToAssistantList(
+    list: readonly GnumarusAssistant[],
+    point: { x: number; y: number },
+    screenSpace: boolean,
+  ): { x: number; y: number } | null {
+    const zoom = this.viewTransform().zoom;
+    if (!(zoom > 0)) {
+      return null;
+    }
+    const threshold = 12 / zoom;
+    let best: { x: number; y: number } | null = null;
+    let bestDistance = threshold;
+    for (const assistant of list) {
+      if (!assistant.visible || !assistant.snapping || !isAssistantTypeImplemented(assistant.type)) {
+        continue;
+      }
+      const guided = projectAssistantPoint(assistant.type, assistant.handles, assistant.options, point);
+      if (guided === null) {
+        continue;
+      }
+      const distance = Math.hypot(guided.x - point.x, guided.y - point.y);
+      if (distance <= bestDistance) {
+        bestDistance = distance;
+        best = screenSpace ? this.assistantToClient(guided) : guided;
+        if (best === null) {
+          return null;
+        }
+      }
+    }
+    return best;
+  }
+
+  /** Snap a project-space point to visible snapping assistants (magnet). */
+  snapProjectPoint(point: { x: number; y: number }): { x: number; y: number } {
+    if (!this.magnetEnabled) {
+      return point;
+    }
+    const guided = this.snapPointToAssistantList([...this.assistants.values()], point, false);
+    return guided ?? point;
+  }
+
+  /**
+   * Snap a texture-space stroke point to visible snapping assistants.
+   * Texture -> project (active layer transform) -> guide snap (12px
+   * screen threshold) -> texture. Identity when the magnet is off, the
+   * tool is not the brush, or nothing is in range.
+   */
+  private snapPaintPoint(
+    tex: { width: number; height: number },
+    x: number,
+    y: number,
+  ): { x: number; y: number } {
+    if (!this.magnetEnabled || this.tool !== "brush") {
+      return { x, y };
+    }
+    const layer = this.activeLayer();
+    if (
+      layer === null ||
+      layer.width < 1 ||
+      layer.height < 1 ||
+      tex.width !== layer.width ||
+      tex.height !== layer.height
+    ) {
+      return { x, y };
+    }
+    const project = layerImageToProject(x, y, layer.width, layer.height, layer.transform);
+    const guided = this.snapProjectPoint(project);
+    if (guided.x === project.x && guided.y === project.y) {
+      return { x, y };
+    }
+    const mapped = projectToLayerImageFloat(guided.x, guided.y, layer.width, layer.height, layer.transform);
+    if (mapped === null) {
+      return { x, y };
+    }
+    // Quantize like the input path (projectToLayerPixel floors) so the
+    // integer-only stroke walkers receive valid endpoints.
+    return { x: Math.floor(mapped.x), y: Math.floor(mapped.y) };
+  }
+
+  /** Advance an in-progress assistant draw/move (project pixels). */
+  private moveAssistantGesture(clientX: number, clientY: number): void {
+    if (this.assistantGesture !== null) {
+      const gesture = this.assistantGesture;
+      const project = this.clientToProject(clientX, clientY);
+      if (project === null) {
+        return;
+      }
+      const assistant = this.assistants.get(gesture.id);
+      if (assistant === undefined) {
+        this.assistantGesture = null;
+        return;
+      }
+      if (gesture.handle === null) {
+        const dx = project.x - gesture.downX;
+        const dy = project.y - gesture.downY;
+        const base = gesture.orig.handles;
+        this.applyAssistantHandlesSilent(
+          gesture.id,
+          base.map((handle) => ({ x: handle.x + dx, y: handle.y + dy })),
+        );
+      } else {
+        const handles = assistant.handles.map((handle) => ({ ...handle }));
+        handles[gesture.handle] = { x: project.x, y: project.y };
+        this.applyAssistantHandlesSilent(gesture.id, handles);
+      }
+      this.lastMouseClient = { x: clientX, y: clientY };
+      this.syncAssistantsOverlay();
+      this.updatePreviews();
+      return;
+    }
+    if (this.assistantDraw !== null) {
+      const project = this.clientToProject(clientX, clientY);
+      if (project === null) {
+        return;
+      }
+      this.assistantDraw.x1 = project.x;
+      this.assistantDraw.y1 = project.y;
+      this.lastMouseClient = { x: clientX, y: clientY };
+      this.syncAssistantsOverlay();
+      this.updatePreviews();
+    }
+  }
+
   cropCellTextureToCanvas(layerId: string, frame: number): "cropped" | "unchanged" | "outside" {
     if (this.denyEditsLocked()) {
       return "unchanged";
@@ -10724,6 +11387,7 @@ export class GnumarusCanvasEngine {
       }>;
       textures: GnumarusTexturePixels[];
       regions?: GnumarusRegion[];
+      assistants?: GnumarusAssistant[];
       texts?: Array<{ id: string; name: string; document: GnumarusTextDocument }>;
       svgs?: Array<{ id: string; name: string; svg: string }>;
       models3d?: Array<{ id: string; name: string; ext: string; bytes: Uint8Array; view?: GnumarusModel3dView; lighting?: GnumarusModelLighting }>;
@@ -10981,6 +11645,7 @@ export class GnumarusCanvasEngine {
         throw new Error(`Invalid named animation: ${typeof animation.name === "string" ? animation.name : "?"}`);
       }
     }
+    this.loadAssistants(data.assistants ?? []);
     for (const region of data.regions ?? []) {
       if (!this.addLoadedRegion(region)) {
         throw new Error(`Invalid region: ${typeof region.name === "string" ? region.name : "?"}`);
@@ -11144,6 +11809,7 @@ export class GnumarusCanvasEngine {
     this.activeAnimationName = null;
     this.regions.clear();
     this.regionCounter = 1;
+    this.loadAssistants([]);
   }
 
   newProject(width: number, height: number): void {
@@ -13510,6 +14176,12 @@ export class GnumarusCanvasEngine {
     y1: number,
     gate: GnumarusPixelWriteGate | undefined,
   ): void {
+    const from = this.snapPaintPoint(tex, x0, y0);
+    const to = this.snapPaintPoint(tex, x1, y1);
+    x0 = from.x;
+    y0 = from.y;
+    x1 = to.x;
+    y1 = to.y;
     if (this.strokeAnchor === null) {
       this.strokeAnchor = { x: Math.round(x0), y: Math.round(y0) };
     }
@@ -13552,6 +14224,12 @@ export class GnumarusCanvasEngine {
     x1: number,
     y1: number,
   ): void {
+    const from = this.snapPaintPoint(tex, x0, y0);
+    const to = this.snapPaintPoint(tex, x1, y1);
+    x0 = from.x;
+    y0 = from.y;
+    x1 = to.x;
+    y1 = to.y;
     this.paintBrushLineSingle(tex, locked, x0, y0, x1, y1);
     if (this.symmetryMode === "off" || this.brushPixelPerfectActive()) {
       return;
@@ -18072,7 +18750,9 @@ export class GnumarusCanvasEngine {
       this.previewSelectMaskWhite.style.display !== "block" &&
       this.previewTileRubber.style.display !== "block" &&
       this.previewGrowHandles.every((handle) => handle.style.display !== "block") &&
-      this.previewRegionRects.every((rect) => rect.style.display !== "block")
+      this.previewRegionRects.every((rect) => rect.style.display !== "block") &&
+      this.previewAssistantGuides.every((path) => path.style.display !== "block") &&
+      this.previewAssistantHandles.every((dot) => dot.style.display !== "block")
     ) {
       this.previewSvg.style.display = "none";
     }
@@ -18577,6 +19257,7 @@ export class GnumarusCanvasEngine {
     }
     this.eraserBadge.style.display = this.blendMode === "eraser" ? "block" : "none";
     this.syncRegionOverlay();
+    this.syncAssistantsOverlay();
     this.updateTilePreview(mouse);
     this.syncTileRubber();
     this.previewShapeRect.style.display = "none";
@@ -19539,6 +20220,8 @@ export class GnumarusCanvasEngine {
     this.regionDraw = null;
     this.regionGesture = null;
     this.regionHoverCursor = "";
+    this.assistantDraw = null;
+    this.assistantGesture = null;
     if (tool !== "growcrop") {
       this.growBox = null;
       this.growDrag = null;
@@ -19659,6 +20342,7 @@ export class GnumarusCanvasEngine {
         (tilemapId, tiles) => this.applyTilemapForHistory(tilemapId, tiles),
         (modelId, view) => this.applyModelViewForHistory(modelId, view),
         (snapshots) => this.applyRegionForHistory(snapshots),
+        (snapshots) => this.applyAssistantsForHistory(snapshots),
         (snapshot, remove) => this.applyAddedLayer(snapshot, remove),
         (snapshot, remove) => this.applyAddedFrame(snapshot, remove),
         (snapshot, remove) => this.applyAddedContent(snapshot, remove),
@@ -19703,6 +20387,7 @@ export class GnumarusCanvasEngine {
         (tilemapId, tiles) => this.applyTilemapForHistory(tilemapId, tiles),
         (modelId, view) => this.applyModelViewForHistory(modelId, view),
         (snapshots) => this.applyRegionForHistory(snapshots),
+        (snapshots) => this.applyAssistantsForHistory(snapshots),
         (snapshot, remove) => this.applyAddedLayer(snapshot, remove),
         (snapshot, remove) => this.applyAddedFrame(snapshot, remove),
         (snapshot, remove) => this.applyAddedContent(snapshot, remove),
@@ -21077,6 +21762,52 @@ export class GnumarusCanvasEngine {
         this.updatePreviews();
         return;
       }
+      if (this.tool === "assistants") {
+        // Drag a handle to move it, drag a guide to move the whole
+        // assistant, elsewhere to draw a new one of the selected kind.
+        if (event.button !== 0) {
+          return;
+        }
+        if (this.denyEditsLocked()) {
+          this.onNotice?.("edits-locked");
+          return;
+        }
+        const hit = this.hitAssistant(event.clientX, event.clientY);
+        if (hit !== null) {
+          const assistant = this.assistants.get(hit.id);
+          if (assistant === undefined) {
+            return;
+          }
+          const project = this.clientToProject(event.clientX, event.clientY);
+          if (project === null) {
+            return;
+          }
+          this.activeAssistantId = hit.id;
+          this.assistantGesture = {
+            id: hit.id,
+            handle: hit.handle,
+            orig: {
+              ...assistant,
+              handles: assistant.handles.map((handle) => ({ ...handle })),
+              options: { ...assistant.options },
+            },
+            beforeAll: this.snapshotAssistants(),
+            downX: project.x,
+            downY: project.y,
+          };
+        } else {
+          const start = this.clientToProject(event.clientX, event.clientY);
+          if (start === null) {
+            return;
+          }
+          this.activeAssistantId = null;
+          this.assistantDraw = { type: this.assistantType, x0: start.x, y0: start.y, x1: start.x, y1: start.y };
+        }
+        this.lastMouseClient = { x: event.clientX, y: event.clientY };
+        canvas.setPointerCapture(event.pointerId);
+        this.updatePreviews();
+        return;
+      }
       if (this.tool === "tilebrush") {
         // Left button paints (drag stamps every traversed slot), right
         // button erases. Shift+click replays the last stamped cell as a
@@ -21702,6 +22433,10 @@ export class GnumarusCanvasEngine {
         this.moveRegionGesture(event.clientX, event.clientY);
         return;
       }
+      if (this.assistantDraw !== null || this.assistantGesture !== null) {
+        this.moveAssistantGesture(event.clientX, event.clientY);
+        return;
+      }
       if (this.flyLookDrag !== null) {
         const drag = this.flyLookDrag;
         const dx = event.clientX - drag.x;
@@ -21927,6 +22662,45 @@ export class GnumarusCanvasEngine {
               this.pushRegionHistory([{ id: gesture.id, before, after }]);
               this.onLayersChanged?.();
               this.onPixelsChanged?.();
+            }
+          }
+        }
+        this.updatePreviews();
+        return;
+      }
+      if ((this.assistantDraw !== null || this.assistantGesture !== null) && event.button === 0) {
+        const draw = this.assistantDraw;
+        const gesture = this.assistantGesture;
+        this.assistantDraw = null;
+        this.assistantGesture = null;
+        canvas.style.cursor = "";
+        if (draw !== null) {
+          // A plain click without a drag creates nothing.
+          const created =
+            Math.hypot(draw.x1 - draw.x0, draw.y1 - draw.y0) >= 1
+              ? this.createAssistant(draw.type, { x: draw.x0, y: draw.y0 }, { x: draw.x1, y: draw.y1 })
+              : null;
+          if (created === null) {
+            this.activeAssistantId = null;
+          }
+          this.updatePreviews();
+        } else if (gesture !== null) {
+          const assistant = this.assistants.get(gesture.id);
+          if (assistant !== undefined) {
+            const beforeHandles = gesture.orig.handles;
+            const afterHandles = assistant.handles;
+            const changed =
+              beforeHandles.length !== afterHandles.length ||
+              beforeHandles.some((handle, index) => {
+                const after = afterHandles[index];
+                return after === undefined || after.x !== handle.x || after.y !== handle.y;
+              });
+            if (changed) {
+              this.pushHistory({
+                type: "assistant",
+                assistant: { before: gesture.beforeAll, after: this.snapshotAssistants() },
+              });
+              this.onLayersChanged?.();
             }
           }
         }
@@ -22503,6 +23277,25 @@ export class GnumarusCanvasEngine {
         }
         if (
           this.matchesShortcut("edit-cancel", event) &&
+          this.tool === "assistants" &&
+          (this.assistantDraw !== null || this.assistantGesture !== null || this.activeAssistantId !== null)
+        ) {
+          if (this.assistantGesture !== null) {
+            // Restore the pre-drag handles without history.
+            const orig = this.assistantGesture.orig;
+            this.applyAssistantHandlesSilent(
+              this.assistantGesture.id,
+              orig.handles.map((handle) => ({ ...handle })),
+            );
+          }
+          this.assistantDraw = null;
+          this.assistantGesture = null;
+          this.activeAssistantId = null;
+          this.updatePreviews();
+          return;
+        }
+        if (
+          this.matchesShortcut("edit-cancel", event) &&
           this.tool === "tilebrush" &&
           (this.tileDrag !== null || this.tileAnchor !== null)
         ) {
@@ -22533,6 +23326,16 @@ export class GnumarusCanvasEngine {
             return;
           }
           this.commitModelOrbit();
+          this.updatePreviews();
+          return;
+        }
+        if (this.tool === "assistants" && this.activeAssistantId !== null && this.matchesShortcut("edit-delete-cell", event)) {
+          // Delete removes the selected assistant, not the cell texture.
+          event.preventDefault();
+          if (this.denyEditsLocked()) {
+            return;
+          }
+          this.deleteAssistant(this.activeAssistantId);
           this.updatePreviews();
           return;
         }

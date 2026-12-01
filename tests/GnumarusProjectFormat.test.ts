@@ -12,7 +12,9 @@ import {
   encodeTextArchive,
   findStaleProjectPaths,
   parseProject,
+  parseAssistantMetas,
   parseToolOptions,
+  type GnumarusAssistantMeta,
   type GnumarusToolOptions,
   parseTextFilePath,
   serializeProject,
@@ -1123,5 +1125,57 @@ describe("GnumarusToolOptions", () => {
     const project = createDefaultProject(8, 8);
     expect(project.toolOptions).toBeUndefined();
     expect(parseProject(serializeProject(project)).toolOptions).toBeUndefined();
+  });
+});
+
+describe("GnumarusAssistantMetas", () => {
+  function validAssistant(): GnumarusAssistantMeta {
+    return {
+      id: "a1",
+      name: "Assistant 1",
+      type: "ruler",
+      visible: true,
+      locked: false,
+      snapping: true,
+      handles: [
+        { x: -10, y: 0 },
+        { x: 10, y: 0 },
+      ],
+      options: {},
+    };
+  }
+
+  it("round-trips a complete entry through JSON", () => {
+    expect(parseAssistantMetas(JSON.parse(JSON.stringify([validAssistant()])))).toEqual([validAssistant()]);
+  });
+
+  it("treats a missing section as no assistants", () => {
+    expect(parseAssistantMetas(undefined)).toEqual([]);
+    expect(parseAssistantMetas(null)).toEqual([]);
+    const project = createDefaultProject(8, 8);
+    expect(parseProject(serializeProject(project)).assistants).toBeUndefined();
+  });
+
+  it("skips invalid entries instead of throwing", () => {
+    expect(() => parseAssistantMetas(42)).toThrow(GnumarusProjectError);
+    expect(() => parseAssistantMetas("nope")).toThrow(GnumarusProjectError);
+    // Not an array at all is a corrupt file; bad entries inside are skipped.
+    const mixed = [
+      validAssistant(),
+      { id: "", name: "Empty", type: "ruler", handles: [{ x: 0, y: 0 }, { x: 1, y: 1 }] },
+      { id: "a2", name: "Unknown", type: "teleporter", handles: [{ x: 0, y: 0 }, { x: 1, y: 1 }] },
+      { id: "a3", name: "Short", type: "ruler", handles: [{ x: 0, y: 0 }] },
+      { id: "a4", name: "NaN", type: "ruler", handles: [{ x: 0, y: 0 }, { x: Number.NaN, y: 1 }] },
+      { id: "a1", name: "Dupe", type: "ruler", handles: [{ x: 0, y: 0 }, { x: 1, y: 1 }] },
+    ];
+    expect(parseAssistantMetas(JSON.parse(JSON.stringify(mixed, (_key, value) => (typeof value === "number" && Number.isNaN(value) ? "NaN-marker" : value))))).toEqual([
+      validAssistant(),
+    ]);
+  });
+
+  it("round-trips assistants through a saved project", () => {
+    const project = createDefaultProject(8, 8);
+    project.assistants = [validAssistant()];
+    expect(parseProject(serializeProject(project)).assistants).toEqual([validAssistant()]);
   });
 });

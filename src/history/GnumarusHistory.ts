@@ -196,6 +196,24 @@ export interface GnumarusRegionRecord {
   regions: GnumarusRegionChange[];
 }
 
+/** Assistant snapshot for assistant undo/redo (plain data, no functions). */
+export interface GnumarusAssistantSnapshot {
+  id: string;
+  name: string;
+  type: string;
+  visible: boolean;
+  locked: boolean;
+  snapping: boolean;
+  handles: Array<{ x: number; y: number }>;
+  options: Record<string, number>;
+}
+
+/** One assistant list change as full before/after snapshots (lists stay tiny). */
+export interface GnumarusAssistantRecord {
+  before: GnumarusAssistantSnapshot[];
+  after: GnumarusAssistantSnapshot[];
+}
+
 /** Snapshot of a freshly created (hence empty) layer for addLayer undo/redo. */
 export interface GnumarusAddedLayerSnapshot {
   id: string;
@@ -253,6 +271,7 @@ export type GnumarusHistoryEntry =
   | { type: "tilemap"; tilemap: GnumarusTilemapRecord }
   | { type: "model3d-view"; view: GnumarusModelViewRecord }
   | { type: "region"; region: GnumarusRegionRecord }
+  | { type: "assistant"; assistant: GnumarusAssistantRecord }
   | { type: "addLayer"; addLayer: GnumarusAddedLayerSnapshot }
   | { type: "addFrame"; addFrame: GnumarusAddedFrameSnapshot }
   | { type: "addContent"; addContent: GnumarusAddedContentSnapshot };
@@ -328,6 +347,7 @@ export class GnumarusHistory {
     applyTilemap?: (tilemapId: string, tiles: GnumarusTilePlacement[]) => boolean,
     applyModelView?: (modelId: string, view: GnumarusModel3dView) => boolean,
     applyRegion?: (snapshots: Array<{ id: string; snapshot: GnumarusRegionSnapshot | null }>) => boolean,
+    applyAssistants?: (assistants: GnumarusAssistantSnapshot[]) => boolean,
     applyAddedLayer?: (snapshot: GnumarusAddedLayerSnapshot, remove: boolean) => boolean,
     applyAddedFrame?: (snapshot: GnumarusAddedFrameSnapshot, remove: boolean) => boolean,
     applyAddedContent?: (snapshot: GnumarusAddedContentSnapshot, remove: boolean) => boolean,
@@ -462,6 +482,16 @@ export class GnumarusHistory {
         this.redoStack.push(entry);
         return true;
       }
+      if (entry.type === "assistant") {
+        if (
+          applyAssistants === undefined ||
+          !applyAssistants(entry.assistant.before.map((snapshot) => ({ ...snapshot })))
+        ) {
+          continue;
+        }
+        this.redoStack.push(entry);
+        return true;
+      }
       if (entry.type === "addLayer") {
         if (applyAddedLayer === undefined || !applyAddedLayer(entry.addLayer, true)) {
           continue;
@@ -545,6 +575,7 @@ export class GnumarusHistory {
     applyTilemap?: (tilemapId: string, tiles: GnumarusTilePlacement[]) => boolean,
     applyModelView?: (modelId: string, view: GnumarusModel3dView) => boolean,
     applyRegion?: (snapshots: Array<{ id: string; snapshot: GnumarusRegionSnapshot | null }>) => boolean,
+    applyAssistants?: (assistants: GnumarusAssistantSnapshot[]) => boolean,
     applyAddedLayer?: (snapshot: GnumarusAddedLayerSnapshot, remove: boolean) => boolean,
     applyAddedFrame?: (snapshot: GnumarusAddedFrameSnapshot, remove: boolean) => boolean,
     applyAddedContent?: (snapshot: GnumarusAddedContentSnapshot, remove: boolean) => boolean,
@@ -658,6 +689,16 @@ export class GnumarusHistory {
               snapshot: change.after === null ? null : { ...change.after },
             })),
           )
+        ) {
+          continue;
+        }
+        this.undoStack.push(entry);
+        return true;
+      }
+      if (entry.type === "assistant") {
+        if (
+          applyAssistants === undefined ||
+          !applyAssistants(entry.assistant.after.map((snapshot) => ({ ...snapshot })))
         ) {
           continue;
         }

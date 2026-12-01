@@ -8,6 +8,11 @@ import {
   type GnumarusRegion,
 } from "../canvas/GnumarusCanvasEngine";
 import {
+  GNUMARUS_ASSISTANT_TYPES,
+  isAssistantTypeImplemented,
+  type GnumarusAssistantType,
+} from "../canvas/GnumarusAssistants";
+import {
   detectMobileProjectSize,
   detectUiMode,
   saveUiModeOverride,
@@ -618,6 +623,7 @@ export const GNUMARUS_TOOL_DRAWERS: GnumarusToolDrawerDef[] = [
   { id: "shape", tools: ["rectangle", "ellipseShape", "polygon", "gradient"] },
   { id: "retouch", tools: ["shading", "blur", "clone", "recolor", "jumble"] },
   { id: "selection", tools: ["rectselect", "ellipse", "lasso", "polylasso", "colorselect", "regions"] },
+  { id: "assistants", tools: ["assistants"] },
   { id: "destructive", tools: ["destransform", "destransform3d", "crop", "growcrop"] },
   { id: "transform", tools: ["transform", "transform3d"] },
   { id: "model", tools: ["modeltransform", "flycam"] },
@@ -2668,6 +2674,8 @@ export class GnumarusShell extends LitElement {
     followStrength: { type: Number },
     featherRadius: { type: Number },
     growShrinkPx: { type: Number },
+    assistantType: { type: String },
+    magnetEnabled: { type: Boolean },
     blendMode: { type: String },
     accumulate: { type: Boolean },
     lineWidth: { type: Number },
@@ -3003,6 +3011,8 @@ export class GnumarusShell extends LitElement {
   declare followStrength: number;
   declare featherRadius: number;
   declare growShrinkPx: number;
+  declare assistantType: GnumarusAssistantType;
+  declare magnetEnabled: boolean;
   declare blendMode: GnumarusBlendMode;
   declare accumulate: boolean;
   declare lineWidth: number;
@@ -3347,6 +3357,8 @@ export class GnumarusShell extends LitElement {
     this.followStrength = GNUMARUS_DEFAULT_FOLLOW_STRENGTH;
     this.featherRadius = 0;
     this.growShrinkPx = 1;
+    this.assistantType = "ruler";
+    this.magnetEnabled = true;
     this.blendMode = "normal";
     this.accumulate = true;
     this.lineWidth = 1;
@@ -3873,6 +3885,7 @@ export class GnumarusShell extends LitElement {
           ${this.renderToolDrawer("model")}
 
           ${this.renderToolDrawer("selection")}
+          ${this.renderToolDrawer("assistants")}
           ${this.renderToolDrawer("destructive")}
           ${this.renderToolDrawer("transform")}
           <gnumarus-color-picker
@@ -6521,6 +6534,9 @@ export class GnumarusShell extends LitElement {
     if (tool === "regions") {
       return tr("toolname.regions");
     }
+    if (tool === "assistants") {
+      return tr("toolname.assistants");
+    }
     if (tool === "text") {
       return tr("toolname.text");
     }
@@ -6762,6 +6778,9 @@ export class GnumarusShell extends LitElement {
     if (tool === "regions") {
       return tr("tool.regions");
     }
+    if (tool === "assistants") {
+      return tr("tool.assistants");
+    }
     if (tool === "line") {
       return tr("tool.line");
     }
@@ -6860,6 +6879,9 @@ export class GnumarusShell extends LitElement {
     if (tool === "regions") {
       return tr("tool.regionsHint");
     }
+    if (tool === "assistants") {
+      return tr("tool.assistantsHint");
+    }
     if (tool === "line") {
       return tr("tool.lineHint");
     }
@@ -6937,6 +6959,9 @@ export class GnumarusShell extends LitElement {
   }
 
   private drawerToolGlyph(tool: GnumarusCanvasTool): unknown {
+    if (tool === "assistants") {
+      return "◭";
+    }
     if (tool === "loupe") {
       return "⌕";
     }
@@ -7888,6 +7913,144 @@ export class GnumarusShell extends LitElement {
     `;
   }
 
+  /** Assistants tool options: kind picker, magnet toggle and the assistant list. */
+  private renderAssistantOptions(sfx: "" | "Window" = "") {
+    const assistants = this.engine?.getAssistants() ?? [];
+    const implemented = GNUMARUS_ASSISTANT_TYPES.filter((type) => isAssistantTypeImplemented(type));
+    return html`
+      <div class="tool-options" data-testid=${sfx === "" ? "tool-options" : "tool-options-window"} aria-label=${tr("options.suffix", { tool: this.toolDisplayName(this.tool) })} ?hidden=${this.uiHidden}>
+        <label title=${tr("opt.assistantsKindHint")}
+          >${tr("opt.assistantsKind")}
+          <select id="assistantKind${sfx}" .value=${this.assistantType} @change=${(): void => this.applyAssistantKindFromDialog(sfx)}>
+            ${implemented.map(
+              (type) => html`<option value=${type} ?selected=${this.assistantType === type}>${tr(`tool.assistantKind.${type}` as GnumarusMessageKey)}</option>`,
+            )}
+          </select>
+        </label>
+        <label title=${tr("opt.assistantsMagnetHint")}
+          ><input
+            type="checkbox"
+            id="assistantMagnet${sfx}"
+            .checked=${this.magnetEnabled}
+            @change=${(): void => this.applyAssistantMagnetFromDialog(sfx)}
+          />
+          ${tr("opt.assistantsMagnet")}
+        </label>
+        ${assistants.length === 0
+          ? html`<span class="tool-options-empty" title=${tr("opt.assistantsEmptyHint")}>${tr("opt.assistantsEmpty")}</span>`
+          : assistants.map(
+              (assistant) => html`
+                <span class="tool-options-readout" data-testid="assistant-row" data-assistant-id=${assistant.id}>
+                  ${assistant.name}
+                  <button
+                    title=${assistant.visible ? tr("opt.assistantHide", { name: assistant.name }) : tr("opt.assistantShow", { name: assistant.name })}
+                    aria-label=${assistant.visible ? tr("opt.assistantHide", { name: assistant.name }) : tr("opt.assistantShow", { name: assistant.name })}
+                    @click=${(): void => this.toggleAssistantVisible(assistant.id)}
+                    >${assistant.visible ? "👁" : "🚫"}</button
+                  ><button
+                    title=${assistant.locked ? tr("opt.assistantUnlock", { name: assistant.name }) : tr("opt.assistantLock", { name: assistant.name })}
+                    aria-label=${assistant.locked ? tr("opt.assistantUnlock", { name: assistant.name }) : tr("opt.assistantLock", { name: assistant.name })}
+                    @click=${(): void => this.toggleAssistantLocked(assistant.id)}
+                    >${assistant.locked ? "🔒" : "🔓"}</button
+                  ><button
+                    title=${assistant.snapping ? tr("opt.assistantSnapOff", { name: assistant.name }) : tr("opt.assistantSnapOn", { name: assistant.name })}
+                    aria-label=${assistant.snapping ? tr("opt.assistantSnapOff", { name: assistant.name }) : tr("opt.assistantSnapOn", { name: assistant.name })}
+                    @click=${(): void => this.toggleAssistantSnapping(assistant.id)}
+                    >${assistant.snapping ? "🧲" : "⭕"}</button
+                  ><button
+                    title=${tr("opt.assistantDelete", { name: assistant.name })}
+                    aria-label=${tr("opt.assistantDelete", { name: assistant.name })}
+                    @click=${(): void => this.deleteAssistant(assistant.id)}
+                    >×</button
+                  >
+                </span>
+              `,
+            )}
+      </div>
+    `;
+  }
+
+  /** Test hook: list assistant rows for assertions. */
+  assistantRows(): Array<{ id: string; name: string }> {
+    return (this.engine?.getAssistants() ?? []).map((assistant) => ({ id: assistant.id, name: assistant.name }));
+  }
+
+  /** Test hook: current assistant kind. */
+  assistantKindSelected(): string {
+    return this.assistantType;
+  }
+
+  private applyAssistantKindFromDialog(scope = ""): void {
+    const select = this.shadowRoot?.getElementById(`assistantKind${scope}`) as HTMLSelectElement | null;
+    const raw = select?.value ?? "ruler";
+    const type: GnumarusAssistantType = raw === "ruler" && isAssistantTypeImplemented(raw) ? raw : this.assistantType;
+    this.assistantType = type;
+    this.engine?.setAssistantType(type);
+  }
+
+  private applyAssistantMagnetFromDialog(scope = ""): void {
+    const input = this.shadowRoot?.getElementById(`assistantMagnet${scope}`) as HTMLInputElement | null;
+    const enabled = input?.checked ?? true;
+    this.magnetEnabled = enabled;
+    this.engine?.setMagnetEnabled(enabled);
+    this.refreshLayers();
+  }
+
+  private toggleAssistantVisible(id: string): void {
+    const assistant = this.engine?.getAssistants().find((entry) => entry.id === id);
+    if (assistant === undefined) {
+      return;
+    }
+    if (this.denyEditWhileLocked()) {
+      return;
+    }
+    this.engine?.setAssistantVisible(id, !assistant.visible);
+    this.refreshLayers();
+  }
+
+  private toggleAssistantLocked(id: string): void {
+    const assistant = this.engine?.getAssistants().find((entry) => entry.id === id);
+    if (assistant === undefined) {
+      return;
+    }
+    if (this.denyEditWhileLocked()) {
+      return;
+    }
+    this.engine?.setAssistantLocked(id, !assistant.locked);
+    this.refreshLayers();
+  }
+
+  private toggleAssistantSnapping(id: string): void {
+    const assistant = this.engine?.getAssistants().find((entry) => entry.id === id);
+    if (assistant === undefined) {
+      return;
+    }
+    if (this.denyEditWhileLocked()) {
+      return;
+    }
+    this.engine?.setAssistantSnapping(id, !assistant.snapping);
+    this.refreshLayers();
+  }
+
+  private deleteAssistant(id: string): void {
+    const assistant = this.engine?.getAssistants().find((entry) => entry.id === id);
+    if (assistant === undefined) {
+      return;
+    }
+    if (this.denyEditWhileLocked()) {
+      return;
+    }
+    if (assistant.locked) {
+      this.showToast(tr("status.assistantLocked", { name: assistant.name }));
+      return;
+    }
+    if (this.engine?.deleteAssistant(id) === true) {
+      this.statusMessage = tr("status.assistantDeleted", { name: assistant.name });
+      this.showToast(this.statusMessage);
+    }
+    this.refreshLayers();
+  }
+
   private renderToolOptions(sfx: "" | "Window" = "") {
     if (this.tool === "brush") {      return html`
         <div class="tool-options" data-testid=${sfx === "" ? "tool-options" : "tool-options-window"} aria-label=${tr("opt.brushAria")} ?hidden=${this.uiHidden}>
@@ -8112,6 +8275,9 @@ export class GnumarusShell extends LitElement {
           <span class="tool-options-empty">${tr("opt.regionsHint")}</span>
         </div>
       `;
+    }
+    if (this.tool === "assistants") {
+      return this.renderAssistantOptions(sfx);
     }
     if (
       this.tool === "rectselect" ||
@@ -9100,6 +9266,8 @@ export class GnumarusShell extends LitElement {
       this.engine.setShadeDirection(this.shadeDirection);
       this.refreshShadingPalette();
       this.engine.setEmptyCellHold(this.emptyCellMode === "hold");
+      this.engine.setAssistantType(this.assistantType);
+      this.engine.setMagnetEnabled(this.magnetEnabled);
       // Fresh sessions start on the default brush (soft round).
       this.applyBrushPreset(defaultBrushPreset());
       this.statusMessage = tr("status.ready");
@@ -11364,6 +11532,8 @@ export class GnumarusShell extends LitElement {
         return tr("history.modelView");
       case "region":
         return tr("history.region");
+      case "assistant":
+        return tr("history.assistant");
       case "addLayer":
         return tr("history.addLayer", { name: entry.addLayer.name });
       case "addFrame":
@@ -22851,6 +23021,17 @@ export class GnumarusShell extends LitElement {
         })),
         regions: project.animation.regions?.map((region) => ({ ...region })) ?? [],
         activeAnimation: project.animation.activeAnimation,
+        // Runtime-validated by the engine (unknown types are skipped).
+        assistants: (project.assistants ?? []).map((entry) => ({
+          id: entry.id,
+          name: entry.name,
+          type: entry.type as GnumarusAssistantType,
+          visible: entry.visible ?? true,
+          locked: entry.locked === true,
+          snapping: entry.snapping !== false,
+          handles: entry.handles.map((handle) => ({ ...handle })),
+          options: { ...(entry.options ?? {}) },
+        })),
       });
       if (project.toolOptions !== undefined) {
         this.applyToolOptionsSnapshot(project.toolOptions);
@@ -23863,6 +24044,16 @@ export class GnumarusShell extends LitElement {
         cells: exported.cells.map((cell) => ({ ...cell })),
       },
       toolOptions: this.collectToolOptions(),
+      assistants: (this.engine?.exportAssistants() ?? []).map((entry) => ({
+        id: entry.id,
+        name: entry.name,
+        type: entry.type,
+        ...(entry.visible ? {} : { visible: false as const }),
+        ...(entry.locked ? { locked: true as const } : {}),
+        ...(entry.snapping ? {} : { snapping: false as const }),
+        handles: entry.handles.map((handle) => ({ ...handle })),
+        ...(Object.keys(entry.options).length === 0 ? {} : { options: { ...entry.options } }),
+      })),
     };
     const jsonText = serializeProject(meta);
     if (this.storageProjectFile === "json") {

@@ -533,18 +533,18 @@ describe("GnumarusHistory", () => {
       return true;
     };
     const undoArgs = undefined;
-    expect(history.undo(() => null, () => {}, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, applyAddedLayer, undefined)).toBe(true);
+    expect(history.undo(() => null, () => {}, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, applyAddedLayer, undefined)).toBe(true);
     expect(layers.has("layer1")).toBe(false);
     expect(calls).toEqual(["layer1:remove"]);
-    expect(history.redo(() => null, () => {}, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, applyAddedLayer, undefined)).toBe(true);
+    expect(history.redo(() => null, () => {}, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, applyAddedLayer, undefined)).toBe(true);
     expect(layers.has("layer1")).toBe(true);
     expect(calls).toEqual(["layer1:remove", "layer1:reinsert"]);
     // Redo refuses when the id is already taken.
     history.push({ type: "addLayer", addLayer: snapshot });
-    expect(history.undo(() => null, () => {}, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, applyAddedLayer, undefined)).toBe(true);
+    expect(history.undo(() => null, () => {}, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, applyAddedLayer, undefined)).toBe(true);
     expect(layers.has("layer1")).toBe(false);
     layers.add("layer1");
-    expect(history.redo(() => null, () => {}, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, applyAddedLayer, undefined)).toBe(false);
+    expect(history.redo(() => null, () => {}, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, applyAddedLayer, undefined)).toBe(false);
   });
 
   it("skips undoing a layer creation when the layer is gone", () => {
@@ -587,10 +587,10 @@ describe("GnumarusHistory", () => {
       return true;
     };
     const undoArgs = undefined;
-    expect(history.undo(() => null, () => {}, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, applyAddedFrame)).toBe(true);
+    expect(history.undo(() => null, () => {}, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, applyAddedFrame)).toBe(true);
     expect(frames).toBe(2);
     expect(calls).toEqual(["1:remove"]);
-    expect(history.redo(() => null, () => {}, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, applyAddedFrame)).toBe(true);
+    expect(history.redo(() => null, () => {}, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, applyAddedFrame)).toBe(true);
     expect(frames).toBe(3);
     expect(calls).toEqual(["1:remove", "1:reinsert"]);
   });
@@ -625,11 +625,11 @@ describe("GnumarusHistory", () => {
     };
     const none = undefined;
     expect(
-      history.undo(() => null, () => {}, none, none, none, none, none, none, none, none, none, none, none, applyAddedContent),
+      history.undo(() => null, () => {}, none, none, none, none, none, none, none, none, none, none, none, none, applyAddedContent),
     ).toBe(true);
     expect(calls).toEqual(["c1:remove"]);
     expect(
-      history.redo(() => null, () => {}, none, none, none, none, none, none, none, none, none, none, none, applyAddedContent),
+      history.redo(() => null, () => {}, none, none, none, none, none, none, none, none, none, none, none, none, applyAddedContent),
     ).toBe(true);
     expect(calls).toEqual(["c1:remove", "c1:recreate"]);
   });

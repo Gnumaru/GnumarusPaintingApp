@@ -21,7 +21,7 @@ test("tools menu sits right of edit with standalone items @recent", async ({ pag
   await page.waitForSelector("gnumarus-shell canvas");
   await loadBlankProject(page, 64);
   const order = await page.locator("gnumarus-shell .menubar > .menu > button").allInnerTexts();
-  expect(order.map((label) => label.trim())).toEqual(["File", "Edit", "Tools", "Filters", "Help"]);
+  expect(order.map((label) => label.trim())).toEqual(["File", "Edit", "View", "Tools", "Filters", "Help"]);
   await page.getByRole("button", { name: "Tools", exact: true }).click();
   const menu = toolsMenu(page);
   for (const name of ["Bucket fill", "Eyedropper", "Text", "Tile brush"]) {
@@ -47,6 +47,7 @@ test("drawer submenus list every tool with tooltips @recent", async ({ page }) =
     ["Shapes", ["Rectangle", "Ellipse", "Polygon", "Gradient"]],
     ["Retouch", ["Shading", "Blur", "Clone", "Recolor", "Jumble"]],
     ["Selection", ["Rectangular selection", "Elliptical selection", "Freehand lasso", "Polygonal lasso", "Color selection", "Regions"]],
+    ["Assistants", ["Assistants"]],
     ["Destructive", ["Destructive selection transform", "Destructive selection 3D rotation", "Crop", "Grow or Crop"]],
     ["Transform", ["Non-destructive cell transform", "Non-destructive cell 3D rotation"]],
     ["3D models", ["3D model transform", "Fly camera"]],
@@ -111,6 +112,7 @@ test("every tool runs from the action palette @recent", async ({ page }) => {
     ["tool-polylasso", "polylasso"],
     ["tool-colorselect", "colorselect"],
     ["tool-regions", "regions"],
+    ["tool-assistants", "assistants"],
     ["tool-destransform", "destransform"],
     ["tool-crop", "crop"],
     ["tool-growcrop", "growcrop"],

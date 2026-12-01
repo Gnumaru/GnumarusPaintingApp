@@ -68,3 +68,18 @@ Resposta ao vivo
 A prévia da ponta segue o mouse, as prévias de forma são pixel a pixel
 iguais ao resultado, e ``Shift+arrastar`` redimensiona a ferramenta
 ativa ao vivo. ``Esc`` cancela o traço ou gesto em curso.
+
+Assistentes
+-----------
+
+**Assistentes** (gaveta própria na barra) são guias no espaço do canvas
+para as quais o pincel gruda: arraste no canvas para desenhar a guia
+selecionada, arraste uma alça para movê-la, arraste a guia para mover o
+assistente inteiro. ``Delete`` apaga o assistente selecionado, ``Esc``
+cancela o gesto. As guias ignoram quadros e camadas — ficam visíveis em
+todos os quadros e sempre por cima de tudo — e nunca tocam nos pixels
+nem nas exportações. As opções da ferramenta listam todos os
+assistentes com visibilidade, trava e magnetismo por guia, além de
+apagar; a caixa do magnetismo ativa a cola para o pincel (a guia mais
+próxima dentro de alguns pixels de tela vence). A fase 1 traz a
+**régua**; mais guias estilo Krita seguem o mesmo padrão.

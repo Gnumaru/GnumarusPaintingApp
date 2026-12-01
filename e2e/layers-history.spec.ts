@@ -366,6 +366,7 @@ test("non-destructive cell transform tool moves, rotates and flips the active la
 test("painting works on a layer smaller than the project", async ({ page }) => {
   await page.goto("/");
   await page.waitForSelector("gnumarus-shell canvas");
+  await page.locator('gnumarus-shell [aria-label="Brush options"] select#brushPreset').selectOption("Pixel Hard");
   await page.evaluate(() => {
     const root = window as unknown as {
       __gnumarus?: {

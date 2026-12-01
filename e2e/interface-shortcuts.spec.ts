@@ -184,6 +184,7 @@ test("Control+E merges down honoring the lower layer transform", async ({ page }
   await page.goto("/");
   await page.waitForSelector("gnumarus-shell canvas");
   await loadBlankProject(page, 64);
+  await page.locator('gnumarus-shell [aria-label="Brush options"] select#brushPreset').selectOption("Pixel Hard");
   await page.getByRole("button", { name: "Add layer" }).click();
   await setBrushColor(page, "#ff0000");
   const canvas = page.locator("gnumarus-shell canvas");

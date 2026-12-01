@@ -11,3 +11,4 @@ node_modules
 test-results
 dist
 __pycache__
+PLAN_ASSISTANTS.md

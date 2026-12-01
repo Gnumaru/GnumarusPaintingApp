@@ -66,3 +66,17 @@ Live feedback
 The tip preview follows the mouse, raster shape previews match the
 commit pixel-for-pixel, and ``Shift+Left-drag`` resizes the active tool
 live. ``Esc`` cancels the in-progress stroke or gesture.
+
+Assistants
+----------
+
+**Assistants** (own toolbar drawer) are canvas-space guides that brush
+strokes snap to: drag on the canvas to draw the selected guide, drag a
+handle to move it, drag the guide itself to move the whole assistant.
+``Delete`` removes the selected assistant, ``Esc`` cancels the gesture.
+Guides ignore frames and layers — they stay visible on every frame and
+always paint above everything — and never touch pixels or exports.
+The tool options list every assistant with per-guide visibility, lock
+and magnet toggles plus delete; the magnet checkbox enables snapping
+for the brush (nearest guide within a few screen pixels wins). Phase 1
+ships the **ruler**; more Krita-style guides follow the same pattern.

@@ -1,6 +1,10 @@
 import { unzipSync, zipSync } from "fflate";
 import { sanitizeTextHtml } from "../text/GnumarusTextSanitize";
 import {
+  assistantHandleCount,
+  type GnumarusAssistantType,
+} from "../canvas/GnumarusAssistants";
+import {
   GNUMARUS_TILE_MAX_DIMENSION,
   GNUMARUS_TILE_MIN_DIMENSION,
   isValidTilePlacement,
@@ -197,6 +201,20 @@ export interface GnumarusProjectMeta {
   animation: GnumarusAnimationMeta;
   /** Snapshot of the tool options at save time; absent means keep current settings. */
   toolOptions?: GnumarusToolOptions;
+  /** Painting assistants (frame-independent guides); absent in legacy files means none. */
+  assistants?: GnumarusAssistantMeta[];
+}
+
+/** One stored painting assistant (geometry in project pixels, centered origin). */
+export interface GnumarusAssistantMeta {
+  id: string;
+  name: string;
+  type: string;
+  visible?: boolean;
+  locked?: boolean;
+  snapping?: boolean;
+  handles: Array<{ x: number; y: number }>;
+  options?: Record<string, number>;
 }
 
 /** Tool options snapshot: every per-tool setting plus the selected brush preset. */
@@ -734,6 +752,111 @@ export function parseToolOptions(value: unknown): GnumarusToolOptions | undefine
 /** Throw for a missing/invalid tool-options field (keeps the parse table readable). */
 function missingToolOption(what: string): never {
   throw new GnumarusProjectError(`project.json has invalid tool options (${what})`);
+}
+
+const GNUMARUS_ASSISTANT_TYPES = new Set([
+  "ruler",
+  "parallel-ruler",
+  "vanishing-point",
+  "ellipse",
+  "infinite-ruler",
+  "concentric-ellipse",
+  "spline",
+  "perspective",
+  "two-point",
+  "perspective-ellipse",
+  "fisheye-point",
+  "curvilinear",
+]);
+
+function isFinitePoint(value: unknown): value is { x: number; y: number } {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    return false;
+  }
+  const point = value as Record<string, unknown>;
+  return (
+    typeof point["x"] === "number" &&
+    Number.isFinite(point["x"]) &&
+    typeof point["y"] === "number" &&
+    Number.isFinite(point["y"])
+  );
+}
+
+/** Strict per-entry validation, but invalid entries are skipped (never break a project open). */
+function parseAssistantMeta(value: unknown): GnumarusAssistantMeta | null {
+  if (!isRecord(value)) {
+    return null;
+  }
+  if (typeof value.id !== "string" || value.id.length === 0) {
+    return null;
+  }
+  if (typeof value.name !== "string") {
+    return null;
+  }
+  if (typeof value.type !== "string" || !GNUMARUS_ASSISTANT_TYPES.has(value.type)) {
+    return null;
+  }
+  if (!Array.isArray(value.handles) || !value.handles.every(isFinitePoint)) {
+    return null;
+  }
+  const handles = (value.handles as Array<{ x: number; y: number }>).map((handle) => ({ ...handle }));
+  // Per-type handle count from the shared table (variable-size types need 2+ points).
+  const expected = assistantHandleCount(value.type as GnumarusAssistantType);
+  if (expected >= 0 ? handles.length !== expected : handles.length < 2) {
+    return null;
+  }
+  for (const flag of ["visible", "locked", "snapping"] as const) {
+    if (value[flag] !== undefined && typeof value[flag] !== "boolean") {
+      return null;
+    }
+  }
+  let options: Record<string, number> | undefined;
+  if (value.options !== undefined) {
+    if (!isRecord(value.options)) {
+      return null;
+    }
+    options = {};
+    for (const [key, option] of Object.entries(value.options)) {
+      if (typeof option !== "number" || !Number.isFinite(option)) {
+        return null;
+      }
+      options[key] = option;
+    }
+  }
+  return {
+    id: value.id,
+    name: value.name,
+    type: value.type,
+    ...(typeof value.visible === "boolean" ? { visible: value.visible } : {}),
+    ...(typeof value.locked === "boolean" ? { locked: value.locked } : {}),
+    ...(typeof value.snapping === "boolean" ? { snapping: value.snapping } : {}),
+    handles: (value.handles as Array<{ x: number; y: number }>).map((handle) => ({ ...handle })),
+    ...(options === undefined ? {} : { options }),
+  };
+}
+
+/**
+ * Assistant list: absent in legacy files means none; invalid entries are
+ * skipped so a corrupt guide never blocks opening the project.
+ */
+export function parseAssistantMetas(value: unknown): GnumarusAssistantMeta[] {
+  if (value === undefined || value === null) {
+    return [];
+  }
+  if (!Array.isArray(value)) {
+    throw new GnumarusProjectError("project.json has invalid assistants");
+  }
+  const seen = new Set<string>();
+  const out: GnumarusAssistantMeta[] = [];
+  for (const entry of value) {
+    const parsed = parseAssistantMeta(entry);
+    if (parsed === null || seen.has(parsed.id)) {
+      continue;
+    }
+    seen.add(parsed.id);
+    out.push(parsed);
+  }
+  return out;
 }
 
 function parseLayerTransform(value: unknown): GnumarusLayerTransform {
@@ -1406,7 +1529,7 @@ export function parseProject(jsonText: string): GnumarusProjectMeta {
   if (!isRecord(parsed)) {
     throw new GnumarusProjectError("project.json root must be an object");
   }
-  const { app, version, width, height, layers, animation, toolOptions } = parsed;
+  const { app, version, width, height, layers, animation, toolOptions, assistants } = parsed;
   if (app !== GNUMARUS_APP_ID) {
     throw new GnumarusProjectError("project.json app id mismatch");
   }
@@ -1527,6 +1650,7 @@ export function parseProject(jsonText: string): GnumarusProjectMeta {
     animation === undefined
       ? migrateLegacyLayersToAnimation(checkedLayers, widthDim, heightDim)
       : parseAnimationMeta(animation, layerIds, durationsInMs, widthDim, heightDim);
+  const checkedAssistants = parseAssistantMetas(assistants);
   return {
     app: GNUMARUS_APP_ID,
     version: 3,
@@ -1535,5 +1659,7 @@ export function parseProject(jsonText: string): GnumarusProjectMeta {
     layers: checkedLayers,
     animation: checkedAnimation,
     toolOptions: parseToolOptions(toolOptions),
+    // Absent (or emptied) in the file means none; keeps legacy round-trips stable.
+    assistants: checkedAssistants.length > 0 ? checkedAssistants : undefined,
   };
 }
