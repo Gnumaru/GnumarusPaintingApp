@@ -42,7 +42,9 @@ Projetos
 * **Arquivo > Novo projeto** cria um projeto em branco (largura, altura,
   predefinições de armazenamento das texturas e um par ligado FPS /
   tempo de quadro que define a duração padrão de quadro da nova
-  animação).
+  animação). O botão Salvar configurações como preset do diálogo guarda
+  as configurações atuais sob um nome único; os presets do usuário vêm
+  em ordem alfabética após os embutidos e levam prefixo ``*`` na lista.
 * **Arquivo > Abrir projeto** lê de volta uma pasta de projeto
   (``project.json`` mais um PNG por célula de camada). Soltar uma pasta
   de projeto sobre o app também a abre (só Chromium): pastas sem

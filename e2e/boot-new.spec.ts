@@ -145,3 +145,61 @@ test("File > New accepts canvas sizes up to 16384", async ({ page }) => {
   await expect(page.locator("gnumarus-shell")).toContainText("New 16384 x 100 canvas");
   expect(await canvasSize()).toEqual({ width: 16384, height: 100 });
 });
+
+test("File > New saves the settings as a user preset @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell");
+  await page.getByRole("button", { name: "File" }).click();
+  await page.getByRole("button", { name: "New Project" }).click();
+  const dialog = page.locator("gnumarus-shell dialog#newDialog");
+  await expect(dialog).toBeVisible();
+  await dialog.locator("select#newPreset").selectOption("");
+  await dialog.locator("input#newWidth").fill("80");
+  await dialog.locator("input#newHeight").fill("70");
+  await dialog.getByRole("button", { name: "Save settings as preset" }).click();
+  const nameDialog = page.locator('gnumarus-shell dialog[data-testid="new-file-preset-dialog"]');
+  await expect(nameDialog).toBeVisible();
+  // Empty names are refused.
+  await nameDialog.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(nameDialog.locator('[data-testid="new-file-preset-error"]')).toContainText("Name the preset first");
+  // Built-in names are taken regardless of case.
+  await nameDialog.locator('[data-testid="new-file-preset-name"]').fill("PIXEL SPRITE SMALL");
+  await nameDialog.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(nameDialog.locator('[data-testid="new-file-preset-error"]')).toContainText("already exists");
+  // A fresh name saves, selects the preset and lists it with an asterisk.
+  await nameDialog.locator('[data-testid="new-file-preset-name"]').fill("My Banner");
+  await nameDialog.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(nameDialog).toBeHidden();
+  await expect(page.locator("gnumarus-shell")).toContainText("New file preset saved: My Banner");
+  await expect(dialog.locator("select#newPreset")).toHaveValue("My Banner");
+  // A second custom preset sorts alphabetically after the built-ins.
+  await dialog.getByRole("button", { name: "Save settings as preset" }).click();
+  await nameDialog.locator('[data-testid="new-file-preset-name"]').fill("Alpha");
+  await nameDialog.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(nameDialog).toBeHidden();
+  await expect(await dialog.locator("select#newPreset option").allTextContents()).toEqual([
+    "Custom",
+    "pixel landscape",
+    "pixel sprite small",
+    "pixel sprite medium",
+    "pixel sprite large",
+    "Notes XLQ",
+    "Sketches MQ",
+    "Sketches HQ",
+    "digital painting lossless",
+    "digital painting lossy",
+    "* Alpha",
+    "* My Banner",
+  ]);
+  const stored = await page.evaluate(() => window.localStorage.getItem("gnumarus.newFilePresets.v1"));
+  expect(stored).toContain('"My Banner"');
+  expect(stored).toContain('"Alpha"');
+  // Reopening keeps the customs and applying one restores its settings.
+  await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  await page.getByRole("button", { name: "File" }).click();
+  await page.getByRole("button", { name: "New Project" }).click();
+  await expect(dialog.locator("select#newPreset")).toContainText("* My Banner");
+  await dialog.locator("select#newPreset").selectOption("My Banner");
+  await expect(dialog.locator("input#newWidth")).toHaveValue("80");
+  await expect(dialog.locator("input#newHeight")).toHaveValue("70");
+});

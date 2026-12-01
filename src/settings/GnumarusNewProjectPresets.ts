@@ -42,6 +42,99 @@ export const GNUMARUS_NEW_PROJECT_PRESETS: GnumarusNewProjectPreset[] = [
 /** Display name of the preset selected by default in the new-project dialog. */
 export const DEFAULT_NEW_PROJECT_PRESET = "digital painting lossless";
 
+/** localStorage key for user-created new-file presets. */
+export const GNUMARUS_NEW_FILE_PRESET_STORAGE_KEY = "gnumarus.newFilePresets.v1";
+
+/** Maximum stored length of a user preset name. */
+export const GNUMARUS_NEW_FILE_PRESET_NAME_MAX = 64;
+
+/** Sort user presets alphabetically by name (stable, locale-aware). */
+export function sortNewFilePresets(presets: GnumarusNewProjectPreset[]): GnumarusNewProjectPreset[] {
+  return [...presets].sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/**
+ * Full preset list for the dialog dropdown and lookup: the built-ins in
+ * shipping order, then the user presets sorted alphabetically.
+ */
+export function allNewProjectPresets(customPresets: GnumarusNewProjectPreset[]): GnumarusNewProjectPreset[] {
+  return [...GNUMARUS_NEW_PROJECT_PRESETS, ...sortNewFilePresets(customPresets)];
+}
+
+/**
+ * True when the name is already taken by a built-in or a user preset
+ * (trimmed, case-insensitive — near-duplicates would collide in the
+ * dropdown, whose user entries carry a `* ` display prefix).
+ */
+export function isNewFilePresetNameTaken(name: string, customPresets: GnumarusNewProjectPreset[]): boolean {
+  const wanted = name.trim().toLowerCase();
+  if (wanted.length === 0) {
+    return false;
+  }
+  return allNewProjectPresets(customPresets).some((entry) => entry.name.toLowerCase() === wanted);
+}
+
+/** Validate one stored user preset (unknown/invalid entries are skipped). */
+function parseNewFilePresetEntry(value: unknown): GnumarusNewProjectPreset | null {
+  if (typeof value !== "object" || value === null) {
+    return null;
+  }
+  const entry = value as Record<string, unknown>;
+  const name = typeof entry["name"] === "string" ? entry["name"].trim().slice(0, GNUMARUS_NEW_FILE_PRESET_NAME_MAX) : "";
+  if (name.length === 0) {
+    return null;
+  }
+  const width = Math.floor(Number(entry["width"]));
+  const height = Math.floor(Number(entry["height"]));
+  if (!Number.isFinite(width) || !Number.isFinite(height)) {
+    return null;
+  }
+  const format = parseStorageFormat(entry["format"]);
+  const fps = Number(entry["fps"]);
+  if (!Number.isFinite(fps) || fps <= 0) {
+    return null;
+  }
+  const lossless = typeof entry["lossless"] === "boolean" ? (entry["lossless"] as boolean) : true;
+  return {
+    name,
+    width: Math.min(16384, Math.max(1, width)),
+    height: Math.min(16384, Math.max(1, height)),
+    format,
+    lossless: format === "png" ? true : lossless,
+    quality: clampStorageQuality(Number(entry["quality"])),
+    fps,
+  };
+}
+
+/**
+ * Parse a stored user-preset list (a JSON array of preset objects).
+ * Invalid entries are skipped so one corrupt preset never wipes the rest.
+ */
+export function parseNewFilePresetList(jsonText: string): GnumarusNewProjectPreset[] {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(jsonText) as unknown;
+  } catch {
+    throw new Error("new file preset list is not valid JSON");
+  }
+  if (!Array.isArray(parsed)) {
+    throw new Error("new file preset list root must be an array");
+  }
+  const presets: GnumarusNewProjectPreset[] = [];
+  for (const item of parsed) {
+    const preset = parseNewFilePresetEntry(item);
+    if (preset !== null && !presets.some((entry) => entry.name.toLowerCase() === preset.name.toLowerCase())) {
+      presets.push(preset);
+    }
+  }
+  return presets;
+}
+
+/** Serialize user presets for localStorage. */
+export function serializeNewFilePresetList(presets: GnumarusNewProjectPreset[]): string {
+  return JSON.stringify(presets, null, 2);
+}
+
 /** Dialog field values produced by applying a preset (or null when unknown). */
 export interface GnumarusNewProjectFields {
   width: number;
@@ -86,8 +179,11 @@ export function isPartialDecimal(raw: string): boolean {
 }
 
 /** Look up a preset by name, normalizing its storage values. */
-export function applyNewProjectPreset(name: string): GnumarusNewProjectFields | null {
-  const preset = GNUMARUS_NEW_PROJECT_PRESETS.find((entry) => entry.name === name);
+export function applyNewProjectPreset(
+  name: string,
+  customPresets: GnumarusNewProjectPreset[] = [],
+): GnumarusNewProjectFields | null {
+  const preset = allNewProjectPresets(customPresets).find((entry) => entry.name === name);
   if (preset === undefined) {
     return null;
   }

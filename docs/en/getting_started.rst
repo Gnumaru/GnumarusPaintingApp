@@ -40,7 +40,10 @@ Projects
 
 * **File > New Project** creates a blank project (width, height,
   storage presets for textures, and a linked FPS / frame-time pair
-  that seeds the new animation's default frame duration).
+  that seeds the new animation's default frame duration). The dialog's
+  Save settings as preset button stores the current settings under a
+  unique name; user presets sort alphabetically after the built-ins
+  and carry a ``*`` prefix in the dropdown.
 * **File > Open Project** reads a project folder back (``project.json``
   plus one PNG per layer cell). Dropping a project folder onto the app
   opens it too (Chromium only): folders without ``project.json`` or

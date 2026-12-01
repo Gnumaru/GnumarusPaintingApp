@@ -1,10 +1,16 @@
 import { describe, expect, it } from "vitest";
 import {
+  allNewProjectPresets,
   applyNewProjectPreset,
   fpsToFrametimeSec,
   frametimeSecToFps,
   GNUMARUS_NEW_PROJECT_PRESETS,
+  isNewFilePresetNameTaken,
   isPartialDecimal,
+  parseNewFilePresetList,
+  serializeNewFilePresetList,
+  sortNewFilePresets,
+  type GnumarusNewProjectPreset,
 } from "../src/settings/GnumarusNewProjectPresets";
 
 describe("GnumarusNewProjectPresets", () => {
@@ -132,5 +138,86 @@ describe("GnumarusNewProjectPresets", () => {
     expect(isPartialDecimal("12.")).toBe(true);
     expect(isPartialDecimal("0.25")).toBe(false);
     expect(isPartialDecimal("12")).toBe(false);
+  });
+
+  it("round-trips user presets through JSON", () => {
+    const customs: GnumarusNewProjectPreset[] = [
+      { name: "Banner", width: 800, height: 200, format: "webp", lossless: false, quality: 80, fps: 12 },
+      { name: "Square", width: 64, height: 64, format: "png", lossless: true, quality: 50, fps: 4 },
+    ];
+    expect(parseNewFilePresetList(serializeNewFilePresetList(customs))).toEqual(customs);
+    expect(parseNewFilePresetList("[]")).toEqual([]);
+  });
+
+  it("rejects malformed preset lists but skips single bad entries", () => {
+    expect(() => parseNewFilePresetList("nope")).toThrow(/valid JSON/);
+    expect(() => parseNewFilePresetList("{}")).toThrow(/array/);
+    expect(
+      parseNewFilePresetList(
+        JSON.stringify([
+          { name: "Good", width: 80, height: 70, format: "webp", lossless: true, quality: 50, fps: 12 },
+          { name: "", width: 80, height: 70, format: "webp", lossless: true, quality: 50, fps: 12 },
+          { name: "NoDims", format: "webp", lossless: true, quality: 50, fps: 12 },
+          { name: "BadFps", width: 80, height: 70, format: "webp", lossless: true, quality: 50, fps: -3 },
+          "just a string",
+          null,
+          { name: "good", width: 10, height: 10, format: "png", lossless: true, quality: 50, fps: 4 },
+        ]),
+      ),
+    ).toEqual([{ name: "Good", width: 80, height: 70, format: "webp", lossless: true, quality: 50, fps: 12 }]);
+  });
+
+  it("normalizes stored values into the dialog limits", () => {
+    expect(
+      parseNewFilePresetList(
+        JSON.stringify([{ name: "  Big  ", width: 99999, height: 0.5, format: "mystery", lossless: false, quality: 500, fps: 30 }]),
+      ),
+    ).toEqual([{ name: "Big", width: 16384, height: 1, format: "jxl", lossless: false, quality: 100, fps: 30 }]);
+    // PNG is always lossless.
+    expect(parseNewFilePresetList(JSON.stringify([{ name: "P", width: 8, height: 8, format: "png", lossless: false, quality: 10, fps: 4 }]))).toEqual([
+      { name: "P", width: 8, height: 8, format: "png", lossless: true, quality: 10, fps: 4 },
+    ]);
+  });
+
+  it("sorts user presets alphabetically after the built-ins", () => {
+    const customs: GnumarusNewProjectPreset[] = [
+      { name: "zeta", width: 8, height: 8, format: "png", lossless: true, quality: 50, fps: 4 },
+      { name: "Alpha", width: 8, height: 8, format: "png", lossless: true, quality: 50, fps: 4 },
+      { name: "mid", width: 8, height: 8, format: "png", lossless: true, quality: 50, fps: 4 },
+    ];
+    expect(sortNewFilePresets(customs).map((entry) => entry.name)).toEqual(["Alpha", "mid", "zeta"]);
+    const all = allNewProjectPresets(customs);
+    expect(all.slice(0, GNUMARUS_NEW_PROJECT_PRESETS.length)).toEqual(GNUMARUS_NEW_PROJECT_PRESETS);
+    expect(all.slice(GNUMARUS_NEW_PROJECT_PRESETS.length).map((entry) => entry.name)).toEqual(["Alpha", "mid", "zeta"]);
+  });
+
+  it("treats built-in and user names as taken regardless of case", () => {
+    const customs: GnumarusNewProjectPreset[] = [
+      { name: "My Banner", width: 8, height: 8, format: "png", lossless: true, quality: 50, fps: 4 },
+    ];
+    expect(isNewFilePresetNameTaken("pixel sprite small", customs)).toBe(true);
+    expect(isNewFilePresetNameTaken("PIXEL SPRITE SMALL", customs)).toBe(true);
+    expect(isNewFilePresetNameTaken("my banner", customs)).toBe(true);
+    expect(isNewFilePresetNameTaken("  My Banner  ", customs)).toBe(true);
+    expect(isNewFilePresetNameTaken("something new", customs)).toBe(false);
+    expect(isNewFilePresetNameTaken("", customs)).toBe(false);
+    expect(isNewFilePresetNameTaken("   ", [])).toBe(false);
+  });
+
+  it("applies user presets by name with the same normalization", () => {
+    const customs: GnumarusNewProjectPreset[] = [
+      { name: "My Banner", width: 800, height: 200, format: "webp", lossless: false, quality: 80, fps: 12 },
+    ];
+    expect(applyNewProjectPreset("My Banner", customs)).toEqual({
+      width: 800,
+      height: 200,
+      format: "webp",
+      lossless: false,
+      quality: 80,
+      fps: 12,
+    });
+    // Built-ins keep working when customs are present; misses stay null.
+    expect(applyNewProjectPreset("pixel sprite small", customs)?.width).toBe(16);
+    expect(applyNewProjectPreset("nope", customs)).toBeNull();
   });
 });

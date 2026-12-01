@@ -210,9 +210,16 @@ import {
   DEFAULT_NEW_PROJECT_PRESET,
   fpsToFrametimeSec,
   frametimeSecToFps,
+  GNUMARUS_NEW_FILE_PRESET_NAME_MAX,
+  GNUMARUS_NEW_FILE_PRESET_STORAGE_KEY,
   GNUMARUS_NEW_PROJECT_DEFAULT_FPS,
   GNUMARUS_NEW_PROJECT_PRESETS,
+  isNewFilePresetNameTaken,
   isPartialDecimal,
+  parseNewFilePresetList,
+  serializeNewFilePresetList,
+  sortNewFilePresets,
+  type GnumarusNewProjectPreset,
 } from "../settings/GnumarusNewProjectPresets";
 import {
   DEFAULT_STORAGE_SETTINGS,
@@ -2415,6 +2422,9 @@ export class GnumarusShell extends LitElement {
     newStorageFormat: { type: String },
     newStorageLossless: { type: Boolean },
     newStorageQuality: { type: Number },
+    newFilePresets: { type: Array },
+    newFilePresetName: { type: String },
+    newFilePresetError: { type: String },
     resizeWidth: { type: Number },
     resizeHeight: { type: Number },
     resizingLayerId: { type: String },
@@ -2712,6 +2722,9 @@ export class GnumarusShell extends LitElement {
   declare newStorageFormat: GnumarusStorageFormat;
   declare newStorageLossless: boolean;
   declare newStorageQuality: number;
+  declare newFilePresets: GnumarusNewProjectPreset[];
+  declare newFilePresetName: string;
+  declare newFilePresetError: string | null;
   declare resizeWidth: number;
   declare resizeHeight: number;
   declare resizingLayerId: string | null;
@@ -3086,6 +3099,9 @@ export class GnumarusShell extends LitElement {
     this.newStorageFormat = DEFAULT_STORAGE_SETTINGS.format;
     this.newStorageLossless = DEFAULT_STORAGE_SETTINGS.lossless;
     this.newStorageQuality = DEFAULT_STORAGE_SETTINGS.quality;
+    this.newFilePresets = [];
+    this.newFilePresetName = "";
+    this.newFilePresetError = null;
     this.resizeWidth = 64;
     this.resizeHeight = 64;
     this.resizingLayerId = null;
@@ -4712,10 +4728,13 @@ export class GnumarusShell extends LitElement {
         <h3>${tr("dialog.new")}</h3>
         <label
           >${tr("dialog.preset")}
-          <select id="newPreset" .value=${this.newPreset} @change=${(): void => this.applyNewPresetFromDialog()}>
+          <select id="newPreset" data-testid="new-preset" .value=${this.newPreset} @change=${(): void => this.applyNewPresetFromDialog()}>
             <option value="">${tr("dialog.custom")}</option>
             ${GNUMARUS_NEW_PROJECT_PRESETS.map(
               (preset) => html`<option value=${preset.name}>${preset.name}</option>`,
+            )}
+            ${sortNewFilePresets(this.newFilePresets).map(
+              (preset) => html`<option value=${preset.name}>* ${preset.name}</option>`,
             )}
           </select>
         </label>
@@ -4803,8 +4822,36 @@ export class GnumarusShell extends LitElement {
             /></label>`
           : html``}
         <div class="dialog-actions">
+          <button data-testid="new-preset-save" @click=${(): void => this.openNewFilePresetDialog()}>
+            ${tr("dialog.savePreset")}
+          </button>
           <button @click=${(): void => this.closeNewDialog()}>${tr("btn.cancel")}</button>
           <button @click=${(): void => void this.createNew()}>${tr("btn.create")}</button>
+        </div>
+      </dialog>
+      <dialog id="newFilePresetDialog" data-testid="new-file-preset-dialog">
+        <h3>${tr("dialog.filePresetTitle")}</h3>
+        <label
+          >${tr("dialog.filePresetName")}
+          <input
+            type="text"
+            id="newFilePresetName"
+            data-testid="new-file-preset-name"
+            maxlength="64"
+            .value=${this.newFilePresetName}
+            @input=${(event: Event): void => {
+              this.newFilePresetName = (event.target as HTMLInputElement).value;
+              this.newFilePresetError = null;
+            }}
+        /></label>
+        ${this.newFilePresetError !== null
+          ? html`<p class="dialog-error" role="alert" data-testid="new-file-preset-error">${this.newFilePresetError}</p>`
+          : html``}
+        <div class="dialog-actions">
+          <button @click=${(): void => this.closeNewFilePresetDialog()}>${tr("btn.cancel")}</button>
+          <button data-testid="new-file-preset-ok" @click=${(): void => void this.confirmNewFilePreset()}>
+            ${tr("btn.save")}
+          </button>
         </div>
       </dialog>
       <dialog id="resizeDialog">
@@ -8851,6 +8898,7 @@ export class GnumarusShell extends LitElement {
     this.expandStep = storedExpand.step;
     this.maxBrushSize = this.loadBrushSettings().maxBrushSize;
     this.brushPresets = this.loadBrushPresets();
+    this.newFilePresets = this.loadNewFilePresets();
     const storedShortcuts = loadShortcutStore();
     this.shortcutPreset = storedShortcuts.preset;
     this.shortcutOverrides = { ...storedShortcuts.overrides };
@@ -10095,7 +10143,7 @@ export class GnumarusShell extends LitElement {
     this.newStorageLossless = this.storageLossless;
     this.newStorageQuality = this.storageQuality;
     this.newPreset = DEFAULT_NEW_PROJECT_PRESET;
-    const applied = applyNewProjectPreset(this.newPreset);
+    const applied = applyNewProjectPreset(this.newPreset, this.newFilePresets);
     if (applied !== null) {
       this.newWidth = applied.width;
       this.newHeight = applied.height;
@@ -10115,12 +10163,84 @@ export class GnumarusShell extends LitElement {
     dialog?.close();
   }
 
+  private loadNewFilePresets(): GnumarusNewProjectPreset[] {
+    try {
+      const stored = window.localStorage.getItem(GNUMARUS_NEW_FILE_PRESET_STORAGE_KEY);
+      if (stored !== null) {
+        return sortNewFilePresets(parseNewFilePresetList(stored));
+      }
+    } catch {
+      // Corrupt or unavailable storage falls back to built-ins only.
+    }
+    return [];
+  }
+
+  private persistNewFilePresets(): void {
+    try {
+      window.localStorage.setItem(GNUMARUS_NEW_FILE_PRESET_STORAGE_KEY, serializeNewFilePresetList(this.newFilePresets));
+    } catch {
+      // Storage failures must not break the new-project flow.
+    }
+  }
+
+  private openNewFilePresetDialog(): void {
+    this.newFilePresetName = "";
+    this.newFilePresetError = null;
+    const dialog = this.shadowRoot?.getElementById("newFilePresetDialog") as HTMLDialogElement | null;
+    dialog?.showModal();
+  }
+
+  private closeNewFilePresetDialog(): void {
+    const dialog = this.shadowRoot?.getElementById("newFilePresetDialog") as HTMLDialogElement | null;
+    dialog?.close();
+  }
+
+  /** Save the current new-dialog settings as a user preset (names are unique). */
+  private async confirmNewFilePreset(): Promise<void> {
+    const name = this.newFilePresetName.trim().slice(0, GNUMARUS_NEW_FILE_PRESET_NAME_MAX);
+    if (name.length === 0) {
+      this.newFilePresetError = tr("dialog.filePresetEmpty");
+      return;
+    }
+    if (isNewFilePresetNameTaken(name, this.newFilePresets)) {
+      this.newFilePresetError = tr("dialog.filePresetExists", { name });
+      return;
+    }
+    const widthInput = this.shadowRoot?.getElementById("newWidth") as HTMLInputElement | null;
+    const heightInput = this.shadowRoot?.getElementById("newHeight") as HTMLInputElement | null;
+    const width = Math.min(16384, Math.max(1, Number(widthInput?.value ?? "64") || 64));
+    const height = Math.min(16384, Math.max(1, Number(heightInput?.value ?? "64") || 64));
+    const preset: GnumarusNewProjectPreset = {
+      name,
+      width: Math.floor(width),
+      height: Math.floor(height),
+      format: this.newStorageFormat,
+      lossless: this.newStorageLossless,
+      quality: this.newStorageQuality,
+      fps: this.newFps,
+    };
+    this.newFilePresets = sortNewFilePresets([...this.newFilePresets, preset]);
+    this.persistNewFilePresets();
+    this.newPreset = name;
+    this.newFilePresetName = "";
+    this.newFilePresetError = null;
+    this.closeNewFilePresetDialog();
+    this.statusMessage = tr("status.filePresetSaved", { value: name });
+    // The select's `.value` binding commits before the new option exists
+    // (the browser then falls back to ""), so sync it after rendering.
+    await this.updateComplete;
+    const select = this.shadowRoot?.getElementById("newPreset") as HTMLSelectElement | null;
+    if (select !== null && select.value !== name) {
+      select.value = name;
+    }
+  }
+
   /** Apply the selected new-project preset to the dialog fields. */
   private applyNewPresetFromDialog(): void {
     const select = this.shadowRoot?.getElementById("newPreset") as HTMLSelectElement | null;
     const name = select?.value ?? "";
     this.newPreset = name;
-    const applied = applyNewProjectPreset(name);
+    const applied = applyNewProjectPreset(name, this.newFilePresets);
     if (applied === null) {
       return;
     }
