@@ -6,11 +6,19 @@ import { tr } from "../i18n/GnumarusI18n";
  * sync (typing moves the slider, the slider writes back through regular
  * input/change events). PageUp/PageDown on a focused number input step ∓10
  * clamped to min/max (holding the key repeats; native stepping suppressed).
+ * Enter on a focused number input toggles its slider (existing Enter
+ * behavior elsewhere is left untouched).
  *
  * The popup lives in the same tree as the focused input (the open modal
  * dialog when there is one, else the shadow root), so it paints above modal
  * dialogs and works in every shadow root (shell, color picker, ...).
  * Call `installNumberInputHelpers(root)` once per shadow root.
+ *
+ * Focus events need per-root listeners: when focus moves between two inputs
+ * of the same shadow tree (e.g. Tab), Chromium delivers focusin/focusout
+ * only up to that shadow root — document-level listeners never see them.
+ * The document-level listeners stay as the fallback for focus crossing
+ * shadow boundaries and for light-DOM inputs.
  */
 
 const POPUP_CLASS = "gnumarus-number-popup";
@@ -137,7 +145,21 @@ interface NumberPopup {
 
 const popups = new Map<Element | ShadowRoot, NumberPopup>();
 const styledRoots = new Set<Element | ShadowRoot>();
+const focusRoots = new Set<Element | ShadowRoot>();
 let listenersInstalled = false;
+
+/** Deepest focused element, drilling through open shadow roots. */
+function deepActiveElement(): Element | null {
+  let current: Element | null = document.activeElement;
+  while (current instanceof HTMLElement && current.shadowRoot !== null) {
+    const inner: Element | null = current.shadowRoot.activeElement;
+    if (inner === null) {
+      break;
+    }
+    current = inner;
+  }
+  return current;
+}
 
 function ensurePopupCss(container: Element | ShadowRoot): void {
   if (styledRoots.has(container)) {
@@ -287,7 +309,7 @@ function focusedNumber(path: EventTarget[]): HTMLInputElement | null {
   return first instanceof HTMLInputElement && first.type === "number" ? first : null;
 }
 
-function onFocusIn(event: FocusEvent): void {
+function onFocusIn(event: Event): void {
   const path = typeof event.composedPath === "function" ? event.composedPath() : [];
   const target = focusedNumber(path);
   if (target !== null) {
@@ -315,7 +337,9 @@ function onFocusOut(): void {
   // The next focusin (or a pointer press elsewhere) settles visibility;
   // this only covers focus escaping to nowhere (e.g. removed inputs).
   window.setTimeout(() => {
-    const active = document.activeElement;
+    // document.activeElement retargets to the host when focus sits inside
+    // a shadow tree, so drill down to compare against the real input.
+    const active = deepActiveElement();
     if (active instanceof HTMLInputElement && active.type === "number") {
       return;
     }
@@ -348,11 +372,22 @@ function onPointerDown(event: PointerEvent): void {
   }
 }
 
-function onKeyDown(event: KeyboardEvent): void {
-  if (event.defaultPrevented || event.ctrlKey || event.altKey || event.metaKey) {
+/** Toggle the popup for a focused number input (Enter key). */
+function toggleFor(input: HTMLInputElement): void {
+  const container = containerFor(input);
+  if (container === null) {
     return;
   }
-  if (event.key !== "PageUp" && event.key !== "PageDown") {
+  const popup = popups.get(container);
+  if (popup !== undefined && !popup.box.hidden && popup.input === input) {
+    hidePopup(container);
+    return;
+  }
+  showFor(input);
+}
+
+function onKeyDown(event: KeyboardEvent): void {
+  if (event.defaultPrevented || event.ctrlKey || event.altKey || event.metaKey) {
     return;
   }
   const path = typeof event.composedPath === "function" ? event.composedPath() : [];
@@ -363,6 +398,15 @@ function onKeyDown(event: KeyboardEvent): void {
     target.disabled ||
     target.readOnly
   ) {
+    return;
+  }
+  if (event.key === "Enter") {
+    // Toggle only: whatever Enter already does in this field (apply, merge,
+    // dialog confirm) keeps running — no preventDefault here.
+    toggleFor(target);
+    return;
+  }
+  if (event.key !== "PageUp" && event.key !== "PageDown") {
     return;
   }
   const next = stepNumberValue(
@@ -414,5 +458,13 @@ export function installNumberInputHelpers(root: ShadowRoot): void {
     window.addEventListener("scroll", hideAllPopups, true);
     window.addEventListener("resize", hideAllPopups);
   }
-  void root;
+  if (!focusRoots.has(root)) {
+    // Intra-tree focus moves (Tab between two inputs of one shadow root)
+    // never reach document-level listeners; catch them at the root.
+    // Double handling with the document fallback is harmless: showing and
+    // hiding are idempotent.
+    focusRoots.add(root);
+    root.addEventListener("focusin", onFocusIn, true);
+    root.addEventListener("focusout", onFocusOut, true);
+  }
 }

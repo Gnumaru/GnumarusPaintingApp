@@ -36,6 +36,68 @@ test("focused number input shows a slider synced both ways @recent", async ({ pa
   await expect(slider).toBeHidden();
 });
 
+test("Tab moves the slider to the next number field @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await page.getByRole("button", { name: "File" }).click();
+  await page.getByRole("button", { name: "New Project" }).click();
+  const dialog = page.locator("gnumarus-shell dialog#newDialog");
+  const width = dialog.locator("input#newWidth");
+  await width.click();
+  const slider = page.locator(".gnumarus-number-popup");
+  await expect(slider).toBeVisible();
+  const activeId = (): Promise<string | null> =>
+    page.evaluate(() => {
+      const active = document.querySelector("gnumarus-shell")?.shadowRoot?.activeElement ?? null;
+      return active instanceof HTMLInputElement ? active.id : null;
+    });
+  const popupTop = (): Promise<number> =>
+    page.evaluate(() => {
+      const box = document.querySelector("gnumarus-shell")?.shadowRoot?.querySelector(".gnumarus-number-popup") ?? null;
+      return box?.getBoundingClientRect().top ?? -1;
+    });
+  const inputBottom = (id: string): Promise<number> =>
+    page.evaluate((target: string) => {
+      const input = document.querySelector("gnumarus-shell")?.shadowRoot?.querySelector(`#${target}`) ?? null;
+      return input?.getBoundingClientRect().bottom ?? -1;
+    }, id);
+  await expect.poll(activeId).toBe("newWidth");
+  expect(await popupTop()).toBeCloseTo((await inputBottom("newWidth")) + 4, 0);
+  // Tab focuses the next field and the slider follows it.
+  await page.keyboard.press("Tab");
+  await expect.poll(activeId).toBe("newHeight");
+  await expect(slider).toBeVisible();
+  expect(await popupTop()).toBeCloseTo((await inputBottom("newHeight")) + 4, 0);
+  // Shift+Tab walks back with the slider.
+  await page.keyboard.press("Shift+Tab");
+  await expect.poll(activeId).toBe("newWidth");
+  await expect(slider).toBeVisible();
+  expect(await popupTop()).toBeCloseTo((await inputBottom("newWidth")) + 4, 0);
+});
+
+test("Enter toggles the slider of the focused number input @recent", async ({ page }) => {
+  const input = await openBrushSize(page);
+  const slider = numberPopup(page);
+  await expect(slider).toBeVisible();
+  await page.keyboard.press("Enter");
+  await expect(slider).toBeHidden();
+  // The field keeps focus, so Enter shows the slider again.
+  await expect(input).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(slider).toBeVisible();
+});
+
+test("clicking the slider keeps it open for dragging @recent", async ({ page }) => {
+  const input = await openBrushSize(page);
+  const slider = numberPopup(page);
+  await expect(slider).toBeVisible();
+  // Grabbing the slider moves focus into the popup; it must not collapse.
+  await slider.click();
+  await expect(slider).toBeVisible();
+  await slider.fill("40");
+  await expect(input).toHaveValue("40");
+});
+
 test("PageUp and PageDown step focused numbers by ten @recent", async ({ page }) => {
   const input = await openBrushSize(page);
   await input.fill("1");
