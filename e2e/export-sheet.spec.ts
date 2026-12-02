@@ -163,10 +163,12 @@ test("checked animation data saves the sheet plus a JSON sidecar", async ({ page
     default_frame_time: number;
     texture: { w: number; h: number };
     frames: Record<string, { x: number; y: number; w: number; h: number; ox: number; oy: number; fw: number; fh: number; frame_time: number }>;
+    sheet: string;
     regions: Record<string, { x: number; y: number; w: number; h: number; ox: number; oy: number; fw: number; fh: number; rotated: boolean }>;
     animations: Record<string, { name: string; loop: boolean; pingpong: boolean; reverse: boolean; frames: Array<{ frame: number; secs: number }> }>;
   };
   expect(sidecar.texture).toEqual({ w: 192, h: 64 });
+  expect(sidecar.sheet).toBe("./my-sheet.png");
   expect(sidecar.default_frame_time).toBe(0.25);
   expect(sidecar.frames).toEqual({
     "1": { x: 0, y: 0, w: 64, h: 64, ox: 0, oy: 0, fw: 64, fh: 64, rotated: false, frame_time: 0.25 },
@@ -263,6 +265,7 @@ test("regions scope exports only named regions with a regions section", async ({
     Body: { x: 20, y: 0, w: 20, h: 20, ox: 0, oy: 0, fw: 20, fh: 20, rotated: false },
   });
   expect(sidecar.texture).toEqual({ w: 40, h: 20 });
+  expect(sidecar.sheet).toBe("./region-sheet.png");
 });
 
 test("animations and regions scope mixes frames with region cells", async ({ page }) => {
@@ -291,6 +294,7 @@ test("animations and regions scope mixes frames with region cells", async ({ pag
   expect(Object.keys(sidecar.frames).sort()).toEqual(["1", "2", "3"]);
   expect(Object.keys(sidecar.regions)).toEqual(["Head"]);
   expect(sidecar.texture).toEqual({ w: 256, h: 64 });
+  expect(sidecar.sheet).toBe("./mixed-sheet.png");
   // Grid exports repeat the 64px project box on every frame.
   expect(sidecar.frames["1"]).toMatchObject({ x: 0, y: 0, w: 64, h: 64, ox: 0, oy: 0, fw: 64, fh: 64, rotated: false });
   // Regions ride in padded grid cells like frames do.
@@ -315,6 +319,7 @@ test("dismissing the sheet name prompt cancels without writing", async ({ page }
 type SheetSidecar = {
   default_frame_time: number;
   texture: { w: number; h: number };
+  sheet: string;
   frames: Record<string, { x: number; y: number; w: number; h: number; ox: number; oy: number; fw: number; fh: number; rotated: boolean; frame_time?: number }>;
   regions: Record<string, { x: number; y: number; w: number; h: number; ox: number; oy: number; fw: number; fh: number; rotated: boolean }>;
   animations: Record<string, { name: string; loop?: boolean; pingpong?: boolean; reverse?: boolean; frames: Array<{ frame: number; secs: number }> }>;
@@ -465,6 +470,7 @@ test("individual trim packs each cropped frame with its own offset", async ({ pa
   expect(sidecar.frames["2"]?.h).toBe(1);
   // Much smaller than three full 64px frames, and every entry fits the texture.
   expect(sidecar.texture.w * sidecar.texture.h).toBeLessThan(3 * 64 * 64);
+  expect(sidecar.sheet).toBe("./packed-sheet.png");
   for (const entry of Object.values(sidecar.frames)) {
     expect(entry.x + entry.w).toBeLessThanOrEqual(sidecar.texture.w);
     expect(entry.y + entry.h).toBeLessThanOrEqual(sidecar.texture.h);

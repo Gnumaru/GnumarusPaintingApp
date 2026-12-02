@@ -247,6 +247,11 @@ export interface GnumarusSheetAnimationData {
   default_frame_time: number;
   texture: { w: number; h: number };
   /**
+   * Sheet texture path relative to this JSON file (e.g. `"./walk.png"`
+   * next to `walk.json`), so readers always use the exported texture.
+   */
+  sheet: string;
+  /**
    * 1-based project frame number to rect in texture pixels (`frames`);
    * region name to rect in texture pixels (`regions`). `ox`/`oy` is the
    * crop offset relative to the exported item's top-left corner (0,0 when
@@ -287,6 +292,8 @@ export function buildSheetAnimationData(input: {
   /** Full pre-trim item size (the shared padded size before any trim). */
   fullWidth: number;
   fullHeight: number;
+  /** Sheet texture path relative to the JSON file (e.g. `"./walk.png"`). */
+  sheet: string;
   cells: GnumarusSheetCell[];
   animations: GnumarusSheetAnimationSource[];
   offsets?: Readonly<Record<string, { ox: number; oy: number }>>;
@@ -344,6 +351,7 @@ export function buildSheetAnimationData(input: {
   return {
     default_frame_time: input.defaultFrameTime,
     texture: { w: input.sheetWidth, h: input.sheetHeight },
+    sheet: input.sheet,
     frames,
     regions,
     animations,
@@ -1029,6 +1037,8 @@ export function buildPackedSheetAnimationData(input: {
   /** Full pre-trim item size (the shared padded size before any trim). */
   fullWidth: number;
   fullHeight: number;
+  /** Sheet texture path relative to the JSON file (e.g. `"./walk.png"`). */
+  sheet: string;
   placements: GnumarusSheetPackedPlacement[];
   animations: GnumarusSheetAnimationSource[];
   resolve?: (slot: number) => GnumarusSheetSlotRef;
@@ -1084,6 +1094,7 @@ export function buildPackedSheetAnimationData(input: {
   return {
     default_frame_time: input.defaultFrameTime,
     texture: { w: width, h: height },
+    sheet: input.sheet,
     frames,
     regions,
     animations,

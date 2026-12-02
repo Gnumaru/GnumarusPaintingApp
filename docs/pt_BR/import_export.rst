@@ -33,7 +33,8 @@ animação** (marcado por padrão, oculto em quadros individuais) para
 salvar um JSON auxiliar junto da folha: após informar o nome do
 arquivo (padrão é o nome do projeto) e escolher um diretório, a
 textura da folha e um ``.json`` de mesmo nome com o tamanho da
-textura, o tempo padrão dos quadros do projeto
+textura, o caminho da textura da folha (``sheet``, relativo ao
+arquivo JSON), o tempo padrão dos quadros do projeto
 (``default_frame_time``), os valores ``fw``/``fh`` por quadro com o tamanho
 do item antes do corte (todo deslocamento ``ox``/``oy`` é relativo ao
 canto superior esquerdo dessa caixa, então as margens cortadas podem

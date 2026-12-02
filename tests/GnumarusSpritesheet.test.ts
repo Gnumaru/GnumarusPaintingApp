@@ -214,6 +214,7 @@ describe("GnumarusSpritesheet", () => {
       frameHeight: 16,
       fullWidth: 16,
       fullHeight: 16,
+      sheet: "./test-sheet.png",
       cells: geometry.cells,
       animations: [
         {
@@ -234,6 +235,7 @@ describe("GnumarusSpritesheet", () => {
     expect(data).toEqual({
       default_frame_time: 0.25,
       texture: { w: 48, h: 16 },
+      sheet: "./test-sheet.png",
       frames: {
         "1": { x: 0, y: 0, w: 16, h: 16, ox: 0, oy: 0, fw: 16, fh: 16, rotated: false, frame_time: 0.25 },
         "2": { x: 16, y: 0, w: 16, h: 16, ox: 0, oy: 0, fw: 16, fh: 16, rotated: false, frame_time: 0.5 },
@@ -265,6 +267,7 @@ describe("GnumarusSpritesheet", () => {
       frameHeight: 16,
       fullWidth: 16,
       fullHeight: 16,
+      sheet: "./test-sheet.png",
       cells: [
         { col: 0, row: 0, frame: 0 },
         { col: 1, row: 0, frame: 1 },
@@ -291,6 +294,7 @@ describe("GnumarusSpritesheet", () => {
         frameHeight: 16,
         fullWidth: 16,
         fullHeight: 16,
+        sheet: "./test-sheet.png",
         cells: [],
         animations: [],
         defaultFrameTime: 0.25,
@@ -307,6 +311,7 @@ describe("GnumarusSpritesheet", () => {
       frameHeight: 16,
       fullWidth: 16,
       fullHeight: 16,
+      sheet: "./test-sheet.png",
       cells: geometry.cells,
       animations: [],
       offsets: { "1": { ox: 3, oy: 4 }, "2": { ox: 3, oy: 4 } },
@@ -339,6 +344,7 @@ describe("GnumarusSpritesheet", () => {
         frameHeight: 16,
         fullWidth: 16,
         fullHeight: 16,
+        sheet: "./test-sheet.png",
         cells,
         animations: [],
         defaultFrameTime: 0.25,
@@ -357,6 +363,7 @@ describe("GnumarusSpritesheet", () => {
         frameHeight: 16,
         fullWidth: 16,
         fullHeight: 16,
+        sheet: "./test-sheet.png",
         cells,
         animations: [],
         offsets: { [firstKey]: { ox: 5, oy: 7 } },
@@ -375,6 +382,7 @@ describe("GnumarusSpritesheet", () => {
       sheetHeight: 60,
       fullWidth: 64,
       fullHeight: 64,
+      sheet: "./test-sheet.png",
       placements: [
         { frame: 0, x: 0, y: 0, w: 60, h: 10, ox: 2, oy: 3, rotated: false },
         { frame: 1, x: 0, y: 10, w: 60, h: 10, ox: 4, oy: 5, rotated: true },
@@ -401,6 +409,7 @@ describe("GnumarusSpritesheet", () => {
       frameHeight: 5,
       fullWidth: 16,
       fullHeight: 16,
+      sheet: "./test-sheet.png",
       cells: [
         { col: 0, row: 0, frame: 0 },
         { col: 1, row: 0, frame: 1 },
@@ -420,6 +429,7 @@ describe("GnumarusSpritesheet", () => {
       sheetHeight: 6,
       fullWidth: 16,
       fullHeight: 16,
+      sheet: "./test-sheet.png",
       placements: [{ frame: 0, x: 0, y: 0, w: 10, h: 5, ox: 3, oy: 4, rotated: false }],
       animations: [],
       defaultFrameTime: 0.25,
@@ -433,6 +443,7 @@ describe("GnumarusSpritesheet", () => {
         frameHeight: 16,
         fullWidth: 0,
         fullHeight: 16,
+        sheet: "./test-sheet.png",
         cells: [],
         animations: [],
         defaultFrameTime: 0.25,
@@ -444,6 +455,7 @@ describe("GnumarusSpritesheet", () => {
         sheetHeight: 16,
         fullWidth: 16,
         fullHeight: -2,
+        sheet: "./test-sheet.png",
         placements: [],
         animations: [],
         defaultFrameTime: 0.25,
@@ -483,6 +495,7 @@ describe("GnumarusSpritesheet", () => {
       frameHeight: 16,
       fullWidth: 16,
       fullHeight: 16,
+      sheet: "./test-sheet.png",
       cells: [
         { col: 0, row: 0, frame: 0 },
         { col: 1, row: 0, frame: 1 },
@@ -508,6 +521,7 @@ describe("GnumarusSpritesheet", () => {
       sheetHeight: 32,
       fullWidth: 16,
       fullHeight: 16,
+      sheet: "./test-sheet.png",
       placements: [
         { frame: 0, x: 0, y: 0, w: 10, h: 10, ox: 1, oy: 2, rotated: false },
         { frame: 2, x: 10, y: 0, w: 8, h: 6, ox: 3, oy: 4, rotated: true },
@@ -694,6 +708,7 @@ describe("GnumarusSpritesheetTrim", () => {
       sheetHeight: 98,
       fullWidth: 100,
       fullHeight: 100,
+      sheet: "./test-sheet.png",
       placements: [
         { frame: 0, x: 0, y: 0, w: 98, h: 98, ox: 1, oy: 1, rotated: false },
         { frame: 1, x: 98, y: 0, w: 49, h: 49, ox: 50, oy: 50, rotated: false },
@@ -703,6 +718,7 @@ describe("GnumarusSpritesheetTrim", () => {
       frameTimes: { "2": 1.5 },
     });
     expect(data.texture).toEqual({ w: 147, h: 98 });
+    expect(data.sheet).toBe("./test-sheet.png");
     expect(data.frames["1"]).toMatchObject({ fw: 100, fh: 100 });
     expect(data.frames["2"]).toMatchObject({ fw: 100, fh: 100 });
     expect(data.frames).toEqual({
@@ -716,7 +732,7 @@ describe("GnumarusSpritesheetTrim", () => {
       { frame: 1, secs: 0.5 },
     ]);
     expect(() =>
-      buildPackedSheetAnimationData({ sheetWidth: 0, sheetHeight: 8, fullWidth: 8, fullHeight: 8, placements: [], animations: [], defaultFrameTime: 0.25 }),
+      buildPackedSheetAnimationData({ sheetWidth: 0, sheetHeight: 8, fullWidth: 8, fullHeight: 8, sheet: "./test-sheet.png", placements: [], animations: [], defaultFrameTime: 0.25 }),
     ).toThrow(
       /packed spritesheet size/,
     );
@@ -819,6 +835,7 @@ describe("GnumarusSpritesheetTrim", () => {
       sheetHeight: packing.height,
       fullWidth: 60,
       fullHeight: 60,
+      sheet: "./test-sheet.png",
       placements: packing.placements.map((placement) => ({ ...placement, ox: 7, oy: 9 })),
       animations: [],
       defaultFrameTime: 0.25,
@@ -844,6 +861,7 @@ describe("GnumarusSpritesheetFrameTimes", () => {
       frameHeight: 16,
       fullWidth: 16,
       fullHeight: 16,
+      sheet: "./test-sheet.png",
       cells: [
         { col: 0, row: 0, frame: 0 },
         { col: 1, row: 0, frame: 1 },
@@ -863,6 +881,7 @@ describe("GnumarusSpritesheetFrameTimes", () => {
       sheetHeight: 32,
       fullWidth: 16,
       fullHeight: 16,
+      sheet: "./test-sheet.png",
       placements: [{ frame: 4, x: 0, y: 0, w: 10, h: 10, ox: 0, oy: 0, rotated: false }],
       animations: [],
       defaultFrameTime: 0.5,
@@ -880,13 +899,14 @@ describe("GnumarusSpritesheetFrameTimes", () => {
         frameHeight: 16,
         fullWidth: 16,
         fullHeight: 16,
+        sheet: "./test-sheet.png",
         cells: [],
         animations: [],
         defaultFrameTime: Number.NaN,
       }),
     ).toThrow(/default frame time/);
     expect(() =>
-      buildPackedSheetAnimationData({ sheetWidth: 16, sheetHeight: 16, fullWidth: 16, fullHeight: 16, placements: [], animations: [], defaultFrameTime: Number.POSITIVE_INFINITY }),
+      buildPackedSheetAnimationData({ sheetWidth: 16, sheetHeight: 16, fullWidth: 16, fullHeight: 16, sheet: "./test-sheet.png", placements: [], animations: [], defaultFrameTime: Number.POSITIVE_INFINITY }),
     ).toThrow(/default frame time/);
   });
 });

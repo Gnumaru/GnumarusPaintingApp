@@ -30,7 +30,8 @@ wide packs, down for tall ones). Tick **Visible layers only** (on by default) to
 default, hidden for individual frames) to save a JSON sidecar next to
 the sheet: after a file-name prompt (defaulting to the project name)
 and a directory pick, the sheet texture and a same-named ``.json``
-with the texture size, the project default frame time
+with the texture size, the sheet texture path (``sheet``, relative to
+the JSON file), the project default frame time
 (``default_frame_time``), per-frame ``fw``/``fh`` values with the pre-trim
 item size (every ``ox``/``oy`` offset is relative to that box's
 top-left corner, so trimmed margins can be restored), per-frame rects

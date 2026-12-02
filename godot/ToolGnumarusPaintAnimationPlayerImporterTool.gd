@@ -14,6 +14,7 @@ extends Node
 ##   {
 ##     "default_frame_time": 0.25,
 ##     "texture": { "w": 192, "h": 64 },
+##     "sheet": "./walk-sheet.png",
 ##     "frames": { "1": { "x": 0, "y": 0, "w": 64, "h": 64,
 ##                         "ox": 0, "oy": 0, "fw": 64, "fh": 64,
 ##                         "rotated": false, "frame_time": 0.25 } },
@@ -23,7 +24,10 @@ extends Node
 ##                               "frames": [ { "frame": 1, "secs": 0.25 } ] } }
 ##   }
 ## `fw`/`fh` are the pre-trim item size: every rect's `ox`/`oy` offset is
-## relative to that `fw`/`fh` box's top-left corner. `frame` values inside
+## relative to that `fw`/`fh` box's top-left corner. `sheet` is the sheet
+## texture path relative to the JSON file, so the importer always uses
+## the exported texture (sidecars without it fall back to whatever
+## texture is assigned). `frame` values inside
 ## `animations` are 1-based project frame numbers and
 ## index the `frames` section; `secs` already resolves the
 ## animation > frame > project-default priority. Only `loop` and `pingpong`
@@ -165,6 +169,12 @@ func execute() -> int:
 	if v_sprite.texture == null:
 		_print('sprite texture not assigned. aborting')
 		return ERR_CANT_RESOLVE
+	var v_sheet: Texture2D = _load_sheet_from_json(v_json_data)
+	if v_sheet == null:
+		if v_json_data.has('sheet'):
+			return ERR_FILE_NOT_FOUND
+		v_sheet = v_sprite.texture # legacy sidecar: keep the assigned texture
+	v_sprite.texture = v_sheet
 	m_animator_path = get_path_to(v_animator)
 	m_sprite_path = get_path_to(v_sprite)
 	notify_property_list_changed()
@@ -217,7 +227,7 @@ func execute() -> int:
 			var v_fw: float = float(v_rect_data.get('fw', 0.0))
 			var v_fh: float = float(v_rect_data.get('fh', 0.0))
 			var v_atlas := AtlasTexture.new()
-			v_atlas.atlas = v_sprite.texture
+			v_atlas.atlas = v_sheet
 			v_atlas.region = Rect2(float(v_rect_data.get('x', 0.0)), float(v_rect_data.get('y', 0.0)), v_w, v_h)
 			if v_ox != 0.0 or v_oy != 0.0:
 				if v_fw > 0.0 and v_fh > 0.0 and not bool(v_rect_data.get('rotated', false)):
@@ -268,6 +278,12 @@ func execute_region_import() -> int:
 	if v_sprite.texture == null:
 		_print('sprite texture not assigned. aborting')
 		return ERR_CANT_RESOLVE
+	var v_sheet: Texture2D = _load_sheet_from_json(v_json_data)
+	if v_sheet == null:
+		if v_json_data.has('sheet'):
+			return ERR_FILE_NOT_FOUND
+		v_sheet = v_sprite.texture # legacy sidecar: keep the assigned texture
+	v_sprite.texture = v_sheet
 	m_animator_path = get_path_to(v_animator)
 	m_sprite_path = get_path_to(v_sprite)
 	notify_property_list_changed()
@@ -306,7 +322,7 @@ func execute_region_import() -> int:
 			v_indices.push_back(v_idx)
 		v_animation.loop_mode = Animation.LOOP_LINEAR if v_loops else Animation.LOOP_NONE
 		v_animation.length = v_total_time
-		v_animation.track_insert_key(v_indices[0], 0.0, v_sprite.texture)
+		v_animation.track_insert_key(v_indices[0], 0.0, v_sheet)
 		v_animation.track_insert_key(v_indices[1], 0.0, true)
 		var v_time: float = 0.0
 		for i_key: Dictionary in v_keys:
@@ -575,12 +591,43 @@ func _get_json_data() -> Dictionary:
 	return _get_json_data_for_texture(v_sprite.texture.resource_path)
 
 
+func _sidecar_json_path(p_texture_path: String) -> String:
+	## `::SubResource` suffixes (inline AtlasTextures) are stripped so the
+	## stem lookup works on the outer file.
+	var v_lookup: String = p_texture_path.split('::')[0]
+	var v_dot: int = v_lookup.rfind('.')
+	if v_dot < 0:
+		return ''
+	return v_lookup.substr(0, v_dot) + '.json'
+
+
+func _load_sheet_from_json(p_json_data: Dictionary) -> Texture2D:
+	## Authoritative sheet texture: `<json dir>/<sheet>`. Returns null
+	## when the sidecar predates the sheet field (callers fall back to
+	## the assigned texture) or the file cannot be loaded.
+	var v_rel: String = str(p_json_data.get('sheet', ''))
+	if v_rel == '':
+		return null
+	var v_json_path: String = _sidecar_json_path(str(p_json_data.get('texture_path', '')))
+	if v_json_path == '':
+		return null
+	var v_path: String = v_rel
+	if not v_path.is_absolute_path():
+		if v_path.begins_with('./'):
+			v_path = v_path.trim_prefix('./')
+		v_path = v_json_path.get_base_dir().path_join(v_path)
+	if not FileAccess.file_exists(v_path):
+		_print('sheet texture at %s (from json) not found. aborting' % v_path)
+		return null
+	return load(v_path) as Texture2D
+
+
 func _get_json_data_for_texture(p_texture_path: String) -> Dictionary:
 	if p_texture_path == '':
 		_print('texture path not provided. aborting')
 		return {}
-	var v_json_path: String = p_texture_path.substr(0, p_texture_path.rfind('.')) + '.json'
-	if not FileAccess.file_exists(v_json_path):
+	var v_json_path: String = _sidecar_json_path(p_texture_path)
+	if v_json_path == '' or not FileAccess.file_exists(v_json_path):
 		_print('json file at %s does not exist. aborting' % v_json_path)
 		return {}
 	_print('loading json at %s' % v_json_path)
