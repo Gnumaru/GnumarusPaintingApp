@@ -38,7 +38,11 @@ describe("GnumarusAssistants", () => {
     expect(isAssistantTypeImplemented("infinite-ruler")).toBe(true);
     expect(isAssistantTypeImplemented("concentric-ellipse")).toBe(true);
     expect(isAssistantTypeImplemented("spline")).toBe(true);
-    expect(isAssistantTypeImplemented("perspective")).toBe(false);
+    expect(isAssistantTypeImplemented("perspective")).toBe(true);
+    expect(isAssistantTypeImplemented("two-point")).toBe(true);
+    expect(isAssistantTypeImplemented("perspective-ellipse")).toBe(true);
+    expect(isAssistantTypeImplemented("fisheye-point")).toBe(true);
+    expect(isAssistantTypeImplemented("curvilinear")).toBe(false);
   });
 
   it("requires the ruler handle count", () => {
@@ -356,6 +360,194 @@ describe("GnumarusAssistants", () => {
     );
     expect(withRings?.options).toEqual({ rings: 5 });
     expect(assistantGuidePolylines("concentric-ellipse", withRings?.handles ?? [], withRings?.options ?? {})).toHaveLength(5);
+  });
+
+  it("snaps perspective strokes to the nearer grid family", () => {
+    // Unit square: u along +x, v along +y; stroke starts at the origin.
+    const quad = [
+      { x: 0, y: 0 },
+      { x: 40, y: 0 },
+      { x: 40, y: 40 },
+      { x: 0, y: 40 },
+    ];
+    const begin = { strokeBegin: { x: 0, y: 0 } };
+    // Closer to the u axis than the v axis: follows u.
+    const alongU = projectAssistantPoint("perspective", quad, {}, { x: 30, y: 4 }, begin);
+    expect(alongU).toEqual({ x: 30, y: 0 });
+    // Closer to v: follows v.
+    const alongV = projectAssistantPoint("perspective", quad, {}, { x: 4, y: 30 }, begin);
+    expect(alongV).toEqual({ x: 0, y: 30 });
+    // No stroke origin: the guide cannot orient itself.
+    expect(projectAssistantPoint("perspective", quad, {}, { x: 30, y: 4 })).toBeNull();
+    // Degenerate axis: null.
+    const flat = [
+      { x: 5, y: 5 },
+      { x: 5, y: 5 },
+      { x: 5, y: 5 },
+      { x: 5, y: 5 },
+    ];
+    expect(projectAssistantPoint("perspective", flat, {}, { x: 9, y: 1 }, begin)).toBeNull();
+    expect(defaultAssistantHandles("perspective", { x: 0, y: 0 }, { x: 40, y: 20 })).toEqual([
+      { x: 0, y: 0 },
+      { x: 40, y: 0 },
+      { x: 40, y: 20 },
+      { x: 0, y: 20 },
+    ]);
+    const lines = assistantGuidePolylines("perspective", quad, {});
+    expect(lines).toHaveLength(7);
+    expect(lines?.[0]).toEqual([
+      { x: 0, y: 0 },
+      { x: 40, y: 0 },
+      { x: 40, y: 40 },
+      { x: 0, y: 40 },
+      { x: 0, y: 0 },
+    ]);
+  });
+
+  it("snaps two-point strokes to the nearer ray, honoring the lock", () => {
+    // VP1 left, VP2 below; the stroke starts at the origin.
+    const vps = [
+      { x: -100, y: 0 },
+      { x: 0, y: -100 },
+    ];
+    const begin = { strokeBegin: { x: 0, y: 0 } };
+    // Along +x: the VP1 ray (x axis) wins over the VP2 ray (y axis).
+    const east = projectAssistantPoint("two-point", vps, {}, { x: 10, y: 1 }, begin);
+    expect(east?.x).toBeCloseTo(10, 6);
+    expect(east?.y).toBeCloseTo(0, 6);
+    // Along +y: the VP2 ray wins.
+    const south = projectAssistantPoint("two-point", vps, {}, { x: 1, y: 10 }, begin);
+    expect(south?.x).toBeCloseTo(0, 6);
+    expect(south?.y).toBeCloseTo(10, 6);
+    // A locked VP sticks even when the other rail is nearer (anti-flicker).
+    const locked = projectAssistantPoint("two-point", vps, {}, { x: 1, y: 10 }, { ...begin, rayVp: { x: -100, y: 0 } });
+    expect(locked?.y).toBeCloseTo(0, 6);
+    // No stroke origin: no ray to lock onto.
+    expect(projectAssistantPoint("two-point", vps, {}, { x: 10, y: 1 })).toBeNull();
+    // Both vanishing points on the stroke origin: degenerate.
+    const stacked = [
+      { x: 0, y: 0 },
+      { x: 0, y: 0 },
+    ];
+    expect(projectAssistantPoint("two-point", stacked, {}, { x: 10, y: 1 }, begin)).toBeNull();
+    expect(defaultAssistantHandles("two-point", { x: 1, y: 2 }, { x: 3, y: 4 })).toEqual([
+      { x: 1, y: 2 },
+      { x: 3, y: 4 },
+    ]);
+    const fans = assistantGuidePolylines("two-point", vps, {});
+    expect(fans).toHaveLength(8);
+  });
+
+  it("snaps perspective-ellipse strokes to the mapped curve", () => {
+    // Unit square quad + centered ellipse with half-size radii.
+    const guide = [
+      { x: 0, y: 0 },
+      { x: 40, y: 0 },
+      { x: 40, y: 40 },
+      { x: 0, y: 40 },
+      { x: 20, y: 20 },
+      { x: 30, y: 30 },
+    ];
+    // Rightmost mapped point: uv (0.75, 0.5) -> (30, 20).
+    const right = projectAssistantPoint("perspective-ellipse", guide, {}, { x: 32, y: 20 });
+    expect(right?.x).toBeCloseTo(30, 4);
+    expect(right?.y).toBeCloseTo(20, 4);
+    // Top mapped point: uv (0.5, 0.25) -> (20, 10).
+    const top = projectAssistantPoint("perspective-ellipse", guide, {}, { x: 20, y: 8 });
+    expect(top?.x).toBeCloseTo(20, 4);
+    expect(top?.y).toBeCloseTo(10, 4);
+    // Singular quad (zero area): null.
+    const flat = [
+      { x: 5, y: 5 },
+      { x: 5, y: 5 },
+      { x: 5, y: 5 },
+      { x: 5, y: 5 },
+      { x: 5, y: 5 },
+      { x: 6, y: 6 },
+    ];
+    expect(projectAssistantPoint("perspective-ellipse", flat, {}, { x: 9, y: 1 })).toBeNull();
+    // Zero radii: null.
+    const degenerate = [
+      { x: 0, y: 0 },
+      { x: 40, y: 0 },
+      { x: 40, y: 40 },
+      { x: 0, y: 40 },
+      { x: 20, y: 20 },
+      { x: 20, y: 20 },
+    ];
+    expect(projectAssistantPoint("perspective-ellipse", degenerate, {}, { x: 9, y: 1 })).toBeNull();
+    expect(defaultAssistantHandles("perspective-ellipse", { x: 0, y: 0 }, { x: 40, y: 20 })).toEqual([
+      { x: 0, y: 0 },
+      { x: 40, y: 0 },
+      { x: 40, y: 20 },
+      { x: 0, y: 20 },
+      { x: 20, y: 10 },
+      { x: 30, y: 15 },
+    ]);
+    const drawn = assistantGuidePolylines("perspective-ellipse", guide, {});
+    expect(drawn).toHaveLength(2);
+    expect(drawn?.[0]).toHaveLength(64);
+  });
+
+  it("snaps fisheye strokes to the circle through the stroke origin", () => {
+    const guide = [
+      { x: 0, y: 0 },
+      { x: 30, y: 0 },
+    ];
+    // Stroke starts on the +x axis: the circle has r=10 through it; the
+    // snap is the radial projection (nearest circle point).
+    const begin = { strokeBegin: { x: 10, y: 0 } };
+    const above = projectAssistantPoint("fisheye-point", guide, {}, { x: 10, y: 3 }, begin);
+    expect(above === null).toBe(false);
+    if (above !== null) {
+      // On the circle and strictly nearer than the stroke origin.
+      expect(Math.hypot(above.x, above.y)).toBeCloseTo(10, 6);
+      expect(Math.hypot(above.x - 10, above.y - 3)).toBeLessThan(3);
+    }
+    // A farther stroke origin makes a bigger circle; straight above it,
+    // the snap lands back on the origin (which is on the circle).
+    const farBegin = { strokeBegin: { x: 0, y: 20 } };
+    const far = projectAssistantPoint("fisheye-point", guide, {}, { x: 0, y: 23 }, farBegin);
+    expect(far?.x).toBeCloseTo(0, 6);
+    expect(far?.y).toBeCloseTo(20, 6);
+    // Stroke starting on the center: no circle to snap to.
+    expect(
+      projectAssistantPoint("fisheye-point", guide, {}, { x: 5, y: 5 }, { strokeBegin: { x: 0, y: 0 } }),
+    ).toBeNull();
+    // No stroke origin: null.
+    expect(projectAssistantPoint("fisheye-point", guide, {}, { x: 10, y: 3 })).toBeNull();
+    expect(defaultAssistantHandles("fisheye-point", { x: 1, y: 2 }, { x: 3, y: 4 })).toEqual([
+      { x: 1, y: 2 },
+      { x: 3, y: 4 },
+    ]);
+    const drawn = assistantGuidePolylines("fisheye-point", guide, {});
+    expect(drawn).toHaveLength(9);
+  });
+
+  it("validates the phase 4 handle counts on parse", () => {
+    const parse = (
+      type: string,
+      handles: Array<{ x: number; y: number }>,
+    ): ReturnType<typeof parseAssistant> => parseAssistant({ id: "a1", name: "A1", type, handles });
+    expect(parse("perspective", [{ x: 0, y: 0 }, { x: 1, y: 1 }])).toBeNull();
+    expect(parse("two-point", [{ x: 0, y: 0 }])).toBeNull();
+    // New counts: perspective-ellipse needs 6 (3 is legacy), fisheye needs 2 (1 is legacy).
+    expect(
+      parse("perspective-ellipse", [
+        { x: 0, y: 0 },
+        { x: 1, y: 1 },
+        { x: 2, y: 2 },
+      ]),
+    ).toBeNull();
+    expect(parse("fisheye-point", [{ x: 0, y: 0 }])).toBeNull();
+    expect(
+      parse("perspective", [
+        { x: 0, y: 0 },
+        { x: 1, y: 0 },
+        { x: 1, y: 1 },
+        { x: 0, y: 1 },
+      ]),
+    ).not.toBeNull();
   });
 
   it("hands out free Assistant N names", () => {

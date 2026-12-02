@@ -75,8 +75,12 @@ strokes snap to: ruler (clamped segment), parallel-ruler (infinite
 line), vanishing-point (click to plant, locks strokes to the ray from
 the stroke start), ellipse (nearest curve point), infinite-ruler
 (infinite line with handle ticks, snaps past the segment ends),
-concentric-ellipse (nearest of 3 concentric rings) and spline (nearest
-point on the Catmull-Rom curve through the four drag points). Drag on the canvas
+concentric-ellipse (nearest of 3 concentric rings), spline (nearest
+point on the Catmull-Rom curve through the four drag points),
+perspective (nearest grid family through the stroke start),
+two-point (nearest vanishing-point ray, pinned for the whole stroke),
+perspective-ellipse (mapped curve on a perspective quad) and
+fisheye-point (circle through the stroke start). Drag on the canvas
 to draw the selected guide, drag a
 handle to move it, drag the guide itself to move the whole assistant.
 ``Delete`` removes the selected assistant, ``Esc`` cancels the gesture.

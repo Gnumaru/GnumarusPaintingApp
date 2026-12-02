@@ -167,26 +167,142 @@ test("spline snaps strokes to a dragged curve @recent", async ({ page }) => {
   expect(await readPixel(page, 25, 21)).toEqual({ r: 0, g: 0, b: 0, a: 0 });
 });
 
-test("mixed assistants survive save and reopen @recent", async ({ page }) => {
+test("perspective snaps strokes to the nearer grid family @recent", async ({ page }) => {
   await page.goto("/");
   await page.waitForSelector("gnumarus-shell canvas");
   await loadBlankProject(page, 64);
+  await page.locator('gnumarus-shell [aria-label="Brush options"] select#brushPreset').selectOption("Pixel Hard");
+  await selectTool(page, "Assistants");
+  await selectAssistantKind(page, "perspective");
+  await dragRect(page, 12, 12, 52, 52);
+  expect(await assistantTypes(page)).toEqual(["perspective"]);
+  await page.evaluate(() => {
+    const root = window as unknown as { __gnumarus?: { engine?: { setZoom(zoom: number): void } } };
+    root.__gnumarus?.engine?.setZoom(8);
+  });
+  await runAction(page, "tool-brush");
+  // Slight downward drift: the horizontal family through the stroke start wins.
+  await setBrushColor(page, "#ff0000");
+  await dragRect(page, 30, 20, 38, 21);
+  expect(await readPixel(page, 36, 20)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
+  expect(await readPixel(page, 38, 20)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
+  expect(await readPixel(page, 36, 21)).toEqual({ r: 0, g: 0, b: 0, a: 0 });
+  expect(await readPixel(page, 38, 21)).toEqual({ r: 0, g: 0, b: 0, a: 0 });
+});
+
+test("two-point locks strokes to the chosen ray @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  await page.locator('gnumarus-shell [aria-label="Brush options"] select#brushPreset').selectOption("Pixel Hard");
+  await selectTool(page, "Assistants");
+  await selectAssistantKind(page, "two-point");
+  await dragRect(page, 12, 30, 12, 34);
+  expect(await assistantTypes(page)).toEqual(["two-point"]);
+  await page.evaluate(() => {
+    const root = window as unknown as { __gnumarus?: { engine?: { setZoom(zoom: number): void } } };
+    root.__gnumarus?.engine?.setZoom(8);
+  });
+  await runAction(page, "tool-brush");
+  // Curved stroke: starts along the VP1 rail, bends toward the VP2 side.
+  // The per-stroke lock holds VP1: the end lands on its rail (y≈33)
+  // instead of flicking to the VP2 rail (y≈31).
+  await setBrushColor(page, "#ff0000");
+  // The per-stroke lock holds VP1 instead of jumping rails mid-stroke.
+  const p0 = await layerScreenTarget(page, 40, 32);
+  const p1 = await layerScreenTarget(page, 44, 32.3);
+  const p2 = await layerScreenTarget(page, 48, 31.6);
+  await page.mouse.move(p0.x, p0.y);
+  await page.mouse.down();
+  await page.mouse.move(p1.x, p1.y, { steps: 5 });
+  await page.mouse.move(p2.x, p2.y, { steps: 5 });
+  await page.mouse.up();
+  expect(await readPixel(page, 48, 33)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
+  expect(await readPixel(page, 48, 31)).toEqual({ r: 0, g: 0, b: 0, a: 0 });
+});
+
+test("fisheye snaps strokes to the circle through the stroke start @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  await page.locator('gnumarus-shell [aria-label="Brush options"] select#brushPreset').selectOption("Pixel Hard");
+  await selectTool(page, "Assistants");
+  await selectAssistantKind(page, "fisheye-point");
+  await dragRect(page, 32, 32, 52, 32);
+  expect(await assistantTypes(page)).toEqual(["fisheye-point"]);
+  await page.evaluate(() => {
+    const root = window as unknown as { __gnumarus?: { engine?: { setZoom(zoom: number): void } } };
+    root.__gnumarus?.engine?.setZoom(8);
+  });
+  await runAction(page, "tool-brush");
+  // The circle through the stroke start sits ~1px below this row, so the
+  // stroke drops a row after the begin dabs (which stay behind).
+  await setBrushColor(page, "#ff0000");
+  await dragRect(page, 24, 11, 36, 11);
+  let dropped = 0;
+  for (let x = 26; x <= 36; x += 1) {
+    const pixel = await readPixel(page, x, 10);
+    if (pixel !== null && pixel.r === 255 && pixel.g === 0 && pixel.b === 0 && pixel.a === 255) {
+      dropped += 1;
+    }
+  }
+  expect(dropped).toBeGreaterThanOrEqual(8);
+  for (let x = 26; x <= 36; x += 1) {
+    expect(await readPixel(page, x, 11)).toEqual({ r: 0, g: 0, b: 0, a: 0 });
+  }
+});
+
+test("perspective ellipse snaps strokes to the mapped curve @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  await page.locator('gnumarus-shell [aria-label="Brush options"] select#brushPreset').selectOption("Pixel Hard");
+  await selectTool(page, "Assistants");
+  await selectAssistantKind(page, "perspective-ellipse");
+  await dragRect(page, 12, 12, 50, 52);
+  expect(await assistantTypes(page)).toEqual(["perspective-ellipse"]);
+  await page.evaluate(() => {
+    const root = window as unknown as { __gnumarus?: { engine?: { setZoom(zoom: number): void } } };
+    root.__gnumarus?.engine?.setZoom(8);
+  });
+  await runAction(page, "tool-brush");
+  // Quad corners map UV (0.75, 0.5) to project (9, 0.5): one pixel left
+  // of the dot, so the dab visibly moves.
+  await paintDot(page, "#ff0000", 42, 32);
+  expect(await readPixel(page, 41, 32)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
+  expect(await readPixel(page, 42, 32)).toEqual({ r: 0, g: 0, b: 0, a: 0 });
+});
+
+test("mixed assistants survive save and reopen @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  // Roomy canvas: creation presses must land 10+ screen px from every
+  // existing guide/handle, or the press starts a move instead of a create.
+  await loadBlankProject(page, 128);
   await selectTool(page, "Assistants");
   await selectAssistantKind(page, "ruler");
-  await dragRect(page, 12, 32, 52, 32);
+  await dragRect(page, 8, 16, 56, 16);
   await selectAssistantKind(page, "parallel-ruler");
-  await dragRect(page, 12, 40, 52, 48);
+  await dragRect(page, 8, 32, 56, 40);
   await selectAssistantKind(page, "ellipse");
-  await dragRect(page, 12, 12, 28, 28);
+  await dragRect(page, 8, 48, 24, 64);
   await selectAssistantKind(page, "vanishing-point");
-  const vp = await layerScreenTarget(page, 48, 48);
+  const vp = await layerScreenTarget(page, 112, 112);
   await page.mouse.click(vp.x, vp.y);
   await selectAssistantKind(page, "infinite-ruler");
-  await dragRect(page, 12, 56, 52, 56);
+  await dragRect(page, 8, 98, 56, 98);
   await selectAssistantKind(page, "concentric-ellipse");
-  await dragRect(page, 12, 12, 28, 28);
+  await dragRect(page, 72, 8, 88, 24);
   await selectAssistantKind(page, "spline");
-  await dragRect(page, 36, 12, 52, 28);
+  await dragRect(page, 72, 86, 104, 102);
+  await selectAssistantKind(page, "perspective");
+  await dragRect(page, 8, 76, 40, 108);
+  await selectAssistantKind(page, "two-point");
+  await dragRect(page, 64, 56, 64, 60);
+  await selectAssistantKind(page, "perspective-ellipse");
+  await dragRect(page, 64, 72, 96, 104);
+  await selectAssistantKind(page, "fisheye-point");
+  await dragRect(page, 104, 16, 120, 16);
   expect(await assistantTypes(page)).toEqual([
     "ruler",
     "parallel-ruler",
@@ -195,6 +311,10 @@ test("mixed assistants survive save and reopen @recent", async ({ page }) => {
     "infinite-ruler",
     "concentric-ellipse",
     "spline",
+    "perspective",
+    "two-point",
+    "perspective-ellipse",
+    "fisheye-point",
   ]);
   const project = await stubProjectDirectory(page);
   await page.getByRole("button", { name: "File" }).click();
@@ -211,6 +331,10 @@ test("mixed assistants survive save and reopen @recent", async ({ page }) => {
     "infinite-ruler",
     "concentric-ellipse",
     "spline",
+    "perspective",
+    "two-point",
+    "perspective-ellipse",
+    "fisheye-point",
   ]);
   await page.getByRole("button", { name: "File" }).click();
   await page.getByRole("button", { name: "Open Project", exact: true }).click();
@@ -223,5 +347,9 @@ test("mixed assistants survive save and reopen @recent", async ({ page }) => {
     "infinite-ruler",
     "concentric-ellipse",
     "spline",
+    "perspective",
+    "two-point",
+    "perspective-ellipse",
+    "fisheye-point",
   ]);
 });

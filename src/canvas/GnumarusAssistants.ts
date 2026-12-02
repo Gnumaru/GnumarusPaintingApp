@@ -48,6 +48,10 @@ const IMPLEMENTED_ASSISTANT_TYPES: ReadonlySet<GnumarusAssistantType> = new Set(
   "infinite-ruler",
   "concentric-ellipse",
   "spline",
+  "perspective",
+  "two-point",
+  "perspective-ellipse",
+  "fisheye-point",
 ] as const);
 
 /** True when the type has projectPoint/guideDistance/defaultHandles support. */
@@ -103,12 +107,14 @@ export function assistantHandleCount(type: GnumarusAssistantType): number {
     case "infinite-ruler":
       return 2;
     case "vanishing-point":
-    case "fisheye-point":
       return 1;
+    case "fisheye-point":
+      return 2;
     case "ellipse":
     case "concentric-ellipse":
-    case "perspective-ellipse":
       return 3;
+    case "perspective-ellipse":
+      return 6;
     case "spline":
       return -1; // variable (2+)
     case "perspective":
@@ -229,6 +235,51 @@ export function defaultAssistantHandles(
         x: from.x + ((to.x - from.x) * index) / 3,
         y: from.y + ((to.y - from.y) * index) / 3,
       }));
+    }
+    case "perspective": {
+      // The drag defines the bbox diagonal; corners run TL, TR, BR, BL.
+      const left = Math.min(from.x, to.x);
+      const right = Math.max(from.x, to.x);
+      const top = Math.min(from.y, to.y);
+      const bottom = Math.max(from.y, to.y);
+      return [
+        { x: left, y: top },
+        { x: right, y: top },
+        { x: right, y: bottom },
+        { x: left, y: bottom },
+      ];
+    }
+    case "two-point": {
+      // One vanishing point per drag end.
+      return [
+        { x: from.x, y: from.y },
+        { x: to.x, y: to.y },
+      ];
+    }
+    case "perspective-ellipse": {
+      // Quad corners from the bbox diagonal plus a medium centered ellipse
+      // (center + quarter-size edge, in project space).
+      const left = Math.min(from.x, to.x);
+      const right = Math.max(from.x, to.x);
+      const top = Math.min(from.y, to.y);
+      const bottom = Math.max(from.y, to.y);
+      const cx = (left + right) / 2;
+      const cy = (top + bottom) / 2;
+      return [
+        { x: left, y: top },
+        { x: right, y: top },
+        { x: right, y: bottom },
+        { x: left, y: bottom },
+        { x: cx, y: cy },
+        { x: cx + Math.abs(right - left) / 4, y: cy + Math.abs(bottom - top) / 4 },
+      ];
+    }
+    case "fisheye-point": {
+      // Center plus a rim handle setting the reference circle.
+      return [
+        { x: from.x, y: from.y },
+        { x: to.x, y: to.y },
+      ];
     }
     default:
       return null;
@@ -409,9 +460,92 @@ function nearestSplinePoint(
   return best;
 }
 
-/** Snap context: the stroke origin, in project pixels (vanishing-point needs it). */
+/** Snap context: the stroke origin, in project pixels (direction-locked
+ * guides need it); `rayVp` pins the two-point snap to one vanishing point
+ * for the whole stroke (anti-flicker, chosen by the engine on the first
+ * off-origin dab). */
 export interface GnumarusAssistantSnapContext {
   strokeBegin?: { x: number; y: number };
+  rayVp?: { x: number; y: number };
+}
+
+/** Project `pt` onto the line through `origin` along `dir`; null when degenerate. */
+function projectOnLineThrough(
+  origin: { x: number; y: number },
+  dir: { x: number; y: number },
+  pt: { x: number; y: number },
+): { x: number; y: number } | null {
+  const lengthSquared = dir.x * dir.x + dir.y * dir.y;
+  if (!(lengthSquared > 0)) {
+    return null;
+  }
+  const t = ((pt.x - origin.x) * dir.x + (pt.y - origin.y) * dir.y) / lengthSquared;
+  return { x: origin.x + t * dir.x, y: origin.y + t * dir.y };
+}
+
+/** Quad corners in drag order [TL, TR, BR, BL]; null when malformed. */
+function quadCorners(handles: readonly GnumarusAssistantHandle[]): {
+  c0: { x: number; y: number };
+  c1: { x: number; y: number };
+  c2: { x: number; y: number };
+  c3: { x: number; y: number };
+} | null {
+  if (handles.length !== 4) {
+    return null;
+  }
+  const c0 = handles[0];
+  const c1 = handles[1];
+  const c2 = handles[2];
+  const c3 = handles[3];
+  if (c0 === undefined || c1 === undefined || c2 === undefined || c3 === undefined) {
+    return null;
+  }
+  return { c0, c1, c2, c3 };
+}
+
+/**
+ * Bilinear patch over the quad corners (unit square: c0=(0,0), c1=(1,0),
+ * c2=(1,1), c3=(0,1)).
+ */
+function bilinearPoint(
+  c0: { x: number; y: number },
+  c1: { x: number; y: number },
+  c2: { x: number; y: number },
+  c3: { x: number; y: number },
+  u: number,
+  v: number,
+): { x: number; y: number } {
+  const w0 = (1 - u) * (1 - v);
+  const w1 = u * (1 - v);
+  const w2 = u * v;
+  const w3 = (1 - u) * v;
+  return {
+    x: c0.x * w0 + c1.x * w1 + c2.x * w2 + c3.x * w3,
+    y: c0.y * w0 + c1.y * w1 + c2.y * w2 + c3.y * w3,
+  };
+}
+
+/**
+ * Affine coordinates of a project point in the (c0, u=c1-c0, v=c3-c0) frame;
+ * null when the frame is singular. The frame is affine (not bilinear), so
+ * this is a plain 2x2 inverse — cheap and exact.
+ */
+function affineUv(
+  c0: { x: number; y: number },
+  u: { x: number; y: number },
+  v: { x: number; y: number },
+  pt: { x: number; y: number },
+): { u: number; v: number } | null {
+  const det = u.x * v.y - u.y * v.x;
+  if (!(Math.abs(det) > 0)) {
+    return null;
+  }
+  const dx = pt.x - c0.x;
+  const dy = pt.y - c0.y;
+  return {
+    u: (dx * v.y - dy * v.x) / det,
+    v: (u.x * dy - u.y * dx) / det,
+  };
 }
 
 /**
@@ -545,6 +679,154 @@ export function projectAssistantPoint(
     }
     case "spline": {
       return nearestSplinePoint(handles, pt);
+    }
+    case "perspective": {
+      // Nearest of the two grid families through the stroke origin.
+      const corners = quadCorners(handles);
+      const begin = context.strokeBegin;
+      if (corners === null || begin === undefined) {
+        return null;
+      }
+      const u = { x: corners.c1.x - corners.c0.x, y: corners.c1.y - corners.c0.y };
+      const v = { x: corners.c3.x - corners.c0.x, y: corners.c3.y - corners.c0.y };
+      const alongU = projectOnLineThrough(begin, u, pt);
+      const alongV = projectOnLineThrough(begin, v, pt);
+      if (alongU === null) {
+        return alongV;
+      }
+      if (alongV === null) {
+        return alongU;
+      }
+      const du = Math.hypot(pt.x - alongU.x, pt.y - alongU.y);
+      const dv = Math.hypot(pt.x - alongV.x, pt.y - alongV.y);
+      return du <= dv ? alongU : alongV;
+    }
+    case "two-point": {
+      // Nearest ray through the stroke origin; a locked VP (rayVp) wins
+      // for the whole stroke so painting never jumps rails mid-stroke.
+      if (handles.length !== 2) {
+        return null;
+      }
+      const first = handles[0];
+      const second = handles[1];
+      if (first === undefined || second === undefined) {
+        return null;
+      }
+      const begin = context.strokeBegin;
+      if (begin === undefined) {
+        return null;
+      }
+      const locked = context.rayVp;
+      if (locked !== undefined) {
+        return projectOnLineThrough(begin, { x: locked.x - begin.x, y: locked.y - begin.y }, pt);
+      }
+      const fromFirst = projectOnLineThrough(begin, { x: first.x - begin.x, y: first.y - begin.y }, pt);
+      const fromSecond = projectOnLineThrough(begin, { x: second.x - begin.x, y: second.y - begin.y }, pt);
+      if (fromFirst === null) {
+        return fromSecond;
+      }
+      if (fromSecond === null) {
+        return fromFirst;
+      }
+      const d1 = Math.hypot(pt.x - fromFirst.x, pt.y - fromFirst.y);
+      const d2 = Math.hypot(pt.x - fromSecond.x, pt.y - fromSecond.y);
+      return d1 <= d2 ? fromFirst : fromSecond;
+    }
+    case "perspective-ellipse": {
+      // Ellipse in quad-local UV mapped through the bilinear patch.
+      if (handles.length !== 6) {
+        return null;
+      }
+      const corners = quadCorners(handles.slice(0, 4));
+      const centerP = handles[4];
+      const edgeP = handles[5];
+      if (corners === null || centerP === undefined || edgeP === undefined) {
+        return null;
+      }
+      const u = { x: corners.c1.x - corners.c0.x, y: corners.c1.y - corners.c0.y };
+      const v = { x: corners.c3.x - corners.c0.x, y: corners.c3.y - corners.c0.y };
+      const centerUv = affineUv(corners.c0, u, v, centerP);
+      const edgeUv = affineUv(corners.c0, u, v, edgeP);
+      if (centerUv === null || edgeUv === null) {
+        return null;
+      }
+      const ru = Math.abs(edgeUv.u - centerUv.u);
+      const rv = Math.abs(edgeUv.v - centerUv.v);
+      if (!(ru > 0) || !(rv > 0)) {
+        return null;
+      }
+      // Coarse sweep over the mapped curve, then local angle refinement.
+      let bestAngle = 0;
+      let bestDistance = Number.POSITIVE_INFINITY;
+      let best: { x: number; y: number } | null = null;
+      const samples = 64;
+      for (let index = 0; index < samples; index += 1) {
+        const angle = (index / samples) * Math.PI * 2;
+        const candidate = bilinearPoint(
+          corners.c0,
+          corners.c1,
+          corners.c2,
+          corners.c3,
+          centerUv.u + ru * Math.cos(angle),
+          centerUv.v + rv * Math.sin(angle),
+        );
+        const distance = Math.hypot(pt.x - candidate.x, pt.y - candidate.y);
+        if (distance < bestDistance) {
+          bestDistance = distance;
+          bestAngle = angle;
+          best = candidate;
+        }
+      }
+      if (best === null) {
+        return null;
+      }
+      let step = (Math.PI * 2) / samples;
+      for (let round = 0; round < 3; round += 1) {
+        step /= 4;
+        for (let delta = -4; delta <= 4; delta += 1) {
+          const angle = bestAngle + delta * step;
+          const candidate = bilinearPoint(
+            corners.c0,
+            corners.c1,
+            corners.c2,
+            corners.c3,
+            centerUv.u + ru * Math.cos(angle),
+            centerUv.v + rv * Math.sin(angle),
+          );
+          const distance = Math.hypot(pt.x - candidate.x, pt.y - candidate.y);
+          if (distance < bestDistance) {
+            bestDistance = distance;
+            bestAngle = angle;
+            best = candidate;
+          }
+        }
+      }
+      return best;
+    }
+    case "fisheye-point": {
+      // Circle through the stroke origin: the radius follows the stroke.
+      if (handles.length !== 2) {
+        return null;
+      }
+      const center = handles[0];
+      if (center === undefined) {
+        return null;
+      }
+      const begin = context.strokeBegin;
+      if (begin === undefined) {
+        return null;
+      }
+      const radius = Math.hypot(begin.x - center.x, begin.y - center.y);
+      if (!(radius > 0)) {
+        return null;
+      }
+      const dx = pt.x - center.x;
+      const dy = pt.y - center.y;
+      const length = Math.hypot(dx, dy);
+      if (!(length > 0)) {
+        return null;
+      }
+      return { x: center.x + (dx / length) * radius, y: center.y + (dy / length) * radius };
     }
     default:
       return null;
@@ -729,6 +1011,125 @@ export function assistantGuidePolylines(
         points.push({ x: last.x, y: last.y });
       }
       return points.length >= 2 ? [points] : null;
+    }
+    case "perspective": {
+      const corners = quadCorners(handles);
+      if (corners === null) {
+        return null;
+      }
+      const { c0, c1, c2, c3 } = corners;
+      const lines: Array<Array<{ x: number; y: number }>> = [
+        [c0, c1, c2, c3, c0],
+      ];
+      // Fixed 3+3 interior grid between opposite edges (subdivisions
+      // stay a phase-5 option).
+      for (let index = 1; index <= 3; index += 1) {
+        const t = index / 4;
+        lines.push([
+          { x: c0.x + (c1.x - c0.x) * t, y: c0.y + (c1.y - c0.y) * t },
+          { x: c3.x + (c2.x - c3.x) * t, y: c3.y + (c2.y - c3.y) * t },
+        ]);
+        lines.push([
+          { x: c0.x + (c3.x - c0.x) * t, y: c0.y + (c3.y - c0.y) * t },
+          { x: c1.x + (c2.x - c1.x) * t, y: c1.y + (c2.y - c1.y) * t },
+        ]);
+      }
+      return lines;
+    }
+    case "two-point": {
+      if (handles.length !== 2) {
+        return null;
+      }
+      const first = handles[0];
+      const second = handles[1];
+      if (first === undefined || second === undefined) {
+        return null;
+      }
+      // A fixed fan per vanishing point (density stays a phase-5 option).
+      const far = 1e6;
+      const lines: Array<Array<{ x: number; y: number }>> = [];
+      for (const vp of [first, second]) {
+        for (let index = 0; index < 4; index += 1) {
+          const angle = (index * Math.PI) / 4;
+          const dx = Math.cos(angle);
+          const dy = Math.sin(angle);
+          lines.push([
+            { x: vp.x - dx * far, y: vp.y - dy * far },
+            { x: vp.x + dx * far, y: vp.y + dy * far },
+          ]);
+        }
+      }
+      return lines;
+    }
+    case "perspective-ellipse": {
+      if (handles.length !== 6) {
+        return null;
+      }
+      const corners = quadCorners(handles.slice(0, 4));
+      const centerP = handles[4];
+      const edgeP = handles[5];
+      if (corners === null || centerP === undefined || edgeP === undefined) {
+        return null;
+      }
+      const u = { x: corners.c1.x - corners.c0.x, y: corners.c1.y - corners.c0.y };
+      const v = { x: corners.c3.x - corners.c0.x, y: corners.c3.y - corners.c0.y };
+      const centerUv = affineUv(corners.c0, u, v, centerP);
+      const edgeUv = affineUv(corners.c0, u, v, edgeP);
+      if (centerUv === null || edgeUv === null) {
+        return null;
+      }
+      const ru = Math.abs(edgeUv.u - centerUv.u);
+      const rv = Math.abs(edgeUv.v - centerUv.v);
+      if (!(ru > 0) || !(rv > 0)) {
+        return null;
+      }
+      const curve: Array<{ x: number; y: number }> = [];
+      for (let index = 0; index < 64; index += 1) {
+        const angle = (index / 64) * Math.PI * 2;
+        curve.push(
+          bilinearPoint(
+            corners.c0,
+            corners.c1,
+            corners.c2,
+            corners.c3,
+            centerUv.u + ru * Math.cos(angle),
+            centerUv.v + rv * Math.sin(angle),
+          ),
+        );
+      }
+      const { c0, c1, c2, c3 } = corners;
+      return [curve, [c0, c1, c2, c3, c0]];
+    }
+    case "fisheye-point": {
+      if (handles.length !== 2) {
+        return null;
+      }
+      const center = handles[0];
+      const edge = handles[1];
+      if (center === undefined || edge === undefined) {
+        return null;
+      }
+      const radius = Math.hypot(edge.x - center.x, edge.y - center.y);
+      if (!(radius > 0)) {
+        return null;
+      }
+      const circle: Array<{ x: number; y: number }> = [];
+      for (let index = 0; index < 64; index += 1) {
+        const angle = (index / 64) * Math.PI * 2;
+        circle.push({ x: center.x + radius * Math.cos(angle), y: center.y + radius * Math.sin(angle) });
+      }
+      const far = 1e6;
+      const spokes: Array<Array<{ x: number; y: number }>> = [circle];
+      for (let index = 0; index < 8; index += 1) {
+        const angle = (index * Math.PI) / 8;
+        const dx = Math.cos(angle);
+        const dy = Math.sin(angle);
+        spokes.push([
+          { x: center.x - dx * far, y: center.y - dy * far },
+          { x: center.x + dx * far, y: center.y + dy * far },
+        ]);
+      }
+      return spokes;
     }
     default:
       return null;

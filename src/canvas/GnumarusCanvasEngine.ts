@@ -1192,6 +1192,8 @@ export class GnumarusCanvasEngine {
   private magnetEnabled = true;
   /** Stroke origin in project space, latched on the first snapped dab (vanishing-point lock). */
   private strokeStartProject: { x: number; y: number } | null = null;
+  /** Pinned vanishing point per two-point assistant id (anti-flicker for the stroke). */
+  private assistantRayLock = new Map<string, { x: number; y: number }>();
   private frameNameCounter = 2;
   private contentCounter = 1;
   private textureCounter = 1;
@@ -10788,6 +10790,61 @@ export class GnumarusCanvasEngine {
   }
 
   /**
+   * Per-assistant snap context: the shared stroke origin plus the pinned
+   * vanishing point for two-point guides. The pin is chosen on the first
+   * off-origin dab of the stroke (nearest VP wins) so painting never jumps
+   * rails mid-stroke; cleared with the stroke origin on endStroke.
+   */
+  private snapContextFor(
+    assistant: GnumarusAssistant,
+    point: { x: number; y: number },
+    base: GnumarusAssistantSnapContext,
+  ): GnumarusAssistantSnapContext {
+    if (assistant.type !== "two-point" || base.strokeBegin === undefined || assistant.handles.length !== 2) {
+      return base;
+    }
+    const locked = this.assistantRayLock.get(assistant.id);
+    if (locked !== undefined) {
+      return { ...base, rayVp: { ...locked } };
+    }
+    const begin = base.strokeBegin;
+    if (point.x === begin.x && point.y === begin.y) {
+      return base;
+    }
+    const first = assistant.handles[0];
+    const second = assistant.handles[1];
+    if (first === undefined || second === undefined) {
+      return base;
+    }
+    // Pin the rail the dab is already closest to (projection distance,
+    // not VP distance — a far VP can own the nearest rail).
+    const viaFirst = projectAssistantPoint(assistant.type, assistant.handles, assistant.options, point, {
+      ...base,
+      rayVp: { x: first.x, y: first.y },
+    });
+    const viaSecond = projectAssistantPoint(assistant.type, assistant.handles, assistant.options, point, {
+      ...base,
+      rayVp: { x: second.x, y: second.y },
+    });
+    if (viaFirst === null) {
+      if (viaSecond === null) {
+        return base;
+      }
+      this.assistantRayLock.set(assistant.id, { x: second.x, y: second.y });
+      return { ...base, rayVp: { x: second.x, y: second.y } };
+    }
+    if (viaSecond === null) {
+      this.assistantRayLock.set(assistant.id, { x: first.x, y: first.y });
+      return { ...base, rayVp: { x: first.x, y: first.y } };
+    }
+    const d1 = Math.hypot(viaFirst.x - point.x, viaFirst.y - point.y);
+    const d2 = Math.hypot(viaSecond.x - point.x, viaSecond.y - point.y);
+    const winner = d1 <= d2 ? first : second;
+    this.assistantRayLock.set(assistant.id, { x: winner.x, y: winner.y });
+    return { ...base, rayVp: { x: winner.x, y: winner.y } };
+  }
+
+  /**
    * Snap a container-space point to the nearest guide of the given
    * assistants (screen-space threshold). Null when nothing is close enough.
    * When `screenSpace` is true the point is already in container pixels;
@@ -10805,14 +10862,20 @@ export class GnumarusCanvasEngine {
       return null;
     }
     const threshold = 12 / zoom;
-    const context: GnumarusAssistantSnapContext = strokeBegin === undefined ? {} : { strokeBegin };
+    const base: GnumarusAssistantSnapContext = strokeBegin === undefined ? {} : { strokeBegin };
     let best: { x: number; y: number } | null = null;
     let bestDistance = threshold;
     for (const assistant of list) {
       if (!assistant.visible || !assistant.snapping || !isAssistantTypeImplemented(assistant.type)) {
         continue;
       }
-      const guided = projectAssistantPoint(assistant.type, assistant.handles, assistant.options, point, context);
+      const guided = projectAssistantPoint(
+        assistant.type,
+        assistant.handles,
+        assistant.options,
+        point,
+        this.snapContextFor(assistant, point, base),
+      );
       if (guided === null) {
         continue;
       }
@@ -11425,6 +11488,7 @@ export class GnumarusCanvasEngine {
     this.strokeBase = null;
     this.strokeLayerId = null;
     this.strokeStartProject = null;
+    this.assistantRayLock.clear();
     this.stabilizerPos = null;
     this.stabilizerTarget = null;
     this.stopFollowLoop();
@@ -11823,6 +11887,7 @@ export class GnumarusCanvasEngine {
     this.strokeBase = null;
     this.strokeLayerId = null;
     this.strokeStartProject = null;
+    this.assistantRayLock.clear();
     this.stabilizerPos = null;
     this.stabilizerTarget = null;
     this.stopFollowLoop();
@@ -11929,6 +11994,7 @@ export class GnumarusCanvasEngine {
     this.strokeBase = null;
     this.strokeLayerId = null;
     this.strokeStartProject = null;
+    this.assistantRayLock.clear();
     this.resetSymmetryCenter();
     this.syncImageUniforms();
     this.syncAllLayerRenders();
@@ -20047,6 +20113,7 @@ export class GnumarusCanvasEngine {
       this.strokeLayerId = null;
       this.strokeMask = null;
       this.strokeStartProject = null;
+    this.assistantRayLock.clear();
     }
     this.drawing = false;
     this.panning = false;
