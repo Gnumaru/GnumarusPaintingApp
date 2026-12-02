@@ -234,11 +234,10 @@ describe("GnumarusSpritesheet", () => {
     expect(data).toEqual({
       default_frame_time: 0.25,
       texture: { w: 48, h: 16 },
-      full_frame: { w: 16, h: 16 },
       frames: {
-        "1": { x: 0, y: 0, w: 16, h: 16, ox: 0, oy: 0, rotated: false, frame_time: 0.25 },
-        "2": { x: 16, y: 0, w: 16, h: 16, ox: 0, oy: 0, rotated: false, frame_time: 0.5 },
-        "3": { x: 32, y: 0, w: 16, h: 16, ox: 0, oy: 0, rotated: false, frame_time: 0.25 },
+        "1": { x: 0, y: 0, w: 16, h: 16, ox: 0, oy: 0, fw: 16, fh: 16, rotated: false, frame_time: 0.25 },
+        "2": { x: 16, y: 0, w: 16, h: 16, ox: 0, oy: 0, fw: 16, fh: 16, rotated: false, frame_time: 0.5 },
+        "3": { x: 32, y: 0, w: 16, h: 16, ox: 0, oy: 0, fw: 16, fh: 16, rotated: false, frame_time: 0.25 },
       },
       regions: {},
       animations: {
@@ -275,8 +274,8 @@ describe("GnumarusSpritesheet", () => {
       defaultFrameTime: 0.25,
     });
     expect(data.frames).toEqual({
-      "1": { x: 0, y: 0, w: 16, h: 16, ox: 0, oy: 0, rotated: false, frame_time: 0.25 },
-      "2": { x: 16, y: 0, w: 16, h: 16, ox: 0, oy: 0, rotated: false, frame_time: 0.25 },
+      "1": { x: 0, y: 0, w: 16, h: 16, ox: 0, oy: 0, fw: 16, fh: 16, rotated: false, frame_time: 0.25 },
+      "2": { x: 16, y: 0, w: 16, h: 16, ox: 0, oy: 0, fw: 16, fh: 16, rotated: false, frame_time: 0.25 },
     });
     expect(data.regions).toEqual({});
     expect(data.animations).toEqual({});
@@ -315,8 +314,8 @@ describe("GnumarusSpritesheet", () => {
       frameTimes: { "1": 0.75 },
     });
     expect(data.frames).toEqual({
-      "1": { x: 0, y: 0, w: 16, h: 16, ox: 3, oy: 4, rotated: false, frame_time: 0.75 },
-      "2": { x: 16, y: 0, w: 16, h: 16, ox: 3, oy: 4, rotated: false, frame_time: 0.2 },
+      "1": { x: 0, y: 0, w: 16, h: 16, ox: 3, oy: 4, fw: 16, fh: 16, rotated: false, frame_time: 0.75 },
+      "2": { x: 16, y: 0, w: 16, h: 16, ox: 3, oy: 4, fw: 16, fh: 16, rotated: false, frame_time: 0.2 },
     });
     expect(data.default_frame_time).toBe(0.2);
   });
@@ -347,7 +346,7 @@ describe("GnumarusSpritesheet", () => {
       expect(Object.keys(plain.frames).length).toBeGreaterThan(0);
       expect(plain.default_frame_time).toBe(0.25);
       for (const entry of Object.values(plain.frames)) {
-        expect(entry).toEqual({ x: entry.x, y: entry.y, w: entry.w, h: entry.h, ox: 0, oy: 0, rotated: false, frame_time: 0.25 });
+        expect(entry).toEqual({ x: entry.x, y: entry.y, w: entry.w, h: entry.h, ox: 0, oy: 0, fw: 16, fh: 16, rotated: false, frame_time: 0.25 });
       }
       // Partial offsets: listed frames keep theirs, the rest default to zero.
       const firstKey = String((cells[0]?.frame ?? 0) + 1);
@@ -384,11 +383,12 @@ describe("GnumarusSpritesheet", () => {
       defaultFrameTime: 0.25,
     });
     expect(packed.frames).toEqual({
-      "1": { x: 0, y: 0, w: 60, h: 10, ox: 2, oy: 3, rotated: false, frame_time: 0.25 },
-      "2": { x: 0, y: 10, w: 60, h: 10, ox: 4, oy: 5, rotated: true, frame_time: 0.25 },
+      "1": { x: 0, y: 0, w: 60, h: 10, ox: 2, oy: 3, fw: 64, fh: 64, rotated: false, frame_time: 0.25 },
+      "2": { x: 0, y: 10, w: 60, h: 10, ox: 4, oy: 5, fw: 64, fh: 64, rotated: true, frame_time: 0.25 },
     });
     expect(packed.default_frame_time).toBe(0.25);
-    expect(packed.full_frame).toEqual({ w: 64, h: 64 });
+    expect(packed.frames["1"]).toMatchObject({ fw: 64, fh: 64 });
+    expect(packed.frames["2"]).toMatchObject({ fw: 64, fh: 64 });
     expect(packed.regions).toEqual({});
   });
 
@@ -409,10 +409,10 @@ describe("GnumarusSpritesheet", () => {
       offsets: { "1": { ox: 3, oy: 4 }, "2": { ox: 3, oy: 4 } },
       defaultFrameTime: 0.25,
     });
-    expect(trimmed.full_frame).toEqual({ w: 16, h: 16 });
-    expect(trimmed.frames["1"]).toMatchObject({ w: 10, h: 5, ox: 3, oy: 4 });
+    expect(trimmed.frames["1"]).toMatchObject({ w: 10, h: 5, ox: 3, oy: 4, fw: 16, fh: 16 });
     // Margin math restores the full box on every side: 3 + 10 + 3 == 16.
-    const entry = trimmed.frames["1"] as { w: number; h: number; ox: number; oy: number };
+    const entry = trimmed.frames["1"] as { w: number; h: number; ox: number; oy: number; fw: number; fh: number };
+    expect({ fw: entry.fw, fh: entry.fh }).toEqual({ fw: 16, fh: 16 });
     expect(entry.ox + entry.w).toBeLessThanOrEqual(16);
     expect(entry.oy + entry.h).toBeLessThanOrEqual(16);
     const packed = buildPackedSheetAnimationData({
@@ -424,8 +424,7 @@ describe("GnumarusSpritesheet", () => {
       animations: [],
       defaultFrameTime: 0.25,
     });
-    expect(packed.full_frame).toEqual({ w: 16, h: 16 });
-    expect(packed.frames["1"]).toMatchObject({ w: 10, h: 5, ox: 3, oy: 4 });
+    expect(packed.frames["1"]).toMatchObject({ w: 10, h: 5, ox: 3, oy: 4, fw: 16, fh: 16 });
     expect(() =>
       buildSheetAnimationData({
         sheetWidth: 16,
@@ -496,13 +495,13 @@ describe("GnumarusSpritesheet", () => {
       defaultFrameTime: 0.5,
     });
     expect(data.frames).toEqual({
-      "1": { x: 0, y: 0, w: 16, h: 16, ox: 0, oy: 0, rotated: false, frame_time: 0.5 },
-      "2": { x: 16, y: 0, w: 16, h: 16, ox: 0, oy: 0, rotated: false, frame_time: 0.5 },
+      "1": { x: 0, y: 0, w: 16, h: 16, ox: 0, oy: 0, fw: 16, fh: 16, rotated: false, frame_time: 0.5 },
+      "2": { x: 16, y: 0, w: 16, h: 16, ox: 0, oy: 0, fw: 16, fh: 16, rotated: false, frame_time: 0.5 },
     });
     expect(data.default_frame_time).toBe(0.5);
     expect(data.regions).toEqual({
-      Head: { x: 48, y: 0, w: 16, h: 16, ox: 0, oy: 0, rotated: false },
-      Body: { x: 0, y: 16, w: 16, h: 16, ox: 0, oy: 0, rotated: false },
+      Head: { x: 48, y: 0, w: 16, h: 16, ox: 0, oy: 0, fw: 16, fh: 16, rotated: false },
+      Body: { x: 0, y: 16, w: 16, h: 16, ox: 0, oy: 0, fw: 16, fh: 16, rotated: false },
     });
     const packed = buildPackedSheetAnimationData({
       sheetWidth: 32,
@@ -518,11 +517,11 @@ describe("GnumarusSpritesheet", () => {
       defaultFrameTime: 0.5,
     });
     expect(packed.frames).toEqual({
-      "1": { x: 0, y: 0, w: 10, h: 10, ox: 1, oy: 2, rotated: false, frame_time: 0.5 },
+      "1": { x: 0, y: 0, w: 10, h: 10, ox: 1, oy: 2, fw: 16, fh: 16, rotated: false, frame_time: 0.5 },
     });
     expect(packed.default_frame_time).toBe(0.5);
     expect(packed.regions).toEqual({
-      Head: { x: 10, y: 0, w: 8, h: 6, ox: 3, oy: 4, rotated: true },
+      Head: { x: 10, y: 0, w: 8, h: 6, ox: 3, oy: 4, fw: 16, fh: 16, rotated: true },
     });
   });
 });
@@ -704,10 +703,11 @@ describe("GnumarusSpritesheetTrim", () => {
       frameTimes: { "2": 1.5 },
     });
     expect(data.texture).toEqual({ w: 147, h: 98 });
-    expect(data.full_frame).toEqual({ w: 100, h: 100 });
+    expect(data.frames["1"]).toMatchObject({ fw: 100, fh: 100 });
+    expect(data.frames["2"]).toMatchObject({ fw: 100, fh: 100 });
     expect(data.frames).toEqual({
-      "1": { x: 0, y: 0, w: 98, h: 98, ox: 1, oy: 1, rotated: false, frame_time: 0.25 },
-      "2": { x: 98, y: 0, w: 49, h: 49, ox: 50, oy: 50, rotated: false, frame_time: 1.5 },
+      "1": { x: 0, y: 0, w: 98, h: 98, ox: 1, oy: 1, fw: 100, fh: 100, rotated: false, frame_time: 0.25 },
+      "2": { x: 98, y: 0, w: 49, h: 49, ox: 50, oy: 50, fw: 100, fh: 100, rotated: false, frame_time: 1.5 },
     });
     expect(data.default_frame_time).toBe(0.25);
     expect(data.animations.spin).toMatchObject({ name: "spin", loop: true, pingpong: false, reverse: false });
@@ -830,7 +830,8 @@ describe("GnumarusSpritesheetTrim", () => {
       expect(entry.frame_time).toBe(0.25);
     }
     expect(data.default_frame_time).toBe(0.25);
-    expect(data.full_frame).toEqual({ w: 60, h: 60 });
+    expect(data.frames["1"]).toMatchObject({ fw: 60, fh: 60 });
+    expect(data.frames["2"]).toMatchObject({ fw: 60, fh: 60 });
   });
 });
 

@@ -162,16 +162,16 @@ test("checked animation data saves the sheet plus a JSON sidecar", async ({ page
   const sidecar = JSON.parse(new TextDecoder().decode(new Uint8Array(written["my-sheet.json"] ?? []))) as {
     default_frame_time: number;
     texture: { w: number; h: number };
-    frames: Record<string, { x: number; y: number; w: number; h: number; ox: number; oy: number; frame_time: number }>;
-    regions: Record<string, { x: number; y: number; w: number; h: number; ox: number; oy: number; rotated: boolean }>;
+    frames: Record<string, { x: number; y: number; w: number; h: number; ox: number; oy: number; fw: number; fh: number; frame_time: number }>;
+    regions: Record<string, { x: number; y: number; w: number; h: number; ox: number; oy: number; fw: number; fh: number; rotated: boolean }>;
     animations: Record<string, { name: string; loop: boolean; pingpong: boolean; reverse: boolean; frames: Array<{ frame: number; secs: number }> }>;
   };
   expect(sidecar.texture).toEqual({ w: 192, h: 64 });
   expect(sidecar.default_frame_time).toBe(0.25);
   expect(sidecar.frames).toEqual({
-    "1": { x: 0, y: 0, w: 64, h: 64, ox: 0, oy: 0, rotated: false, frame_time: 0.25 },
-    "2": { x: 64, y: 0, w: 64, h: 64, ox: 0, oy: 0, rotated: false, frame_time: 0.5 },
-    "3": { x: 128, y: 0, w: 64, h: 64, ox: 0, oy: 0, rotated: false, frame_time: 0.25 },
+    "1": { x: 0, y: 0, w: 64, h: 64, ox: 0, oy: 0, fw: 64, fh: 64, rotated: false, frame_time: 0.25 },
+    "2": { x: 64, y: 0, w: 64, h: 64, ox: 0, oy: 0, fw: 64, fh: 64, rotated: false, frame_time: 0.5 },
+    "3": { x: 128, y: 0, w: 64, h: 64, ox: 0, oy: 0, fw: 64, fh: 64, rotated: false, frame_time: 0.25 },
   });
   expect(sidecar.regions).toEqual({});
   expect(sidecar.animations.walk).toEqual({
@@ -259,8 +259,8 @@ test("regions scope exports only named regions with a regions section", async ({
   expect(sidecar.frames).toEqual({});
   expect(sidecar.animations).toEqual({});
   expect(sidecar.regions).toEqual({
-    Head: { x: 0, y: 0, w: 20, h: 20, ox: 0, oy: 0, rotated: false },
-    Body: { x: 20, y: 0, w: 20, h: 20, ox: 0, oy: 0, rotated: false },
+    Head: { x: 0, y: 0, w: 20, h: 20, ox: 0, oy: 0, fw: 20, fh: 20, rotated: false },
+    Body: { x: 20, y: 0, w: 20, h: 20, ox: 0, oy: 0, fw: 20, fh: 20, rotated: false },
   });
   expect(sidecar.texture).toEqual({ w: 40, h: 20 });
 });
@@ -291,9 +291,8 @@ test("animations and regions scope mixes frames with region cells", async ({ pag
   expect(Object.keys(sidecar.frames).sort()).toEqual(["1", "2", "3"]);
   expect(Object.keys(sidecar.regions)).toEqual(["Head"]);
   expect(sidecar.texture).toEqual({ w: 256, h: 64 });
-  // Grid exports share the 64px project box as the full frame size.
-  expect(sidecar.full_frame).toEqual({ w: 64, h: 64 });
-  expect(sidecar.frames["1"]).toMatchObject({ x: 0, y: 0, w: 64, h: 64, ox: 0, oy: 0, rotated: false });
+  // Grid exports repeat the 64px project box on every frame.
+  expect(sidecar.frames["1"]).toMatchObject({ x: 0, y: 0, w: 64, h: 64, ox: 0, oy: 0, fw: 64, fh: 64, rotated: false });
   // Regions ride in padded grid cells like frames do.
   expect(sidecar.regions["Head"]).toMatchObject({ x: 192, y: 0, w: 64, h: 64, ox: 0, oy: 0, rotated: false });
   expect(sidecar.animations.walk?.frames).toHaveLength(3);
@@ -316,9 +315,8 @@ test("dismissing the sheet name prompt cancels without writing", async ({ page }
 type SheetSidecar = {
   default_frame_time: number;
   texture: { w: number; h: number };
-  full_frame: { w: number; h: number };
-  frames: Record<string, { x: number; y: number; w: number; h: number; ox: number; oy: number; rotated: boolean; frame_time?: number }>;
-  regions: Record<string, { x: number; y: number; w: number; h: number; ox: number; oy: number; rotated: boolean }>;
+  frames: Record<string, { x: number; y: number; w: number; h: number; ox: number; oy: number; fw: number; fh: number; rotated: boolean; frame_time?: number }>;
+  regions: Record<string, { x: number; y: number; w: number; h: number; ox: number; oy: number; fw: number; fh: number; rotated: boolean }>;
   animations: Record<string, { name: string; loop?: boolean; pingpong?: boolean; reverse?: boolean; frames: Array<{ frame: number; secs: number }> }>;
 };
 
@@ -447,9 +445,11 @@ test("individual trim packs each cropped frame with its own offset", async ({ pa
   const written = await project.writtenBlobs();
   expect(Object.keys(written).sort()).toEqual(["packed-sheet.json", "packed-sheet.png"]);
   const sidecar = parseSidecar(written, "packed-sheet");
-  // The packed sidecar carries the pre-trim 64px frame box so importers
-  // can restore the trimmed margins of every crop.
-  expect(sidecar.full_frame).toEqual({ w: 64, h: 64 });
+  // Every packed crop carries its pre-trim 64px frame box so importers
+  // can restore the trimmed margins.
+  for (const key of ["1", "2", "3"]) {
+    expect(sidecar.frames[key]).toMatchObject({ fw: 64, fh: 64 });
+  }
   // All three frames are listed, each with its own crop offset.
   expect(Object.keys(sidecar.frames).sort()).toEqual(["1", "2", "3"]);
   for (const key of ["1", "2", "3"]) {

@@ -9,17 +9,16 @@ extends Node
 ##   {
 ##     "default_frame_time": 0.25,
 ##     "texture": { "w": 192, "h": 64 },
-##     "full_frame": { "w": 64, "h": 64 },
 ##     "frames": { "1": { "x": 0, "y": 0, "w": 64, "h": 64,
-##                         "ox": 0, "oy": 0, "rotated": false,
-##                         "frame_time": 0.25 } },
+##                         "ox": 0, "oy": 0, "fw": 64, "fh": 64,
+##                         "rotated": false, "frame_time": 0.25 } },
 ##     "regions": { "Head": { ...same shape, no frame_time... } },
 ##     "animations": { "walk": { "name": "walk", "loop": true,
 ##                               "pingpong": false, "reverse": false,
 ##                               "frames": [ { "frame": 1, "secs": 0.25 } ] } }
 ##   }
-## `full_frame` is the pre-trim item size: every rect's `ox`/`oy` offset is
-## relative to that box's top-left corner. `frame` values inside
+## `fw`/`fh` are the pre-trim item size: every rect's `ox`/`oy` offset is
+## relative to that `fw`/`fh` box's top-left corner. `frame` values inside
 ## `animations` are 1-based project frame numbers and
 ## index the `frames` section; `secs` already resolves the
 ## animation > frame > project-default priority. Only `loop` and `pingpong`
@@ -32,14 +31,14 @@ extends Node
 ## discrete AtlasTexture keys (region = frame rect), key times accumulated
 ## from `secs` (single-frame animations get 0.1 s so keys stay visible).
 ## Trimmed frames keep their full size and anchor: when `ox`/`oy` are
-## non-zero and `full_frame` is present, the key's AtlasTexture gets
-## `margin = Rect2(ox, oy, full_w - ox - w, full_h - oy - h)` so every
+## non-zero and the rect carries `fw`/`fh`, the key's AtlasTexture gets
+## `margin = Rect2(ox, oy, fw - ox - w, fh - oy - h)` so every
 ## frame draws centered on the same box instead of jumping. Sidecars
-## written before `full_frame` existed (or frames rotated in the sheet)
+## written before `fw`/`fh` existed (or frames rotated in the sheet)
 ## still import with the crop rect as-is, warned per frame.
 ## Limitations: rotated frames have no AtlasTexture equivalent (imported
 ## unrotated with a warning — re-export without rotation to fix); frames
-## with a crop offset but no `full_frame` in the sidecar also import with
+## with a crop offset but no `fw`/`fh` in the sidecar also import with
 ## the crop rect as-is (re-export to get margins).
 
 @export_tool_button('generate anim names enum') var m_tool_get_anim_names_from_json: Callable = tool_get_anim_names_from_json
@@ -126,10 +125,6 @@ func execute() -> int:
 	var v_animations: Dictionary = v_json_data['animations']
 	var v_frames: Dictionary = v_json_data['frames']
 	var v_default_secs: float = float(v_json_data.get('default_frame_time', 0.25))
-	## Pre-trim item size for margin compensation (missing in older sidecars).
-	var v_full: Dictionary = v_json_data.get('full_frame', {})
-	var v_full_w: float = float(v_full.get('w', 0.0))
-	var v_full_h: float = float(v_full.get('h', 0.0))
 	if v_sprite.texture == null:
 		_print('sprite texture not assigned. aborting')
 		return ERR_CANT_RESOLVE
@@ -208,12 +203,14 @@ func execute() -> int:
 			var v_oy: float = float(v_rect_data.get('oy', 0.0))
 			var v_w: float = float(v_rect_data.get('w', 0.0))
 			var v_h: float = float(v_rect_data.get('h', 0.0))
+			var v_fw: float = float(v_rect_data.get('fw', 0.0))
+			var v_fh: float = float(v_rect_data.get('fh', 0.0))
 			var v_atlas := AtlasTexture.new()
 			v_atlas.atlas = v_sprite.texture
 			v_atlas.region = Rect2(float(v_rect_data.get('x', 0.0)), float(v_rect_data.get('y', 0.0)), v_w, v_h)
 			if v_ox != 0.0 or v_oy != 0.0:
-				if v_full_w > 0.0 and v_full_h > 0.0 and not bool(v_rect_data.get('rotated', false)):
-					v_atlas.margin = Rect2(v_ox, v_oy, maxf(0.0, v_full_w - v_ox - v_w), maxf(0.0, v_full_h - v_oy - v_h))
+				if v_fw > 0.0 and v_fh > 0.0 and not bool(v_rect_data.get('rotated', false)):
+					v_atlas.margin = Rect2(v_ox, v_oy, maxf(0.0, v_fw - v_ox - v_w), maxf(0.0, v_fh - v_oy - v_h))
 				else:
 					push_warning('anim "%s": frame %s has a crop offset (ox=%s, oy=%s) with no full-frame size in the sidecar; key uses the crop rect as-is' % [v_name, v_frame_no, v_rect_data.get('ox'), v_rect_data.get('oy')])
 			v_animation.track_insert_key(v_track_idx, v_time, v_atlas)

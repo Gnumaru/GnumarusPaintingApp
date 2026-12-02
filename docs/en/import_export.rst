@@ -31,7 +31,7 @@ default, hidden for individual frames) to save a JSON sidecar next to
 the sheet: after a file-name prompt (defaulting to the project name)
 and a directory pick, the sheet texture and a same-named ``.json``
 with the texture size, the project default frame time
-(``default_frame_time``), a root ``full_frame`` entry with the pre-trim
+(``default_frame_time``), per-frame ``fw``/``fh`` values with the pre-trim
 item size (every ``ox``/``oy`` offset is relative to that box's
 top-left corner, so trimmed margins can be restored), per-frame rects
 (including the ``ox``/``oy``
@@ -65,9 +65,9 @@ A Godot 4 importer tool script
 property, key times from ``secs``, with prefix/postfix renaming,
 optional loop, autoplay, cleanup and animation-name enum generation.
 Trimmed frames keep their anchor: when ``ox``/``oy`` are non-zero the
-importer sets the key's ``AtlasTexture`` margin from the root
-``full_frame`` size, so every frame draws centered on the same box
-instead of jumping (sidecars without ``full_frame`` import the crop
+importer sets the key's ``AtlasTexture`` margin from the frame's
+``fw``/``fh`` size, so every frame draws centered on the same box
+instead of jumping (frames without ``fw``/``fh`` import the crop
 rect as-is, with a warning per frame).
 Fit-all-textures and crop-all-cells batch jobs
 normalize the project first; reload-all-textures restores files edited

@@ -226,6 +226,13 @@ export interface GnumarusSheetFrameData {
   /** Crop offset relative to the exported item's top-left corner. */
   ox: number;
   oy: number;
+  /**
+   * Full pre-trim item size in texture pixels: the `ox`/`oy` offset is
+   * relative to this `fw`/`fh` box's top-left corner, so readers can
+   * restore the trimmed margins (`full - offset - size` on each side).
+   */
+  fw: number;
+  fh: number;
   /** True when the crop was rotated 90 degrees clockwise into the texture. */
   rotated: boolean;
   /**
@@ -240,20 +247,13 @@ export interface GnumarusSheetAnimationData {
   default_frame_time: number;
   texture: { w: number; h: number };
   /**
-   * Full pre-trim item size in texture pixels: every frame/region rect's
-   * `ox`/`oy` offset is relative to this box's top-left corner, so readers
-   * can restore the trimmed margins (`full - offset - size` on each side).
-   * Grid layouts share one padded size; packed layouts use the same shared
-   * padded size for every slot.
-   */
-  full_frame: { w: number; h: number };
-  /**
    * 1-based project frame number to rect in texture pixels (`frames`);
    * region name to rect in texture pixels (`regions`). `ox`/`oy` is the
    * crop offset relative to the exported item's top-left corner (0,0 when
    * no trim was applied); `rotated` marks 90-degree-clockwise crops that
    * the reader must turn back counter-clockwise. `w`/`h` are the texture
-   * (post-rotation) dimensions.
+   * (post-rotation) dimensions; `fw`/`fh` are the full pre-trim item
+   * dimensions that `ox`/`oy` are relative to.
    */
   frames: Record<string, GnumarusSheetFrameData>;
   regions: Record<string, GnumarusSheetFrameData>;
@@ -322,6 +322,8 @@ export function buildSheetAnimationData(input: {
         h: fh,
         ox: offset?.ox ?? 0,
         oy: offset?.oy ?? 0,
+        fw: fullW,
+        fh: fullH,
         rotated: false,
       };
       if (ref.section === "frames") {
@@ -342,7 +344,6 @@ export function buildSheetAnimationData(input: {
   return {
     default_frame_time: input.defaultFrameTime,
     texture: { w: input.sheetWidth, h: input.sheetHeight },
-    full_frame: { w: fullW, h: fullH },
     frames,
     regions,
     animations,
@@ -1061,6 +1062,8 @@ export function buildPackedSheetAnimationData(input: {
         h: placement.h,
         ox: placement.ox,
         oy: placement.oy,
+        fw: fullW,
+        fh: fullH,
         rotated: placement.rotated,
       };
       if (ref.section === "frames") {
@@ -1081,7 +1084,6 @@ export function buildPackedSheetAnimationData(input: {
   return {
     default_frame_time: input.defaultFrameTime,
     texture: { w: width, h: height },
-    full_frame: { w: fullW, h: fullH },
     frames,
     regions,
     animations,
