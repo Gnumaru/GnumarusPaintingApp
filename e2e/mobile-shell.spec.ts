@@ -283,6 +283,38 @@ test("mobile layers strip adds, selects, hides and deletes layers @recent", asyn
   await expect(menu.locator('[data-testid="mobile-layer-delete"]')).toBeDisabled();
 });
 
+test("mobile play button plays and stops all frames @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector('gnumarus-shell [data-testid="mobile-shell"]');
+  const play = page.locator('gnumarus-shell [data-testid="mobile-play"]');
+  await expect(play).toBeVisible();
+  await expect(play).toHaveText("▶");
+  // Two frames are needed to observe advancement: add one via the strip.
+  await page.locator('gnumarus-shell [data-testid="mobile-frames"]').click();
+  const strip = page.locator('gnumarus-shell [data-testid="mobile-layers-sheet"]');
+  await strip.locator('[data-testid="mobile-add-frame"]').click();
+  await expect(strip.locator('[data-testid="mobile-frame-chip"]')).toHaveCount(2);
+  const frameOf = (): Promise<number> =>
+    page.evaluate(
+      () => (window as unknown as { __gnumarus?: { engine?: { getCurrentFrame(): number } } }).__gnumarus?.engine?.getCurrentFrame() ?? -1,
+    );
+  await strip.locator('[data-testid="mobile-frame-chip"]').nth(0).click();
+  expect(await frameOf()).toBe(0);
+  await play.click();
+  await expect(play).toHaveText("■");
+  // Frames advance on their own (default 250ms per frame).
+  await expect.poll(frameOf, { timeout: 5000 }).not.toBe(0);
+  // Stop: four samples 150ms apart must all agree (a 250ms tick cannot
+  // hide inside a 450ms window, so any drift would show).
+  await play.click();
+  await expect(play).toHaveText("▶");
+  const frozen = await frameOf();
+  for (let sample = 0; sample < 3; sample += 1) {
+    await page.waitForTimeout(150);
+    expect(await frameOf()).toBe(frozen);
+  }
+});
+
 test("mobile frames strip adds, selects and deletes frames @recent", async ({ page }) => {
   await page.goto("/");
   await page.waitForSelector('gnumarus-shell [data-testid="mobile-shell"]');

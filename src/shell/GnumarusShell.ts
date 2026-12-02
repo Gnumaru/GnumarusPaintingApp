@@ -3921,6 +3921,18 @@ export class GnumarusShell extends LitElement {
             >
               ${tr("mobile.frames")}
             </button>
+            <button
+              data-testid="mobile-play"
+              class=${this.playing ? "active" : ""}
+              title=${this.playing ? tr("matrix.stop") : tr("matrix.play")}
+              aria-label=${this.playing ? tr("matrix.stop") : tr("matrix.play")}
+              aria-pressed=${this.playing ? "true" : "false"}
+              @click=${(): void => {
+                this.togglePlayback();
+              }}
+            >
+              ${this.playing ? "■" : "▶"}
+            </button>
           </div>
           <button
             class="mobile-hamburger"

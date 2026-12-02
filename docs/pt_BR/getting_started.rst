@@ -21,7 +21,7 @@ Interface móvel
   mais um botão de menu fixo com Salvar e a troca para versão desktop).
   Camadas/Quadros abrem uma faixa horizontal fina acima da barra (um
   botão por camada/quadro, toque seleciona, + adiciona, segurar o botão
-  abre ocultar/excluir).
+  abre ocultar/excluir); um botão ▶/■ toca e para todos os quadros.
 * Um dedo pinta; dois dedos aproximam (pinça) e arrastam. O MVP móvel
   é de camada única, sem animação.
 * **Ajuda > Versão móvel** alterna entre as interfaces de desktop e

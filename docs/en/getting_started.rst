@@ -19,7 +19,8 @@ Mobile interface
   bucket, eyedropper, layers, frames — plus a fixed menu button
   holding Save and the Desktop version switch). Layers/Frames open a
   slim horizontal strip above the bar (one chip per layer/frame, tap
-  selects, + adds, long-press a chip for hide/delete).
+  selects, + adds, long-press a chip for hide/delete); a ▶/■ button
+  plays and stops all frames.
 * One finger paints; two fingers pinch-zoom and pan. The mobile MVP is
   single-layer with no animation.
 * **Help > Mobile version** switches the desktop interface to mobile
