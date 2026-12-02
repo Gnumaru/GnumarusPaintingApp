@@ -2309,82 +2309,88 @@ export class GnumarusShell extends LitElement {
       text-align: right;
       font-variant-numeric: tabular-nums;
     }
-    .mobile-sheet.mobile-layers-sheet {
-      flex-direction: column;
-      align-items: stretch;
-      gap: 0;
-      padding: 0;
-    }
-    .mobile-tabs {
+    .mobile-strip {
       display: flex;
+      align-items: stretch;
       gap: 2px;
-      padding: 8px 10px 0 10px;
-    }    .mobile-tabs button {
-      flex: 1 1 auto;
-      background: #3a3d41;
-      color: #fff;
-      border: none;
-      border-radius: 8px 8px 0 0;
-      padding: 10px 8px;
-      font-size: 13px;
-      min-height: 44px;
+      padding: 6px;
+      background: #252526;
+      border-top: 1px solid #111;
+      flex: 0 0 auto;
+      min-height: 0;
     }
-    .mobile-tabs button.active {
-      background: #0e639c;
-    }
-    .mobile-list {
-      max-height: 40vh;
-      overflow-y: auto;
+    .mobile-chips {
+      display: flex;
+      align-items: stretch;
+      gap: 2px;
+      overflow-x: auto;
       -webkit-overflow-scrolling: touch;
-      padding: 4px 10px;
-      display: flex;
-      flex-direction: column;
-      gap: 2px;
-    }
-    .mobile-row {
-      display: flex;
-      align-items: stretch;
-      gap: 2px;
-    }
-    .mobile-row button {
-      background: #3a3d41;
-      color: #fff;
-      border: none;
-      border-radius: 8px;
-      padding: 10px 8px;
-      font-size: 13px;
-      min-height: 48px;
-    }
-    .mobile-row button.row-name {
       flex: 1 1 auto;
       min-width: 0;
+      scrollbar-width: none;
+    }
+    .mobile-chips::-webkit-scrollbar {
+      display: none;
+    }
+    .mobile-chip {
+      flex: 0 0 auto;
+      max-width: 120px;
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
-      text-align: left;
+      background: #3a3d41;
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      padding: 8px 12px;
+      font-size: 13px;
+      min-height: 40px;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+      touch-action: pan-x;
     }
-    .mobile-row button.row-name.active {
+    .mobile-chip.active {
       background: #0e639c;
     }
-    .mobile-row button.row-icon {
+    .mobile-strip-add {
       flex: 0 0 auto;
       min-width: 48px;
-    }
-    .mobile-row button:disabled {
-      opacity: 0.4;
-    }
-    .mobile-add {
-      padding: 8px 10px calc(8px + env(safe-area-inset-bottom));
-    }
-    .mobile-add button {
-      width: 100%;
       background: #0e639c;
       color: #fff;
       border: none;
       border-radius: 8px;
-      padding: 10px 8px;
+      font-size: 20px;
+      min-height: 40px;
+    }
+    .mobile-scrim {
+      position: absolute;
+      inset: 0;
+      z-index: 40;
+    }
+    .mobile-ctxmenu {
+      position: absolute;
+      z-index: 41;
+      transform: translate(-50%, -100%);
+      display: flex;
+      gap: 2px;
+      background: #252526;
+      border: 1px solid #111;
+      border-radius: 10px;
+      padding: 4px;
+    }
+    .mobile-ctxmenu button {
+      background: #3a3d41;
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      padding: 10px 14px;
       font-size: 13px;
       min-height: 48px;
+      min-width: 48px;
+    }
+    .mobile-ctxmenu button:disabled {
+      opacity: 0.4;
     }
     .mobile-toolbar {
       display: flex;
@@ -2659,6 +2665,7 @@ export class GnumarusShell extends LitElement {
     mobileMenuOpen: { type: Boolean },
     mobileLayersOpen: { type: Boolean },
     mobileLayersTab: { type: String },
+    mobileChipMenu: { type: Object },
     matrixHeightPx: { type: Number },
     tagsPanelOpen: { type: Boolean },
     layersPanelWidthPx: { type: Number },
@@ -2985,6 +2992,11 @@ export class GnumarusShell extends LitElement {
   declare mobileLayersOpen: boolean;
   /** Mobile layers/frames bottom-sheet tab ("layers" or "frames"). */
   declare mobileLayersTab: string;
+  /**
+   * Mobile chip context menu (long-press): which chip plus the popup anchor
+   * in shell CSS pixels (null = closed).
+   */
+  declare mobileChipMenu: { kind: "layer" | "frame"; id: string; left: number; bottom: number } | null;
   /** Explicit animation-matrix height in px (null = automatic). */
   declare matrixHeightPx: number | null;
   declare tagsPanelOpen: boolean;
@@ -3156,6 +3168,7 @@ export class GnumarusShell extends LitElement {
     this.mobileMenuOpen = false;
     this.mobileLayersOpen = false;
     this.mobileLayersTab = "layers";
+    this.mobileChipMenu = null;
     this.drawerFront = {
       paint: "brush",
       view: "loupe",
@@ -3476,9 +3489,85 @@ export class GnumarusShell extends LitElement {
     this.setBlendMode(eraser ? "eraser" : "normal");
   }
 
-  /** Mobile layers/frames sheet tab ("layers" or "frames"). */
-  private setMobileLayersTab(tab: string): void {
-    this.mobileLayersTab = tab === "frames" ? "frames" : "layers";
+  /**
+   * Toggle the mobile strip for one kind (layers/frames are mutually
+   * exclusive; tapping the open kind closes the strip). Always closes the
+   * chip context menu.
+   */
+  private toggleMobileStrip(tab: "layers" | "frames"): void {
+    this.mobileChipMenu = null;
+    this.clearMobilePressTimer();
+    if (this.mobileLayersOpen && this.mobileLayersTab === tab) {
+      this.mobileLayersOpen = false;
+      return;
+    }
+    this.mobileLayersTab = tab;
+    this.mobileLayersOpen = true;
+  }
+
+  /** Long-press delay before a chip opens its context menu (ms). */
+  private static readonly mobileChipPressMs = 500;
+
+  private mobilePressTimer: ReturnType<typeof setTimeout> | null = null;
+
+  /** Set when a long-press fired, so the following click is swallowed. */
+  private mobileSuppressChipClick = false;
+
+  private clearMobilePressTimer(): void {
+    if (this.mobilePressTimer !== null) {
+      clearTimeout(this.mobilePressTimer);
+      this.mobilePressTimer = null;
+    }
+  }
+
+  /**
+   * Begin the long-press watch on a strip chip. On fire, anchor the context
+   * menu above the chip and swallow the upcoming click.
+   */
+  private onChipPointerDown(kind: "layer" | "frame", id: string, event: PointerEvent): void {
+    this.clearMobilePressTimer();
+    const chip = event.currentTarget as HTMLElement | null;
+    this.mobilePressTimer = setTimeout(() => {
+      this.mobilePressTimer = null;
+      this.mobileSuppressChipClick = true;
+      const shellBox = this.getBoundingClientRect();
+      const chipBox = chip?.getBoundingClientRect();
+      if (chipBox === undefined || shellBox.width <= 0) {
+        this.mobileChipMenu = null;
+        return;
+      }
+      this.mobileChipMenu = {
+        kind,
+        id,
+        left: Math.min(Math.max(chipBox.left + chipBox.width / 2 - shellBox.left, 64), shellBox.width - 64),
+        bottom: shellBox.bottom - chipBox.top + 6,
+      };
+    }, GnumarusShell.mobileChipPressMs);
+  }
+
+  private onChipPointerCancel(): void {
+    this.clearMobilePressTimer();
+  }
+
+  /**
+   * Chip tap: select the layer/frame, unless a long-press just fired (the
+   * menu is already open for that chip).
+   */
+  private onChipClick(kind: "layer" | "frame", id: string): void {
+    if (this.mobileSuppressChipClick) {
+      this.mobileSuppressChipClick = false;
+      return;
+    }
+    if (kind === "layer") {
+      this.mobileSelectLayer(id);
+    } else {
+      this.mobileSelectFrame(Number(id));
+    }
+  }
+
+  private closeChipMenu(): void {
+    this.mobileChipMenu = null;
+    this.mobileSuppressChipClick = false;
   }
 
   private mobileSelectLayer(id: string): void {
@@ -3550,50 +3639,43 @@ export class GnumarusShell extends LitElement {
     this.statusMessage = tr("status.frameAdded", { frame: added + 1 });
   }
 
-  /** Mobile layers tab: top-first list with select, visibility and delete. */
+  /** Mobile layers strip: one chip per layer (top-first) plus a fixed add button. */
   private renderMobileLayersTab(): unknown {
     const layers = [...this.layers].reverse();
     return html`
-      <div class="mobile-list" data-testid="mobile-layers-list">
+      <div class="mobile-chips" data-testid="mobile-layers-list">
         ${layers.map(
           (layer) => html`
-            <div class="mobile-row" data-testid="mobile-layer-row" data-layer-id=${layer.id}>
-              <button
-                class="row-name ${layer.id === this.activeLayerId ? "active" : ""}"
-                @click=${(): void => this.mobileSelectLayer(layer.id)}
-              >
-                ${layer.name}
-              </button>
-              <button
-                class="row-icon"
-                data-testid="mobile-layer-eye"
-                title=${layer.visible ? tr("mobile.hideLayer") : tr("mobile.showLayer")}
-                aria-label=${layer.visible ? tr("mobile.hideLayer") : tr("mobile.showLayer")}
-                @click=${(): void => this.mobileToggleLayerVisible(layer.id, layer.visible)}
-              >
-                ${layer.visible ? "👁" : "🚫"}
-              </button>
-              <button
-                class="row-icon"
-                data-testid="mobile-layer-delete"
-                title=${tr("mobile.deleteLayer")}
-                aria-label=${tr("mobile.deleteLayer", { name: layer.name })}
-                ?disabled=${this.layers.length <= 1}
-                @click=${(): void => this.mobileDeleteLayer(layer.id)}
-              >
-                ×
-              </button>
-            </div>
+            <button
+              class="mobile-chip ${layer.id === this.activeLayerId ? "active" : ""}"
+              data-testid="mobile-layer-chip"
+              data-layer-id=${layer.id}
+              title=${layer.name}
+              @pointerdown=${(event: PointerEvent): void => this.onChipPointerDown("layer", layer.id, event)}
+              @pointerup=${(): void => this.onChipPointerCancel()}
+              @pointercancel=${(): void => this.onChipPointerCancel()}
+              @pointerleave=${(): void => this.onChipPointerCancel()}
+              @contextmenu=${(event: Event): void => event.preventDefault()}
+              @click=${(): void => this.onChipClick("layer", layer.id)}
+            >
+              ${layer.name}
+            </button>
           `,
         )}
       </div>
-      <div class="mobile-add">
-        <button data-testid="mobile-add-layer" @click=${(): void => this.mobileAddLayer()}>+ ${tr("mobile.addLayer")}</button>
-      </div>
+      <button
+        class="mobile-strip-add"
+        data-testid="mobile-add-layer"
+        title=${tr("mobile.addLayer")}
+        aria-label=${tr("mobile.addLayer")}
+        @click=${(): void => this.mobileAddLayer()}
+      >
+        +
+      </button>
     `;
   }
 
-  /** Mobile frames tab: numbered list with select and delete. */
+  /** Mobile frames strip: one chip per frame plus a fixed add button. */
   private renderMobileFramesTab(): unknown {
     const count = this.engine?.getFrameCount() ?? 1;
     const current = this.engine?.getCurrentFrame() ?? 0;
@@ -3602,32 +3684,108 @@ export class GnumarusShell extends LitElement {
       frames.push(frame);
     }
     return html`
-      <div class="mobile-list" data-testid="mobile-frames-list">
+      <div class="mobile-chips" data-testid="mobile-frames-list">
         ${frames.map(
           (frame) => html`
-            <div class="mobile-row" data-testid="mobile-frame-row" data-frame=${frame}>
-              <button
-                class="row-name ${frame === current ? "active" : ""}"
-                @click=${(): void => this.mobileSelectFrame(frame)}
-              >
-                ${this.engine?.getFrameName(frame) ?? `F${frame + 1}`}
-              </button>
-              <button
-                class="row-icon"
-                data-testid="mobile-frame-delete"
-                title=${tr("mobile.deleteFrame")}
-                aria-label=${tr("mobile.deleteFrame", { name: this.engine?.getFrameName(frame) ?? `F${frame + 1}` })}
-                ?disabled=${count <= 1}
-                @click=${(): void => this.mobileDeleteFrame(frame)}
-              >
-                ×
-              </button>
-            </div>
+            <button
+              class="mobile-chip ${frame === current ? "active" : ""}"
+              data-testid="mobile-frame-chip"
+              data-frame=${frame}
+              title=${this.engine?.getFrameName(frame) ?? `F${frame + 1}`}
+              @pointerdown=${(event: PointerEvent): void => this.onChipPointerDown("frame", String(frame), event)}
+              @pointerup=${(): void => this.onChipPointerCancel()}
+              @pointercancel=${(): void => this.onChipPointerCancel()}
+              @pointerleave=${(): void => this.onChipPointerCancel()}
+              @contextmenu=${(event: Event): void => event.preventDefault()}
+              @click=${(): void => this.onChipClick("frame", String(frame))}
+            >
+              ${this.engine?.getFrameName(frame) ?? `F${frame + 1}`}
+            </button>
           `,
         )}
       </div>
-      <div class="mobile-add">
-        <button data-testid="mobile-add-frame" @click=${(): void => this.mobileAddFrame()}>+ ${tr("mobile.addFrame")}</button>
+      <button
+        class="mobile-strip-add"
+        data-testid="mobile-add-frame"
+        title=${tr("mobile.addFrame")}
+        aria-label=${tr("mobile.addFrame")}
+        @click=${(): void => this.mobileAddFrame()}
+      >
+        +
+      </button>
+    `;
+  }
+
+  /** Mobile chip context menu (long-press): visibility/delete for layers, delete for frames. */
+  private renderMobileChipMenu(): unknown {
+    const menu = this.mobileChipMenu;
+    if (menu === null) {
+      return html``;
+    }
+    if (menu.kind === "layer") {
+      const layer = this.layers.find((entry) => entry.id === menu.id);
+      if (layer === undefined) {
+        return html``;
+      }
+      return html`
+        <div class="mobile-scrim" data-testid="mobile-chip-scrim" @click=${(): void => this.closeChipMenu()}></div>
+        <div
+          class="mobile-ctxmenu"
+          data-testid="mobile-layer-menu"
+          data-layer-id=${layer.id}
+          style="left:${menu.left}px;bottom:${menu.bottom}px"
+        >
+          <button
+            data-testid="mobile-layer-eye"
+            title=${layer.visible ? tr("mobile.hideLayer") : tr("mobile.showLayer")}
+            aria-label=${layer.visible ? tr("mobile.hideLayer") : tr("mobile.showLayer")}
+            @click=${(): void => {
+              this.mobileToggleLayerVisible(layer.id, layer.visible);
+              this.closeChipMenu();
+            }}
+          >
+            ${layer.visible ? "👁" : "🚫"}
+          </button>
+          <button
+            data-testid="mobile-layer-delete"
+            title=${tr("mobile.deleteLayer")}
+            aria-label=${tr("mobile.deleteLayer", { name: layer.name })}
+            ?disabled=${this.layers.length <= 1}
+            @click=${(): void => {
+              this.mobileDeleteLayer(layer.id);
+              this.closeChipMenu();
+            }}
+          >
+            ×
+          </button>
+        </div>
+      `;
+    }
+    const frame = Number(menu.id);
+    const count = this.engine?.getFrameCount() ?? 1;
+    if (!Number.isInteger(frame) || frame < 0 || frame >= count) {
+      return html``;
+    }
+    return html`
+      <div class="mobile-scrim" data-testid="mobile-chip-scrim" @click=${(): void => this.closeChipMenu()}></div>
+      <div
+        class="mobile-ctxmenu"
+        data-testid="mobile-frame-menu"
+        data-frame=${frame}
+        style="left:${menu.left}px;bottom:${menu.bottom}px"
+      >
+        <button
+          data-testid="mobile-frame-delete"
+          title=${tr("mobile.deleteFrame")}
+          aria-label=${tr("mobile.deleteFrame", { name: this.engine?.getFrameName(frame) ?? `F${frame + 1}` })}
+          ?disabled=${count <= 1}
+          @click=${(): void => {
+            this.mobileDeleteFrame(frame);
+            this.closeChipMenu();
+          }}
+        >
+          ×
+        </button>
       </div>
     `;
   }
@@ -3678,29 +3836,10 @@ export class GnumarusShell extends LitElement {
           : html``}
         ${this.mobileLayersOpen
           ? html`
-              <div class="mobile-sheet mobile-layers-sheet" data-testid="mobile-layers-sheet">
-                <div class="mobile-tabs" role="tablist">
-                  <button
-                    role="tab"
-                    data-testid="mobile-layers-tab"
-                    class=${this.mobileLayersTab === "layers" ? "active" : ""}
-                    aria-selected=${this.mobileLayersTab === "layers" ? "true" : "false"}
-                    @click=${(): void => this.setMobileLayersTab("layers")}
-                  >
-                    ${tr("mobile.layers")}
-                  </button>
-                  <button
-                    role="tab"
-                    data-testid="mobile-frames-tab"
-                    class=${this.mobileLayersTab === "frames" ? "active" : ""}
-                    aria-selected=${this.mobileLayersTab === "frames" ? "true" : "false"}
-                    @click=${(): void => this.setMobileLayersTab("frames")}
-                  >
-                    ${tr("mobile.frames")}
-                  </button>
-                </div>
+              <div class="mobile-strip" data-testid="mobile-layers-sheet" data-kind=${this.mobileLayersTab}>
                 ${this.mobileLayersTab === "frames" ? this.renderMobileFramesTab() : this.renderMobileLayersTab()}
               </div>
+              ${this.renderMobileChipMenu()}
             `
           : html``}
         <div class="mobile-toolbar" data-testid="mobile-toolbar">
@@ -3762,14 +3901,25 @@ export class GnumarusShell extends LitElement {
             </button>
             <button
               data-testid="mobile-layers"
-              class=${this.mobileLayersOpen ? "active" : ""}
+              class=${this.mobileLayersOpen && this.mobileLayersTab === "layers" ? "active" : ""}
               title=${tr("mobile.layers")}
-              aria-expanded=${this.mobileLayersOpen ? "true" : "false"}
+              aria-expanded=${this.mobileLayersOpen && this.mobileLayersTab === "layers" ? "true" : "false"}
               @click=${(): void => {
-                this.mobileLayersOpen = !this.mobileLayersOpen;
+                this.toggleMobileStrip("layers");
               }}
             >
               ${tr("mobile.layers")}
+            </button>
+            <button
+              data-testid="mobile-frames"
+              class=${this.mobileLayersOpen && this.mobileLayersTab === "frames" ? "active" : ""}
+              title=${tr("mobile.frames")}
+              aria-expanded=${this.mobileLayersOpen && this.mobileLayersTab === "frames" ? "true" : "false"}
+              @click=${(): void => {
+                this.toggleMobileStrip("frames");
+              }}
+            >
+              ${tr("mobile.frames")}
             </button>
           </div>
           <button
@@ -9646,6 +9796,8 @@ export class GnumarusShell extends LitElement {
     this.mobileSheetOpen = false;
     this.mobileMenuOpen = false;
     this.mobileLayersOpen = false;
+    this.mobileChipMenu = null;
+    this.clearMobilePressTimer();
     this.gesturePointers.clear();
     this.gesturePrev = null;
     void this.updateComplete.then(() => {
