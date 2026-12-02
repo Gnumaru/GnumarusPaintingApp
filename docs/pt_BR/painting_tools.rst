@@ -75,7 +75,10 @@ Assistentes
 **Assistentes** (gaveta própria na barra) são guias no espaço do canvas
 para as quais o pincel gruda: régua (segmento), régua paralela (reta
 infinita), ponto de fuga (clique para plantar, trava o traço no raio
-desde o início) e elipse (ponto mais próximo da curva). Arraste no
+desde o início), elipse (ponto mais próximo da curva), régua infinita
+(reta infinita com marcas nas alças, gruda além do segmento), elipse
+concêntrica (mais próximo dos 3 anéis) e spline (ponto mais próximo da
+curva de Catmull-Rom pelos quatro pontos do arrasto). Arraste no
 canvas para desenhar a guia
 selecionada, arraste uma alça para movê-la, arraste a guia para mover o
 assistente inteiro. ``Delete`` apaga o assistente selecionado, ``Esc``
