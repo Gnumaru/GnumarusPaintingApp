@@ -3142,3 +3142,20 @@ export async function saveEmbeddedAs(page: import("@playwright/test").Page, name
   await dialog.locator("#embeddedSaveName").fill(name);
   await dialog.locator('[data-testid="embedded-save-confirm"]').click();
 }
+
+/** Fill the sheet-name dialog and confirm (replaces the old native prompt). */
+export async function acceptSheetNameDialog(page: import("@playwright/test").Page, stem: string): Promise<void> {
+  const dialog = page.locator('gnumarus-shell [data-testid="sheet-name-dialog"]');
+  await expect(dialog).toBeVisible();
+  await dialog.locator('[data-testid="sheet-name-input"]').fill(stem);
+  await dialog.locator('[data-testid="sheet-name-ok"]').click();
+  await expect(dialog).toBeHidden();
+}
+
+/** Cancel the sheet-name dialog via its Cancel button. */
+export async function dismissSheetNameDialog(page: import("@playwright/test").Page): Promise<void> {
+  const dialog = page.locator('gnumarus-shell [data-testid="sheet-name-dialog"]');
+  await expect(dialog).toBeVisible();
+  await dialog.locator('[data-testid="sheet-name-cancel"]').click();
+  await expect(dialog).toBeHidden();
+}

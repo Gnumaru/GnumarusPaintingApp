@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { addFrames, layerScreenTarget, loadBlankProject, paintLayerRect, selectTool, stubProjectDirectory } from "./e2e-helpers";
+import { acceptSheetNameDialog, addFrames, layerScreenTarget, loadBlankProject, paintLayerRect, selectTool, stubProjectDirectory } from "./e2e-helpers";
 
 async function openRegions(page: import("@playwright/test").Page): Promise<void> {
   await page.goto("/");
@@ -123,7 +123,6 @@ test("regions capture the composited frame across layers @recent", async ({ page
   await input.press("Enter");
   // The region composites both layers: red background with a blue square.
   const project = await stubProjectDirectory(page, "RegionCompositeDir");
-  page.on("dialog", (dialog) => void dialog.accept("composite-sheet"));
   await page.getByRole("button", { name: "File" }).click();
   await page.locator('gnumarus-shell .menubar .dropdown').getByRole("button", { name: "Export" }).click();
   const dialog = page.locator("gnumarus-shell dialog#exportDialog");
@@ -132,6 +131,7 @@ test("regions capture the composited frame across layers @recent", async ({ page
   await dialog.locator("#exportSheetSource").selectOption("regions");
   await dialog.locator("#exportSheetRegions").selectOption([{ label: "Head" }]);
   await dialog.locator("#exportSheetOk").click();
+  await acceptSheetNameDialog(page, "composite-sheet");
   await expect(page.locator("gnumarus-shell")).toContainText("Exported 2 files to RegionCompositeDir");
   const written = await project.writtenBlobs();
   const bytes = written["composite-sheet.png"] ?? [];

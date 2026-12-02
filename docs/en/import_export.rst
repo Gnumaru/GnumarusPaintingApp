@@ -28,7 +28,7 @@ multi-select list (plus extra frame lists); the packed layout
 follows the "Wide spritesheet packs" setting (columns rounded up for
 wide packs, down for tall ones). Tick **Visible layers only** (on by default) to skip hidden layers; untick it to composite every layer whether visible or not. Tick **Export animation data** (on by
 default, hidden for individual frames) to save a JSON sidecar next to
-the sheet: after a file-name prompt (defaulting to the project name)
+the sheet: after a file-name dialog (defaulting to the project name)
 and a directory pick, the sheet texture and a same-named ``.json``
 with the texture size, the sheet texture path (``sheet``, relative to
 the JSON file), the project default frame time

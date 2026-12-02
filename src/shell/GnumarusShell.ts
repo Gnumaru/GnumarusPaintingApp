@@ -5392,6 +5392,27 @@ export class GnumarusShell extends LitElement {
           </button>
         </div>
       </dialog>
+      <dialog id="sheetNameDialog" data-testid="sheet-name-dialog">
+        <h3>${tr("dialog.sheetNameTitle")}</h3>
+        <label
+          >${tr("dialog.sheetNamePrompt")}
+          <input
+            type="text"
+            id="sheetNameInput"
+            data-testid="sheet-name-input"
+            maxlength="64"
+            .value=${this.sheetNameStem}
+            @input=${(event: Event): void => {
+              this.sheetNameStem = (event.target as HTMLInputElement).value;
+            }}
+        /></label>
+        <div class="dialog-actions">
+          <button data-testid="sheet-name-cancel" @click=${(): void => { this.closeSheetNameDialog(); this.closeExportDialog(); }}>${tr("btn.cancel")}</button>
+          <button data-testid="sheet-name-ok" @click=${(): void => void this.confirmSheetNameDialog()}>
+            ${tr("btn.save")}
+          </button>
+        </div>
+      </dialog>
       <dialog id="resizeDialog">
         <h3>${tr("dialog.resize")}</h3>
         <p>${tr("dialog.resizeHint")}</p>
@@ -21159,7 +21180,7 @@ export class GnumarusShell extends LitElement {
             const box = boxes.get(placement.frame) as { x: number; y: number };
             return { ...placement, ox: box.x, oy: box.y };
           });
-          await this.confirmSheetWithAnimationData(
+          this.openSheetNameDialog(
             blob,
             format.ext,
             [],
@@ -21237,7 +21258,7 @@ export class GnumarusShell extends LitElement {
       }
       const fileName = `${base}-sheet.${format.ext}`;
       if (withAnimationData) {
-        await this.confirmSheetWithAnimationData(
+        this.openSheetNameDialog(
           blob,
           format.ext,
           geometry.cells,
@@ -21266,12 +21287,14 @@ export class GnumarusShell extends LitElement {
   }
 
   /**
-   * Spritesheet + JSON sidecar export: prompt for a file stem (no
-   * extension), pick a directory, then save the sheet texture and a
-   * `<stem>.json` with the texture size, frame rects and the selected
-   * named animations (playback order with effective per-frame seconds).
+   * Spritesheet + JSON sidecar export: ask a file stem (no extension) in
+   * an in-app dialog (a native prompt would eat the user gesture the
+   * directory picker needs), then pick a directory and save the sheet
+   * texture plus a `<stem>.json` with the texture size, frame rects and
+   * the selected named animations (playback order with effective
+   * per-frame seconds).
    */
-  private async confirmSheetWithAnimationData(
+  private openSheetNameDialog(
     blob: Blob,
     ext: string,
     cells: Array<{ col: number; row: number; frame: number }>,
@@ -21286,22 +21309,49 @@ export class GnumarusShell extends LitElement {
     skipAnimations?: boolean,
     fullWidth?: number,
     fullHeight?: number,
-  ): Promise<void> {
-    const engine = this.engine;
-    if (engine === null) {
+  ): void {
+    if (this.engine === null) {
       this.closeExportDialog();
       return;
     }
+    this.sheetNamePending = {
+      blob, ext, cells, frameWidth, frameHeight, sheetWidth, sheetHeight,
+      packed, offsets, resolve, skipAnimations, fullWidth, fullHeight, base,
+    };
+    this.sheetNameStem = base;
+    this.requestUpdate();
+    const dialog = this.shadowRoot?.getElementById("sheetNameDialog") as HTMLDialogElement | null;
+    dialog?.showModal();
+    void this.updateComplete.then(() => {
+      const input = this.shadowRoot?.getElementById("sheetNameInput") as HTMLInputElement | null;
+      input?.focus();
+      input?.select();
+    });
+  }
+
+  private closeSheetNameDialog(): void {
+    const dialog = this.shadowRoot?.getElementById("sheetNameDialog") as HTMLDialogElement | null;
+    dialog?.close();
+    this.sheetNamePending = null;
+  }
+
+  /** Sheet name confirmed: build the sidecar and save next to the texture. */
+  private async confirmSheetNameDialog(): Promise<void> {
+    const engine = this.engine;
+    const pending = this.sheetNamePending;
+    const asked = this.sheetNameStem;
+    this.closeSheetNameDialog();
+    if (engine === null || pending === null) {
+      this.closeExportDialog();
+      return;
+    }
+    const { blob, ext, cells, frameWidth, frameHeight, sheetWidth, sheetHeight } = pending;
+    const { packed, offsets, resolve, skipAnimations, fullWidth, fullHeight, base } = pending;
     const fail = (message: string): void => {
       this.closeExportDialog();
       this.statusMessage = message;
       this.showToast(message);
     };
-    const asked = window.prompt(tr("dialog.sheetNamePrompt"), base);
-    if (asked === null) {
-      this.closeExportDialog();
-      return;
-    }
     const cleaned = asked.trim().replace(/[\\/]/g, "_");
     const stem = cleaned === "" ? base : cleaned;
     const names = new Set<string>();
@@ -21553,6 +21603,27 @@ export class GnumarusShell extends LitElement {
   }
 
   private layerRenameTarget: string | null = null;
+
+  /** Pending spritesheet export awaiting a file stem from the name dialog. */
+  private sheetNamePending: {
+    blob: Blob;
+    ext: string;
+    cells: Array<{ col: number; row: number; frame: number }>;
+    frameWidth: number;
+    frameHeight: number;
+    sheetWidth: number;
+    sheetHeight: number;
+    packed?: GnumarusSheetPackedPlacement[];
+    offsets?: Record<string, { ox: number; oy: number }>;
+    resolve?: (slot: number) => GnumarusSheetSlotRef;
+    skipAnimations?: boolean;
+    fullWidth?: number;
+    fullHeight?: number;
+    base: string;
+  } | null = null;
+
+  /** File stem typed into the sheet name dialog. */
+  private sheetNameStem = "";
 
   private layerRenameValue(): string {
     if (this.layerRenameTarget === null || this.engine === null) {

@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { addAnimation, addFrames, exportedFile, exportedSheetPixels, layerScreenTarget, loadBlankProject, paintCenter, paintLayerRect, selectTool, setEmptyCellHold, stubProjectDirectory, stubSaveFilePicker } from "./e2e-helpers";
+import { acceptSheetNameDialog, dismissSheetNameDialog, addAnimation, addFrames, exportedFile, exportedSheetPixels, layerScreenTarget, loadBlankProject, paintCenter, paintLayerRect, selectTool, setEmptyCellHold, stubProjectDirectory, stubSaveFilePicker } from "./e2e-helpers";
 
 async function openSheetTab(page: import("@playwright/test").Page): Promise<import("@playwright/test").Locator> {
   await page.getByRole("button", { name: "File" }).click();
@@ -150,12 +150,12 @@ test("checked animation data saves the sheet plus a JSON sidecar", async ({ page
     root.__gnumarus?.engine?.setFrameDuration(1, 0.5);
   });
   const project = await stubProjectDirectory(page, "SheetDir");
-  page.on("dialog", (dialog) => void dialog.accept("my-sheet"));
   const dialog = await openSheetTab(page);
   await expect(dialog.getByRole("checkbox", { name: "Export animation data" })).toBeChecked();
   await dialog.locator("#exportSheetAnimations").selectOption(["walk"]);
   await dialog.locator("select#exportSheetLayout").selectOption("line");
   await dialog.locator("#exportSheetOk").click();
+  await acceptSheetNameDialog(page, "my-sheet");
   await expect(page.locator("gnumarus-shell")).toContainText("Exported 2 files to SheetDir");
   const written = await project.writtenBlobs();
   expect(Object.keys(written).sort()).toEqual(["my-sheet.json", "my-sheet.png"]);
@@ -245,13 +245,13 @@ test("regions scope exports only named regions with a regions section", async ({
   await drawRegion(page, 10, 10, 30, 30, "Head");
   await drawRegion(page, 40, 40, 50, 50, "Body");
   const project = await stubProjectDirectory(page, "SheetDir");
-  page.on("dialog", (dialog) => void dialog.accept("region-sheet"));
   const dialog = await openSheetTab(page);
   await dialog.locator("#exportSheetSource").selectOption("regions");
   await expect(dialog.getByRole("checkbox", { name: "Export animation data" })).toBeChecked();
   // The new regions picker lists named regions by name: select both.
   await dialog.locator("#exportSheetRegions").selectOption([{ label: "Head" }, { label: "Body" }]);
   await dialog.locator("#exportSheetOk").click();
+  await acceptSheetNameDialog(page, "region-sheet");
   await expect(page.locator("gnumarus-shell")).toContainText("Exported 2 files to SheetDir");
   const written = await project.writtenBlobs();
   expect(Object.keys(written).sort()).toEqual(["region-sheet.json", "region-sheet.png"]);
@@ -280,13 +280,13 @@ test("animations and regions scope mixes frames with region cells", async ({ pag
   await selectTool(page, "Regions");
   await drawRegion(page, 10, 10, 30, 30, "Head");
   const project = await stubProjectDirectory(page, "SheetDir");
-  page.on("dialog", (dialog) => void dialog.accept("mixed-sheet"));
   const dialog = await openSheetTab(page);
   await dialog.locator("#exportSheetSource").selectOption("both");
   await dialog.locator("#exportSheetAnimations").selectOption(["walk"]);
   await dialog.locator("#exportSheetRegions").selectOption([{ label: "Head" }]);
   await dialog.locator("select#exportSheetLayout").selectOption("line");
   await dialog.locator("#exportSheetOk").click();
+  await acceptSheetNameDialog(page, "mixed-sheet");
   await expect(page.locator("gnumarus-shell")).toContainText("Exported 2 files to SheetDir");
   const written = await project.writtenBlobs();
   const sidecar = parseSidecar(written, "mixed-sheet");
@@ -308,10 +308,10 @@ test("dismissing the sheet name prompt cancels without writing", async ({ page }
   await loadBlankProject(page, 64);
   await paintCenter(page);
   const project = await stubProjectDirectory(page, "SheetDir");
-  page.on("dialog", (dialog) => void dialog.dismiss());
   const dialog = await openSheetTab(page);
   await dialog.locator("#exportSheetSource").selectOption("all");
   await dialog.locator("#exportSheetOk").click();
+  await dismissSheetNameDialog(page);
   await expect(page.locator("gnumarus-shell dialog#exportDialog")).toBeHidden();
   expect(await project.writtenBlobs()).toEqual({});
 });
@@ -379,12 +379,12 @@ test("uniform trim crops every frame to the common box with shared offsets", asy
   await page.locator('gnumarus-shell [data-testid="anim-frame"][data-frame="0"]').click();
   await paintCenter(page);
   const project = await stubProjectDirectory(page, "SheetDir");
-  page.on("dialog", (dialog) => void dialog.accept("uniform-sheet"));
   const dialog = await openSheetTab(page);
   await dialog.locator("#exportSheetSource").selectOption("all");
   await dialog.locator("#exportSheetTrim").selectOption("uniform");
   await expect(dialog.getByRole("checkbox", { name: "Export animation data" })).toBeChecked();
   await dialog.locator("#exportSheetOk").click();
+  await acceptSheetNameDialog(page, "uniform-sheet");
   await expect(page.locator("gnumarus-shell")).toContainText("Exported 2 files to SheetDir");
   const written = await project.writtenBlobs();
   expect(Object.keys(written).sort()).toEqual(["uniform-sheet.json", "uniform-sheet.png"]);
@@ -440,12 +440,12 @@ test("individual trim packs each cropped frame with its own offset", async ({ pa
   await page.locator('gnumarus-shell [data-testid="anim-frame"][data-frame="2"]').click();
   await paintCenter(page);
   const project = await stubProjectDirectory(page, "SheetDir");
-  page.on("dialog", (dialog) => void dialog.accept("packed-sheet"));
   const dialog = await openSheetTab(page);
   await dialog.locator("#exportSheetSource").selectOption("all");
   await dialog.locator("#exportSheetTrim").selectOption("individual");
   await expect(dialog.getByRole("checkbox", { name: "Export animation data" })).toBeChecked();
   await dialog.locator("#exportSheetOk").click();
+  await acceptSheetNameDialog(page, "packed-sheet");
   await expect(page.locator("gnumarus-shell")).toContainText("Exported 2 files to SheetDir");
   const written = await project.writtenBlobs();
   expect(Object.keys(written).sort()).toEqual(["packed-sheet.json", "packed-sheet.png"]);
@@ -523,12 +523,12 @@ test("individual trim exports valid sheets with rotation on and off", async ({ p
   await paintCenter(page);
   const project = await stubProjectDirectory(page, "SheetDir");
   // Rotation on (default): square dots pack unrotated with boolean flags.
-  page.once("dialog", (dialog) => void dialog.accept("rot-on"));
   let dialog = await openSheetTab(page);
   await dialog.locator("#exportSheetSource").selectOption("all");
   await dialog.locator("#exportSheetTrim").selectOption("individual");
   await expect(dialog.getByRole("checkbox", { name: "Allow rotation" })).toBeChecked();
   await dialog.locator("#exportSheetOk").click();
+  await acceptSheetNameDialog(page, "rot-on");
   await expect(page.locator("gnumarus-shell")).toContainText("Exported 2 files to SheetDir");
   let written = await project.writtenBlobs();
   let sidecar = parseSidecar(written, "rot-on");
@@ -540,12 +540,12 @@ test("individual trim exports valid sheets with rotation on and off", async ({ p
   }
   await expect(page.locator('gnumarus-shell [data-testid="toast"]')).toBeHidden();
   // Rotation off: same content still exports a valid sheet.
-  page.once("dialog", (dialog) => void dialog.accept("rot-off"));
   dialog = await openSheetTab(page);
   await dialog.locator("#exportSheetSource").selectOption("all");
   await dialog.locator("#exportSheetTrim").selectOption("individual");
   await dialog.getByRole("checkbox", { name: "Allow rotation" }).uncheck();
   await dialog.locator("#exportSheetOk").click();
+  await acceptSheetNameDialog(page, "rot-off");
   await expect
     .poll(async () => Object.keys(await project.writtenBlobs()), { timeout: 15000 })
     .toContain("rot-off.json");
@@ -590,8 +590,8 @@ test("regions scope shows a regions picker instead of the animations one @recent
   await source.selectOption("regions");
   await regions.selectOption([{ label: "Head" }]);
   const project = await stubProjectDirectory(page, "RegionSubsetDir");
-  page.on("dialog", (prompt) => void prompt.accept("subset-sheet"));
   await dialog.locator("#exportSheetOk").click();
+  await acceptSheetNameDialog(page, "subset-sheet");
   await expect(page.locator("gnumarus-shell")).toContainText("Exported 2 files to RegionSubsetDir");
   const written = await project.writtenBlobs();
   const sidecar = parseSidecar(written, "subset-sheet");
@@ -605,12 +605,12 @@ test("debug corners paints one solid pixel per frame corner @recent", async ({ p
   await loadBlankProject(page, 64);
   await paintCenter(page);
   const project = await stubProjectDirectory(page, "DebugCornersDir");
-  page.on("dialog", (dialog) => void dialog.accept("debug-corners"));
   const dialog = await openSheetTab(page);
   await expect(dialog.locator("#exportSheetDebugCorners")).not.toBeChecked();
   await dialog.locator("#exportSheetSource").selectOption("all");
   await dialog.locator("#exportSheetDebugCorners").check();
   await dialog.locator("#exportSheetOk").click();
+  await acceptSheetNameDialog(page, "debug-corners");
   await expect(page.locator("gnumarus-shell")).toContainText("Exported 2 files to DebugCornersDir");
   const written = await project.writtenBlobs();
   const bytes = written["debug-corners.png"] ?? [];
@@ -663,11 +663,11 @@ test("visible layers only skips hidden layers by default @recent", async ({ page
   await paintLayerRect(page, "#0000ff", 10, 10, 30, 30);
   await page.locator('gnumarus-shell [data-testid="matrix-layer-visibility"][data-visibility-for="layer1"]').click();
   const project = await stubProjectDirectory(page, "VisibleOnlyDir");
-  page.on("dialog", (dialog) => void dialog.accept("visible-sheet"));
   const dialog = await openSheetTab(page);
   await dialog.locator("#exportSheetSource").selectOption("all");
   await expect(dialog.locator("#exportSheetVisibleLayersOnly")).toBeChecked();
   await dialog.locator("#exportSheetOk").click();
+  await acceptSheetNameDialog(page, "visible-sheet");
   await expect(page.locator("gnumarus-shell")).toContainText("Exported 2 files to VisibleOnlyDir");
   const written = await project.writtenBlobs();
   // The hidden blue square stays out: frame pixel (20, 20) is red.
@@ -683,11 +683,11 @@ test("unchecking visible layers only exports hidden layers too @recent", async (
   await paintLayerRect(page, "#0000ff", 10, 10, 30, 30);
   await page.locator('gnumarus-shell [data-testid="matrix-layer-visibility"][data-visibility-for="layer1"]').click();
   const project = await stubProjectDirectory(page, "AllLayersDir");
-  page.on("dialog", (dialog) => void dialog.accept("all-layers-sheet"));
   const dialog = await openSheetTab(page);
   await dialog.locator("#exportSheetSource").selectOption("all");
   await dialog.locator("#exportSheetVisibleLayersOnly").uncheck();
   await dialog.locator("#exportSheetOk").click();
+  await acceptSheetNameDialog(page, "all-layers-sheet");
   await expect(page.locator("gnumarus-shell")).toContainText("Exported 2 files to AllLayersDir");
   const written = await project.writtenBlobs();
   // The hidden blue square is composited anyway.
@@ -713,12 +713,12 @@ test("regions scope honors visible layers only @recent", async ({ page }) => {
   await input.fill("Head");
   await input.press("Enter");
   const project = await stubProjectDirectory(page, "RegionVisibleDir");
-  page.on("dialog", (dialog) => void dialog.accept("region-visible-sheet"));
   const dialog = await openSheetTab(page);
   await dialog.locator("#exportSheetSource").selectOption("regions");
   await dialog.locator("#exportSheetRegions").selectOption([{ label: "Head" }]);
   await expect(dialog.locator("#exportSheetVisibleLayersOnly")).toBeChecked();
   await dialog.locator("#exportSheetOk").click();
+  await acceptSheetNameDialog(page, "region-visible-sheet");
   await expect(page.locator("gnumarus-shell")).toContainText("Exported 2 files to RegionVisibleDir");
   const written = await project.writtenBlobs();
   expect(await sampleSheetPoint(page, written, "region-visible-sheet", 17, 17)).toEqual([255, 0, 0, 255]);
