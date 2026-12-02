@@ -62,8 +62,9 @@ frames carry their corners along.
 A Godot 4 importer tool script
 (``godot/ToolGnumarusPaintAnimationPlayerImporterTool.gd``) builds
 ``AnimationPlayer`` animations from the sidecar in two ways — either
-one discrete ``AtlasTexture`` track per animation on the sprite's
-``texture`` property, or, with the region button, the sprite keeps the
+discrete ``AtlasTexture`` keys on the sprite's ``texture`` property
+(plus reset keys turning ``region_enabled`` off and zeroing
+``region_rect``/``offset``), or, with the region button, the sprite keeps the
 whole sheet texture while ``region_enabled``/``region_rect``/``offset``
 tracks select each frame — plus a third button importing straight into
 an ``AnimatedSprite2D`` (``SpriteFrames`` with per-frame durations,

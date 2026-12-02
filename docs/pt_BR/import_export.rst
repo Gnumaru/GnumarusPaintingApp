@@ -70,8 +70,9 @@ animações de ``AnimationPlayer`` a partir do JSON auxiliar: uma track
 discreta de ``AtlasTexture`` por animação na propriedade ``texture`` do
 sprite, tempos das chaves vindos de ``secs``, com renomeação por
 prefixo/posfixo, loop opcional, autoplay, limpeza e geração de enum com
-os nomes das animações de três jeitos — ou uma track discreta de
-``AtlasTexture`` por animação na propriedade ``texture`` do sprite, ou,
+os nomes das animações de três jeitos — ou keys discretas de ``AtlasTexture`` na propriedade ``texture`` do sprite
+(com keys de reset desligando ``region_enabled`` e zerando
+``region_rect``/``offset``), ou,
 com o botão de região, o sprite mantém a textura da folha inteira
 enquanto tracks de ``region_enabled``/``region_rect``/``offset``
 selecionam cada quadro — além de um terceiro botão que importa direto

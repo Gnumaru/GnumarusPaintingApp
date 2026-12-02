@@ -40,10 +40,12 @@ extends Node
 ## no handling here. `regions` entries are not imported as animations
 ## (they hold no timing).
 ##
-## How it works, AtlasTexture mode: one value track per animation on
-## `<sprite>:texture` with discrete AtlasTexture keys (region = frame
+## How it works, AtlasTexture mode: value tracks per animation on the
+## sprite with discrete AtlasTexture keys on `texture` (region = frame
 ## rect), key times accumulated from `secs` (single-frame animations get
-## 0.1 s so keys stay visible). Region mode: one animation per sidecar
+## 0.1 s so keys stay visible), plus reset keys at time 0 turning
+## `region_enabled` off and zeroing `region_rect`/`offset` so leftover
+## region state never leaks into atlas playback. Region mode: one animation per sidecar
 ## animation with four discrete tracks on the sprite (`texture` holding
 ## the sheet, `region_enabled` true, `region_rect` per frame, `offset`
 ## per frame as (ox + w/2 - fw/2, oy + h/2 - fh/2) so trims stay
@@ -205,16 +207,33 @@ func execute() -> int:
 
 		var v_animation: Animation = _get_or_create_player_anim(v_animator, v_lib, v_name)
 
-		var v_track_path := NodePath(v_root_to_sprite + ':texture')
-		var v_track_idx: int = v_animation.find_track(v_track_path, Animation.TrackType.TYPE_VALUE)
-		if v_track_idx > -1:
-			v_animation.remove_track(v_track_idx) # removing the old track is easier
-		v_track_idx = v_animation.add_track(Animation.TrackType.TYPE_VALUE, v_animation.get_track_count())
-		v_animation.track_set_path(v_track_idx, v_track_path)
+		var v_track_paths: Array[NodePath] = [
+			NodePath(v_root_to_sprite + ':texture'),
+			NodePath(v_root_to_sprite + ':region_enabled'),
+			NodePath(v_root_to_sprite + ':region_rect'),
+			NodePath(v_root_to_sprite + ':offset'),
+		]
+		var v_indices: Array[int] = []
+		for i_path: NodePath in v_track_paths:
+			var v_old: int = v_animation.find_track(i_path, Animation.TrackType.TYPE_VALUE)
+			if v_old > -1:
+				v_animation.remove_track(v_old) # removing the old tracks is easier
+			var v_idx: int = v_animation.add_track(Animation.TrackType.TYPE_VALUE, v_animation.get_track_count())
+			v_animation.track_set_path(v_idx, i_path)
+			v_animation.value_track_set_update_mode(v_idx, Animation.UpdateMode.UPDATE_DISCRETE)
+			v_animation.track_set_interpolation_type(v_idx, Animation.InterpolationType.INTERPOLATION_NEAREST)
+			v_indices.push_back(v_idx)
+		var v_track_idx: int = v_indices[0]
 		v_animation.loop_mode = Animation.LOOP_LINEAR if v_loops else Animation.LOOP_NONE
-		v_animation.value_track_set_update_mode(v_track_idx, Animation.UpdateMode.UPDATE_DISCRETE)
-		v_animation.track_set_interpolation_type(v_track_idx, Animation.InterpolationType.INTERPOLATION_NEAREST)
 		v_animation.length = v_total_time
+		# Region state from a previous region import (or manual setup) must
+		# not leak into atlas playback: start with region off and zeroed.
+		v_sprite.region_enabled = false
+		v_sprite.region_rect = Rect2(0, 0, 0, 0)
+		v_sprite.offset = Vector2.ZERO
+		v_animation.track_insert_key(v_indices[1], 0.0, false)
+		v_animation.track_insert_key(v_indices[2], 0.0, Rect2(0, 0, 0, 0))
+		v_animation.track_insert_key(v_indices[3], 0.0, Vector2.ZERO)
 
 		var v_time: float = 0.0
 		for i_key: Dictionary in v_keys:
