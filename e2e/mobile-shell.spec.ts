@@ -72,6 +72,40 @@ test.describe("mobile shell", () => {
     await expect(page.locator('gnumarus-shell dialog#embeddedOpenDialog')).toBeVisible();
   });
 
+  test("mobile settings sheet edits frame duration and background @recent", async ({ page }) => {
+    await page.goto("/");
+    await page.waitForSelector('gnumarus-shell [data-testid="mobile-shell"]');
+    await page.locator('gnumarus-shell [data-testid="mobile-menu"]').click();
+    await page.locator('gnumarus-shell [data-testid="mobile-settings-open"]').click();
+    const sheet = page.locator('gnumarus-shell [data-testid="mobile-settings-sheet"]');
+    await expect(sheet).toBeVisible();
+    const shellField = (name: string): Promise<unknown> =>
+      page.evaluate(
+        (field: string) =>
+          (document.querySelector("gnumarus-shell") as unknown as Record<string, unknown>)[field] ?? null,
+        name,
+      );
+    // Default frame duration commits on blur.
+    const duration = sheet.locator("input#defaultFrameDurationMobile");
+    await duration.fill("0.5");
+    await duration.evaluate((el: HTMLElement) => el.blur());
+    await expect.poll(() => shellField("defaultFrameDuration")).toBe(0.5);
+    const engineDuration = await page.evaluate(() => {
+      const root = window as unknown as { __gnumarus?: { engine?: { getDefaultFrameDuration(): number } } };
+      return root.__gnumarus?.engine?.getDefaultFrameDuration() ?? -1;
+    });
+    expect(engineDuration).toBe(0.5);
+    // Background mode switches to solid (same shared rows as desktop).
+    await sheet.locator("select#backgroundModeMobile").selectOption("solid");
+    await expect.poll(() => shellField("backgroundMode")).toBe("solid");
+    await expect(sheet.locator("gnumarus-color-picker#backgroundColorMobile")).toBeVisible();
+    // Back to checkerboard: the checker width applies live.
+    await sheet.locator("select#backgroundModeMobile").selectOption("checkerboard");
+    const width = sheet.locator("input#checkerSizeXMobile");
+    await width.fill("24");
+    await expect.poll(() => shellField("checkerSizeX")).toBe(24);
+  });
+
   test("mobile boots a portrait project at the screen resolution", async ({ page }) => {
     await page.goto("/");
     await page.waitForSelector('gnumarus-shell [data-testid="mobile-shell"]');

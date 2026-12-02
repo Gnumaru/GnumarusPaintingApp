@@ -22,6 +22,8 @@ Interface móvel
   Camadas/Quadros abrem uma faixa horizontal fina acima da barra (um
   botão por camada/quadro, toque seleciona, + adiciona, segurar o botão
   abre ocultar/excluir); um botão ▶/■ toca e para todos os quadros.
+  Uma entrada Configurações no hambúrguer abre as configurações do
+  projeto (duração padrão do quadro mais as opções de fundo).
 * Um dedo pinta; dois dedos aproximam (pinça) e arrastam. O MVP móvel
   é de camada única, sem animação.
 * **Ajuda > Versão móvel** alterna entre as interfaces de desktop e

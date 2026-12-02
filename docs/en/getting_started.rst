@@ -20,7 +20,9 @@ Mobile interface
   holding Open, Save and the Desktop version switch). Layers/Frames open a
   slim horizontal strip above the bar (one chip per layer/frame, tap
   selects, + adds, long-press a chip for hide/delete); a ▶/■ button
-  plays and stops all frames.
+  plays and stops all frames. A Settings entry in the hamburger
+  menu opens the project settings (default frame duration plus the
+  background settings).
 * One finger paints; two fingers pinch-zoom and pan. The mobile MVP is
   single-layer with no animation.
 * **Help > Mobile version** switches the desktop interface to mobile

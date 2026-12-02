@@ -2293,6 +2293,13 @@ export class GnumarusShell extends LitElement {
       gap: 8px;
       font-size: 14px;
     }
+    .mobile-sheet.mobile-settings-sheet {
+      flex-direction: column;
+      align-items: stretch;
+      gap: 2px;
+      max-height: 45vh;
+      overflow-y: auto;
+    }
     .mobile-sheet input[type="range"] {
       width: 150px;
       accent-color: #0e639c;
@@ -2662,6 +2669,7 @@ export class GnumarusShell extends LitElement {
     uiHidden: { type: Boolean },
     uiMode: { type: String },
     mobileSheetOpen: { type: Boolean },
+    mobileSettingsOpen: { type: Boolean },
     mobileMenuOpen: { type: Boolean },
     mobileLayersOpen: { type: Boolean },
     mobileLayersTab: { type: String },
@@ -2986,6 +2994,8 @@ export class GnumarusShell extends LitElement {
   declare uiMode: GnumarusUiMode;
   /** Mobile bottom-sheet (color/size) visibility. */
   declare mobileSheetOpen: boolean;
+  /** Mobile project settings bottom-sheet visibility. */
+  declare mobileSettingsOpen: boolean;
   /** Mobile hamburger menu visibility. */
   declare mobileMenuOpen: boolean;
   /** Mobile layers/frames bottom-sheet visibility. */
@@ -3166,6 +3176,7 @@ export class GnumarusShell extends LitElement {
     this.uiMode = detectUiMode();
     this.mobileSheetOpen = false;
     this.mobileMenuOpen = false;
+    this.mobileSettingsOpen = false;
     this.mobileLayersOpen = false;
     this.mobileLayersTab = "layers";
     this.mobileChipMenu = null;
@@ -3487,6 +3498,37 @@ export class GnumarusShell extends LitElement {
     this.tool = tool;
     this.engine?.setTool(tool);
     this.setBlendMode(eraser ? "eraser" : "normal");
+  }
+
+  /** Default frame duration row, shared by Settings and the mobile sheet. */
+  private renderDefaultFrameDurationRow(sfx: "" | "Mobile"): unknown {
+    return html`
+        <div class="setting-row">
+          <label
+            >${tr("setting.defaultFrameDuration")}
+            <input
+              type="number"
+              id="defaultFrameDuration${sfx}"
+              min="0.001"
+              max="60"
+              step="any"
+              .value=${String(this.defaultFrameDuration)}
+              @input=${(): void => this.applyDefaultFrameDurationFromDialog(sfx)}
+              @change=${(): void => this.commitDefaultFrameDurationFromDialog(sfx)}
+            />
+          </label>
+          ${this.defaultFrameDuration !== DEFAULT_ANIMATION_FRAME_DURATION
+            ? html`<button
+                class="reset-btn"
+                aria-label=${tr("a11y.resetFrameDuration")}
+                title=${tr("a11y.resetToDefault")}
+                @click=${(): void => this.resetDefaultFrameDuration()}
+              >
+                ↻
+              </button>`
+            : html``}
+        </div>
+    `;
   }
 
   /**
@@ -3834,6 +3876,15 @@ export class GnumarusShell extends LitElement {
               </div>
             `
           : html``}
+        ${this.mobileSettingsOpen
+          ? html`
+              <div class="mobile-sheet" data-testid="mobile-settings-sheet">
+                <div class="settings-section">${tr("setting.animation")}</div>
+                ${this.renderDefaultFrameDurationRow("Mobile")}
+                ${this.renderBackgroundSettingsRows("Mobile")}
+              </div>
+            `
+          : html``}
         ${this.mobileLayersOpen
           ? html`
               <div class="mobile-strip" data-testid="mobile-layers-sheet" data-kind=${this.mobileLayersTab}>
@@ -3970,6 +4021,18 @@ export class GnumarusShell extends LitElement {
                   }}
                 >
                   ${tr("menu.saveProject")}
+                </button>
+                <button
+                  data-testid="mobile-settings-open"
+                  title=${tr("menu.settings")}
+                  @click=${(): void => {
+                    this.mobileMenuOpen = false;
+                    this.mobileLayersOpen = false;
+                    this.closeChipMenu();
+                    this.mobileSettingsOpen = !this.mobileSettingsOpen;
+                  }}
+                >
+                  ${tr("menu.settings")}
                 </button>
                 <button
                   data-testid="mobile-desktop"
@@ -5551,6 +5614,7 @@ export class GnumarusShell extends LitElement {
       <dialog id="settingsDialog">
         <h3>${tr("dialog.settings")}</h3>
         ${this.renderBackgroundSettingsRows("")}
+        ${this.renderPixelGridSettingsRows("")}
         <div class="settings-section">${tr("setting.canvasView")}</div>
         <div class="setting-row">
           <label
@@ -5601,31 +5665,7 @@ export class GnumarusShell extends LitElement {
             : html``}
         </div>
         <div class="settings-section">${tr("setting.animation")}</div>
-        <div class="setting-row">
-          <label
-            >${tr("setting.defaultFrameDuration")}
-            <input
-              type="number"
-              id="defaultFrameDuration"
-              min="0.001"
-              max="60"
-              step="any"
-              .value=${String(this.defaultFrameDuration)}
-              @input=${(): void => this.applyDefaultFrameDurationFromDialog()}
-              @change=${(): void => this.commitDefaultFrameDurationFromDialog()}
-            />
-          </label>
-          ${this.defaultFrameDuration !== DEFAULT_ANIMATION_FRAME_DURATION
-            ? html`<button
-                class="reset-btn"
-                aria-label=${tr("a11y.resetFrameDuration")}
-                title=${tr("a11y.resetToDefault")}
-                @click=${(): void => this.resetDefaultFrameDuration()}
-              >
-                ↻
-              </button>`
-            : html``}
-        </div>
+        ${this.renderDefaultFrameDurationRow("")}
         <div class="setting-row">
           <label
             >${tr("setting.emptyCells")}
@@ -7689,11 +7729,13 @@ export class GnumarusShell extends LitElement {
     `;
   }
   /**
-   * Background-pattern rows shared by Edit > Settings and the floating
-   * background window (a shortcut to the same settings). `sfx` suffixes
-   * the dialog input ids so both dialogs can coexist in the shadow root.
+   * Background-pattern rows shared by Edit > Settings, the floating
+   * background window (a shortcut to the same settings) and the mobile
+   * settings sheet. `sfx` suffixes the dialog input ids so the dialogs
+   * can coexist in the shadow root. Pixel-grid rows live in
+   * `renderPixelGridSettingsRows` so mobile can omit them.
    */
-  private renderBackgroundSettingsRows(sfx: "" | "Bg") {
+  private renderBackgroundSettingsRows(sfx: "" | "Bg" | "Mobile") {
     return html`
         <div class="settings-section">${tr("setting.background")}</div>
         <div class="setting-row">
@@ -7868,6 +7910,12 @@ export class GnumarusShell extends LitElement {
               </div>
             `
           : html``}
+    `;
+  }
+
+  /** Pixel-grid rows: desktop Settings + background window only (not mobile). */
+  private renderPixelGridSettingsRows(sfx: "" | "Bg") {
+    return html`
         <div class="settings-section">${tr("setting.pixelGrid")}</div>
         <div class="setting-row">
           <label
@@ -9818,6 +9866,7 @@ export class GnumarusShell extends LitElement {
     this.uiMode = mode;
     this.mobileSheetOpen = false;
     this.mobileMenuOpen = false;
+    this.mobileSettingsOpen = false;
     this.mobileLayersOpen = false;
     this.mobileChipMenu = null;
     this.clearMobilePressTimer();
@@ -13393,7 +13442,7 @@ export class GnumarusShell extends LitElement {
     }
   }
 
-  private currentDialogBackground(sfx: "" | "Bg" = ""): GnumarusBackgroundSettings {
+  private currentDialogBackground(sfx: "" | "Bg" | "Mobile" = ""): GnumarusBackgroundSettings {
     const modeInput = this.shadowRoot?.getElementById(`backgroundMode${sfx}`) as HTMLSelectElement | null;
     const colorInput = this.shadowRoot?.getElementById(`backgroundColor${sfx}`) as HTMLInputElement | null;
     const mode: GnumarusBackgroundMode = modeInput?.value === "solid" ? "solid" : "checkerboard";
@@ -13401,7 +13450,7 @@ export class GnumarusShell extends LitElement {
     return { mode, color: typeof raw === "string" ? raw.slice(0, 7) : this.backgroundColor };
   }
 
-  private applyBackgroundFromDialog(sfx: "" | "Bg" = ""): void {
+  private applyBackgroundFromDialog(sfx: "" | "Bg" | "Mobile" = ""): void {
     const settings = this.currentDialogBackground(sfx);
     this.backgroundMode = settings.mode;
     this.backgroundColor = settings.color;
@@ -15466,7 +15515,7 @@ export class GnumarusShell extends LitElement {
     this.statusMessage = tr("status.gridOpacityReset");
   }
 
-  private currentDialogChecker(sfx: "" | "Bg" = ""): GnumarusCheckerSettings {
+  private currentDialogChecker(sfx: "" | "Bg" | "Mobile" = ""): GnumarusCheckerSettings {
     const modeInput = this.shadowRoot?.getElementById(`checkerMode${sfx}`) as HTMLSelectElement | null;
     const sizeXInput = this.shadowRoot?.getElementById(`checkerSizeX${sfx}`) as HTMLInputElement | null;
     const sizeYInput = this.shadowRoot?.getElementById(`checkerSizeY${sfx}`) as HTMLInputElement | null;
@@ -15484,7 +15533,7 @@ export class GnumarusShell extends LitElement {
     };
   }
 
-  private applyCheckerFromDialog(sfx: "" | "Bg" = ""): void {
+  private applyCheckerFromDialog(sfx: "" | "Bg" | "Mobile" = ""): void {
     const settings = this.currentDialogChecker(sfx);
     this.checkerMode = settings.mode;
     this.checkerSizeX = settings.sizeX;
@@ -18784,7 +18833,7 @@ export class GnumarusShell extends LitElement {
               ×
             </button>
           </div>
-          <div class="adjust-body">${this.renderBackgroundSettingsRows("Bg")}</div>
+          <div class="adjust-body">${this.renderBackgroundSettingsRows("Bg")}${this.renderPixelGridSettingsRows("Bg")}</div>
         </div>
       </div>
     `;
@@ -19083,11 +19132,11 @@ export class GnumarusShell extends LitElement {
     this.refreshLayers();
   }
 
-  private applyDefaultFrameDurationFromDialog(): void {
+  private applyDefaultFrameDurationFromDialog(sfx: "" | "Mobile" = ""): void {
     if (this.denyEditWhileLocked()) {
       return;
     }
-    const input = this.shadowRoot?.getElementById("defaultFrameDuration") as HTMLInputElement | null;
+    const input = this.shadowRoot?.getElementById(`defaultFrameDuration${sfx}`) as HTMLInputElement | null;
     const raw = (input?.value ?? "").trim();
     if (raw === "") {
       // Mid-typing (cleared field): keep the current value instead of snapping.
@@ -19106,11 +19155,11 @@ export class GnumarusShell extends LitElement {
     this.statusMessage = tr("status.defaultDuration", { value: duration });
   }
 
-  private commitDefaultFrameDurationFromDialog(): void {
+  private commitDefaultFrameDurationFromDialog(sfx: "" | "Mobile" = ""): void {
     if (this.denyEditWhileLocked()) {
       return;
     }
-    const input = this.shadowRoot?.getElementById("defaultFrameDuration") as HTMLInputElement | null;
+    const input = this.shadowRoot?.getElementById(`defaultFrameDuration${sfx}`) as HTMLInputElement | null;
     const raw = (input?.value ?? "").trim();
     if (raw === "") {
       if (input !== null) {
