@@ -79,6 +79,18 @@ test.describe("mobile shell", () => {
     await page.locator('gnumarus-shell [data-testid="mobile-settings-open"]').click();
     const sheet = page.locator('gnumarus-shell [data-testid="mobile-settings-sheet"]');
     await expect(sheet).toBeVisible();
+    // The sheet is a horizontal list: it must actually scroll sideways.
+    const scrollable = await sheet.evaluate((el) => {
+      const target = el as HTMLElement;
+      return target.scrollWidth > target.clientWidth + 1;
+    });
+    expect(scrollable).toBe(true);
+    const scrolled = await sheet.evaluate((el) => {
+      const target = el as HTMLElement;
+      target.scrollTo({ left: target.scrollWidth });
+      return target.scrollLeft;
+    });
+    expect(scrolled).toBeGreaterThan(0);
     const shellField = (name: string): Promise<unknown> =>
       page.evaluate(
         (field: string) =>

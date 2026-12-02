@@ -2294,11 +2294,13 @@ export class GnumarusShell extends LitElement {
       font-size: 14px;
     }
     .mobile-sheet.mobile-settings-sheet {
-      flex-direction: column;
-      align-items: stretch;
-      gap: 2px;
-      max-height: 45vh;
-      overflow-y: auto;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+    }
+    .mobile-sheet.mobile-settings-sheet .settings-section,
+    .mobile-sheet.mobile-settings-sheet .setting-row {
+      flex: 0 0 auto;
+      white-space: nowrap;
     }
     .mobile-sheet input[type="range"] {
       width: 150px;
@@ -3878,7 +3880,7 @@ export class GnumarusShell extends LitElement {
           : html``}
         ${this.mobileSettingsOpen
           ? html`
-              <div class="mobile-sheet" data-testid="mobile-settings-sheet">
+              <div class="mobile-sheet mobile-settings-sheet" data-testid="mobile-settings-sheet">
                 <div class="settings-section">${tr("setting.animation")}</div>
                 ${this.renderDefaultFrameDurationRow("Mobile")}
                 ${this.renderBackgroundSettingsRows("Mobile")}
