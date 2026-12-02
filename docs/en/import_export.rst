@@ -69,7 +69,9 @@ tracks select each frame — plus a third button importing straight into
 an ``AnimatedSprite2D`` (``SpriteFrames`` with per-frame durations,
 loop and autoplay, no player or sprite needed), all with key times from
 ``secs``, prefix/postfix renaming, optional loop, autoplay and cleanup
-plus animation-name enum generation.
+plus animation-name enum generation. All three read the sidecar from
+the ``m_sidecar_json_path`` file picker when set, so a stale texture on
+the sprite can never leak into the keys.
 Trimmed frames keep their anchor: when ``ox``/``oy`` are non-zero the
 importer sets the key's ``AtlasTexture`` margin from the frame's
 ``fw``/``fh`` size, so every frame draws centered on the same box
