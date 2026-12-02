@@ -1916,6 +1916,16 @@ export const EN_STRINGS = {
   "mobile.menu": "Menu",
   "mobile.color": "Color",
   "mobile.brushSize": "Brush size",
+  "mobile.layers": "Layers",
+  "mobile.frames": "Frames",
+  "mobile.addLayer": "Add layer",
+  "mobile.addFrame": "Add frame",
+  "mobile.showLayer": "Show layer",
+  "mobile.hideLayer": "Hide layer",
+  "mobile.deleteLayer": "Delete layer",
+  "mobile.deleteFrame": "Delete frame",
+  "mobile.cannotDeleteLastLayer": "The last layer cannot be deleted",
+  "mobile.cannotDeleteLastFrame": "The last frame cannot be deleted",
 } as const;
 
 export type GnumarusMessageKey = keyof typeof EN_STRINGS;
@@ -3804,6 +3814,16 @@ export const PT_BR_STRINGS: Record<GnumarusMessageKey, string> = {
   "mobile.menu": "Menu",
   "mobile.color": "Cor",
   "mobile.brushSize": "Tamanho do pincel",
+  "mobile.layers": "Camadas",
+  "mobile.frames": "Quadros",
+  "mobile.addLayer": "Adicionar camada",
+  "mobile.addFrame": "Adicionar quadro",
+  "mobile.showLayer": "Mostrar camada",
+  "mobile.hideLayer": "Ocultar camada",
+  "mobile.deleteLayer": "Excluir camada",
+  "mobile.deleteFrame": "Excluir quadro",
+  "mobile.cannotDeleteLastLayer": "A última camada não pode ser excluída",
+  "mobile.cannotDeleteLastFrame": "O último quadro não pode ser excluído",
 };
 
 const CATALOG: Record<GnumarusLocale, Record<GnumarusMessageKey, string>> = {

@@ -2309,6 +2309,83 @@ export class GnumarusShell extends LitElement {
       text-align: right;
       font-variant-numeric: tabular-nums;
     }
+    .mobile-sheet.mobile-layers-sheet {
+      flex-direction: column;
+      align-items: stretch;
+      gap: 0;
+      padding: 0;
+    }
+    .mobile-tabs {
+      display: flex;
+      gap: 2px;
+      padding: 8px 10px 0 10px;
+    }    .mobile-tabs button {
+      flex: 1 1 auto;
+      background: #3a3d41;
+      color: #fff;
+      border: none;
+      border-radius: 8px 8px 0 0;
+      padding: 10px 8px;
+      font-size: 13px;
+      min-height: 44px;
+    }
+    .mobile-tabs button.active {
+      background: #0e639c;
+    }
+    .mobile-list {
+      max-height: 40vh;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      padding: 4px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .mobile-row {
+      display: flex;
+      align-items: stretch;
+      gap: 2px;
+    }
+    .mobile-row button {
+      background: #3a3d41;
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      padding: 10px 8px;
+      font-size: 13px;
+      min-height: 48px;
+    }
+    .mobile-row button.row-name {
+      flex: 1 1 auto;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      text-align: left;
+    }
+    .mobile-row button.row-name.active {
+      background: #0e639c;
+    }
+    .mobile-row button.row-icon {
+      flex: 0 0 auto;
+      min-width: 48px;
+    }
+    .mobile-row button:disabled {
+      opacity: 0.4;
+    }
+    .mobile-add {
+      padding: 8px 10px calc(8px + env(safe-area-inset-bottom));
+    }
+    .mobile-add button {
+      width: 100%;
+      background: #0e639c;
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      padding: 10px 8px;
+      font-size: 13px;
+      min-height: 48px;
+    }
     .mobile-toolbar {
       display: flex;
       align-items: stretch;
@@ -2580,6 +2657,8 @@ export class GnumarusShell extends LitElement {
     uiMode: { type: String },
     mobileSheetOpen: { type: Boolean },
     mobileMenuOpen: { type: Boolean },
+    mobileLayersOpen: { type: Boolean },
+    mobileLayersTab: { type: String },
     matrixHeightPx: { type: Number },
     tagsPanelOpen: { type: Boolean },
     layersPanelWidthPx: { type: Number },
@@ -2902,6 +2981,10 @@ export class GnumarusShell extends LitElement {
   declare mobileSheetOpen: boolean;
   /** Mobile hamburger menu visibility. */
   declare mobileMenuOpen: boolean;
+  /** Mobile layers/frames bottom-sheet visibility. */
+  declare mobileLayersOpen: boolean;
+  /** Mobile layers/frames bottom-sheet tab ("layers" or "frames"). */
+  declare mobileLayersTab: string;
   /** Explicit animation-matrix height in px (null = automatic). */
   declare matrixHeightPx: number | null;
   declare tagsPanelOpen: boolean;
@@ -3071,6 +3154,8 @@ export class GnumarusShell extends LitElement {
     this.uiMode = detectUiMode();
     this.mobileSheetOpen = false;
     this.mobileMenuOpen = false;
+    this.mobileLayersOpen = false;
+    this.mobileLayersTab = "layers";
     this.drawerFront = {
       paint: "brush",
       view: "loupe",
@@ -3391,6 +3476,161 @@ export class GnumarusShell extends LitElement {
     this.setBlendMode(eraser ? "eraser" : "normal");
   }
 
+  /** Mobile layers/frames sheet tab ("layers" or "frames"). */
+  private setMobileLayersTab(tab: string): void {
+    this.mobileLayersTab = tab === "frames" ? "frames" : "layers";
+  }
+
+  private mobileSelectLayer(id: string): void {
+    if (this.engine?.setActiveLayer(id) === true) {
+      this.refreshLayers();
+    }
+  }
+
+  private mobileToggleLayerVisible(id: string, visible: boolean): void {
+    if (this.engine?.setLayerVisible(id, !visible) === true) {
+      this.refreshLayers();
+    }
+  }
+
+  private mobileDeleteLayer(id: string): void {
+    if (this.denyEditWhileLocked()) {
+      return;
+    }
+    if (this.engine?.removeLayer(id) === true) {
+      this.refreshLayers();
+      this.dirty = true;
+      this.statusMessage = tr("status.layerDeleted");
+    }
+  }
+
+  private mobileAddLayer(): void {
+    if (this.denyEditWhileLocked()) {
+      return;
+    }
+    if (this.engine === null) {
+      return;
+    }
+    const id = this.engine.insertLayerAboveActive();
+    if (id === "") {
+      return;
+    }
+    this.selectSingleLayer(id);
+    this.refreshLayers();
+    this.dirty = true;
+    this.statusMessage = tr("status.layerAdded");
+  }
+
+  private mobileSelectFrame(frame: number): void {
+    if (this.engine?.setCurrentFrame(frame) === true) {
+      this.refreshLayers();
+    }
+  }
+
+  private mobileDeleteFrame(frame: number): void {
+    if (this.denyEditWhileLocked()) {
+      return;
+    }
+    if (this.engine?.removeFrame(frame) === true) {
+      this.refreshLayers();
+      this.dirty = true;
+    }
+  }
+
+  private mobileAddFrame(): void {
+    if (this.denyEditWhileLocked()) {
+      return;
+    }
+    const added = this.engine?.addFrame() ?? -1;
+    if (added < 0) {
+      return;
+    }
+    this.refreshLayers();
+    this.dirty = true;
+    this.statusMessage = tr("status.frameAdded", { frame: added + 1 });
+  }
+
+  /** Mobile layers tab: top-first list with select, visibility and delete. */
+  private renderMobileLayersTab(): unknown {
+    const layers = [...this.layers].reverse();
+    return html`
+      <div class="mobile-list" data-testid="mobile-layers-list">
+        ${layers.map(
+          (layer) => html`
+            <div class="mobile-row" data-testid="mobile-layer-row" data-layer-id=${layer.id}>
+              <button
+                class="row-name ${layer.id === this.activeLayerId ? "active" : ""}"
+                @click=${(): void => this.mobileSelectLayer(layer.id)}
+              >
+                ${layer.name}
+              </button>
+              <button
+                class="row-icon"
+                data-testid="mobile-layer-eye"
+                title=${layer.visible ? tr("mobile.hideLayer") : tr("mobile.showLayer")}
+                aria-label=${layer.visible ? tr("mobile.hideLayer") : tr("mobile.showLayer")}
+                @click=${(): void => this.mobileToggleLayerVisible(layer.id, layer.visible)}
+              >
+                ${layer.visible ? "👁" : "🚫"}
+              </button>
+              <button
+                class="row-icon"
+                data-testid="mobile-layer-delete"
+                title=${tr("mobile.deleteLayer")}
+                aria-label=${tr("mobile.deleteLayer", { name: layer.name })}
+                ?disabled=${this.layers.length <= 1}
+                @click=${(): void => this.mobileDeleteLayer(layer.id)}
+              >
+                ×
+              </button>
+            </div>
+          `,
+        )}
+      </div>
+      <div class="mobile-add">
+        <button data-testid="mobile-add-layer" @click=${(): void => this.mobileAddLayer()}>+ ${tr("mobile.addLayer")}</button>
+      </div>
+    `;
+  }
+
+  /** Mobile frames tab: numbered list with select and delete. */
+  private renderMobileFramesTab(): unknown {
+    const count = this.engine?.getFrameCount() ?? 1;
+    const current = this.engine?.getCurrentFrame() ?? 0;
+    const frames: number[] = [];
+    for (let frame = 0; frame < count; frame += 1) {
+      frames.push(frame);
+    }
+    return html`
+      <div class="mobile-list" data-testid="mobile-frames-list">
+        ${frames.map(
+          (frame) => html`
+            <div class="mobile-row" data-testid="mobile-frame-row" data-frame=${frame}>
+              <button
+                class="row-name ${frame === current ? "active" : ""}"
+                @click=${(): void => this.mobileSelectFrame(frame)}
+              >
+                ${this.engine?.getFrameName(frame) ?? `F${frame + 1}`}
+              </button>
+              <button
+                class="row-icon"
+                data-testid="mobile-frame-delete"
+                title=${tr("mobile.deleteFrame")}
+                aria-label=${tr("mobile.deleteFrame", { name: this.engine?.getFrameName(frame) ?? `F${frame + 1}` })}
+                ?disabled=${count <= 1}
+                @click=${(): void => this.mobileDeleteFrame(frame)}
+              >
+                ×
+              </button>
+            </div>
+          `,
+        )}
+      </div>
+      <div class="mobile-add">
+        <button data-testid="mobile-add-frame" @click=${(): void => this.mobileAddFrame()}>+ ${tr("mobile.addFrame")}</button>
+      </div>
+    `;
+  }
   /** Touch-optimized shell: full-bleed canvas, single bottom tool bar. */
   private renderMobileShell(): unknown {
     const eraserActive = this.tool === "brush" && this.blendMode === "eraser";
@@ -3433,6 +3673,33 @@ export class GnumarusShell extends LitElement {
                   />
                   <span class="mobile-size-value">${Math.round(this.brushSize * 10) / 10}</span>
                 </label>
+              </div>
+            `
+          : html``}
+        ${this.mobileLayersOpen
+          ? html`
+              <div class="mobile-sheet mobile-layers-sheet" data-testid="mobile-layers-sheet">
+                <div class="mobile-tabs" role="tablist">
+                  <button
+                    role="tab"
+                    data-testid="mobile-layers-tab"
+                    class=${this.mobileLayersTab === "layers" ? "active" : ""}
+                    aria-selected=${this.mobileLayersTab === "layers" ? "true" : "false"}
+                    @click=${(): void => this.setMobileLayersTab("layers")}
+                  >
+                    ${tr("mobile.layers")}
+                  </button>
+                  <button
+                    role="tab"
+                    data-testid="mobile-frames-tab"
+                    class=${this.mobileLayersTab === "frames" ? "active" : ""}
+                    aria-selected=${this.mobileLayersTab === "frames" ? "true" : "false"}
+                    @click=${(): void => this.setMobileLayersTab("frames")}
+                  >
+                    ${tr("mobile.frames")}
+                  </button>
+                </div>
+                ${this.mobileLayersTab === "frames" ? this.renderMobileFramesTab() : this.renderMobileLayersTab()}
               </div>
             `
           : html``}
@@ -3492,6 +3759,17 @@ export class GnumarusShell extends LitElement {
               @click=${(): void => this.setMobileTool("eyedropper", false)}
             >
               ${tr("tool.eyedropper")}
+            </button>
+            <button
+              data-testid="mobile-layers"
+              class=${this.mobileLayersOpen ? "active" : ""}
+              title=${tr("mobile.layers")}
+              aria-expanded=${this.mobileLayersOpen ? "true" : "false"}
+              @click=${(): void => {
+                this.mobileLayersOpen = !this.mobileLayersOpen;
+              }}
+            >
+              ${tr("mobile.layers")}
             </button>
           </div>
           <button
@@ -9367,6 +9645,7 @@ export class GnumarusShell extends LitElement {
     this.uiMode = mode;
     this.mobileSheetOpen = false;
     this.mobileMenuOpen = false;
+    this.mobileLayersOpen = false;
     this.gesturePointers.clear();
     this.gesturePrev = null;
     void this.updateComplete.then(() => {

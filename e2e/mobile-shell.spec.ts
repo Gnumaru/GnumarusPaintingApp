@@ -221,4 +221,67 @@ test.describe("mobile shell", () => {
     await expect(page.locator('gnumarus-shell [data-testid="mobile-shell"]')).toBeVisible();
     expect(await page.evaluate(() => localStorage.getItem("gnumarus.uiMode"))).toBe("mobile");
   });
+test("mobile layers sheet adds, selects, hides and deletes layers @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector('gnumarus-shell [data-testid="mobile-shell"]');
+  // The layers entry point lives in the toolbar next to the eyedropper.
+  await expect(page.locator('gnumarus-shell [data-testid="mobile-layers"]')).toBeVisible();
+  const sheet = page.locator('gnumarus-shell [data-testid="mobile-layers-sheet"]');
+  await expect(sheet).toHaveCount(0);
+  await page.locator('gnumarus-shell [data-testid="mobile-layers"]').click();
+  await expect(sheet).toBeVisible();
+  await expect(sheet.locator('[data-testid="mobile-layers-tab"]')).toHaveClass(/active/);
+  const rows = sheet.locator('[data-testid="mobile-layer-row"]');
+  await expect(rows).toHaveCount(1);
+  // Add a layer above; the new one becomes active.
+  await sheet.locator('[data-testid="mobile-add-layer"]').click();
+  await expect(rows).toHaveCount(2);
+  const activeId = await page.evaluate(
+    () => (window as unknown as { __gnumarus?: { engine?: { getActiveLayerId(): string } } }).__gnumarus?.engine?.getActiveLayerId(),
+  );
+  await expect(sheet.locator(`[data-testid="mobile-layer-row"][data-layer-id="${activeId}"] .row-name`)).toHaveClass(
+    /active/,
+  );
+  // Eye toggles visibility.
+  const eye = sheet.locator(`[data-testid="mobile-layer-row"][data-layer-id="${activeId}"] [data-testid="mobile-layer-eye"]`);
+  await expect(eye).toContainText("👁");
+  await eye.click();
+  await expect(eye).toContainText("🚫");
+  // Delete back to one layer; the last layer cannot be deleted.
+  await sheet.locator(`[data-testid="mobile-layer-row"][data-layer-id="${activeId}"] [data-testid="mobile-layer-delete"]`).click();
+  await expect(rows).toHaveCount(1);
+  await expect(sheet.locator('[data-testid="mobile-layer-delete"]')).toBeDisabled();
+});
+
+test("mobile frames tab adds, selects and deletes frames @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector('gnumarus-shell [data-testid="mobile-shell"]');
+  await page.locator('gnumarus-shell [data-testid="mobile-layers"]').click();
+  const sheet = page.locator('gnumarus-shell [data-testid="mobile-layers-sheet"]');
+  await sheet.locator('[data-testid="mobile-frames-tab"]').click();
+  await expect(sheet.locator('[data-testid="mobile-frames-tab"]')).toHaveClass(/active/);
+  const rows = sheet.locator('[data-testid="mobile-frame-row"]');
+  await expect(rows).toHaveCount(1);
+  const frameCount = (): Promise<number> =>
+    page.evaluate(
+      () => (window as unknown as { __gnumarus?: { engine?: { getFrameCount(): number } } }).__gnumarus?.engine?.getFrameCount() ?? -1,
+    );
+  const currentFrame = (): Promise<number> =>
+    page.evaluate(
+      () => (window as unknown as { __gnumarus?: { engine?: { getCurrentFrame(): number } } }).__gnumarus?.engine?.getCurrentFrame() ?? -1,
+    );
+  // Add a frame at the end; the new one becomes current.
+  await sheet.locator('[data-testid="mobile-add-frame"]').click();
+  await expect(rows).toHaveCount(2);
+  expect(await frameCount()).toBe(2);
+  expect(await currentFrame()).toBe(1);
+  // Tapping the first row goes back to it.
+  await rows.nth(0).locator('.row-name').click();
+  expect(await currentFrame()).toBe(0);
+  // Delete the second frame; the last frame cannot be deleted.
+  await rows.nth(1).locator('[data-testid="mobile-frame-delete"]').click();
+  expect(await frameCount()).toBe(1);
+  await expect(rows).toHaveCount(1);
+  await expect(sheet.locator('[data-testid="mobile-frame-delete"]')).toBeDisabled();
+});
 });
