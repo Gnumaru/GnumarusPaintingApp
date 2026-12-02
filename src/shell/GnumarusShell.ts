@@ -4145,7 +4145,7 @@ export class GnumarusShell extends LitElement {
           ${this.viewMenuOpen
             ? html`
                 <div class="dropdown">
-                  <button title=${tr("menu.undoHistoryTitle")} @click=${(): void => this.openUndoHistory()}>${tr("menu.undoHistory")}</button>
+                  <button title=${tr("menu.undoHistoryTitle")} @click=${(): void => void this.runAction("undo-history")}>${tr("menu.undoHistory")}</button>
                 </div>
               `
             : html``}
@@ -4278,8 +4278,7 @@ export class GnumarusShell extends LitElement {
                     data-testid="menu-mobile-version"
                     title=${tr("mobile.switchToMobile")}
                     @click=${(): void => {
-                      this.closeAllMenus();
-                      this.setUiMode("mobile");
+                      void this.runAction("switch-to-mobile");
                     }}
                   >${tr("mobile.switchToMobile")}</button>
                   ${!this.isGitHubPagesDeploy()
@@ -11472,6 +11471,282 @@ export class GnumarusShell extends LitElement {
       requirements: [],
       run: (): void => {
         this.toggleActiveLayerMask();
+      },
+    });
+    this.actionRegistry.register({
+      id: "undo-history",
+      name: tr("menu.undoHistory"),
+      requirements: [],
+      run: (): void => {
+        this.openUndoHistory();
+      },
+    });
+    this.actionRegistry.register({
+      id: "switch-to-mobile",
+      name: tr("mobile.switchToMobile"),
+      requirements: [],
+      run: (): void => {
+        this.closeAllMenus();
+        this.setUiMode("mobile");
+      },
+    });
+    this.actionRegistry.register({
+      id: "switch-to-desktop",
+      name: tr("mobile.switchToDesktop"),
+      requirements: [],
+      run: (): void => {
+        this.setUiMode("desktop");
+      },
+    });
+    this.actionRegistry.register({
+      id: "toggle-preview",
+      name: tr("preview.title"),
+      requirements: [],
+      run: (): void => {
+        this.togglePreview();
+      },
+    });
+    this.actionRegistry.register({
+      id: "swap-colors",
+      name: tr("color.swap"),
+      requirements: [],
+      run: (): void => {
+        this.swapPaintColors();
+      },
+    });
+    this.actionRegistry.register({
+      id: "toggle-eraser",
+      name: tr("sc.toggleEraser"),
+      requirements: [],
+      run: (): void => {
+        this.toggleEraserBlend();
+      },
+    });
+    this.actionRegistry.register({
+      id: "merge-down",
+      name: tr("ctx.mergeDown"),
+      requirements: [],
+      run: (): void => {
+        if (this.engine === null) {
+          return;
+        }
+        this.onMergeDown(this.engine.getActiveLayerId());
+      },
+    });
+    this.actionRegistry.register({
+      id: "insert-layer-above",
+      name: tr("sc.newLayerAbove"),
+      requirements: [],
+      run: (): void => {
+        this.insertLayerAboveActive();
+      },
+    });
+    this.actionRegistry.register({
+      id: "insert-layer-below",
+      name: tr("sc.newLayerBelow"),
+      requirements: [],
+      run: (): void => {
+        this.insertLayerBelowActive();
+      },
+    });
+    this.actionRegistry.register({
+      id: "delete-layer",
+      name: tr("ctx.deleteLayer"),
+      requirements: [],
+      run: (): void => {
+        if (this.engine === null) {
+          return;
+        }
+        this.onRemoveLayer(this.engine.getActiveLayerId());
+      },
+    });
+    this.actionRegistry.register({
+      id: "rename-layer",
+      name: tr("matrix.renameLayer"),
+      requirements: [],
+      run: (): void => {
+        if (this.engine === null) {
+          return;
+        }
+        this.openLayerRenameDialog(this.engine.getActiveLayerId());
+      },
+    });
+    this.actionRegistry.register({
+      id: "move-layer-up",
+      name: tr("sc.moveLayerUp"),
+      requirements: [],
+      run: (): void => {
+        this.moveActiveLayer("up");
+      },
+    });
+    this.actionRegistry.register({
+      id: "move-layer-down",
+      name: tr("sc.moveLayerDown"),
+      requirements: [],
+      run: (): void => {
+        this.moveActiveLayer("down");
+      },
+    });
+    this.actionRegistry.register({
+      id: "select-layer-above",
+      name: tr("sc.layerAbove"),
+      requirements: [],
+      run: (): void => {
+        this.selectLayerRelative(1);
+      },
+    });
+    this.actionRegistry.register({
+      id: "select-layer-below",
+      name: tr("sc.layerBelow"),
+      requirements: [],
+      run: (): void => {
+        this.selectLayerRelative(-1);
+      },
+    });
+    this.actionRegistry.register({
+      id: "nest-layer-out",
+      name: tr("sc.nestOut"),
+      requirements: [],
+      run: (): void => {
+        this.outdentActiveLayer();
+      },
+    });
+    this.actionRegistry.register({
+      id: "nest-layer-in",
+      name: tr("sc.nestIn"),
+      requirements: [],
+      run: (): void => {
+        this.indentActiveLayer();
+      },
+    });
+    this.actionRegistry.register({
+      id: "expand-cell-up",
+      name: tr("sc.expandUp"),
+      requirements: [],
+      run: (): void => {
+        this.expandCurrentCellTexture("up");
+      },
+    });
+    this.actionRegistry.register({
+      id: "expand-cell-down",
+      name: tr("sc.expandDown"),
+      requirements: [],
+      run: (): void => {
+        this.expandCurrentCellTexture("down");
+      },
+    });
+    this.actionRegistry.register({
+      id: "expand-cell-left",
+      name: tr("sc.expandLeft"),
+      requirements: [],
+      run: (): void => {
+        this.expandCurrentCellTexture("left");
+      },
+    });
+    this.actionRegistry.register({
+      id: "expand-cell-right",
+      name: tr("sc.expandRight"),
+      requirements: [],
+      run: (): void => {
+        this.expandCurrentCellTexture("right");
+      },
+    });
+    this.actionRegistry.register({
+      id: "reset-layer-transform",
+      name: tr("ctx.resetTransform"),
+      requirements: [],
+      run: (): void => {
+        if (this.engine === null) {
+          return;
+        }
+        this.onResetLayerTransform(this.engine.getActiveLayerId());
+      },
+    });
+    this.actionRegistry.register({
+      id: "insert-frame-before",
+      name: tr("matrix.addBefore"),
+      requirements: [],
+      run: (): void => {
+        if (this.engine === null) {
+          return;
+        }
+        this.onAddFrameBefore(this.engine.getCurrentFrame());
+      },
+    });
+    this.actionRegistry.register({
+      id: "insert-frame-after",
+      name: tr("matrix.addAfter"),
+      requirements: [],
+      run: (): void => {
+        if (this.engine === null) {
+          return;
+        }
+        this.onAddFrameAfter(this.engine.getCurrentFrame());
+      },
+    });
+    this.actionRegistry.register({
+      id: "delete-frame",
+      name: tr("matrix.removeFrame"),
+      requirements: [],
+      run: (): void => {
+        if (this.engine === null) {
+          return;
+        }
+        this.onRemoveFrame(this.engine.getCurrentFrame());
+      },
+    });
+    this.actionRegistry.register({
+      id: "move-frame-left",
+      name: tr("sc.moveFrameLeft"),
+      requirements: [],
+      run: (): void => {
+        this.moveCurrentFrame(-1);
+      },
+    });
+    this.actionRegistry.register({
+      id: "move-frame-right",
+      name: tr("sc.moveFrameRight"),
+      requirements: [],
+      run: (): void => {
+        this.moveCurrentFrame(1);
+      },
+    });
+    this.actionRegistry.register({
+      id: "select-prev-frame",
+      name: tr("sc.prevFrame"),
+      requirements: [],
+      run: (): void => {
+        this.selectFrameRelative(-1);
+      },
+    });
+    this.actionRegistry.register({
+      id: "select-next-frame",
+      name: tr("sc.nextFrame"),
+      requirements: [],
+      run: (): void => {
+        this.selectFrameRelative(1);
+      },
+    });
+    this.actionRegistry.register({
+      id: "rename-frame",
+      name: tr("matrix.renameFrame"),
+      requirements: [],
+      run: (): void => {
+        if (this.engine === null) {
+          return;
+        }
+        this.openFrameRenameDialog(this.engine.getCurrentFrame());
+      },
+    });
+    this.actionRegistry.register({
+      id: "set-frame-duration",
+      name: tr("matrix.setDuration"),
+      requirements: [],
+      run: (): void => {
+        if (this.engine === null) {
+          return;
+        }
+        this.openFrameDurationDialog(this.engine.getCurrentFrame());
       },
     });
   }
