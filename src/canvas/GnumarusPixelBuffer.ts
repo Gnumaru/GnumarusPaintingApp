@@ -650,16 +650,18 @@ export function parsePressureResponse(value: unknown): GnumarusPressureResponse 
 /**
  * Normalize a pointer pressure reading to 0..1. Mouse buttons report a
  * fixed 0.5, which carries no information, so mice always read full
- * pressure; pens and touch use their clamped reading (garbage reads full).
+ * pressure. A zero (or garbage) reading on contact means the platform
+ * reports no force — notably iOS touch, which always reads 0 — while real
+ * sensors read above zero while touching, so zero reads full like a mouse.
  */
 export function normalizePointerPressure(pointerType: string, pressure: number): number {
   if (pointerType === "mouse") {
     return 1;
   }
-  if (!Number.isFinite(pressure)) {
+  if (!Number.isFinite(pressure) || pressure <= 0) {
     return 1;
   }
-  return Math.min(1, Math.max(0, pressure));
+  return Math.min(1, pressure);
 }
 
 /** Stroke size multiplier for a pressure mode (max pressure paints full size). */

@@ -870,14 +870,21 @@ describe("GnumarusPixelBuffer", () => {
     expect(parsePressureResponse(undefined)).toBe("none");
   });
 
-  it("normalizes pointer pressure with mice pinned to full", () => {
+  it("normalizes pointer pressure with mice and zero reads pinned to full", () => {
     expect(normalizePointerPressure("mouse", 0.5)).toBe(1);
     expect(normalizePointerPressure("mouse", 0)).toBe(1);
     expect(normalizePointerPressure("pen", 0.5)).toBe(0.5);
     expect(normalizePointerPressure("pen", 2)).toBe(1);
-    expect(normalizePointerPressure("pen", -1)).toBe(0);
+    // Zero/negative/garbage on contact means "no force sensor" (iOS touch
+    // always reads 0): full pressure, so pressure brushes still paint.
+    expect(normalizePointerPressure("pen", 0)).toBe(1);
+    expect(normalizePointerPressure("pen", -1)).toBe(1);
     expect(normalizePointerPressure("pen", Number.NaN)).toBe(1);
+    expect(normalizePointerPressure("touch", 0)).toBe(1);
+    expect(normalizePointerPressure("touch", -0.5)).toBe(1);
+    expect(normalizePointerPressure("touch", Number.NaN)).toBe(1);
     expect(normalizePointerPressure("touch", 0.25)).toBe(0.25);
+    expect(normalizePointerPressure("touch", 1)).toBe(1);
   });
 
   it("scales size and alpha per pressure mode", () => {

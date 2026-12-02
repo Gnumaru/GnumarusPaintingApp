@@ -871,3 +871,41 @@ test("size-1 soft tip draws a continuous stroke @recent", async ({ page }) => {
     expect(a).toBeGreaterThan(0);
   }
 });
+
+test("touch without reported force paints at full pressure (iOS reports zero) @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  // Synthetic touch has no OS pointer backing it, like penDot's pen events.
+  await stubPenPointerCapture(page);
+  await setBrushColor(page, "#ff0000");
+  // The default Soft Round answers size+opacity to pressure; iOS touch
+  // always reports pressure 0 (no force sensor), which must read as full
+  // pressure or every dab stays transparent.
+  const center = await canvasCenter(page);
+  await page.evaluate(
+    ({ x, y }: { x: number; y: number }) => {
+      const root = document.querySelector("gnumarus-shell")?.shadowRoot ?? null;
+      const target = root?.querySelector("canvas") as HTMLCanvasElement | null;
+      if (target === null) {
+        throw new Error("canvas is missing");
+      }
+      const base = {
+        pointerId: 9,
+        pointerType: "touch",
+        button: 0,
+        clientX: x,
+        clientY: y,
+        bubbles: true,
+        cancelable: true,
+        composed: true,
+      };
+      target.dispatchEvent(new PointerEvent("pointerdown", { ...base, buttons: 1, pressure: 0 }));
+      target.dispatchEvent(new PointerEvent("pointerup", { ...base, buttons: 0, pressure: 0 }));
+    },
+    { x: center.x, y: center.y },
+  );
+  const painted = await readPixel(page, 32, 32);
+  expect(painted).not.toBeNull();
+  expect(painted!.a).toBeGreaterThan(0);
+});
