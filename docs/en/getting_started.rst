@@ -17,7 +17,7 @@ Mobile interface
   touch-optimized shell: full-screen canvas and a single bottom bar
   (scrollable tools — brush, eraser, undo, redo, color/size sheet,
   bucket, eyedropper, layers, frames — plus a fixed menu button
-  holding Save and the Desktop version switch). Layers/Frames open a
+  holding Open, Save and the Desktop version switch). Layers/Frames open a
   slim horizontal strip above the bar (one chip per layer/frame, tap
   selects, + adds, long-press a chip for hide/delete); a ▶/■ button
   plays and stops all frames.

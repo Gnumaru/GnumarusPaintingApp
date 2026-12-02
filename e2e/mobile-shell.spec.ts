@@ -58,6 +58,20 @@ test.describe("mobile shell", () => {
     await expect(sheet).toHaveCount(0);
   });
 
+  test("hamburger menu opens embedded projects without the File System Access API @recent", async ({ page }) => {
+    await page.addInitScript(() => {
+      delete (window as unknown as { showDirectoryPicker?: unknown }).showDirectoryPicker;
+    });
+    await page.goto("/");
+    await page.waitForSelector('gnumarus-shell [data-testid="mobile-shell"]');
+    await page.locator('gnumarus-shell [data-testid="mobile-menu"]').click();
+    const sheet = page.locator('gnumarus-shell [data-testid="mobile-menu-sheet"]');
+    await expect(sheet.locator('[data-testid="mobile-open"]')).toBeVisible();
+    await sheet.locator('[data-testid="mobile-open"]').click();
+    await expect(sheet).toHaveCount(0);
+    await expect(page.locator('gnumarus-shell dialog#embeddedOpenDialog')).toBeVisible();
+  });
+
   test("mobile boots a portrait project at the screen resolution", async ({ page }) => {
     await page.goto("/");
     await page.waitForSelector('gnumarus-shell [data-testid="mobile-shell"]');

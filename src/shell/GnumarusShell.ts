@@ -3952,6 +3952,16 @@ export class GnumarusShell extends LitElement {
               <div class="mobile-menu-sheet" data-testid="mobile-menu-sheet">
                 <div class="mobile-menu-title">Gnumaru's Painting App${this.dirty ? tr("app.modified") : ""}</div>
                 <button
+                  data-testid="mobile-open"
+                  title=${tr("menu.openProjectTitle")}
+                  @click=${(): void => {
+                    this.mobileMenuOpen = false;
+                    void this.runAction(this.fsSupported ? "open-project" : "open-embedded-project");
+                  }}
+                >
+                  ${tr("menu.openProject")}
+                </button>
+                <button
                   data-testid="mobile-save"
                   title=${tr("menu.saveTitle")}
                   @click=${(): void => {
@@ -3971,6 +3981,7 @@ export class GnumarusShell extends LitElement {
               </div>
             `
           : html``}
+        ${this.embeddedOpenList !== null ? this.renderEmbeddedOpenDialog() : html``}
       </div>
     `;
   }

@@ -18,7 +18,7 @@ Interface móvel
   abre um shell otimizado para toque: canvas em tela cheia e uma única
   barra inferior (ferramentas roláveis — pincel, borracha, desfazer,
   refazer, painel de cor/tamanho, balde, conta-gotas, camadas, quadros —
-  mais um botão de menu fixo com Salvar e a troca para versão desktop).
+  mais um botão de menu fixo com Abrir, Salvar e a troca para versão desktop).
   Camadas/Quadros abrem uma faixa horizontal fina acima da barra (um
   botão por camada/quadro, toque seleciona, + adiciona, segurar o botão
   abre ocultar/excluir); um botão ▶/■ toca e para todos os quadros.
