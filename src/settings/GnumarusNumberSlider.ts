@@ -125,6 +125,10 @@ const POPUP_CSS = `
   border-radius: 4px;
   padding: 6px 10px;
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
+  /* Only the range thumb is interactive: clicks on the padding fall
+  through to whatever is behind (often the next number field), instead
+  of trapping the click on an invisible box. */
+  pointer-events: none;
 }
 .${POPUP_CLASS} input[type="range"] {
   display: block;
@@ -134,6 +138,7 @@ const POPUP_CSS = `
   accent-color: #0e639c;
   background: transparent;
   cursor: pointer;
+  pointer-events: auto;
 }
 `;
 

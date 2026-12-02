@@ -503,13 +503,31 @@ test("hue/saturation spinner shows while computing @recent", async ({ page }) =>
   });
   const dialog = page.locator('gnumarus-shell [data-testid="hs-window"]');
   await expect(dialog).toBeVisible();
-  // The OKHSL path is slow enough (~0.5s on a full canvas) that the
-  // spinner is guaranteed to be observable while it computes.
+  // Observe hidden-attribute transitions: the spinner must appear while the
+  // OKHSL preview computes, however brief that is on a fast machine (a
+  // visibility poll can miss a sub-frame window entirely).
+  await page.evaluate(() => {
+    const root = document.querySelector("gnumarus-shell")?.shadowRoot ?? null;
+    const target = root?.querySelector('[data-testid="hs-spinner"]');
+    const log: boolean[] = ((window as unknown as { __spinLog?: boolean[] }).__spinLog = []);
+    if (target !== null && target !== undefined) {
+      const box = target as HTMLElement;
+      new MutationObserver(() => {
+        log.push(!box.hasAttribute("hidden"));
+      }).observe(box, { attributes: true, attributeFilter: ["hidden"] });
+    }
+  });
   await dialog.locator("#hsModel").selectOption("okhsl");
-  const becameVisible = expect(dialog.locator('[data-testid="hs-spinner"]')).toBeVisible();
+  await expect
+    .poll(async () => {
+      const log = await page.evaluate(
+        () => (window as unknown as { __spinLog?: boolean[] }).__spinLog ?? [],
+      );
+      return log.includes(true);
+    })
+    .toBe(true);
   await dialog.locator("#hsLightness").fill("100");
   await dialog.locator("#hsLightness").evaluate((el: HTMLElement) => el.blur());
-  await becameVisible;
   await expect(dialog.locator('[data-testid="hs-spinner"]')).toBeHidden();
   await expect.poll(() => readPixel(page, 32, 32)).toEqual({ r: 255, g: 255, b: 255, a: 255 });
   await dialog.getByRole("button", { name: "Cancel" }).click();

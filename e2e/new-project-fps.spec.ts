@@ -25,8 +25,11 @@ test("new dialog links fps and frametime @recent", async ({ page }) => {
   await expect(dialog.locator("input#newFrametime")).toHaveValue("0.041666667");
   await expect(dialog.locator("select#newPreset")).toHaveValue("");
   // Typing frametime updates fps, including through a partial decimal.
+  // (focus() instead of click(): the fps slider popup overlaps this row
+  // and would swallow a raw click; pressSequentially focuses on its own
+  // but does not select, so select-all still needs an explicit focus.)
   const frametime = dialog.locator("input#newFrametime");
-  await frametime.click();
+  await frametime.focus();
   await page.keyboard.press("ControlOrMeta+a");
   await frametime.pressSequentially("0.", { delay: 20 });
   await expect(dialog.locator("input#newFps")).toHaveValue("24");

@@ -105,6 +105,7 @@ test("Ctrl+Alt+Arrow expands the current cell texture by the configured step", a
 test("fit texture dialog focuses OK so Enter confirms immediately", async ({ page }) => {
   await page.goto("/");
   await page.waitForSelector("gnumarus-shell canvas");
+  await page.locator('gnumarus-shell [aria-label="Brush options"] select#brushPreset').selectOption("Pixel Hard");
   await paintCenter(page);
   await page.locator('gnumarus-shell [data-layer-id="layer0"]').click({ button: "right" });
   await page.getByRole("button", { name: "Fit texture to size" }).click();
@@ -230,7 +231,10 @@ test("selecting an animation highlights its frame columns", async ({ page }) => 
   await page.waitForSelector("gnumarus-shell canvas");
   await addFrames(page, 2);
   await addAnimation(page, "walk,forward,1,3");
-  await page.locator('gnumarus-shell [data-testid="animation-select"]').selectOption("walk");
+  // Creating already selects the new animation, so step through blank to
+  // exercise the dropdown change path (status + highlights).
+  await selectAnimation(page, "");
+  await selectAnimation(page, "walk");
   await expect(page.locator("gnumarus-shell")).toContainText("Animation walk selected");
   const matrix = page.locator('gnumarus-shell [data-testid="animation-matrix"]');
   await expect(matrix.locator('.anim-frame-header:has([data-frame="0"])')).toHaveClass(/in-animation/);

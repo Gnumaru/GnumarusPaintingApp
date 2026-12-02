@@ -28,6 +28,9 @@ test("line brush paints a straight horizontal dab at angle 0 @recent", async ({ 
   await page.goto("/");
   await page.waitForSelector("gnumarus-shell canvas");
   await loadBlankProject(page, 64);
+  // Exact-pixel geometry needs the aliased tip (the Soft Round default
+  // would fringe the edges).
+  await page.locator('gnumarus-shell [aria-label="Brush options"] select#brushPreset').selectOption("Pixel Hard");
   await setBrushColor(page, "#ff0000");
   await setBrush(page, "line", 0, 5);
   await paintCenter(page);
@@ -47,6 +50,9 @@ test("line brush rotates to vertical at 90 degrees @recent", async ({ page }) =>
   await page.goto("/");
   await page.waitForSelector("gnumarus-shell canvas");
   await loadBlankProject(page, 64);
+  // Exact-pixel geometry needs the aliased tip (the Soft Round default
+  // would fringe the edges).
+  await page.locator('gnumarus-shell [aria-label="Brush options"] select#brushPreset').selectOption("Pixel Hard");
   await setBrushColor(page, "#ff0000");
   await setBrush(page, "line", 90, 5);
   await paintCenter(page);
@@ -63,6 +69,9 @@ test("brush options expose the line shape and angle control @recent", async ({ p
   await page.goto("/");
   await page.waitForSelector("gnumarus-shell canvas");
   await loadBlankProject(page, 64);
+  // Exact-pixel geometry needs the aliased tip (select first: applying a
+  // preset restores the whole brush state, including shape and angle).
+  await page.locator('gnumarus-shell [aria-label="Brush options"] select#brushPreset').selectOption("Pixel Hard");
   const shape = page.locator("gnumarus-shell #brushShape").first();
   await expect(shape).toBeVisible();
   await shape.selectOption("line");

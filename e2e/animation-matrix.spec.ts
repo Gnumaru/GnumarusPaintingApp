@@ -450,7 +450,7 @@ test("toolbar icons fill buttons without growing them", async ({ page }) => {
       ];
     });
   });
-  expect(boxes).toHaveLength(16);
+  expect(boxes).toHaveLength(17);
   const expected: Record<string, { w: number; h: number }> = {
     Brush: { w: 33, h: 25 },
     Loupe: { w: 30, h: 25 },
@@ -462,6 +462,7 @@ test("toolbar icons fill buttons without growing them", async ({ page }) => {
     "Shading": { w: 30, h: 25 },
     "3D model transform": { w: 33, h: 25 },
     "Rectangular selection": { w: 34, h: 25 },
+    "Assistants": { w: 32, h: 25 },
     "Destructive selection transform": { w: 33, h: 25 },
     "Non-destructive cell transform": { w: 31, h: 29 },
     "Final preview": { w: 32, h: 29 },

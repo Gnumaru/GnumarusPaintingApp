@@ -1004,6 +1004,9 @@ export async function cutRedBlock(page: import("@playwright/test").Page): Promis
   await page.goto("/");
   await page.waitForSelector("gnumarus-shell canvas");
   await loadBlankProject(page, 64);
+  // Solid square block: the aliased tip keeps every texel opaque (the
+  // Soft Round default would leave a translucent fringe).
+  await page.locator('gnumarus-shell [aria-label="Brush options"] select#brushPreset').selectOption("Pixel Hard");
   await setBrushColor(page, "#ff0000");
   await page.evaluate(() => {
     const root = window as unknown as { __gnumarus?: { shell?: { setBrushSize(size: number): void } } };
@@ -1030,6 +1033,8 @@ export async function cutSingleRedPixel(
   await page.goto("/");
   await page.waitForSelector("gnumarus-shell canvas");
   await loadBlankProject(page, 64);
+  // Opaque single pixel: the Soft Round default paints translucent size-1 dabs.
+  await page.locator('gnumarus-shell [aria-label="Brush options"] select#brushPreset').selectOption("Pixel Hard");
   await setBrushColor(page, "#ff0000");
   await page.evaluate(() => {
     const root = window as unknown as { __gnumarus?: { shell?: { setBrushSize(size: number): void } } };
