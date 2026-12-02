@@ -291,6 +291,8 @@ test("animations and regions scope mixes frames with region cells", async ({ pag
   expect(Object.keys(sidecar.frames).sort()).toEqual(["1", "2", "3"]);
   expect(Object.keys(sidecar.regions)).toEqual(["Head"]);
   expect(sidecar.texture).toEqual({ w: 256, h: 64 });
+  // Grid exports share the 64px project box as the full frame size.
+  expect(sidecar.full_frame).toEqual({ w: 64, h: 64 });
   expect(sidecar.frames["1"]).toMatchObject({ x: 0, y: 0, w: 64, h: 64, ox: 0, oy: 0, rotated: false });
   // Regions ride in padded grid cells like frames do.
   expect(sidecar.regions["Head"]).toMatchObject({ x: 192, y: 0, w: 64, h: 64, ox: 0, oy: 0, rotated: false });
@@ -314,6 +316,7 @@ test("dismissing the sheet name prompt cancels without writing", async ({ page }
 type SheetSidecar = {
   default_frame_time: number;
   texture: { w: number; h: number };
+  full_frame: { w: number; h: number };
   frames: Record<string, { x: number; y: number; w: number; h: number; ox: number; oy: number; rotated: boolean; frame_time?: number }>;
   regions: Record<string, { x: number; y: number; w: number; h: number; ox: number; oy: number; rotated: boolean }>;
   animations: Record<string, { name: string; loop?: boolean; pingpong?: boolean; reverse?: boolean; frames: Array<{ frame: number; secs: number }> }>;
@@ -444,6 +447,9 @@ test("individual trim packs each cropped frame with its own offset", async ({ pa
   const written = await project.writtenBlobs();
   expect(Object.keys(written).sort()).toEqual(["packed-sheet.json", "packed-sheet.png"]);
   const sidecar = parseSidecar(written, "packed-sheet");
+  // The packed sidecar carries the pre-trim 64px frame box so importers
+  // can restore the trimmed margins of every crop.
+  expect(sidecar.full_frame).toEqual({ w: 64, h: 64 });
   // All three frames are listed, each with its own crop offset.
   expect(Object.keys(sidecar.frames).sort()).toEqual(["1", "2", "3"]);
   for (const key of ["1", "2", "3"]) {

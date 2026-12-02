@@ -240,6 +240,14 @@ export interface GnumarusSheetAnimationData {
   default_frame_time: number;
   texture: { w: number; h: number };
   /**
+   * Full pre-trim item size in texture pixels: every frame/region rect's
+   * `ox`/`oy` offset is relative to this box's top-left corner, so readers
+   * can restore the trimmed margins (`full - offset - size` on each side).
+   * Grid layouts share one padded size; packed layouts use the same shared
+   * padded size for every slot.
+   */
+  full_frame: { w: number; h: number };
+  /**
    * 1-based project frame number to rect in texture pixels (`frames`);
    * region name to rect in texture pixels (`regions`). `ox`/`oy` is the
    * crop offset relative to the exported item's top-left corner (0,0 when
@@ -276,6 +284,9 @@ export function buildSheetAnimationData(input: {
   sheetHeight: number;
   frameWidth: number;
   frameHeight: number;
+  /** Full pre-trim item size (the shared padded size before any trim). */
+  fullWidth: number;
+  fullHeight: number;
   cells: GnumarusSheetCell[];
   animations: GnumarusSheetAnimationSource[];
   offsets?: Readonly<Record<string, { ox: number; oy: number }>>;
@@ -287,6 +298,11 @@ export function buildSheetAnimationData(input: {
   const fh = Math.floor(input.frameHeight);
   if (!Number.isInteger(fw) || !Number.isInteger(fh) || fw < 1 || fh < 1) {
     throw new Error(`Invalid spritesheet frame size ${input.frameWidth}x${input.frameHeight}.`);
+  }
+  const fullW = Math.floor(input.fullWidth);
+  const fullH = Math.floor(input.fullHeight);
+  if (!Number.isInteger(fullW) || !Number.isInteger(fullH) || fullW < 1 || fullH < 1) {
+    throw new Error(`Invalid spritesheet full frame size ${input.fullWidth}x${input.fullHeight}.`);
   }
   if (!Number.isFinite(input.defaultFrameTime)) {
     throw new Error(`Invalid spritesheet default frame time ${input.defaultFrameTime}.`);
@@ -326,6 +342,7 @@ export function buildSheetAnimationData(input: {
   return {
     default_frame_time: input.defaultFrameTime,
     texture: { w: input.sheetWidth, h: input.sheetHeight },
+    full_frame: { w: fullW, h: fullH },
     frames,
     regions,
     animations,
@@ -1008,6 +1025,9 @@ export interface GnumarusSheetPackedPlacement {
 export function buildPackedSheetAnimationData(input: {
   sheetWidth: number;
   sheetHeight: number;
+  /** Full pre-trim item size (the shared padded size before any trim). */
+  fullWidth: number;
+  fullHeight: number;
   placements: GnumarusSheetPackedPlacement[];
   animations: GnumarusSheetAnimationSource[];
   resolve?: (slot: number) => GnumarusSheetSlotRef;
@@ -1018,6 +1038,11 @@ export function buildPackedSheetAnimationData(input: {
   const height = Math.floor(input.sheetHeight);
   if (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1) {
     throw new Error(`Invalid packed spritesheet size ${input.sheetWidth}x${input.sheetHeight}.`);
+  }
+  const fullW = Math.floor(input.fullWidth);
+  const fullH = Math.floor(input.fullHeight);
+  if (!Number.isInteger(fullW) || !Number.isInteger(fullH) || fullW < 1 || fullH < 1) {
+    throw new Error(`Invalid packed spritesheet full frame size ${input.fullWidth}x${input.fullHeight}.`);
   }
   if (!Number.isFinite(input.defaultFrameTime)) {
     throw new Error(`Invalid packed spritesheet default frame time ${input.defaultFrameTime}.`);
@@ -1056,6 +1081,7 @@ export function buildPackedSheetAnimationData(input: {
   return {
     default_frame_time: input.defaultFrameTime,
     texture: { w: width, h: height },
+    full_frame: { w: fullW, h: fullH },
     frames,
     regions,
     animations,

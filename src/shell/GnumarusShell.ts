@@ -21172,6 +21172,8 @@ export class GnumarusShell extends LitElement {
             undefined,
             slotKey,
             sourceValue === "regions",
+            cellWidth,
+            cellHeight,
           );
           return;
         }
@@ -21248,6 +21250,8 @@ export class GnumarusShell extends LitElement {
           frameOffsets,
           slotKey,
           sourceValue === "regions",
+          cellWidth,
+          cellHeight,
         );
         return;
       }
@@ -21280,6 +21284,8 @@ export class GnumarusShell extends LitElement {
     offsets?: Record<string, { ox: number; oy: number }>,
     resolve?: (slot: number) => GnumarusSheetSlotRef,
     skipAnimations?: boolean,
+    fullWidth?: number,
+    fullHeight?: number,
   ): Promise<void> {
     const engine = this.engine;
     if (engine === null) {
@@ -21338,6 +21344,8 @@ export class GnumarusShell extends LitElement {
       ? buildPackedSheetAnimationData({
         sheetWidth,
         sheetHeight,
+        fullWidth: fullWidth ?? sheetWidth,
+        fullHeight: fullHeight ?? sheetHeight,
         placements: packed,
         animations,
         resolve,
@@ -21349,6 +21357,8 @@ export class GnumarusShell extends LitElement {
         sheetHeight,
         frameWidth,
         frameHeight,
+        fullWidth: fullWidth ?? frameWidth,
+        fullHeight: fullHeight ?? frameHeight,
         cells,
         animations,
         offsets,

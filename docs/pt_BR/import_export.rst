@@ -34,7 +34,10 @@ salvar um JSON auxiliar junto da folha: após informar o nome do
 arquivo (padrão é o nome do projeto) e escolher um diretório, a
 textura da folha e um ``.json`` de mesmo nome com o tamanho da
 textura, o tempo padrão dos quadros do projeto
-(``default_frame_time``), os retângulos dos quadros (incluindo o deslocamento de corte
+(``default_frame_time``), uma entrada raiz ``full_frame`` com o tamanho
+do item antes do corte (todo deslocamento ``ox``/``oy`` é relativo ao
+canto superior esquerdo dessa caixa, então as margens cortadas podem
+ser restauradas), os retângulos dos quadros (incluindo o deslocamento de corte
 ``ox``/``oy`` de cada quadro em relação ao canto superior esquerdo do
 quadro inteiro e sua duração efetiva em ``frame_time`` — a duração própria
 do quadro, senão o padrão do projeto),
@@ -66,7 +69,11 @@ animações de ``AnimationPlayer`` a partir do JSON auxiliar: uma track
 discreta de ``AtlasTexture`` por animação na propriedade ``texture`` do
 sprite, tempos das chaves vindos de ``secs``, com renomeação por
 prefixo/posfixo, loop opcional, autoplay, limpeza e geração de enum com
-os nomes das animações. As ações em massa de ajustar/cortar normalizam
+os nomes das animações. Quadros cortados mantêm a âncora: quando
+``ox``/``oy`` são diferentes de zero, o importador define a margem do
+``AtlasTexture`` da chave a partir do ``full_frame`` raiz, então todo
+quadro desenha centralizado na mesma caixa em vez de pular (JSONs sem
+``full_frame`` importam o recorte como está, com um aviso por quadro). As ações em massa de ajustar/cortar normalizam
 antes; recarregar texturas restaura edições externas, pulando
 texturas novas (desfazível).
 
