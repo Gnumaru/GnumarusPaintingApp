@@ -60,10 +60,15 @@ placement and orientation can be checked at a glance; packed or rotated
 frames carry their corners along.
 A Godot 4 importer tool script
 (``godot/ToolGnumarusPaintAnimationPlayerImporterTool.gd``) builds
-``AnimationPlayer`` animations from the sidecar: one discrete
-``AtlasTexture`` track per animation on the sprite's ``texture``
-property, key times from ``secs``, with prefix/postfix renaming,
-optional loop, autoplay, cleanup and animation-name enum generation.
+``AnimationPlayer`` animations from the sidecar in two ways — either
+one discrete ``AtlasTexture`` track per animation on the sprite's
+``texture`` property, or, with the region button, the sprite keeps the
+whole sheet texture while ``region_enabled``/``region_rect``/``offset``
+tracks select each frame — plus a third button importing straight into
+an ``AnimatedSprite2D`` (``SpriteFrames`` with per-frame durations,
+loop and autoplay, no player or sprite needed), all with key times from
+``secs``, prefix/postfix renaming, optional loop, autoplay and cleanup
+plus animation-name enum generation.
 Trimmed frames keep their anchor: when ``ox``/``oy`` are non-zero the
 importer sets the key's ``AtlasTexture`` margin from the frame's
 ``fw``/``fh`` size, so every frame draws centered on the same box

@@ -69,7 +69,14 @@ animações de ``AnimationPlayer`` a partir do JSON auxiliar: uma track
 discreta de ``AtlasTexture`` por animação na propriedade ``texture`` do
 sprite, tempos das chaves vindos de ``secs``, com renomeação por
 prefixo/posfixo, loop opcional, autoplay, limpeza e geração de enum com
-os nomes das animações. Quadros cortados mantêm a âncora: quando
+os nomes das animações de três jeitos — ou uma track discreta de
+``AtlasTexture`` por animação na propriedade ``texture`` do sprite, ou,
+com o botão de região, o sprite mantém a textura da folha inteira
+enquanto tracks de ``region_enabled``/``region_rect``/``offset``
+selecionam cada quadro — além de um terceiro botão que importa direto
+para um ``AnimatedSprite2D`` (``SpriteFrames`` com duração por quadro,
+loop e autoplay, sem precisar de player ou sprite).
+Quadros cortados mantêm a âncora: quando
 ``ox``/``oy`` são diferentes de zero, o importador define a margem do
 ``AtlasTexture`` da chave a partir do ``fw``/``fh`` do quadro, então todo
 quadro desenha centralizado na mesma caixa em vez de pular (quadros sem

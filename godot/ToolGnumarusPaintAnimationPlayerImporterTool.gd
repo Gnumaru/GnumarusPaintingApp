@@ -2,7 +2,12 @@
 class_name ToolGnumarusPaintAnimationPlayerImporterTool
 extends Node
 ## TOOL; imports animations from a Gnumaru's Painting and Animation
-## spritesheet sidecar JSON into an AnimationPlayer.
+## spritesheet sidecar JSON. Three modes (three buttons):
+## - as AtlasTexture keys into an AnimationPlayer (sprite shows crops);
+## - as Sprite2D texture-region keys into an AnimationPlayer (the sprite
+##   keeps the whole sheet texture; region_enabled/region_rect/offset
+##   are animated instead);
+## - into an AnimatedSprite2D (SpriteFrames animations, no player/sprite).
 ##
 ## Expected JSON layout (written next to the sheet texture with the same
 ## file stem, e.g. `walk-sheet.png` + `walk-sheet.json`):
@@ -27,9 +32,17 @@ extends Node
 ## no handling here. `regions` entries are not imported as animations
 ## (they hold no timing).
 ##
-## How it works: one value track per animation on `<sprite>:texture` with
-## discrete AtlasTexture keys (region = frame rect), key times accumulated
-## from `secs` (single-frame animations get 0.1 s so keys stay visible).
+## How it works, AtlasTexture mode: one value track per animation on
+## `<sprite>:texture` with discrete AtlasTexture keys (region = frame
+## rect), key times accumulated from `secs` (single-frame animations get
+## 0.1 s so keys stay visible). Region mode: one animation per sidecar
+## animation with four discrete tracks on the sprite (`texture` holding
+## the sheet, `region_enabled` true, `region_rect` per frame, `offset`
+## per frame as (ox + w/2 - fw/2, oy + h/2 - fh/2) so trims stay
+## anchored); the sprite keeps the whole sheet texture.
+## AnimatedSprite2D mode: one SpriteFrames animation per sidecar
+## animation (speed 1.0, per-frame duration = `secs`, loop from
+## `loop`/`pingpong`), frames as AtlasTextures with the same margins.
 ## Trimmed frames keep their full size and anchor: when `ox`/`oy` are
 ## non-zero and the rect carries `fw`/`fh`, the key's AtlasTexture gets
 ## `margin = Rect2(ox, oy, fw - ox - w, fh - oy - h)` so every
@@ -43,11 +56,15 @@ extends Node
 
 @export_tool_button('generate anim names enum') var m_tool_get_anim_names_from_json: Callable = tool_get_anim_names_from_json
 @export_tool_button('clear imported anims') var m_tool_clear_imported_anims: Callable = tool_clear_imported_anims
-@export_tool_button('import from json') var m_tool_import_anims_from_json: Callable = tool_import_anims_from_json
+@export_tool_button('import as atlastexture into animationplayer') var m_tool_import_atlas_into_animation_player: Callable = tool_import_atlas_into_animation_player
+@export_tool_button('import as texture region into animationplayer') var m_tool_import_region_into_animation_player: Callable = tool_import_region_into_animation_player
+@export_tool_button('import into animatedsprite2d') var m_tool_import_into_animated_sprite: Callable = tool_import_into_animated_sprite
 
 
 @export_node_path('AnimationPlayer') var m_animator_path: NodePath
 @export_node_path('Sprite2D') var m_sprite_path: NodePath
+@export_node_path('AnimatedSprite2D') var m_animated_sprite_path: NodePath
+@export var m_sheet_texture: Texture2D ## sheet texture for the animatedsprite2d import (its .json sibling is read)
 @export var m_prefix: String = 'gnumarus_'
 @export var m_postfix: String = '_gnumarus'
 @export var m_clean_matching_animations: bool = true ## if true, remove animations matching prefix/postfix before importing
@@ -88,14 +105,34 @@ func tool_get_anim_names_from_json() -> void:
 	FileAccess.open(v_fname, FileAccess.WRITE).store_string(v_class_text)
 
 
-func tool_import_anims_from_json() -> void:
+func tool_import_atlas_into_animation_player() -> void:
 	if not Engine.is_editor_hint():
 		return # silently return
 	var v_ret: int = execute()
 	if v_ret == OK:
-		_print('gnumarus animations imported')
+		_print('gnumarus animations imported (atlastexture)')
 	else:
-		_print('gnumarus animations import failed')
+		_print('gnumarus animations import failed (atlastexture)')
+
+
+func tool_import_region_into_animation_player() -> void:
+	if not Engine.is_editor_hint():
+		return # silently return
+	var v_ret: int = execute_region_import()
+	if v_ret == OK:
+		_print('gnumarus animations imported (texture region)')
+	else:
+		_print('gnumarus animations import failed (texture region)')
+
+
+func tool_import_into_animated_sprite() -> void:
+	if not Engine.is_editor_hint():
+		return # silently return
+	var v_ret: int = execute_animated_sprite_import()
+	if v_ret == OK:
+		_print('gnumarus animations imported (animatedsprite2d)')
+	else:
+		_print('gnumarus animations import failed (animatedsprite2d)')
 
 
 func _get_configuration_warnings() -> PackedStringArray:
@@ -138,44 +175,18 @@ func execute() -> int:
 		v_root = v_animator
 	var v_root_to_sprite: String = str(v_root.get_path_to(v_sprite))
 	var v_lib: AnimationLibrary = _default_library(v_animator)
-
-	if m_clean_matching_animations and is_instance_valid(v_lib):
-		for i_anim_name: String in v_lib.get_animation_list():
-			if String(i_anim_name).begins_with(m_prefix) and String(i_anim_name).ends_with(m_postfix):
-				_print('removing %s' % i_anim_name)
-				v_lib.remove_animation(i_anim_name)
-
-	if m_wipe_all_animations and is_instance_valid(v_lib):
-		m_wipe_all_animations = false # just to be safe, force checking every time
-		for i_anim_name: String in v_lib.get_animation_list():
-			if i_anim_name == 'RESET':
-				continue # skip reset anim
-			_print('removing %s' % i_anim_name)
-			v_lib.remove_animation(i_anim_name)
+	_cleanup_library(v_lib)
 
 	var v_imported: Array[String] = []
 	for i_anim_key: String in v_animations.keys():
 		var v_entry: Dictionary = v_animations[i_anim_key]
-		var v_name: String = m_prefix + str(v_entry.get('name', i_anim_key)) + m_postfix
+		var v_name: String = _anim_display_name(v_entry, i_anim_key)
 		var v_keys: Array = v_entry.get('frames', [])
-		var v_total_time: float = 0.0
-		for i_key: Dictionary in v_keys:
-			v_total_time += float(i_key.get('secs', v_default_secs))
-		if v_keys.size() <= 1:
-			v_total_time = 0.1 # single keys need visible length, like keyframes on a reset track
-		## `loop`/`pingpong` decide the Godot loop mode: anything looping plays
-		## forever, both off plays once. The `reverse` flag needs no handling
-		## (the unwound frame list already encodes direction and repeats).
-		var v_loops: bool = bool(v_entry.get('loop', false)) or bool(v_entry.get('pingpong', false))
+		var v_total_time: float = _anim_total_secs(v_keys, v_default_secs)
+		var v_loops: bool = _anim_loops(v_entry)
 		_print('import anim "%s": %s frames, %s total secs%s' % [v_name, v_keys.size(), v_total_time, '' if v_loops else ' (no loop)'])
 
-		var v_animation: Animation
-		if v_animator.has_animation(v_name):
-			v_animation = v_animator.get_animation(v_name) as Animation
-		else:
-			v_animation = Animation.new()
-			v_animation.resource_name = v_name
-			v_lib.add_animation(v_name, v_animation)
+		var v_animation: Animation = _get_or_create_player_anim(v_animator, v_lib, v_name)
 
 		var v_track_path := NodePath(v_root_to_sprite + ':texture')
 		var v_track_idx: int = v_animation.find_track(v_track_path, Animation.TrackType.TYPE_VALUE)
@@ -230,6 +241,277 @@ func execute() -> int:
 	v_animator.current_animation = v_old_anim
 	_print('done importing %s' % v_texture_path)
 	return OK
+
+
+
+func execute_region_import() -> int:
+	## AnimationPlayer import driving the sprite itself: the sprite keeps
+	## the whole sheet texture while region_enabled/region_rect/offset
+	## tracks select each frame (all discrete, like the atlas keys).
+	if not Engine.is_editor_hint():
+		return ERR_UNAVAILABLE
+	var v_animator: AnimationPlayer = _find_animator()
+	if v_animator == null:
+		_print('AnimationPlayer not found. aborting')
+		return ERR_CANT_RESOLVE
+	var v_sprite: Sprite2D = _find_sprite()
+	if v_sprite == null:
+		_print('sprite not found. aborting')
+		return ERR_CANT_RESOLVE
+	var v_json_data: Dictionary = _get_json_data()
+	if v_json_data.is_empty():
+		return ERR_PARSE_ERROR
+	var v_texture_path: String = v_json_data['texture_path']
+	var v_animations: Dictionary = v_json_data['animations']
+	var v_frames: Dictionary = v_json_data['frames']
+	var v_default_secs: float = float(v_json_data.get('default_frame_time', 0.25))
+	if v_sprite.texture == null:
+		_print('sprite texture not assigned. aborting')
+		return ERR_CANT_RESOLVE
+	m_animator_path = get_path_to(v_animator)
+	m_sprite_path = get_path_to(v_sprite)
+	notify_property_list_changed()
+	v_sprite.region_enabled = true
+	var v_old_anim: String = v_animator.current_animation
+	var v_root: Node = v_animator.get_node_or_null(v_animator.root_node)
+	if v_root == null:
+		v_root = v_animator
+	var v_root_to_sprite: String = str(v_root.get_path_to(v_sprite))
+	var v_lib: AnimationLibrary = _default_library(v_animator)
+	_cleanup_library(v_lib)
+	var v_imported: Array[String] = []
+	for i_anim_key: String in v_animations.keys():
+		var v_entry: Dictionary = v_animations[i_anim_key]
+		var v_name: String = _anim_display_name(v_entry, i_anim_key)
+		var v_keys: Array = v_entry.get('frames', [])
+		var v_total_time: float = _anim_total_secs(v_keys, v_default_secs)
+		var v_loops: bool = _anim_loops(v_entry)
+		_print('import anim "%s": %s frames, %s total secs%s' % [v_name, v_keys.size(), v_total_time, '' if v_loops else ' (no loop)'])
+		var v_animation: Animation = _get_or_create_player_anim(v_animator, v_lib, v_name)
+		var v_paths: Array[NodePath] = [
+			NodePath(v_root_to_sprite + ':texture'),
+			NodePath(v_root_to_sprite + ':region_enabled'),
+			NodePath(v_root_to_sprite + ':region_rect'),
+			NodePath(v_root_to_sprite + ':offset'),
+		]
+		var v_indices: Array[int] = []
+		for i_path: NodePath in v_paths:
+			var v_old: int = v_animation.find_track(i_path, Animation.TrackType.TYPE_VALUE)
+			if v_old > -1:
+				v_animation.remove_track(v_old) # removing the old tracks is easier
+			var v_idx: int = v_animation.add_track(Animation.TrackType.TYPE_VALUE, v_animation.get_track_count())
+			v_animation.track_set_path(v_idx, i_path)
+			v_animation.value_track_set_update_mode(v_idx, Animation.UpdateMode.UPDATE_DISCRETE)
+			v_animation.track_set_interpolation_type(v_idx, Animation.InterpolationType.INTERPOLATION_NEAREST)
+			v_indices.push_back(v_idx)
+		v_animation.loop_mode = Animation.LOOP_LINEAR if v_loops else Animation.LOOP_NONE
+		v_animation.length = v_total_time
+		v_animation.track_insert_key(v_indices[0], 0.0, v_sprite.texture)
+		v_animation.track_insert_key(v_indices[1], 0.0, true)
+		var v_time: float = 0.0
+		for i_key: Dictionary in v_keys:
+			var v_frame_no: int = int(i_key.get('frame', 1))
+			var v_secs: float = float(i_key.get('secs', v_default_secs))
+			var v_rect_data: Dictionary = v_frames.get(str(v_frame_no), {})
+			if v_rect_data.is_empty():
+				_print('anim "%s": frame %s has no rect in the sidecar, skipping key' % [v_name, v_frame_no])
+				v_time += v_secs
+				continue
+			if bool(v_rect_data.get('rotated', false)):
+				push_warning('anim "%s": frame %s is rotated in the sheet and the region shows it unrotated; re-export without rotation to fix' % [v_name, v_frame_no])
+			var v_ox: float = float(v_rect_data.get('ox', 0.0))
+			var v_oy: float = float(v_rect_data.get('oy', 0.0))
+			var v_offset := Vector2.ZERO
+			if v_ox != 0.0 or v_oy != 0.0:
+				v_offset = _trim_draw_offset(v_rect_data, v_name, v_frame_no)
+			v_animation.track_insert_key(v_indices[2], v_time, Rect2(float(v_rect_data.get('x', 0.0)), float(v_rect_data.get('y', 0.0)), float(v_rect_data.get('w', 0.0)), float(v_rect_data.get('h', 0.0))))
+			v_animation.track_insert_key(v_indices[3], v_time, v_offset)
+			v_time += v_secs
+		v_imported.push_back(v_name)
+	if m_autoplay_animation != '':
+		var v_wanted: String = m_prefix + m_autoplay_animation + m_postfix
+		if v_imported.has(v_wanted):
+			v_animator.autoplay = v_wanted
+			_print('setting autoplay to %s' % v_wanted)
+		else:
+			_print('autoplay animation "%s" was not imported; autoplay left as "%s"' % [v_wanted, v_animator.autoplay])
+	notify_property_list_changed()
+	v_animator.notify_property_list_changed()
+	v_animator.current_animation = v_old_anim
+	_print('done importing %s' % v_texture_path)
+	return OK
+
+
+func execute_animated_sprite_import() -> int:
+	## AnimatedSprite2D import: one SpriteFrames animation per sidecar
+	## animation (speed 1.0 with per-frame duration = secs, loop from
+	## loop/pingpong). The AnimationPlayer and Sprite2D are ignored; the
+	## sheet texture comes from m_sheet_texture.
+	if not Engine.is_editor_hint():
+		return ERR_UNAVAILABLE
+	var v_animated: AnimatedSprite2D = _find_animated_sprite()
+	if v_animated == null:
+		_print('animated sprite not found. aborting')
+		return ERR_CANT_RESOLVE
+	if m_sheet_texture == null:
+		_print('sheet texture not assigned. aborting')
+		return ERR_CANT_RESOLVE
+	var v_json_data: Dictionary = _get_json_data_for_texture(m_sheet_texture.resource_path)
+	if v_json_data.is_empty():
+		return ERR_PARSE_ERROR
+	var v_texture_path: String = v_json_data['texture_path']
+	var v_animations: Dictionary = v_json_data['animations']
+	var v_frames: Dictionary = v_json_data['frames']
+	var v_default_secs: float = float(v_json_data.get('default_frame_time', 0.25))
+	m_animated_sprite_path = get_path_to(v_animated)
+	notify_property_list_changed()
+	var v_lib: SpriteFrames = v_animated.sprite_frames
+	if v_lib == null:
+		v_lib = SpriteFrames.new()
+		v_animated.sprite_frames = v_lib
+	if m_clean_matching_animations:
+		for i_anim_name: StringName in v_lib.get_animation_names():
+			if String(i_anim_name).begins_with(m_prefix) and String(i_anim_name).ends_with(m_postfix):
+				_print('removing %s' % i_anim_name)
+				v_lib.remove_animation(i_anim_name)
+	if m_wipe_all_animations:
+		m_wipe_all_animations = false # just to be safe, force checking every time
+		for i_anim_name: StringName in v_lib.get_animation_names():
+			if i_anim_name == &'default':
+				continue # keep the stock animation
+			_print('removing %s' % i_anim_name)
+			v_lib.remove_animation(i_anim_name)
+	var v_imported: Array[String] = []
+	for i_anim_key: String in v_animations.keys():
+		var v_entry: Dictionary = v_animations[i_anim_key]
+		var v_name: String = _anim_display_name(v_entry, i_anim_key)
+		var v_keys: Array = v_entry.get('frames', [])
+		var v_total_time: float = 0.0
+		for i_key: Dictionary in v_keys:
+			v_total_time += float(i_key.get('secs', v_default_secs))
+		var v_loops: bool = _anim_loops(v_entry)
+		_print('import anim "%s": %s frames, %s total secs%s' % [v_name, v_keys.size(), v_total_time, '' if v_loops else ' (no loop)'])
+		if v_lib.has_animation(v_name):
+			v_lib.remove_animation(v_name)
+		v_lib.add_animation(v_name)
+		v_lib.set_animation_loop(v_name, v_loops)
+		v_lib.set_animation_speed(v_name, 1.0) # per-frame durations carry the timing
+		for i_key: Dictionary in v_keys:
+			var v_frame_no: int = int(i_key.get('frame', 1))
+			var v_secs: float = maxf(float(i_key.get('secs', v_default_secs)), 0.001)
+			var v_rect_data: Dictionary = v_frames.get(str(v_frame_no), {})
+			if v_rect_data.is_empty():
+				_print('anim "%s": frame %s has no rect in the sidecar, skipping frame' % [v_name, v_frame_no])
+				continue
+			if bool(v_rect_data.get('rotated', false)):
+				push_warning('anim "%s": frame %s is rotated in the sheet and AtlasTexture cannot rotate it; frame uses the unrotated rect' % [v_name, v_frame_no])
+			var v_ox: float = float(v_rect_data.get('ox', 0.0))
+			var v_oy: float = float(v_rect_data.get('oy', 0.0))
+			var v_atlas := AtlasTexture.new()
+			v_atlas.atlas = m_sheet_texture
+			v_atlas.region = Rect2(float(v_rect_data.get('x', 0.0)), float(v_rect_data.get('y', 0.0)), float(v_rect_data.get('w', 0.0)), float(v_rect_data.get('h', 0.0)))
+			if v_ox != 0.0 or v_oy != 0.0:
+				_apply_trim_margin(v_atlas, v_rect_data, v_name, v_frame_no)
+			v_lib.add_frame(v_name, v_atlas, v_secs)
+		v_imported.push_back(v_name)
+	if m_autoplay_animation != '':
+		var v_wanted: String = m_prefix + m_autoplay_animation + m_postfix
+		if v_imported.has(v_wanted):
+			v_animated.autoplay = v_wanted
+			_print('setting autoplay to %s' % v_wanted)
+		else:
+			_print('autoplay animation "%s" was not imported; autoplay left as "%s"' % [v_wanted, v_animated.autoplay])
+	notify_property_list_changed()
+	_print('done importing %s' % v_texture_path)
+	return OK
+
+
+func _anim_display_name(p_entry: Dictionary, p_key: String) -> String:
+	return m_prefix + str(p_entry.get('name', p_key)) + m_postfix
+
+
+func _anim_total_secs(p_keys: Array, p_default_secs: float) -> float:
+	var v_total_time: float = 0.0
+	for i_key: Dictionary in p_keys:
+		v_total_time += float(i_key.get('secs', p_default_secs))
+	if p_keys.size() <= 1:
+		v_total_time = 0.1 # single keys need visible length, like keyframes on a reset track
+	return v_total_time
+
+
+func _anim_loops(p_entry: Dictionary) -> bool:
+	## `loop`/`pingpong` decide the Godot loop mode: anything looping plays
+	## forever, both off plays once. The `reverse` flag needs no handling
+	## (the unwound frame list already encodes direction and repeats).
+	return bool(p_entry.get('loop', false)) or bool(p_entry.get('pingpong', false))
+
+
+func _cleanup_library(p_lib: AnimationLibrary) -> void:
+	if m_clean_matching_animations and is_instance_valid(p_lib):
+		for i_anim_name: String in p_lib.get_animation_list():
+			if String(i_anim_name).begins_with(m_prefix) and String(i_anim_name).ends_with(m_postfix):
+				_print('removing %s' % i_anim_name)
+			p_lib.remove_animation(i_anim_name)
+	if m_wipe_all_animations and is_instance_valid(p_lib):
+		m_wipe_all_animations = false # just to be safe, force checking every time
+		for i_anim_name: String in p_lib.get_animation_list():
+			if i_anim_name == 'RESET':
+				continue # skip reset anim
+			_print('removing %s' % i_anim_name)
+			p_lib.remove_animation(i_anim_name)
+
+
+func _get_or_create_player_anim(p_animator: AnimationPlayer, p_lib: AnimationLibrary, p_name: String) -> Animation:
+	if p_animator.has_animation(p_name):
+		return p_animator.get_animation(p_name) as Animation
+	var v_animation := Animation.new()
+	v_animation.resource_name = p_name
+	p_lib.add_animation(p_name, v_animation)
+	return v_animation
+
+
+func _apply_trim_margin(p_atlas: AtlasTexture, p_rect_data: Dictionary, p_anim_name: String, p_frame_no: int) -> void:
+	## Margin compensation for one trimmed crop (call only with non-zero
+	## ox/oy). Warns and leaves the crop as-is when the rect carries no
+	## usable fw/fh (or is rotated, which AtlasTexture cannot represent).
+	var v_ox: float = float(p_rect_data.get('ox', 0.0))
+	var v_oy: float = float(p_rect_data.get('oy', 0.0))
+	var v_w: float = float(p_rect_data.get('w', 0.0))
+	var v_h: float = float(p_rect_data.get('h', 0.0))
+	var v_fw: float = float(p_rect_data.get('fw', 0.0))
+	var v_fh: float = float(p_rect_data.get('fh', 0.0))
+	if v_fw > 0.0 and v_fh > 0.0 and not bool(p_rect_data.get('rotated', false)):
+		p_atlas.margin = Rect2(v_ox, v_oy, maxf(0.0, v_fw - v_ox - v_w), maxf(0.0, v_fh - v_oy - v_h))
+	else:
+		push_warning('anim "%s": frame %s has a crop offset (ox=%s, oy=%s) with no full-frame size in the sidecar; key uses the crop rect as-is' % [p_anim_name, p_frame_no, p_rect_data.get('ox'), p_rect_data.get('oy')])
+
+
+func _trim_draw_offset(p_rect_data: Dictionary, p_anim_name: String, p_frame_no: int) -> Vector2:
+	## Draw offset anchoring a trimmed crop on its full box (assumes the
+	## sprite draws centered, the Sprite2D default). Falls back to zero
+	## with the same warning the margin path emits.
+	var v_ox: float = float(p_rect_data.get('ox', 0.0))
+	var v_oy: float = float(p_rect_data.get('oy', 0.0))
+	var v_w: float = float(p_rect_data.get('w', 0.0))
+	var v_h: float = float(p_rect_data.get('h', 0.0))
+	var v_fw: float = float(p_rect_data.get('fw', 0.0))
+	var v_fh: float = float(p_rect_data.get('fh', 0.0))
+	if v_fw > 0.0 and v_fh > 0.0 and not bool(p_rect_data.get('rotated', false)):
+		return Vector2(v_ox + v_w * 0.5 - v_fw * 0.5, v_oy + v_h * 0.5 - v_fh * 0.5)
+	push_warning('anim "%s": frame %s has a crop offset (ox=%s, oy=%s) with no full-frame size in the sidecar; key uses the crop rect as-is' % [p_anim_name, p_frame_no, p_rect_data.get('ox'), p_rect_data.get('oy')])
+	return Vector2.ZERO
+
+
+func _find_animated_sprite() -> AnimatedSprite2D:
+	if m_animated_sprite_path != NodePath():
+		return get_node_or_null(m_animated_sprite_path) as AnimatedSprite2D
+	if (self as Variant) is AnimatedSprite2D:
+		return (self as Variant)
+	if get_parent() is AnimatedSprite2D:
+		return get_parent()
+	if get_parent() != null and get_parent().get_parent() is AnimatedSprite2D:
+		return get_parent().get_parent()
+	return _search_bfs(get_parent(), func(p_node: Node) -> bool: return p_node is AnimatedSprite2D) as AnimatedSprite2D
 
 
 func _find_animator() -> AnimationPlayer:
@@ -290,8 +572,14 @@ func _get_json_data() -> Dictionary:
 	if v_sprite == null or v_sprite.texture == null:
 		_print('sprite or its texture not found. aborting')
 		return {}
-	var v_texture_path: String = v_sprite.texture.resource_path
-	var v_json_path: String = v_texture_path.substr(0, v_texture_path.rfind('.')) + '.json'
+	return _get_json_data_for_texture(v_sprite.texture.resource_path)
+
+
+func _get_json_data_for_texture(p_texture_path: String) -> Dictionary:
+	if p_texture_path == '':
+		_print('texture path not provided. aborting')
+		return {}
+	var v_json_path: String = p_texture_path.substr(0, p_texture_path.rfind('.')) + '.json'
 	if not FileAccess.file_exists(v_json_path):
 		_print('json file at %s does not exist. aborting' % v_json_path)
 		return {}
@@ -305,7 +593,7 @@ func _get_json_data() -> Dictionary:
 	if not v_data.has('frames') or not v_data.has('animations'):
 		_print('json is not a gnumarus spritesheet sidecar (missing frames/animations). aborting')
 		return {}
-	v_data['texture_path'] = v_texture_path
+	v_data['texture_path'] = p_texture_path
 	return v_data
 
 
