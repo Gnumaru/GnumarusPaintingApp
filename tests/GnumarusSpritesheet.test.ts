@@ -1135,4 +1135,44 @@ describe("GnumarusSheetGutters", () => {
       }),
     ).toThrow(/inset/);
   });
+
+  it("counts inner padding as part of the fragment", () => {
+    const geometry = computeSheetGeometry(strips([0, 1]), "line", 1, true);
+    const data = buildSheetAnimationData({
+      sheetWidth: 140,
+      sheetHeight: 68,
+      frameWidth: 64,
+      frameHeight: 64,
+      fullWidth: 64,
+      fullHeight: 64,
+      sheet: "./test-sheet.png",
+      innerPad: 1,
+      pitchX: 68,
+      pitchY: 68,
+      contentInset: 1,
+      cells: geometry.cells,
+      animations: [],
+      defaultFrameTime: 0.25,
+    });
+    // A 64px fragment becomes 66px with a transparent 1px ring inside;
+    // the rect origin shifts out by one so the content stays anchored.
+    expect(data.frames["1"]).toMatchObject({ x: 1, y: 1, w: 66, h: 66, ox: -1, oy: -1 });
+    expect(data.frames["2"]).toMatchObject({ x: 69, y: 1, w: 66, h: 66, ox: -1, oy: -1 });
+    expect(data.texture).toEqual({ w: 140, h: 68 });
+    expect(() =>
+      buildSheetAnimationData({
+        sheetWidth: 16,
+        sheetHeight: 16,
+        frameWidth: 16,
+        frameHeight: 16,
+        fullWidth: 16,
+        fullHeight: 16,
+        sheet: "./test-sheet.png",
+        innerPad: 2,
+        cells: geometry.cells,
+        animations: [],
+        defaultFrameTime: 0.25,
+      }),
+    ).toThrow(/inner padding/);
+  });
 });

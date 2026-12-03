@@ -85,7 +85,7 @@ test("extrude, padding and border expand the grid sheet with exact geometry @rec
   ]);
 });
 
-test("trimmed packed sheet supports extrude, padding and border @recent", async ({ page }) => {
+test("packed trimmed sheet supports extrude, padding and border @recent", async ({ page }) => {
   await page.goto("/");
   await page.waitForSelector("gnumarus-shell canvas");
   await loadBlankProject(page, 64);
@@ -135,4 +135,40 @@ test("trimmed packed sheet supports extrude, padding and border @recent", async 
   // Border ring is transparent; content survives somewhere inside.
   const [corner] = await sampleSheetRgba(page, written, "gutter-packed", [[0, 0]]);
   expect(corner).toEqual(CLEAR);
+});
+
+test("inner padding counts as part of the fragment @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  await setEmptyCellHold(page, false);
+  await addFrames(page, 1);
+  await page.locator('gnumarus-shell [data-testid="anim-frame"][data-frame="0"]').click();
+  await paintLayerRect(page, "#ff0000", 0, 0, 63, 63);
+  await page.locator('gnumarus-shell [data-testid="anim-frame"][data-frame="1"]').click();
+  await paintLayerRect(page, "#ff0000", 0, 0, 63, 63);
+  const project = await stubProjectDirectory(page, "SheetDir");
+  await page.getByRole("button", { name: "File" }).click();
+  await page.locator('gnumarus-shell .menubar .dropdown').getByRole("button", { name: "Export" }).click();
+  const dialog = page.locator("gnumarus-shell dialog#exportDialog");
+  await expect(dialog).toBeVisible();
+  await dialog.locator('[data-testid="export-tab-sheet"]').click();
+  await dialog.locator("#exportSheetSource").selectOption("all");
+  await dialog.locator("#exportSheetInnerPadding").check();
+  await dialog.locator("#exportSheetOk").click();
+  await acceptSheetNameDialog(page, "inner-sheet");
+  await expect(page.locator("gnumarus-shell")).toContainText("Exported 2 files to SheetDir");
+  const written = await project.writtenBlobs();
+  const sidecar = JSON.parse(new TextDecoder().decode(new Uint8Array(written["inner-sheet.json"] ?? []))) as {
+    texture: { w: number; h: number };
+    frames: Record<string, { x: number; y: number; w: number; h: number; ox: number; oy: number }>;
+  };
+  // A 64px fragment becomes 66px; the transparent ring shifts the origin out by one.
+  expect(sidecar.texture).toEqual({ w: 132, h: 66 });
+  expect(sidecar.frames["1"]).toMatchObject({ x: 0, y: 0, w: 66, h: 66, ox: -1, oy: -1 });
+  expect(sidecar.frames["2"]).toMatchObject({ x: 66, y: 0, w: 66, h: 66, ox: -1, oy: -1 });
+  const points: Array<[number, number]> = [[0, 30], [1, 30], [65, 30], [66, 30], [67, 30]];
+  expect(await sampleSheetRgba(page, written, "inner-sheet", points)).toEqual([
+    CLEAR, RED, CLEAR, CLEAR, RED,
+  ]);
 });

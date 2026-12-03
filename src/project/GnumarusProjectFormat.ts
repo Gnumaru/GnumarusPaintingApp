@@ -772,6 +772,7 @@ export interface GnumarusExportDialogOptions {
   sheetExtrude: boolean;
   sheetBorder: boolean;
   sheetPadding: boolean;
+  sheetInnerPadding: boolean;
   sheetAllowRotation: boolean;
   sheetVisibleLayersOnly: boolean;
   sheetAnimationData: boolean;
@@ -811,6 +812,7 @@ export const GNUMARUS_DEFAULT_EXPORT_DIALOG_OPTIONS: GnumarusExportDialogOptions
   sheetExtrude: false,
   sheetBorder: false,
   sheetPadding: false,
+  sheetInnerPadding: false,
   sheetAllowRotation: true,
   sheetVisibleLayersOnly: true,
   sheetAnimationData: true,
@@ -898,6 +900,7 @@ export function parseExportDialogOptions(value: unknown): GnumarusExportDialogOp
     sheetExtrude: exportBool(value.sheetExtrude, d.sheetExtrude),
     sheetBorder: exportBool(value.sheetBorder, d.sheetBorder),
     sheetPadding: exportBool(value.sheetPadding, d.sheetPadding),
+    sheetInnerPadding: exportBool(value.sheetInnerPadding, d.sheetInnerPadding),
     sheetAllowRotation: exportBool(value.sheetAllowRotation, d.sheetAllowRotation),
     sheetVisibleLayersOnly: exportBool(value.sheetVisibleLayersOnly, d.sheetVisibleLayersOnly),
     sheetAnimationData: exportBool(value.sheetAnimationData, d.sheetAnimationData),

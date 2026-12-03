@@ -302,12 +302,17 @@ export function buildSheetAnimationData(input: {
   frameTimes?: GnumarusSheetFrameTimes;
   /**
    * Cell pitch in texture pixels (defaults to the content size): with
-   * extrude/padding the pitch grows while `w`/`h` stay the content size.
+   * extrude/padding the pitch grows while `w`/`h` stay the fragment size.
    */
   pitchX?: number;
   pitchY?: number;
-  /** Content offset inside each pitched cell (extrude + border gutters). */
+  /** Fragment offset inside each pitched cell (extrude + border gutters). */
   contentInset?: number;
+  /**
+   * Transparent 1px margin inside every fragment; it counts toward `w`
+   * and `h` and shifts `ox`/`oy` out by one (independent of trim).
+   */
+  innerPad?: number;
 }): GnumarusSheetAnimationData {
   const fw = Math.floor(input.frameWidth);
   const fh = Math.floor(input.frameHeight);
@@ -323,13 +328,19 @@ export function buildSheetAnimationData(input: {
     throw new Error(`Invalid spritesheet default frame time ${input.defaultFrameTime}.`);
   }
   const resolve = input.resolve ?? ((slot: number): GnumarusSheetSlotRef => ({ section: "frames", key: String(slot + 1) }));
-  const pitchX = input.pitchX === undefined ? fw : Math.floor(input.pitchX);
-  const pitchY = input.pitchY === undefined ? fh : Math.floor(input.pitchY);
-  if (!Number.isInteger(pitchX) || !Number.isInteger(pitchY) || pitchX < fw || pitchY < fh) {
+  const inner = input.innerPad === undefined ? 0 : Math.floor(input.innerPad);
+  if (inner !== 0 && inner !== 1) {
+    throw new Error(`Invalid spritesheet inner padding ${input.innerPad}.`);
+  }
+  const fragW = fw + 2 * inner;
+  const fragH = fh + 2 * inner;
+  const pitchX = input.pitchX === undefined ? fragW : Math.floor(input.pitchX);
+  const pitchY = input.pitchY === undefined ? fragH : Math.floor(input.pitchY);
+  if (!Number.isInteger(pitchX) || !Number.isInteger(pitchY) || pitchX < fragW || pitchY < fragH) {
     throw new Error(`Invalid spritesheet pitch ${input.pitchX}x${input.pitchY}.`);
   }
   const inset = input.contentInset === undefined ? 0 : Math.floor(input.contentInset);
-  if (!Number.isInteger(inset) || inset < 0 || inset > pitchX - fw || inset > pitchY - fh) {
+  if (!Number.isInteger(inset) || inset < 0 || inset > pitchX || inset > pitchY) {
     throw new Error(`Invalid spritesheet content inset ${input.contentInset}.`);
   }
   const frames: Record<string, GnumarusSheetFrameData> = {};
@@ -342,10 +353,10 @@ export function buildSheetAnimationData(input: {
       target[ref.key] = {
         x: cell.col * pitchX + inset,
         y: cell.row * pitchY + inset,
-        w: fw,
-        h: fh,
-        ox: offset?.ox ?? 0,
-        oy: offset?.oy ?? 0,
+        w: fragW,
+        h: fragH,
+        ox: (offset?.ox ?? 0) - inner,
+        oy: (offset?.oy ?? 0) - inner,
         fw: fullW,
         fh: fullH,
         rotated: false,

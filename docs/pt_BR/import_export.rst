@@ -59,7 +59,7 @@ padrão) também deixa o empacotador girar recortes não-quadrados 90 graus
 no sentido horário para uma textura ainda menor; os quadros girados vêm
 marcados com ``"rotated": true`` no JSON (``w``/``h`` são as dimensões na
 textura), então quem lê precisa girá-los de volta no sentido
-anti-horário. Três opções de calha valem para todos os leiautes exceto arquivos por quadro: **Extrusão** duplica 1px das bordas de cada fragmento para fora (na diagonal nas quinas) para a filtragem nunca amostrar o vizinho, **Preenchimento** insere 1px transparente entre os fragmentos (nunca na borda da folha), e **Borda** adiciona uma borda final de 1px totalmente transparente ao redor da folha montada. **Cantos de depuração** (desmarcado por padrão) pinta um
+anti-horário. Quatro opções de calha valem para todos os leiautes exceto arquivos por quadro: **Extrusão** duplica 1px das bordas de cada fragmento para fora (na diagonal nas quinas) para a filtragem nunca amostrar o vizinho, **Preenchimento externo** insere 1px transparente entre os fragmentos (nunca na borda da folha), **Preenchimento interno** adiciona 1px transparente dentro de cada fragmento (conta como parte do fragmento), e **Borda** adiciona uma borda final de 1px totalmente transparente ao redor da folha montada. **Cantos de depuração** (desmarcado por padrão) pinta um
 pixel sólido em cada quina de cada quadro exportado — superior direita
 vermelha, inferior esquerda verde, superior esquerda azul, inferior
 direita amarela — para conferir posição e orientação dos quadros de um

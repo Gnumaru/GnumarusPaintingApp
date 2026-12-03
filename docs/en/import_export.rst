@@ -54,7 +54,7 @@ offset). With individual trim, **Allow rotation** (on by default) also
 lets the packer turn non-square crops 90 degrees clockwise for an even
 smaller texture; rotated frames are flagged with ``"rotated": true`` in
 the JSON (``w``/``h`` are the on-texture dimensions), so readers must
-turn them back counter-clockwise. Three gutter options apply to every layout except per-frame files: **Extrude** duplicates each fragment's edge pixels 1px outward (diagonals at corners) so filtering never samples a neighbor, **Padding** inserts a 1px transparent gap between fragments (never at the sheet edge), and **Border** adds a final 1px fully transparent border around the assembled sheet. **Debug corners** (off by default)
+turn them back counter-clockwise. Four gutter options apply to every layout except per-frame files: **Extrude** duplicates each fragment's edge pixels 1px outward (diagonals at corners) so filtering never samples a neighbor, **Outer padding** inserts a 1px transparent gap between fragments (never at the sheet edge), **Inner padding** adds a 1px transparent margin inside every fragment (counted as part of the fragment), and **Border** adds a final 1px fully transparent border around the assembled sheet. **Debug corners** (off by default)
 paints one solid corner pixel per exported frame — top-right red,
 bottom-left green, top-left blue, bottom-right yellow — so frame
 placement and orientation can be checked at a glance; packed or rotated
