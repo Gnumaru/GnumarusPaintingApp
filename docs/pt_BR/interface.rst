@@ -6,13 +6,14 @@ Barra de menus
 
 * **Arquivo**: novo/abrir/salvar/salvar-como projeto, envio e
   variantes de projeto embutido, importação de projetos inteiros
-  (Aseprite, PSD, XCF, Kra, GIF, GPP), importação de SVG/modelo
+  (Aseprite, PSD, XCF, Kra/Krz), importação de SVG/modelo
   3D/imagem, gerenciador de conteúdo, exportação de
   quadros/animação/spritesheet.
 * **Editar**: desfazer/refazer, recortar/copiar/colar da seleção
   flutuante, copiar fundido, criar pincel da seleção,
   configurações, ajustes de brilho/contraste e matiz/saturação,
   redefinição da transformação do canvas.
+* **Ver**: a janela de histórico de desfazer.
 * **Ferramentas**: todas as ferramentas de pintura, forma, retoque,
   seleção, destrutivas, transformação e 3D, agrupadas em submenus de
   gaveta.
@@ -33,15 +34,20 @@ configurações. Ferramentas sem nada a configurar dizem isso
 explicitamente. O botão **Opções da ferramenta** à extrema esquerda
 abre as mesmas configurações numa janela flutuante arrastável,
 empilhadas na vertical; edições valem na hora na barra. A barra geral
-acima tem repetição, simetria e **Iluminação 3D**.
+acima tem repetição, simetria, **Iluminação 3D**, prévia em tons de
+cinza, sensibilidade à pressão e um botão **Fundo** que abre o fundo
+do canvas numa janela flutuante.
 
 Barra de ferramentas
 --------------------
 
-Botões de gaveta agrupam ferramentas relacionadas (a ferramenta da
-frente pinta, o botão direito abre o menu). Botões avulsos: lupa
-(``Z``), balde (``F``), conta-gotas (segure ``Ctrl`` em qualquer lugar
-para um temporário), texto e pincel de azulejo. Abaixo ficam os potes
+Botões de gaveta agrupam ferramentas relacionadas — pintura (pincel,
+linha, curva), formas, retoque, seleção (incl. regiões), destrutivas,
+transformação, modelos 3D, visão e assistentes (gaveta própria) — a
+ferramenta da frente pinta, o botão direito abre o menu. Botões
+avulsos (sem gaveta): balde (``F``), conta-gotas (segure ``Ctrl`` em
+qualquer lugar para um temporário), texto e pincel de azulejo (sem
+atalhos). Abaixo ficam os potes
 de cor de frente/fundo (clique para editar, ``X`` troca) e o seletor
 de cor do pincel, cujo painel lateral traz as mesmas configurações de
 pincel da barra de opções.
@@ -68,6 +74,20 @@ canvas e da camada, zoom, rotação, espelhamentos e estado do projeto.
 Toda operação destrutiva ou estrutural passa por diálogos com prévia
 ao vivo e semântica ``OK``/``Aplicar``/``Cancelar``; controles soltos
 mostram a prévia no canvas e ``Cancelar`` sempre reverte.
+
+Janelas flutuantes
+------------------
+
+Vários painéis vivem em janelas flutuantes arrastáveis (``Esc`` fecha
+a focada): a **prévia final** (render achatado fiel do canvas, com zoom
+interno e pan com qualquer botão), a janela de **fundo** (mesmas linhas
+das Configurações, aplicando ao vivo), a janela de **opções da
+ferramenta**, o **histórico de desfazer** (menu **Ver**: cada estado de
+desfazer desde o estado inicial do projeto; clicar pula até lá com os
+desfazer/refazer necessários) e o **gerenciador de conteúdo** (lista
+somente-leitura de cada textura, conteúdo, texto, vetor, modelo 3D e
+tilemap com uso, metadados e tamanhos, mais importação por arquivo para
+arquivos de projeto não referenciados).
 
 Paleta de ações
 ---------------

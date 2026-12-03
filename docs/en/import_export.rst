@@ -6,8 +6,10 @@ Project format
 
 A folder project is ``project.json`` (layers, transforms, locks,
 cells, animations, plus a ``toolOptions`` snapshot with the brush
-preset and every tool setting) plus one PNG or WebP/JXL texture per cell under
-``cells/``. Native opens never alter stored textures; a
+preset and every tool setting) plus one texture per cell under
+``textures/`` (JXL by default, WebP/JPEG/PNG per the storage setting;
+legacy PNG cells still open via automatic migration). Native opens
+never alter stored textures; a
 ``.gpp`` package uploads the same content into browser storage.
 Reopening a saved project restores the saved tool options.
 
@@ -108,7 +110,8 @@ Third-party projects
 --------------------
 
 **File > Import** reads Aseprite (tags become named animations),
-layered PSD/XCF (blend modes preserved) and Kra/GIF, with per-file
+layered PSD/XCF (blend modes, masks and groups are ignored) and
+Kra/Krz, with per-file
 occupancy, corruption and cancellation handling — failed imports never
 touch the current project. Dropping a raster image file anywhere onto
 the app imports it as the current cell texture (an occupied cell

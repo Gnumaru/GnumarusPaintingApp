@@ -16,6 +16,18 @@ Tilt the layer with a trackball gizmo (rings rotate one axis); the
 destructive selection variants transform the floating content instead.
 ``Esc`` cancels, ``Enter`` commits.
 
+3D model transform and fly camera
+----------------------------------
+
+The model drawer (both tools need an active 3D model cell, neither has
+a shortcut) shares one toolbar button: click activates the front tool,
+right-click opens the flyout. **3D model transform** orbits the model
+in place — drag to orbit, wheel to zoom, right-drag to pan, ``R``
+resets to the classic 3/4 view, ``Enter`` commits, ``Esc`` cancels.
+The **fly camera** flies freely instead: drag to look around, ``WASD``
+to move, ``QE`` down and up, ``ZC`` orbit, ``JL`` turn, ``IK`` pitch,
+``R`` resets, ``Esc`` exits.
+
 Loupe (Z), pan, rotate canvas, eyedropper, tile brush
 -----------------------------------------------------
 

@@ -8,14 +8,19 @@ redefinição):
 * Fundo do canvas (quadriculado cor/tamanho ou cor sólida).
 * Grade de pixels (zoom mínimo, opacidade), passo de rotação, limites
   de zoom.
-* Armazenamento de texturas (formato PNG/WebP/JXL, qualidade com
-  perdas, nível PNG, qualidade JPEG).
-* Qualidade JXL das pontas, limpeza de importação
-  (nenhuma/ajustar/cortar/cortar+ajustar).
-* Passo de expansão de célula, células vazias, limiar de ajuste ao
-  tamanho.
+* Formato de textura do projeto (JXL/WebP/JPEG/PNG, qualidade com
+  perdas, nível PNG, qualidade JPEG), qualidade JXL das pontas,
+  tamanho máximo do pincel, arquivo de dados (``.gpa`` zip ou JSON
+  puro), armazenamento de rich text (embutido/HTML/zip), de vetor
+  (cru/comprimido/embutido), iluminação de modelo 3D (chapada/da
+  cena).
+* Onion skin (mostrar fantasmas, quadros atrás/frente, matiz
+  azul/vermelho, resolução do cache, quadros em cache).
+* Limpeza de importação (nenhuma/ajustar/cortar/cortar+ajustar) e
+  limiar de textura, passo de expansão de célula, células vazias.
 * Duração padrão de quadro, tempo do aviso flutuante.
 * Permitir alterações tocando, pacotes largos de spritesheet.
+* Sair do preto no seletor de cores.
 * Idioma (sistema/inglês/português) — o link do manual na Ajuda segue
   esta configuração.
 

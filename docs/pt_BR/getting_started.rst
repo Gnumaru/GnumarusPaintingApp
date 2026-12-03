@@ -24,8 +24,10 @@ Interface móvel
   abre ocultar/excluir); um botão ▶/■ toca e para todos os quadros.
   Uma entrada Configurações no hambúrguer abre as configurações do
   projeto (duração padrão do quadro mais as opções de fundo).
-* Um dedo pinta; dois dedos aproximam (pinça) e arrastam. O MVP móvel
-  é de camada única, sem animação.
+* Um dedo pinta; dois dedos aproximam (pinça) e arrastam, e girar com
+  dois dedos rotaciona o canvas. Camadas, quadros, reprodução e
+  configurações funcionam; só o gerenciamento de animações nomeadas
+  continua só no desktop por enquanto.
 * **Ajuda > Versão móvel** alterna entre as interfaces de desktop e
   móvel. A escolha é lembrada; a troca nunca recarrega a página e
   nunca perde trabalho. O projeto inicial no móvel já nasce no tamanho
@@ -51,7 +53,7 @@ Projetos
   as configurações atuais sob um nome único; os presets do usuário vêm
   em ordem alfabética após os embutidos e levam prefixo ``*`` na lista.
 * **Arquivo > Abrir projeto** lê de volta uma pasta de projeto
-  (``project.json`` mais um PNG por célula de camada). Soltar uma pasta
+  (``project.json`` mais uma textura por célula de camada). Soltar uma pasta
   de projeto sobre o app também a abre (só Chromium): pastas sem
   ``project.json`` nem ``project.gpa`` são recusadas com um aviso, e a
   permissão de escrita é pedida uma vez via um arquivo de prova que é
@@ -65,12 +67,12 @@ Projetos
 Onde fica o quê
 ---------------
 
-* Em cima: a barra de menus (**Arquivo**, **Editar**, **Ferramentas**,
-  **Filtros**, **Ajuda**) e, logo abaixo, a barra de opções da
+* Em cima: a barra de menus (**Arquivo**, **Editar**, **Ver**,
+  **Ferramentas**, **Filtros**, **Ajuda**) e, logo abaixo, a barra de opções da
   ferramenta ativa.
 * À esquerda: a barra de ferramentas (gavetas de pintura, forma,
   retoque, seleção, destrutivas, transformação e 3D) mais ferramentas
-  avulsas (lupa, balde, conta-gotas, texto, pincel de azulejo) e os
+  avulsas (balde, conta-gotas, texto, pincel de azulejo) e os
   potes de cor.
 * À direita: painel de camadas e, embaixo, a matriz de animação.
 * Embaixo: a barra de status (ferramenta, cor, pixel do cursor,

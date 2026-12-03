@@ -10,6 +10,16 @@ Five tools share the selection drawer: **rectangular** and
 **lasso**, **polygonal lasso** and **color select** (threshold plus
 contiguous toggle). ``R``/``V`` jump to the selection tools.
 
+Regions
+-------
+
+The same drawer holds the **Regions** tool (no shortcut): drag a box
+to name a frame region, drag edges to resize or inside to move,
+``Esc`` cancels; every edit is undoable. Region names are unique per
+project. Exported regions crop their own frame and count as
+single-frame animations in the spritesheet layout (see
+:doc:`import_export`).
+
 Floating selection
 ------------------
 

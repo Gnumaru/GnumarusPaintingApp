@@ -6,12 +6,18 @@ reports to the status bar, each row has a reset arrow):
 
 * Canvas background (checkerboard colors/size or solid color).
 * Pixel grid (minimum zoom, opacity), rotation step, zoom limits.
-* Texture storage (format PNG/WebP/JXL, lossy quality, PNG level,
-  JPEG quality).
-* Brush tip JXL quality, import cleanup (none/fit/crop/crop+fit).
-* Cell expand step, empty-cell handling, fit-to-size alpha threshold.
+* Project texture format (JXL/WebP/JPEG/PNG, lossy quality, PNG level,
+  JPEG quality), brush tip JXL quality, maximum brush size, project
+  data file (``.gpa`` zip or plain JSON), rich text storage
+  (embedded/HTML/zip), vector storage (raw/compressed/embedded),
+  3D model lighting (unlit/lit).
+* Onion skin (show ghosts, past/future counts, blue/red tint, cache
+  resolution, cached frames).
+* Import cleanup (none/fit/crop/crop+fit) and texture cleanup alpha
+  threshold, cell texture expand step, empty-cell handling.
 * Default frame duration, toast display time.
 * Allow changes while playing, wide spritesheet packs.
+* Color picker "switch out of black".
 * Language (system/English/Português) — the manual link in Help
   follows this setting.
 

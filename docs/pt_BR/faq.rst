@@ -38,6 +38,6 @@ importação (nenhuma/ajustar/cortar) para texturas estranhas.
 Onde estão meus arquivos?
 -------------------------
 
-Projetos em pasta guardam ``project.json`` + texturas em ``cells/``
+Projetos em pasta guardam ``project.json`` + texturas em ``textures/``
 (mais tilemaps e conteúdos inline). Projetos embutidos vivem no
 navegador; exporte ``.gpp`` para trocar de máquina.

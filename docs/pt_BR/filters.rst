@@ -17,7 +17,7 @@ e fecha, **Aplicar** confirma sem fechar (rebasando o Cancelar),
 Menu Filtros
 ------------
 
-**Filtros** agrupa os 65 pelo visual que produzem; cada um também é
+**Filtros** agrupa os 66 pelo visual que produzem; cada um também é
 uma ação ``filter-<id>`` na paleta. Com seleção flutuante ativa, só
 o conteúdo mascarado é filtrado.
 
@@ -105,7 +105,7 @@ Ruído (5)
   aspecto natural.
 * Todo granulado repete igual com a mesma semente.
 
-Cores (23)
+Cores (24)
 ----------
 
 * **Posterizar** (níveis) — achata a imagem em poucas faixas de cor

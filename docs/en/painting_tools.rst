@@ -58,7 +58,7 @@ Line, curve, shapes, bucket
 **Line** (width, shape, anti-aliasing, two-click segments),
 **curve** (dragged endpoints plus two Bézier controls),
 **rectangle/ellipse/polygon/gradient** shapes and the **bucket** fill
-(blend option, threshold, contiguous) complete the paint drawer.
+(blend option) complete the paint drawer.
 
 Live feedback
 -------------

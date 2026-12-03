@@ -6,8 +6,10 @@ Formato do projeto
 
 Um projeto em pasta é ``project.json`` (camadas, transformações,
 travas, células, animações, mais um instantâneo ``toolOptions`` com o
-preset do pincel e todas as configurações de ferramenta) mais uma textura PNG ou WebP/JXL por
-célula em ``cells/``. Aberturas nativas nunca alteram as texturas
+preset do pincel e todas as configurações de ferramenta) mais uma textura por
+célula em ``textures/`` (JXL por padrão, WebP/JPEG/PNG conforme a
+configuração de armazenamento; células PNG legadas ainda abrem por
+migração automática). Aberturas nativas nunca alteram as texturas
 guardadas; um pacote ``.gpp`` sobe o mesmo conteúdo para o
 armazenamento do navegador. Reabrir um projeto salvo restaura as opções de ferramenta salvas.
 
@@ -113,7 +115,7 @@ Projetos de terceiros
 ---------------------
 
 **Arquivo > Importar** lê Aseprite (tags viram animações nomeadas),
-PSD/XCF em camadas (mesclagens preservadas) e Kra/GIF, com
+PSD/XCF em camadas (mesclagens, máscaras e grupos ignorados) e Kra/Krz, com
 tratamento de ocupação, corrupção e cancelamento — importação falha
 nunca toca o projeto atual. Soltar um arquivo de imagem raster em
 qualquer lugar do app importa ele como textura da célula atual (uma

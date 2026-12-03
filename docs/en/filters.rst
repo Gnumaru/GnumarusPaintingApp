@@ -18,7 +18,7 @@ the preview first.
 Filters menu
 ------------
 
-**Filters** groups all 65 filters by the look they produce; every
+**Filters** groups all 66 filters by the look they produce; every
 entry is also a ``filter-<id>`` run action for the palette. With an
 active floating selection, only its masked content is filtered.
 
@@ -98,7 +98,7 @@ Noise (5)
 * **LCh Noise** (amount, seed) — sprinkles soft natural-looking grain.
 * Every grain filter replays identically with the same seed.
 
-Colors (23)
+Colors (24)
 -----------
 
 * **Posterize** (levels) — flattens the image into a few flat color

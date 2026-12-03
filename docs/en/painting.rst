@@ -8,3 +8,4 @@ Brushes, tips and the dynamics that shape every stroke.
 
    painting_tools
    brushes
+   retouch

@@ -5,8 +5,8 @@ Painel
 ------
 
 Cada linha seleciona a camada e expõe: visibilidade, opacidade, modo
-de mesclagem (normal, multiplicar, somar, variantes cientes de alfa
-que aparecem através de texels transparentes), travas de canal
+de mesclagem (normal, multiplicar, tela, escurecer, clarear, somar),
+travas de canal
 V/V/A/A, renomear, redimensionar e mover/excluir por linha. Selecione
 várias com ``Ctrl``/``Shift`` para excluir em massa; arraste nomes
 para aninhar sob máscaras.

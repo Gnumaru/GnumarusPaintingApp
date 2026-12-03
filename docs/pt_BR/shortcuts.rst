@@ -9,6 +9,10 @@ Pintura
   seleção
 * ``R`` seleção retangular, ``O`` elipse, ``L`` laço, ``P`` laço
   poligonal, ``W`` seleção por cor
+* ``S`` sombreamento, ``I`` desfoque, ``A`` clone, ``Q`` recolorir
+  (misturar, cortar, expandir-ou-cortar, regiões, transformar modelo,
+  câmera livre, texto, pincel de azulejo, pan, girar canvas e
+  conta-gotas não têm atalho — use barra, menus ou paleta)
 * ``X`` trocar cores, ``E`` borracha, segurar ``Ctrl`` conta-gotas
   temporário, segurar ``Ctrl+Espaço`` zoom da lupa
 * ``Enter`` confirma flutuante/transformação, ``Esc`` cancela
@@ -30,9 +34,10 @@ Ações
 * ``Ctrl+Z``/``Ctrl+Y`` desfazer/refazer, ``Ctrl+X/C/V``
   recortar/copiar/colar, ``Ctrl+Shift+C`` copiar fundido, ``Ctrl+E``
   fundir abaixo
-* ``Ctrl+S`` salvar, ``Ctrl+K`` paleta de ações, ``0``
-  redefinir transformação, ``Tab`` ocultar interface, ``F`` balde,
-  ``Z`` lupa
+* ``Ctrl+S`` salvar, ``Ctrl+Alt+N``/``Ctrl+Alt+O`` novo/abrir
+  projeto, ``Ctrl+G`` tons de cinza, ``Ctrl+K`` paleta de ações,
+  ``0`` redefinir transformação, ``Tab`` ocultar interface, ``F``
+  balde, ``Z`` lupa
 
 Todas as combinações acima são o padrão de fábrica: abra **Editar >
 Atalhos** (ou execute a ação ``edit shortcuts``) para remapear a parte do

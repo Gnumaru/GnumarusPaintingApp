@@ -10,6 +10,16 @@ subtrai, formas pendentes mostram alças), **laço**, **laço poligonal**
 e **seleção por cor** (limiar mais contíguo). ``R``/``V`` pulam para
 as ferramentas de seleção.
 
+Regiões
+-------
+
+A mesma gaveta tem a ferramenta **Regiões** (sem atalho): arraste uma
+caixa para nomear uma região do quadro, arraste as bordas para
+redimensionar ou dentro para mover, ``Esc`` cancela; cada edição é
+desfazível. Nomes de região são únicos por projeto. Regiões exportadas
+recortam o próprio quadro e contam como animações de um quadro no
+layout da folha de sprites (veja :doc:`import_export`).
+
 Seleção flutuante
 -----------------
 

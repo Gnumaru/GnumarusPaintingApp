@@ -8,3 +8,4 @@ Pincéis, pontas e as dinâmicas que moldam cada traço.
 
    painting_tools
    brushes
+   retouch

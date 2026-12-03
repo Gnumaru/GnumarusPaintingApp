@@ -5,12 +5,13 @@ Menu bar
 --------
 
 * **File**: New/Open/Save/Save-as project, upload and embedded-project
-  variants, full-project import (Aseprite, PSD, XCF, Kra, GIF, GPP),
+  variants, full-project import (Aseprite, PSD, XCF, Kra/Krz),
   SVG/3D-model/raster import, content manager, still/animated/sheet
   export.
 * **Edit**: Undo/Redo, cut/copy/paste of the floating selection, copy
   merged, create-brush-from-selection, settings, brightness/contrast and
   hue/saturation adjustments, canvas-transform reset.
+* **View**: the undo-history window.
 * **Tools**: every paint, shape, retouch, selection, destructive,
   transform and 3D tool, grouped in drawer submenus.
 * **Filters**: all destructive filters grouped by theme (blur, enhance,
@@ -28,17 +29,22 @@ line/curve/bucket and the other tools show their own settings. Tools
 with nothing to configure say so explicitly. The leftmost **Tool
 options** button opens the same settings in a draggable floating
 window, stacked vertically; edits apply live to the bar. The general
-options bar above holds wrap, symmetry and **3D Lighting**.
+options bar above holds wrap, symmetry, **3D Lighting**, a grayscale
+preview dropdown, a pressure-sensitivity switch and a **Background**
+button opening the canvas background in a floating window.
 
 Left toolbar
 ------------
 
-Drawer buttons group related tools (front tool paints, right-click
-opens the flyout). Standalone buttons: loupe (``Z``), bucket (``F``),
-eyedropper (hold ``Ctrl`` anywhere for a temporary one), text and tile
-brush. Below them sit the foreground/background wells (click to edit,
-``X`` swaps) and the brush color picker, whose side panel docks the
-same brush settings as the options bar.
+Drawer buttons group related tools — paint (brush, line, curve),
+shapes, retouch, selection (incl. regions), destructive, transform,
+3D models, view and assistants (own drawer) — front tool paints,
+right-click opens the flyout. Standalone buttons (no drawer): bucket
+(``F``), eyedropper (hold ``Ctrl`` anywhere for a temporary one),
+text and tile brush (no shortcuts). Below them sit the
+foreground/background wells (click to edit, ``X`` swaps) and the brush
+color picker, whose side panel docks the same brush settings as the
+options bar.
 
 Layers panel and animation matrix
 ---------------------------------
@@ -61,6 +67,20 @@ sizes, zoom, rotation, flips and project state. All destructive or
 structural operations run through dialogs with live preview and
 ``OK``/``Apply``/``Cancel`` semantics; released sliders preview on the
 canvas and ``Cancel`` always reverts.
+
+Floating windows
+----------------
+
+Several panels live in draggable floating windows (``Esc`` closes the
+focused one): the **final preview** (a true flattened render of the
+canvas with internal zoom and any-button pan), the **background**
+window (same rows as Edit > Settings, live-applying), the **tool
+options** window, the **undo history** (``View`` menu: every undo
+state from the initial project state; clicking one jumps there with
+the needed undos/redos) and the **content manager** (read-only list
+of every texture, content, text, vector, 3D model and tilemap with
+usage, metadata and sizes, plus a per-file import for unreferenced
+project files).
 
 Action palette
 --------------

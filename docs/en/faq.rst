@@ -39,6 +39,6 @@ setting (none/fit/crop) for odd-sized textures.
 Where are my files?
 -------------------
 
-Folder projects store ``project.json`` + ``cells/`` textures (plus
+Folder projects store ``project.json`` + ``textures/`` textures (plus
 inline tilemaps and content pools). Embedded projects live in browser
 storage; export ``.gpp`` to move them between machines.

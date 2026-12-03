@@ -16,6 +16,18 @@ Incline a camada com o gizmo trackball (anéis giram um eixo); as
 variantes destrutivas transformam o conteúdo flutuante. ``Esc``
 cancela, ``Enter`` confirma.
 
+Transformar modelo 3D e câmera livre
+------------------------------------
+
+A gaveta de modelo (ambas as ferramentas exigem célula de modelo 3D
+ativa, nenhuma tem atalho) divide um botão: clique ativa a da frente,
+botão direito abre as opções. **Transformar modelo 3D** orbita o
+modelo no lugar — arraste para orbitar, roda para zoom, botão direito
+para deslocar, ``R`` volta à vista 3/4 clássica, ``Enter`` confirma,
+``Esc`` cancela. A **câmera livre** voa em vez disso: arraste para
+olhar, ``WASD`` move, ``QE`` desce e sobe, ``ZC`` orbita, ``JL`` gira,
+``IK`` inclina, ``R`` redefine, ``Esc`` sai.
+
 Lupa (Z), pan, girar canvas, conta-gotas, pincel de azulejo
 ------------------------------------------------------------
 

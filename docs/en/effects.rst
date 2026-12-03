@@ -1,7 +1,7 @@
 Color, filters and adjustments
 =================================
 
-Destructive color work: quick adjustments and the full 65-filter set.
+Destructive color work: quick adjustments and the full 66-filter set.
 
 .. toctree::
    :maxdepth: 1

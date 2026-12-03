@@ -5,8 +5,8 @@ Layers panel
 ------------
 
 Each row selects the layer and exposes: visibility, opacity, blend mode
-(normal, multiply, add, alpha-aware variants that show through
-transparent texels), R/G/B/A channel locks, rename, resize, and
+(normal, multiply, screen, darken, lighten, add), R/G/B/A channel locks,
+rename, resize, and
 per-row move/delete. Multi-select layers with ``Ctrl``/``Shift`` for
 bulk delete; drag layer names to reparent under nesting masks.
 

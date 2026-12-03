@@ -1,7 +1,7 @@
 Cor, filtros e ajustes
 ======================
 
-Trabalho destrutivo de cor: ajustes rápidos e o conjunto de 65
+Trabalho destrutivo de cor: ajustes rápidos e o conjunto de 66
 filtros.
 
 .. toctree::

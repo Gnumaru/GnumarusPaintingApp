@@ -60,7 +60,7 @@ Linha, curva, formas, balde
 **Linha** (largura, forma, serrilhado, segmentos de dois cliques),
 **curva** (extremidades arrastadas mais dois controles Bézier),
 formas de **retângulo/elipse/polígono/gradiente** e o **balde**
-(opção de mesclagem, limiar, contíguo) completam a gaveta.
+(opção de mesclagem) completam a gaveta.
 
 Resposta ao vivo
 ----------------

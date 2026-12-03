@@ -23,8 +23,10 @@ Mobile interface
   plays and stops all frames. A Settings entry in the hamburger
   menu opens the project settings (default frame duration plus the
   background settings).
-* One finger paints; two fingers pinch-zoom and pan. The mobile MVP is
-  single-layer with no animation.
+* One finger paints; two fingers pinch-zoom and pan, and a two-finger
+  twist rotates the canvas. Layers, frames, playback and project
+  settings all work; only named-animation management stays desktop-only
+  for now.
 * **Help > Mobile version** switches the desktop interface to mobile
   and back. The choice is remembered; switching never reloads the page
   and never loses work. The mobile boot project already matches the
@@ -50,7 +52,7 @@ Projects
   unique name; user presets sort alphabetically after the built-ins
   and carry a ``*`` prefix in the dropdown.
 * **File > Open Project** reads a project folder back (``project.json``
-  plus one PNG per layer cell). Dropping a project folder onto the app
+  plus one texture per layer cell). Dropping a project folder onto the app
   opens it too (Chromium only): folders without ``project.json`` or
   ``project.gpa`` are refused with a toast, and write permission is
   requested once via a probe file that is deleted right away.
@@ -63,12 +65,12 @@ Projects
 Where things are
 ----------------
 
-* Top: the menu bar (**File**, **Edit**, **Tools**, **Filters**,
+* Top: the menu bar (**File**, **Edit**, **View**, **Tools**, **Filters**,
   **Help**) and, right below it, the tool options bar for the active
   tool.
 * Left: the tool drawer bar (paint, shape, retouch, selection,
-  destructive, transform and 3D drawers) plus standalone tools (loupe,
-  bucket, eyedropper, text, tile brush) and the color wells.
+  destructive, transform and 3D drawers) plus standalone tools (bucket,
+  eyedropper, text, tile brush) and the color wells.
 * Right: layers panel and, at the bottom, the animation matrix.
 * Bottom: the status bar (tool, color, cursor pixel, canvas and layer
   sizes, zoom, rotation, project name).
