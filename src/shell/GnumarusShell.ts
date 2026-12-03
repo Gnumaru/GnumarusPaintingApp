@@ -1490,6 +1490,14 @@ export class GnumarusShell extends LitElement {
       border-radius: 4px;
       padding: 4px 6px;
     }
+    #sheetNameDialog label {
+      flex-direction: column;
+      align-items: stretch;
+    }
+    #sheetNameDialog input {
+      width: 100%;
+      box-sizing: border-box;
+    }
     dialog select {
       background: #1e1e1e;
       color: #e6e6e6;
