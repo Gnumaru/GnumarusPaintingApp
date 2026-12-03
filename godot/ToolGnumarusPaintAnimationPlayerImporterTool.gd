@@ -49,7 +49,8 @@ extends Node
 ## animation with four discrete tracks on the sprite (`texture` holding
 ## the sheet, `region_enabled` true, `region_rect` per frame, `offset`
 ## per frame as (ox + w/2 - fw/2, oy + h/2 - fh/2) so trims stay
-## anchored); the sprite keeps the whole sheet texture.
+## anchored — consecutive duplicate offsets collapse to one key, since
+## discrete tracks hold their value); the sprite keeps the whole sheet texture.
 ## AnimatedSprite2D mode: one SpriteFrames animation per sidecar
 ## animation (speed 1.0, per-frame duration = `secs`, loop from
 ## `loop`/`pingpong`), frames as AtlasTextures with the same margins.
@@ -350,6 +351,8 @@ func execute_region_import() -> int:
 		v_animation.track_insert_key(v_indices[0], 0.0, v_sheet)
 		v_animation.track_insert_key(v_indices[1], 0.0, true)
 		var v_time: float = 0.0
+		var v_have_offset := false
+		var v_prev_offset := Vector2.ZERO
 		for i_key: Dictionary in v_keys:
 			var v_frame_no: int = int(i_key.get('frame', 1))
 			var v_secs: float = float(i_key.get('secs', v_default_secs))
@@ -366,7 +369,13 @@ func execute_region_import() -> int:
 			if v_ox != 0.0 or v_oy != 0.0:
 				v_offset = _trim_draw_offset(v_rect_data, v_name, v_frame_no)
 			v_animation.track_insert_key(v_indices[2], v_time, Rect2(float(v_rect_data.get('x', 0.0)), float(v_rect_data.get('y', 0.0)), float(v_rect_data.get('w', 0.0)), float(v_rect_data.get('h', 0.0))))
-			v_animation.track_insert_key(v_indices[3], v_time, v_offset)
+			# Discrete tracks hold their value until the next key, so a key
+			# repeating the previous offset is pure noise: always write the
+			# first frame (it sets the t=0 state), then only on change.
+			if not v_have_offset or v_offset != v_prev_offset:
+				v_animation.track_insert_key(v_indices[3], v_time, v_offset)
+				v_prev_offset = v_offset
+				v_have_offset = true
 			v_time += v_secs
 		v_imported.push_back(v_name)
 	if m_autoplay_animation != '':
