@@ -300,6 +300,14 @@ export function buildSheetAnimationData(input: {
   resolve?: (slot: number) => GnumarusSheetSlotRef;
   defaultFrameTime: number;
   frameTimes?: GnumarusSheetFrameTimes;
+  /**
+   * Cell pitch in texture pixels (defaults to the content size): with
+   * extrude/padding the pitch grows while `w`/`h` stay the content size.
+   */
+  pitchX?: number;
+  pitchY?: number;
+  /** Content offset inside each pitched cell (extrude + border gutters). */
+  contentInset?: number;
 }): GnumarusSheetAnimationData {
   const fw = Math.floor(input.frameWidth);
   const fh = Math.floor(input.frameHeight);
@@ -315,6 +323,15 @@ export function buildSheetAnimationData(input: {
     throw new Error(`Invalid spritesheet default frame time ${input.defaultFrameTime}.`);
   }
   const resolve = input.resolve ?? ((slot: number): GnumarusSheetSlotRef => ({ section: "frames", key: String(slot + 1) }));
+  const pitchX = input.pitchX === undefined ? fw : Math.floor(input.pitchX);
+  const pitchY = input.pitchY === undefined ? fh : Math.floor(input.pitchY);
+  if (!Number.isInteger(pitchX) || !Number.isInteger(pitchY) || pitchX < fw || pitchY < fh) {
+    throw new Error(`Invalid spritesheet pitch ${input.pitchX}x${input.pitchY}.`);
+  }
+  const inset = input.contentInset === undefined ? 0 : Math.floor(input.contentInset);
+  if (!Number.isInteger(inset) || inset < 0 || inset > pitchX - fw || inset > pitchY - fh) {
+    throw new Error(`Invalid spritesheet content inset ${input.contentInset}.`);
+  }
   const frames: Record<string, GnumarusSheetFrameData> = {};
   const regions: Record<string, GnumarusSheetFrameData> = {};
   for (const cell of input.cells) {
@@ -323,8 +340,8 @@ export function buildSheetAnimationData(input: {
     if (target[ref.key] === undefined) {
       const offset = input.offsets?.[ref.key];
       target[ref.key] = {
-        x: cell.col * fw,
-        y: cell.row * fh,
+        x: cell.col * pitchX + inset,
+        y: cell.row * pitchY + inset,
         w: fw,
         h: fh,
         ox: offset?.ox ?? 0,
@@ -485,6 +502,132 @@ export function cropPixels(
     out.set(pixels.subarray(srcStart, srcStart + box.w * 4), y * box.w * 4);
   }
   return out;
+}
+
+/* ------------------------------------------------------------------ */
+/* Fragment gutters: extrude (edge duplication), pad, border, crop.    */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Duplicate a fragment's edge pixels one pixel outward (corners
+ * diagonally), so filtering never samples a neighbor or transparency.
+ * The content keeps its top-left origin plus a 1px gutter on every side.
+ */
+export function extrudeRectPixels(
+  pixels: Uint8ClampedArray,
+  width: number,
+  height: number,
+): { pixels: Uint8ClampedArray; width: number; height: number } {
+  const w = Math.floor(width);
+  const h = Math.floor(height);
+  if (!Number.isInteger(w) || !Number.isInteger(h) || w < 1 || h < 1 || pixels.length !== w * h * 4) {
+    throw new Error(`Invalid spritesheet pixels for extrude: ${width}x${height}.`);
+  }
+  const out = new Uint8ClampedArray((w + 2) * (h + 2) * 4);
+  const get = (x: number, y: number): number => {
+    const cx = Math.min(w - 1, Math.max(0, x));
+    const cy = Math.min(h - 1, Math.max(0, y));
+    return (cy * w + cx) * 4;
+  };
+  for (let y = -1; y <= h; y += 1) {
+    for (let x = -1; x <= w; x += 1) {
+      out.set(pixels.subarray(get(x, y), get(x, y) + 4), ((y + 1) * (w + 2) + (x + 1)) * 4);
+    }
+  }
+  return { pixels: out, width: w + 2, height: h + 2 };
+}
+
+/** Which sides of a rect get a 1px transparent margin. */
+export interface GnumarusSheetPadSides {
+  left?: boolean;
+  top?: boolean;
+  right?: boolean;
+  bottom?: boolean;
+}
+
+/**
+ * Add a 1px transparent margin on the selected sides (packed sheets put
+ * it where rotation cannot move it under the trailing crop).
+ */
+export function padRectMargins(
+  pixels: Uint8ClampedArray,
+  width: number,
+  height: number,
+  sides: GnumarusSheetPadSides,
+): { pixels: Uint8ClampedArray; width: number; height: number } {
+  const w = Math.floor(width);
+  const h = Math.floor(height);
+  if (!Number.isInteger(w) || !Number.isInteger(h) || w < 1 || h < 1 || pixels.length !== w * h * 4) {
+    throw new Error(`Invalid spritesheet pixels for pad: ${width}x${height}.`);
+  }
+  const left = sides.left === true ? 1 : 0;
+  const top = sides.top === true ? 1 : 0;
+  const right = sides.right === true ? 1 : 0;
+  const bottom = sides.bottom === true ? 1 : 0;
+  const outW = w + left + right;
+  const outH = h + top + bottom;
+  const out = new Uint8ClampedArray(outW * outH * 4);
+  for (let y = 0; y < h; y += 1) {
+    out.set(pixels.subarray(y * w * 4, (y + 1) * w * 4), ((y + top) * outW + left) * 4);
+  }
+  return { pixels: out, width: outW, height: outH };
+}
+
+/**
+ * Crop transparent trailing columns/rows off a composed sheet (removes
+ * the inter-fragment padding past the last row/column).
+ */
+export function cropSheetTrailing(
+  sheet: Uint8ClampedArray,
+  width: number,
+  height: number,
+  cropX: number,
+  cropY: number,
+): { buffer: Uint8ClampedArray; width: number; height: number } {
+  const w = Math.floor(width);
+  const h = Math.floor(height);
+  const cx = Math.floor(cropX);
+  const cy = Math.floor(cropY);
+  if (
+    !Number.isInteger(w) || !Number.isInteger(h) || w < 1 || h < 1 ||
+    !Number.isInteger(cx) || !Number.isInteger(cy) || cx < 0 || cy < 0 ||
+    cx >= w || cy >= h || sheet.length !== w * h * 4
+  ) {
+    throw new Error(`Invalid spritesheet trailing crop ${cropX}x${cropY} for ${width}x${height}.`);
+  }
+  if (cx === 0 && cy === 0) {
+    return { buffer: sheet.slice(), width: w, height: h };
+  }
+  const outW = w - cx;
+  const outH = h - cy;
+  const out = new Uint8ClampedArray(outW * outH * 4);
+  for (let y = 0; y < outH; y += 1) {
+    out.set(sheet.subarray(y * w * 4, (y * w + outW) * 4), y * outW * 4);
+  }
+  return { buffer: out, width: outW, height: outH };
+}
+
+/**
+ * Add a 1px fully transparent border around the finished sheet (applied
+ * last, after every fragment is placed).
+ */
+export function addSheetBorder(
+  sheet: Uint8ClampedArray,
+  width: number,
+  height: number,
+): { buffer: Uint8ClampedArray; width: number; height: number } {
+  const w = Math.floor(width);
+  const h = Math.floor(height);
+  if (!Number.isInteger(w) || !Number.isInteger(h) || w < 1 || h < 1 || sheet.length !== w * h * 4) {
+    throw new Error(`Invalid spritesheet for border: ${width}x${height}.`);
+  }
+  const outW = w + 2;
+  const outH = h + 2;
+  const out = new Uint8ClampedArray(outW * outH * 4);
+  for (let y = 0; y < h; y += 1) {
+    out.set(sheet.subarray(y * w * 4, (y + 1) * w * 4), ((y + 1) * outW + 1) * 4);
+  }
+  return { buffer: out, width: outW, height: outH };
 }
 
 /* ------------------------------------------------------------------ */

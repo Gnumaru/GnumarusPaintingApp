@@ -335,14 +335,18 @@ import {
 import {
   buildPackedSheetAnimationData,
   buildSheetAnimationData,
+  addSheetBorder,
   composePackedSheet,
   composeSheet,
   computeSheetGeometry,
   cropPixels,
+  cropSheetTrailing,
+  extrudeRectPixels,
   frameContentBox,
   GNUMARUS_SHEET_LAYOUTS,
   GNUMARUS_SHEET_TRIMS,
   packSheetRects,
+  padRectMargins,
   padSheetPixels,
   paintSheetDebugCorners,
   uniformCropBox,
@@ -2978,6 +2982,9 @@ export class GnumarusShell extends LitElement {
   declare exportAnimatedLossless: boolean;
   declare exportSheetLayout: GnumarusSheetLayout | "individual";
   declare exportSheetTrim: GnumarusSheetTrim;
+  declare exportSheetExtrude: boolean;
+  declare exportSheetBorder: boolean;
+  declare exportSheetPadding: boolean;
   declare exportSheetDebugCorners: boolean;
   declare exportSheetVisibleLayersOnly: boolean;
   declare exportSheetSource: GnumarusSheetSource;
@@ -3361,6 +3368,9 @@ export class GnumarusShell extends LitElement {
     this.videoSupportMp4 = true;
     this.exportSheetLayout = exportDefaults.sheetLayout;
     this.exportSheetTrim = exportDefaults.sheetTrim;
+    this.exportSheetExtrude = exportDefaults.sheetExtrude;
+    this.exportSheetBorder = exportDefaults.sheetBorder;
+    this.exportSheetPadding = exportDefaults.sheetPadding;
     this.exportSheetDebugCorners = exportDefaults.sheetDebugCorners;
     this.exportSheetVisibleLayersOnly = exportDefaults.sheetVisibleLayersOnly;
     this.exportSheetSource = exportDefaults.sheetSource;
@@ -6820,6 +6830,45 @@ export class GnumarusShell extends LitElement {
               this.exportSheetAllowRotation = (event.target as HTMLInputElement).checked;
             }}
           />${tr("dialog.allowRotation")}</label
+        >
+        <label
+          title=${tr("dialog.sheetExtrudeTitle")}
+          ?hidden=${this.exportSheetLayout === "individual"}
+          ><input
+            type="checkbox"
+            id="exportSheetExtrude"
+            data-testid="export-sheet-extrude"
+            .checked=${this.exportSheetExtrude}
+            @change=${(event: Event): void => {
+              this.exportSheetExtrude = (event.target as HTMLInputElement).checked;
+            }}
+          />${tr("dialog.sheetExtrude")}</label
+        >
+        <label
+          title=${tr("dialog.sheetBorderTitle")}
+          ?hidden=${this.exportSheetLayout === "individual"}
+          ><input
+            type="checkbox"
+            id="exportSheetBorder"
+            data-testid="export-sheet-border"
+            .checked=${this.exportSheetBorder}
+            @change=${(event: Event): void => {
+              this.exportSheetBorder = (event.target as HTMLInputElement).checked;
+            }}
+          />${tr("dialog.sheetBorder")}</label
+        >
+        <label
+          title=${tr("dialog.sheetPaddingTitle")}
+          ?hidden=${this.exportSheetLayout === "individual"}
+          ><input
+            type="checkbox"
+            id="exportSheetPadding"
+            data-testid="export-sheet-padding"
+            .checked=${this.exportSheetPadding}
+            @change=${(event: Event): void => {
+              this.exportSheetPadding = (event.target as HTMLInputElement).checked;
+            }}
+          />${tr("dialog.sheetPadding")}</label
         >
         <label title=${tr("dialog.sheetVisibleLayersOnlyTitle")}
           ><input
@@ -15036,6 +15085,9 @@ export class GnumarusShell extends LitElement {
       sheetFrames: this.exportSheetFrames,
       sheetLayout: this.exportSheetLayout,
       sheetTrim: this.exportSheetTrim,
+      sheetExtrude: this.exportSheetExtrude,
+      sheetBorder: this.exportSheetBorder,
+      sheetPadding: this.exportSheetPadding,
       sheetAllowRotation: this.exportSheetAllowRotation,
       sheetVisibleLayersOnly: this.exportSheetVisibleLayersOnly,
       sheetAnimationData: this.exportSheetAnimationData,
@@ -15074,6 +15126,9 @@ export class GnumarusShell extends LitElement {
     this.exportSheetFrames = options.sheetFrames;
     this.exportSheetLayout = options.sheetLayout;
     this.exportSheetTrim = options.sheetTrim;
+    this.exportSheetExtrude = options.sheetExtrude;
+    this.exportSheetBorder = options.sheetBorder;
+    this.exportSheetPadding = options.sheetPadding;
     this.exportSheetAllowRotation = options.sheetAllowRotation;
     this.exportSheetVisibleLayersOnly = options.sheetVisibleLayersOnly;
     this.exportSheetAnimationData = options.sheetAnimationData;
@@ -21057,6 +21112,17 @@ export class GnumarusShell extends LitElement {
     const debugInput = this.shadowRoot?.getElementById("exportSheetDebugCorners") as HTMLInputElement | null;
     this.exportSheetDebugCorners = debugInput?.checked === true;
     const debugCorners = this.exportSheetDebugCorners;
+    const extrudeInput = this.shadowRoot?.getElementById("exportSheetExtrude") as HTMLInputElement | null;
+    this.exportSheetExtrude = extrudeInput?.checked === true;
+    const extrude = this.exportSheetExtrude;
+    const borderInput = this.shadowRoot?.getElementById("exportSheetBorder") as HTMLInputElement | null;
+    this.exportSheetBorder = borderInput?.checked === true;
+    const addBorder = this.exportSheetBorder;
+    const paddingInput = this.shadowRoot?.getElementById("exportSheetPadding") as HTMLInputElement | null;
+    this.exportSheetPadding = paddingInput?.checked === true;
+    const padding = this.exportSheetPadding && layoutValue !== "individual";
+    const edge = extrude ? 1 : 0;
+    const gap = padding ? 1 : 0;
     const visibleOnlyInput = this.shadowRoot?.getElementById("exportSheetVisibleLayersOnly") as HTMLInputElement | null;
     this.exportSheetVisibleLayersOnly = visibleOnlyInput?.checked !== false;
     const includeHidden = !this.exportSheetVisibleLayersOnly;
@@ -21252,12 +21318,45 @@ export class GnumarusShell extends LitElement {
         const packing = packSheetRects(
           [...pixels.keys()].map((slot) => {
             const box = boxes.get(slot) as { w: number; h: number };
-            return { frame: slot, w: box.w, h: box.h };
+            return { frame: slot, w: box.w + 2 * edge + gap, h: box.h + 2 * edge + gap };
           }),
           undefined,
           allowRotation,
         );
-        const sheet = composePackedSheet(crops, packing);
+        // Expand every crop (extrude outward, then transparent pad where
+        // rotation moves it under the trailing crop) so the composer blits
+        // it as-is; rotated blocks carry their gutters along correctly.
+        const expanded = new Map<number, { pixels: Uint8ClampedArray; w: number; h: number }>();
+        for (const placement of packing.placements) {
+          const crop = crops.get(placement.frame) as { pixels: Uint8ClampedArray; w: number; h: number };
+          let entryPixels = crop.pixels;
+          let entryW = crop.w;
+          let entryH = crop.h;
+          if (edge > 0) {
+            const grown = extrudeRectPixels(entryPixels, entryW, entryH);
+            entryPixels = grown.pixels;
+            entryW = grown.width;
+            entryH = grown.height;
+          }
+          if (gap > 0) {
+            const sides = placement.rotated ? { right: true, top: true } : { right: true, bottom: true };
+            const padded = padRectMargins(entryPixels, entryW, entryH, sides);
+            entryPixels = padded.pixels;
+            entryW = padded.width;
+            entryH = padded.height;
+          }
+          expanded.set(placement.frame, { pixels: entryPixels, w: entryW, h: entryH });
+        }
+        let packedSheet = composePackedSheet(expanded, packing);
+        if (gap > 0 && packedSheet.width > 1 && packedSheet.height > 1) {
+          packedSheet = cropSheetTrailing(packedSheet.buffer, packedSheet.width, packedSheet.height, 1, 1);
+        }
+        let packedBorder = 0;
+        if (addBorder) {
+          packedSheet = addSheetBorder(packedSheet.buffer, packedSheet.width, packedSheet.height);
+          packedBorder = 1;
+        }
+        const sheet = packedSheet;
         const blob = await this.encodeExportStill(
           sheet.buffer,
           sheet.width,
@@ -21273,8 +21372,16 @@ export class GnumarusShell extends LitElement {
         const fileName = `${base}-sheet.${format.ext}`;
         if (withAnimationData) {
           const placements: GnumarusSheetPackedPlacement[] = packing.placements.map((placement) => {
-            const box = boxes.get(placement.frame) as { x: number; y: number };
-            return { ...placement, ox: box.x, oy: box.y };
+            const box = boxes.get(placement.frame) as { x: number; y: number; w: number; h: number };
+            return {
+              ...placement,
+              x: placement.x + edge + packedBorder,
+              y: placement.y + edge + packedBorder,
+              w: placement.rotated ? box.h : box.w,
+              h: placement.rotated ? box.w : box.h,
+              ox: box.x,
+              oy: box.y,
+            };
           });
           this.openSheetNameDialog(
             blob,
@@ -21339,7 +21446,43 @@ export class GnumarusShell extends LitElement {
           }
         }
       }
-      const sheet = composeSheet(framePixels, geometry, frameWidth, frameHeight);
+      let gridPixels = framePixels;
+      let pitchX = frameWidth;
+      let pitchY = frameHeight;
+      if (edge > 0 || gap > 0) {
+        const expanded = new Map<number, Uint8ClampedArray>();
+        for (const [slot, full] of framePixels) {
+          let entryPixels = full;
+          let entryW = frameWidth;
+          let entryH = frameHeight;
+          if (edge > 0) {
+            const grown = extrudeRectPixels(entryPixels, entryW, entryH);
+            entryPixels = grown.pixels;
+            entryW = grown.width;
+            entryH = grown.height;
+          }
+          if (gap > 0) {
+            const padded = padRectMargins(entryPixels, entryW, entryH, { right: true, bottom: true });
+            entryPixels = padded.pixels;
+            entryW = padded.width;
+            entryH = padded.height;
+          }
+          expanded.set(slot, entryPixels);
+        }
+        gridPixels = expanded;
+        pitchX = frameWidth + 2 * edge + gap;
+        pitchY = frameHeight + 2 * edge + gap;
+      }
+      let sheet = composeSheet(gridPixels, geometry, pitchX, pitchY);
+      if (gap > 0 && sheet.width > 1 && sheet.height > 1) {
+        sheet = cropSheetTrailing(sheet.buffer, sheet.width, sheet.height, 1, 1);
+      }
+      let gridBorder = 0;
+      if (addBorder) {
+        sheet = addSheetBorder(sheet.buffer, sheet.width, sheet.height);
+        gridBorder = 1;
+      }
+      const contentPitch = { x: pitchX, y: pitchY, inset: edge + gridBorder };
       const blob = await this.encodeExportStill(
         sheet.buffer,
         sheet.width,
@@ -21369,6 +21512,7 @@ export class GnumarusShell extends LitElement {
           sourceValue === "regions",
           cellWidth,
           cellHeight,
+          contentPitch,
         );
         return;
       }
@@ -21405,6 +21549,7 @@ export class GnumarusShell extends LitElement {
     skipAnimations?: boolean,
     fullWidth?: number,
     fullHeight?: number,
+    contentPitch?: { x: number; y: number; inset: number },
   ): void {
     if (this.engine === null) {
       this.closeExportDialog();
@@ -21412,7 +21557,7 @@ export class GnumarusShell extends LitElement {
     }
     this.sheetNamePending = {
       blob, ext, cells, frameWidth, frameHeight, sheetWidth, sheetHeight,
-      packed, offsets, resolve, skipAnimations, fullWidth, fullHeight, base,
+      packed, offsets, resolve, skipAnimations, fullWidth, fullHeight, base, contentPitch,
     };
     this.sheetNameStem = this.sheetNameStem !== "" ? this.sheetNameStem : base;
     this.sheetNameOpenedStem = this.sheetNameStem;
@@ -21443,7 +21588,7 @@ export class GnumarusShell extends LitElement {
       return;
     }
     const { blob, ext, cells, frameWidth, frameHeight, sheetWidth, sheetHeight } = pending;
-    const { packed, offsets, resolve, skipAnimations, fullWidth, fullHeight, base } = pending;
+    const { packed, offsets, resolve, skipAnimations, fullWidth, fullHeight, base, contentPitch } = pending;
     const fail = (message: string): void => {
       this.closeExportDialog();
       this.statusMessage = message;
@@ -21506,6 +21651,9 @@ export class GnumarusShell extends LitElement {
         sheetHeight,
         frameWidth,
         frameHeight,
+        pitchX: contentPitch?.x,
+        pitchY: contentPitch?.y,
+        contentInset: contentPitch?.inset,
         fullWidth: fullWidth ?? frameWidth,
         fullHeight: fullHeight ?? frameHeight,
         sheet: "./" + stem + "." + ext,
@@ -21718,6 +21866,7 @@ export class GnumarusShell extends LitElement {
     fullWidth?: number;
     fullHeight?: number;
     base: string;
+    contentPitch?: { x: number; y: number; inset: number };
   } | null = null;
 
   /** File stem typed into the sheet name dialog. */

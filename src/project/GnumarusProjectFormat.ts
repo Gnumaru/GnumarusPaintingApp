@@ -769,6 +769,9 @@ export interface GnumarusExportDialogOptions {
   /** "individual" exports one file per frame instead of arranging a sheet. */
   sheetLayout: "line" | "column" | "per-line" | "per-column" | "packed" | "fixed-rows" | "fixed-cols" | "individual";
   sheetTrim: "none" | "uniform" | "individual";
+  sheetExtrude: boolean;
+  sheetBorder: boolean;
+  sheetPadding: boolean;
   sheetAllowRotation: boolean;
   sheetVisibleLayersOnly: boolean;
   sheetAnimationData: boolean;
@@ -805,6 +808,9 @@ export const GNUMARUS_DEFAULT_EXPORT_DIALOG_OPTIONS: GnumarusExportDialogOptions
   sheetFrames: "",
   sheetLayout: "line",
   sheetTrim: "none",
+  sheetExtrude: false,
+  sheetBorder: false,
+  sheetPadding: false,
   sheetAllowRotation: true,
   sheetVisibleLayersOnly: true,
   sheetAnimationData: true,
@@ -889,6 +895,9 @@ export function parseExportDialogOptions(value: unknown): GnumarusExportDialogOp
       d.sheetLayout,
     ),
     sheetTrim: exportEnum(value.sheetTrim, ["none", "uniform", "individual"] as const, d.sheetTrim),
+    sheetExtrude: exportBool(value.sheetExtrude, d.sheetExtrude),
+    sheetBorder: exportBool(value.sheetBorder, d.sheetBorder),
+    sheetPadding: exportBool(value.sheetPadding, d.sheetPadding),
     sheetAllowRotation: exportBool(value.sheetAllowRotation, d.sheetAllowRotation),
     sheetVisibleLayersOnly: exportBool(value.sheetVisibleLayersOnly, d.sheetVisibleLayersOnly),
     sheetAnimationData: exportBool(value.sheetAnimationData, d.sheetAnimationData),

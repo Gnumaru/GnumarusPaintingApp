@@ -1,14 +1,18 @@
 import { describe, expect, it } from "vitest";
 import {
+  addSheetBorder,
   buildPackedSheetAnimationData,
   buildSheetAnimationData,
   composePackedSheet,
   composeSheet,
   computeSheetGeometry,
   cropPixels,
+  cropSheetTrailing,
+  extrudeRectPixels,
   frameContentBox,
   GNUMARUS_SHEET_LAYOUTS,
   packSheetRects,
+  padRectMargins,
   padSheetPixels,
   paintSheetDebugCorners,
   rotatePixels90CW,
@@ -954,5 +958,181 @@ describe("GnumarusSheetDebugCorners", () => {
   it("rejects invalid buffers", () => {
     expect(() => paintSheetDebugCorners(new Uint8ClampedArray(4), 0, 1)).toThrow(/debug corners/);
     expect(() => paintSheetDebugCorners(new Uint8ClampedArray(4), 2, 1)).toThrow(/debug corners/);
+  });
+});
+
+describe("GnumarusSheetGutters", () => {
+  function rgba(pixels: Uint8ClampedArray, w: number, x: number, y: number): number[] {
+    const at = (y * w + x) * 4;
+    return [pixels[at] as number, pixels[at + 1] as number, pixels[at + 2] as number, pixels[at + 3] as number];
+  }
+
+  it("duplicates edges and corners outward", () => {
+    const src = new Uint8ClampedArray([
+      255, 0, 0, 255, 0, 255, 0, 255,
+      0, 0, 255, 255, 255, 255, 255, 255,
+    ]);
+    const out = extrudeRectPixels(src, 2, 2);
+    expect(out.width).toBe(4);
+    expect(out.height).toBe(4);
+    // Corners duplicate diagonally, edges duplicate straight out.
+    const rows: string[] = [];
+    for (let y = 0; y < 4; y += 1) {
+      let row = "";
+      for (let x = 0; x < 4; x += 1) {
+        const [r, g, b] = rgba(out.pixels, 4, x, y);
+        row += r === 255 && g === 0 && b === 0 ? "R" : r === 0 && g === 255 ? "G" : r === 0 && g === 0 ? "B" : "W";
+      }
+      rows.push(row);
+    }
+    expect(rows).toEqual(["RRGG", "RRGG", "BBWW", "BBWW"]);
+    // 1px content becomes a uniform 3x3 block.
+    const single = extrudeRectPixels(new Uint8ClampedArray([9, 8, 7, 255]), 1, 1);
+    expect(single.width).toBe(3);
+    expect(Array.from(single.pixels)).toEqual(Array(9).fill([9, 8, 7, 255]).flat());
+    expect(() => extrudeRectPixels(new Uint8ClampedArray(4), 0, 2)).toThrow(/extrude/);
+    expect(() => extrudeRectPixels(new Uint8ClampedArray(8), 1, 1)).toThrow(/extrude/);
+  });
+
+  it("pads only the selected sides with transparency", () => {
+    const src = solidFrame(2, 1, 200);
+    const padded = padRectMargins(src, 2, 1, { right: true, bottom: true });
+    expect([padded.width, padded.height]).toEqual([3, 2]);
+    expect(rgba(padded.pixels, 3, 0, 0)[3]).toBe(255);
+    expect(rgba(padded.pixels, 3, 2, 0)[3]).toBe(0);
+    expect(rgba(padded.pixels, 3, 0, 1)[3]).toBe(0);
+    const none = padRectMargins(src, 2, 1, {});
+    expect([none.width, none.height]).toEqual([2, 1]);
+    expect(Array.from(none.pixels)).toEqual(Array.from(src));
+    const all = padRectMargins(src, 2, 1, { left: true, top: true, right: true, bottom: true });
+    expect([all.width, all.height]).toEqual([4, 3]);
+    expect(rgba(all.pixels, 4, 1, 1)[0]).toBe(200);
+    expect(rgba(all.pixels, 4, 0, 0)[3]).toBe(0);
+    expect(() => padRectMargins(new Uint8ClampedArray(4), 0, 1, { right: true })).toThrow(/pad/);
+  });
+
+  it("crops trailing columns and rows", () => {
+    const src = solidFrame(4, 3, 10);
+    const cropped = cropSheetTrailing(src, 4, 3, 1, 1);
+    expect([cropped.width, cropped.height]).toEqual([3, 2]);
+    expect(cropped.buffer.length).toBe(3 * 2 * 4);
+    const kept = cropSheetTrailing(src, 4, 3, 0, 0);
+    expect([kept.width, kept.height]).toEqual([4, 3]);
+    expect(() => cropSheetTrailing(src, 4, 3, 4, 0)).toThrow(/trailing crop/);
+    expect(() => cropSheetTrailing(src, 4, 3, 0, 3)).toThrow(/trailing crop/);
+  });
+
+  it("adds a 1px transparent border around the sheet", () => {
+    const src = solidFrame(2, 1, 10);
+    const out = addSheetBorder(src, 2, 1);
+    expect([out.width, out.height]).toEqual([4, 3]);
+    expect(rgba(out.buffer, 4, 0, 0)[3]).toBe(0);
+    expect(rgba(out.buffer, 4, 1, 1)[0]).toBe(10);
+    expect(rgba(out.buffer, 4, 3, 2)[3]).toBe(0);
+    expect(() => addSheetBorder(new Uint8ClampedArray(4), 0, 1)).toThrow(/border/);
+  });
+
+  it("keeps rotated packed crops consistent through extrude and pad", () => {
+    // Pack the inflated rects (content + 1px extrude + 1px pad): the
+    // complementary bars still turn one placement.
+    const packing = packSheetRects(
+      [
+        { frame: 0, w: 63, h: 13 },
+        { frame: 1, w: 13, h: 63 },
+      ],
+      2000,
+      true,
+    );
+    expect(packing.placements.filter((placement) => placement.rotated)).toHaveLength(1);
+    const expanded = new Map<number, { pixels: Uint8ClampedArray; w: number; h: number }>([
+      [0, { pixels: solidFrame(60, 10, 10), w: 60, h: 10 }],
+      [1, { pixels: solidFrame(10, 60, 200), w: 10, h: 60 }],
+    ]);
+    // Extrude, then pad where rotation moves it under the trailing crop.
+    const placements = packing.placements.map((placement) => {
+      const entry = expanded.get(placement.frame) as { pixels: Uint8ClampedArray; w: number; h: number };
+      const extruded = extrudeRectPixels(entry.pixels, entry.w, entry.h);
+      const padded = placement.rotated
+        ? padRectMargins(extruded.pixels, extruded.width, extruded.height, { right: true, top: true })
+        : padRectMargins(extruded.pixels, extruded.width, extruded.height, { right: true, bottom: true });
+      return { ...placement, entry: padded };
+    });
+    const frames = new Map(
+      placements.map((placement) => {
+        const entry = (placement as unknown as { entry: { pixels: Uint8ClampedArray; width: number; height: number } }).entry;
+        return [placement.frame, { pixels: entry.pixels, w: entry.width, h: entry.height }];
+      }),
+    );
+    const sheet = composePackedSheet(
+      frames,
+      { ...packing, placements: placements.map(({ entry, ...rest }) => rest) },
+    );
+    expect([sheet.width, sheet.height]).toEqual([packing.width, packing.height]);
+    // Opaque pixels are exactly the two extruded blocks (pad stays transparent).
+    let opaque = 0;
+    for (let i = 3; i < sheet.buffer.length; i += 4) {
+      if ((sheet.buffer[i] as number) !== 0) {
+        opaque += 1;
+      }
+    }
+    expect(opaque).toBe((60 + 2) * (10 + 2) + (10 + 2) * (60 + 2));
+    // Content sits one gutter pixel inside every placement, rotated or not.
+    for (const placement of placements) {
+      const expected = placement.frame === 0 ? 10 : 200;
+      const at = ((placement.y + 1) * sheet.width + (placement.x + 1)) * 4;
+      expect(sheet.buffer[at]).toBe(expected);
+    }
+  });
+
+  it("offsets content inside pitched grid cells", () => {
+    const geometry = computeSheetGeometry(strips([0, 1]), "line", 1, true);
+    const data = buildSheetAnimationData({
+      sheetWidth: 140,
+      sheetHeight: 70,
+      frameWidth: 64,
+      frameHeight: 64,
+      fullWidth: 64,
+      fullHeight: 64,
+      sheet: "./test-sheet.png",
+      pitchX: 67,
+      pitchY: 67,
+      contentInset: 2,
+      cells: geometry.cells,
+      animations: [],
+      defaultFrameTime: 0.25,
+    });
+    expect(data.frames["1"]).toMatchObject({ x: 2, y: 2, w: 64, h: 64 });
+    expect(data.frames["2"]).toMatchObject({ x: 69, y: 2, w: 64, h: 64 });
+    expect(data.texture).toEqual({ w: 140, h: 70 });
+    expect(() =>
+      buildSheetAnimationData({
+        sheetWidth: 64,
+        sheetHeight: 64,
+        frameWidth: 64,
+        frameHeight: 64,
+        fullWidth: 64,
+        fullHeight: 64,
+        sheet: "./test-sheet.png",
+        pitchX: 10,
+        cells: geometry.cells,
+        animations: [],
+        defaultFrameTime: 0.25,
+      }),
+    ).toThrow(/pitch/);
+    expect(() =>
+      buildSheetAnimationData({
+        sheetWidth: 64,
+        sheetHeight: 64,
+        frameWidth: 64,
+        frameHeight: 64,
+        fullWidth: 64,
+        fullHeight: 64,
+        sheet: "./test-sheet.png",
+        contentInset: 99,
+        cells: geometry.cells,
+        animations: [],
+        defaultFrameTime: 0.25,
+      }),
+    ).toThrow(/inset/);
   });
 });
