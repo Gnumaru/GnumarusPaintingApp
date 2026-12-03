@@ -839,7 +839,7 @@ test("run action dialog lists and runs the new menu actions @recent", async ({ p
   const dialog = page.locator("gnumarus-shell dialog#actionPaletteDialog");
   await expect(dialog).toBeVisible();
   await dialog.locator('[data-testid="action-palette-input"]').fill("undo");
-  await expect(dialog.locator('[data-testid="action-palette-item"]')).toHaveText(["Undo"]);
+  await expect(dialog.locator('[data-testid="action-palette-item"]')).toHaveText(["Undo", "Undo history"]);
   await page.keyboard.press("Enter");
   await expect(page.locator("gnumarus-shell")).toContainText("Nothing to undo");
   await page.keyboard.press("Control+K");

@@ -77,6 +77,7 @@ test("quick action palette filters and runs actions", async ({ page }) => {
   await input.fill("reset");
   await expect(dialog.locator('[data-testid="action-palette-item"]')).toHaveText([
     "Reset Canvas Transform",
+    "Reset transform",
     "Remove selected frames from current animation",
     "Rectangular selection",
     "Reload All Contents Except Textures",

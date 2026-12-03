@@ -385,7 +385,7 @@ test("Help menu lists every keyboard shortcut in a modal", async ({ page }) => {
   await expect(dialog.locator('[data-testid="shortcut-preset"]')).toBeVisible();
   await expect(dialog.locator('[data-testid="shortcut-search"]')).toBeVisible();
   await expect(dialog.locator('[data-testid="shortcut-reset-all"]')).toBeVisible();
-  await expect(dialog).toContainText("Merge active layer down");
+  await expect(dialog).toContainText("Merge Down");
   await expect(dialog).toContainText("Transform");
   await expect(dialog).toContainText("Temporary eyedropper");
   await expect(dialog).toContainText("Merge floating selection into the cell");

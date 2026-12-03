@@ -851,6 +851,39 @@ export async function selectTool(page: import("@playwright/test").Page, name: st
     .click();
 }
 
+export async function getCanvasBorder(page: import("@playwright/test").Page): Promise<{
+  visible: boolean;
+  tl: { x: number; y: number };
+  tr: { x: number; y: number };
+  br: { x: number; y: number };
+  bl: { x: number; y: number };
+  accentColor: string;
+  neutralColor: string;
+}> {
+  return page.evaluate(() => {
+    const root = window as unknown as {
+      __gnumarus?: {
+        engine?: {
+          getCanvasBorderState(): {
+            visible: boolean;
+            tl: { x: number; y: number };
+            tr: { x: number; y: number };
+            br: { x: number; y: number };
+            bl: { x: number; y: number };
+            accentColor: string;
+            neutralColor: string;
+          };
+        };
+      };
+    };
+    const state = root.__gnumarus?.engine?.getCanvasBorderState();
+    if (state === undefined) {
+      throw new Error("canvas border state is unavailable");
+    }
+    return state;
+  });
+};
+
 export async function getAxisOverlay(page: import("@playwright/test").Page): Promise<{
   visible: boolean;
   xAxis: { ax: number; ay: number; bx: number; by: number };

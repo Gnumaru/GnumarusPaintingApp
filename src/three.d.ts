@@ -163,7 +163,7 @@ declare module "three" {
 
   export class LineBasicMaterial {
     readonly color: Color;
-    constructor(options?: { color?: number; transparent?: boolean; depthWrite?: boolean });
+    constructor(options?: { color?: number; vertexColors?: boolean; transparent?: boolean; depthWrite?: boolean });
     dispose(): void;
   }
 

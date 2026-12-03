@@ -1006,6 +1006,10 @@ export interface GnumarusEngineOptions {
 /** Screen pixels of horizontal drag per tool-size unit for shift-drag resizing. */
 export const GNUMARUS_SIZE_DRAG_PX_PER_UNIT = 20;
 
+/** Canvas-limits outline: neutral edges with an origin accent (top/left). */
+export const CANVAS_BORDER_NEUTRAL = 0x808080;
+export const CANVAS_BORDER_ACCENT = 0x4fc3f7;
+
 /** Clamp a view minimum-zoom fraction (0.01..1, default 0.01). */
 function normalizeViewMinZoom(value: number): number {
   return Number.isFinite(value) ? Math.min(1, Math.max(0.01, value)) : 0.01;
@@ -1793,6 +1797,9 @@ export class GnumarusCanvasEngine {
   private readonly axisYLine: THREE.LineSegments;
   private readonly borderMaterial: THREE.LineBasicMaterial;
   private readonly borderLine: THREE.LineSegments;
+  /** Permanent canvas-limits outline (neutral rect + accent top/left edges marking the origin). */
+  private readonly canvasBorderMaterial: THREE.LineBasicMaterial;
+  private readonly canvasBorderLine: THREE.LineSegments;
   private readonly onStats: (stats: GnumarusEngineStats) => void;
   private readonly onPixelsChanged: () => void;
   private readonly onToolChanged: ((tool: GnumarusCanvasTool) => void) | undefined;
@@ -2338,6 +2345,30 @@ export class GnumarusCanvasEngine {
     const border = makeAxisLine(0xff00ff);
     this.borderMaterial = border.material;
     this.borderLine = border.line;
+    // Canvas limits: one LineSegments with per-vertex colors (top/left
+    // edges carry the origin accent, right/bottom stay neutral), so the
+    // whole outline is a single draw call of 4 segments.
+    const canvasBorderMaterial = new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false });
+    const canvasBorderGeometry = new THREE.BufferGeometry();
+    canvasBorderGeometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(24), 3));
+    const canvasBorderColors = new THREE.BufferAttribute(new Float32Array(24), 3);
+    const setCornerColor = (index: number, hex: number): void => {
+      canvasBorderColors.setXYZ(index, ((hex >> 16) & 255) / 255, ((hex >> 8) & 255) / 255, (hex & 255) / 255);
+    };
+    // Segment order: top, left (accent) then right, bottom (neutral).
+    const cornerColors = [CANVAS_BORDER_ACCENT, CANVAS_BORDER_ACCENT, CANVAS_BORDER_ACCENT, CANVAS_BORDER_ACCENT, CANVAS_BORDER_NEUTRAL, CANVAS_BORDER_NEUTRAL, CANVAS_BORDER_NEUTRAL, CANVAS_BORDER_NEUTRAL];
+    for (let i = 0; i < cornerColors.length; i += 1) {
+      setCornerColor(i, cornerColors[i] as number);
+    }
+    canvasBorderColors.needsUpdate = true;
+    canvasBorderGeometry.setAttribute("color", canvasBorderColors);
+    const canvasBorderLine = new THREE.LineSegments(canvasBorderGeometry, canvasBorderMaterial);
+    canvasBorderLine.frustumCulled = false;
+    canvasBorderLine.renderOrder = 1001;
+    canvasBorderLine.visible = false;
+    this.scene.add(canvasBorderLine);
+    this.canvasBorderMaterial = canvasBorderMaterial;
+    this.canvasBorderLine = canvasBorderLine;
     for (let i = 0; i < 2; i += 1) {
       const material = new THREE.LineBasicMaterial({ color: 0x00ccff, transparent: true, depthWrite: false });
       const geometry = new THREE.BufferGeometry();
@@ -20814,6 +20845,54 @@ export class GnumarusCanvasEngine {
     attribute.needsUpdate = true;
   }
 
+  /** Position the permanent canvas-limits outline (neutral rect, accent origin corner). */
+  private updateCanvasBorder(): void {
+    if (this.disposed) {
+      return;
+    }
+    if (this.imageWidth < 1 || this.imageHeight < 1) {
+      this.canvasBorderLine.visible = false;
+      return;
+    }
+    const rect = this.container.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) {
+      this.canvasBorderLine.visible = false;
+      return;
+    }
+    const local: GnumarusRect = { left: 0, top: 0, width: rect.width, height: rect.height };
+    const view = this.viewTransform();
+    // Canvas-space corners (identity transform): the accent stays glued
+    // to the top-left of the canvas under any zoom/pan/rotation/flip.
+    const toLocal = (imageX: number, imageY: number): { x: number; y: number } => {
+      const projected = layerImageToProject(imageX, imageY, this.imageWidth, this.imageHeight, IDENTITY_LAYER_TRANSFORM);
+      return projectToScreen(projected.x, projected.y, local, view);
+    };
+    const tl = toLocal(0, 0);
+    const tr = toLocal(this.imageWidth, 0);
+    const br = toLocal(this.imageWidth, this.imageHeight);
+    const bl = toLocal(0, this.imageHeight);
+    const width = Math.max(1, rect.width);
+    const height = Math.max(1, rect.height);
+    const z = this.layers.length * 0.01 + 0.03;
+    const toScene = (point: { x: number; y: number }): [number, number] => [point.x - width / 2, height / 2 - point.y];
+    const corners = [tl, tr, br, bl].map(toScene);
+    const attribute = this.canvasBorderLine.geometry.getAttribute("position") as THREE.BufferAttribute;
+    // Top (accent), left (accent), right (neutral), bottom (neutral).
+    const segments: Array<[[number, number], [number, number]]> = [
+      [corners[0] as [number, number], corners[1] as [number, number]],
+      [corners[0] as [number, number], corners[3] as [number, number]],
+      [corners[1] as [number, number], corners[2] as [number, number]],
+      [corners[3] as [number, number], corners[2] as [number, number]],
+    ];
+    for (let i = 0; i < segments.length; i += 1) {
+      const [a, b] = segments[i] as [[number, number], [number, number]];
+      attribute.setXYZ(i * 2, a[0], a[1], z);
+      attribute.setXYZ(i * 2 + 1, b[0], b[1], z);
+    }
+    attribute.needsUpdate = true;
+    this.canvasBorderLine.visible = true;
+  }
+
   /** Position the red X / green Y axis lines over the current cell texture. */
   private updateAxisOverlay(): void {
     if (this.disposed) {
@@ -20860,6 +20939,46 @@ export class GnumarusCanvasEngine {
       xColor: `#${this.axisXMaterial.color.getHexString()}`,
       yColor: `#${this.axisYMaterial.color.getHexString()}`,
       borderColor: `#${this.borderMaterial.color.getHexString()}`,
+    };
+  }
+
+  /** Canvas-limits outline in container CSS pixels, for tests and UI. */
+  getCanvasBorderState(): {
+    visible: boolean;
+    tl: { x: number; y: number };
+    tr: { x: number; y: number };
+    br: { x: number; y: number };
+    bl: { x: number; y: number };
+    accentColor: string;
+    neutralColor: string;
+  } {
+    const rect = this.container.getBoundingClientRect();
+    const empty = { x: 0, y: 0 };
+    if (this.imageWidth < 1 || this.imageHeight < 1 || rect.width <= 0 || rect.height <= 0) {
+      return {
+        visible: false,
+        tl: { ...empty },
+        tr: { ...empty },
+        br: { ...empty },
+        bl: { ...empty },
+        accentColor: `#${new THREE.Color(CANVAS_BORDER_ACCENT).getHexString()}`,
+        neutralColor: `#${new THREE.Color(CANVAS_BORDER_NEUTRAL).getHexString()}`,
+      };
+    }
+    const local: GnumarusRect = { left: 0, top: 0, width: rect.width, height: rect.height };
+    const view = this.viewTransform();
+    const toLocal = (imageX: number, imageY: number): { x: number; y: number } => {
+      const projected = layerImageToProject(imageX, imageY, this.imageWidth, this.imageHeight, IDENTITY_LAYER_TRANSFORM);
+      return projectToScreen(projected.x, projected.y, local, view);
+    };
+    return {
+      visible: this.canvasBorderLine.visible,
+      tl: toLocal(0, 0),
+      tr: toLocal(this.imageWidth, 0),
+      br: toLocal(this.imageWidth, this.imageHeight),
+      bl: toLocal(0, this.imageHeight),
+      accentColor: `#${new THREE.Color(CANVAS_BORDER_ACCENT).getHexString()}`,
+      neutralColor: `#${new THREE.Color(CANVAS_BORDER_NEUTRAL).getHexString()}`,
     };
   }
 
@@ -21188,6 +21307,9 @@ export class GnumarusCanvasEngine {
     this.scene.remove(this.borderLine);
     this.borderLine.geometry.dispose();
     this.borderMaterial.dispose();
+    this.scene.remove(this.canvasBorderLine);
+    this.canvasBorderLine.geometry.dispose();
+    this.canvasBorderMaterial.dispose();
     for (const line of this.symmetryLines) {
       this.scene.remove(line);
       line.geometry.dispose();
@@ -23734,6 +23856,7 @@ export class GnumarusCanvasEngine {
     this.syncWrapTiles();
     this.syncSymmetryOverlay();
     this.updateGrid();
+    this.updateCanvasBorder();
     this.syncFloatingPlane();
     this.syncShapePreview();
     this.syncOnionPlanes();
