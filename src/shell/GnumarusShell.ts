@@ -104,6 +104,7 @@ import {
   encodeTextArchive,
   findStaleProjectPaths,
   GNUMARUS_APP_ID,
+  GNUMARUS_DEFAULT_EXPORT_DIALOG_OPTIONS,
   GNUMARUS_MODEL3D_DEFAULT_VIEW,
   GNUMARUS_PROJECT_ARCHIVE_FILE,
   GNUMARUS_PROJECT_FILE,
@@ -117,6 +118,7 @@ import {
   textFilePath,
   textureFilePath,
   type GnumarusContentMeta,
+  type GnumarusExportDialogOptions,
   type GnumarusModel3dMeta,
   type GnumarusModel3dView,
   type GnumarusProjectMeta,
@@ -2957,7 +2959,7 @@ export class GnumarusShell extends LitElement {
   declare animationCreateFrames: number[] | null;
   declare animationDeleteTarget: string | null;
   declare exportFrame: number;
-  declare exportTab: string;
+  declare exportTab: "frame" | "animation" | "sheet" | "full";
   declare exportFormat: string;
   declare exportFormats: GnumarusStillFormat[];
   declare exportQuality: number;
@@ -2966,7 +2968,7 @@ export class GnumarusShell extends LitElement {
   declare exportAnimatedFormat: string;
   declare exportAnimatedQuality: number;
   declare exportAnimatedLossless: boolean;
-  declare exportSheetLayout: string;
+  declare exportSheetLayout: GnumarusSheetLayout | "individual";
   declare exportSheetTrim: GnumarusSheetTrim;
   declare exportSheetDebugCorners: boolean;
   declare exportSheetVisibleLayersOnly: boolean;
@@ -2984,7 +2986,7 @@ export class GnumarusShell extends LitElement {
   declare exportSheetQuality: number;
   declare exportSheetLossless: boolean;
   declare exportBackground: boolean;
-  declare exportBackgroundType: string;
+  declare exportBackgroundType: "project" | "solid" | "checkers";
   declare exportSolidColor: string;
   declare exportCheckerWidth: number;
   declare exportCheckerHeight: number;
@@ -3337,39 +3339,41 @@ export class GnumarusShell extends LitElement {
     this.animationCreateFrames = null;
     this.animationDeleteTarget = null;
     this.exportFrame = 1;
-    this.exportTab = "frame";
-    this.exportFormat = "image/png";
+    const exportDefaults = GNUMARUS_DEFAULT_EXPORT_DIALOG_OPTIONS;
+    this.exportTab = exportDefaults.tab;
+    this.exportFormat = exportDefaults.format;
     this.exportFormats = [];
-    this.exportQuality = GNUMARUS_DEFAULT_STILL_QUALITY;
-    this.exportLossless = true;
-    this.exportAnimation = "";
-    this.exportAnimatedFormat = "gif";
-    this.exportAnimatedQuality = GNUMARUS_DEFAULT_STILL_QUALITY;
-    this.exportAnimatedLossless = true;
+    this.exportQuality = exportDefaults.quality;
+    this.exportLossless = exportDefaults.lossless;
+    this.exportAnimation = exportDefaults.animation;
+    this.exportAnimatedFormat = exportDefaults.animatedFormat;
+    this.exportAnimatedQuality = exportDefaults.animatedQuality;
+    this.exportAnimatedLossless = exportDefaults.animatedLossless;
     this.videoSupportWebm = true;
     this.videoSupportMp4 = true;
-    this.exportSheetLayout = "line";
-    this.exportSheetTrim = "none";
-    this.exportSheetDebugCorners = false;
-    this.exportSheetVisibleLayersOnly = true;
-    this.exportSheetSource = "animations";
-    this.exportSheetAllowRotation = true;
-    this.exportSheetAnimationData = true;
-    this.exportSheetAnimations = [];
-    this.exportSheetFrames = "";
-    this.exportSheetRegions = [];
-    this.exportSheetFormat = "image/png";
-    this.exportSheetCount = 2;
-    this.exportSheetFullSize = false;
-    this.exportBackground = false;
-    this.exportBackgroundType = "project";
-    this.exportSolidColor = DEFAULT_BACKGROUND_SETTINGS.color;
-    this.exportCheckerWidth = DEFAULT_CHECKER_SETTINGS.sizeX;
-    this.exportCheckerHeight = DEFAULT_CHECKER_SETTINGS.sizeY;
-    this.exportCheckerColorA = DEFAULT_CHECKER_SETTINGS.colorA;
-    this.exportCheckerColorB = DEFAULT_CHECKER_SETTINGS.colorB;
-    this.exportSheetQuality = GNUMARUS_DEFAULT_STILL_QUALITY;
-    this.exportSheetLossless = true;
+    this.exportSheetLayout = exportDefaults.sheetLayout;
+    this.exportSheetTrim = exportDefaults.sheetTrim;
+    this.exportSheetDebugCorners = exportDefaults.sheetDebugCorners;
+    this.exportSheetVisibleLayersOnly = exportDefaults.sheetVisibleLayersOnly;
+    this.exportSheetSource = exportDefaults.sheetSource;
+    this.exportSheetAllowRotation = exportDefaults.sheetAllowRotation;
+    this.exportSheetAnimationData = exportDefaults.sheetAnimationData;
+    this.exportSheetAnimations = [...exportDefaults.sheetAnimations];
+    this.exportSheetFrames = exportDefaults.sheetFrames;
+    this.exportSheetRegions = [...exportDefaults.sheetRegions];
+    this.exportSheetFormat = exportDefaults.sheetFormat;
+    this.exportSheetCount = exportDefaults.sheetCount;
+    this.exportSheetFullSize = exportDefaults.sheetFullSize;
+    this.exportBackground = exportDefaults.background;
+    this.exportBackgroundType = exportDefaults.backgroundType;
+    this.exportSolidColor = exportDefaults.solidColor;
+    this.exportCheckerWidth = exportDefaults.checkerWidth;
+    this.exportCheckerHeight = exportDefaults.checkerHeight;
+    this.exportCheckerColorA = exportDefaults.checkerColorA;
+    this.exportCheckerColorB = exportDefaults.checkerColorB;
+    this.exportSheetQuality = exportDefaults.sheetQuality;
+    this.exportSheetLossless = exportDefaults.sheetLossless;
+    this.sheetNameStem = exportDefaults.sheetNameStem;
     this.allowChangesWhilePlaying = DEFAULT_PLAYBACK_SETTINGS.allowChangesWhilePlaying;
     this.wideSpritesheetPacks = DEFAULT_SHEET_PACK_SETTINGS.wideSpritesheetPacks;
     this.playing = false;
@@ -5407,7 +5411,7 @@ export class GnumarusShell extends LitElement {
             }}
         /></label>
         <div class="dialog-actions">
-          <button data-testid="sheet-name-cancel" @click=${(): void => { this.closeSheetNameDialog(); this.closeExportDialog(); }}>${tr("btn.cancel")}</button>
+          <button data-testid="sheet-name-cancel" @click=${(): void => { this.sheetNameStem = this.sheetNameOpenedStem; this.closeSheetNameDialog(); this.closeExportDialog(); }}>${tr("btn.cancel")}</button>
           <button data-testid="sheet-name-ok" @click=${(): void => void this.confirmSheetNameDialog()}>
             ${tr("btn.save")}
           </button>
@@ -6765,7 +6769,11 @@ export class GnumarusShell extends LitElement {
             id="exportSheetLayout"
             .value=${this.exportSheetLayout}
             @change=${(event: Event): void => {
-              this.exportSheetLayout = (event.target as HTMLSelectElement).value;
+              const next = (event.target as HTMLSelectElement).value;
+              this.exportSheetLayout =
+                next === "line" || next === "column" || next === "per-line" || next === "per-column" || next === "packed" || next === "fixed-rows" || next === "fixed-cols" || next === "individual"
+                  ? next
+                  : "line";
             }}
           >
             ${GNUMARUS_SHEET_LAYOUTS.map(
@@ -15002,6 +15010,82 @@ export class GnumarusShell extends LitElement {
     this.refreshLayers();
   }
 
+  /** Snapshot every export dialog tab (plus the active tab) for the project file. */
+  private collectExportDialogOptions(): GnumarusExportDialogOptions {
+    return {
+      tab: this.exportTab,
+      frame: this.exportFrame,
+      format: this.exportFormat,
+      lossless: this.exportLossless,
+      quality: this.exportQuality,
+      animation: this.exportAnimation,
+      animatedFormat: this.exportAnimatedFormat,
+      animatedLossless: this.exportAnimatedLossless,
+      animatedQuality: this.exportAnimatedQuality,
+      sheetSource: this.exportSheetSource,
+      sheetAnimations: [...this.exportSheetAnimations],
+      sheetRegions: [...this.exportSheetRegions],
+      sheetFrames: this.exportSheetFrames,
+      sheetLayout: this.exportSheetLayout,
+      sheetTrim: this.exportSheetTrim,
+      sheetAllowRotation: this.exportSheetAllowRotation,
+      sheetVisibleLayersOnly: this.exportSheetVisibleLayersOnly,
+      sheetAnimationData: this.exportSheetAnimationData,
+      sheetDebugCorners: this.exportSheetDebugCorners,
+      sheetCount: this.exportSheetCount,
+      sheetFullSize: this.exportSheetFullSize,
+      sheetFormat: this.exportSheetFormat,
+      sheetLossless: this.exportSheetLossless,
+      sheetQuality: this.exportSheetQuality,
+      sheetNameStem: this.sheetNameStem,
+      background: this.exportBackground,
+      backgroundType: this.exportBackgroundType,
+      solidColor: this.exportSolidColor,
+      checkerWidth: this.exportCheckerWidth,
+      checkerHeight: this.exportCheckerHeight,
+      checkerColorA: this.exportCheckerColorA,
+      checkerColorB: this.exportCheckerColorB,
+    };
+  }
+
+  /** Restore export dialog tabs from the project file (already validated). */
+  private applyExportDialogSnapshot(options: GnumarusExportDialogOptions): void {
+    this.exportTab = options.tab;
+    const frameCount = this.engine?.getFrameCount() ?? 1;
+    this.exportFrame = Math.min(Math.max(1, frameCount), Math.max(1, options.frame));
+    this.exportFormat = options.format;
+    this.exportLossless = options.lossless;
+    this.exportQuality = options.quality;
+    this.exportAnimation = options.animation;
+    this.exportAnimatedFormat = options.animatedFormat;
+    this.exportAnimatedLossless = options.animatedLossless;
+    this.exportAnimatedQuality = options.animatedQuality;
+    this.exportSheetSource = options.sheetSource;
+    this.exportSheetAnimations = [...options.sheetAnimations];
+    this.exportSheetRegions = [...options.sheetRegions];
+    this.exportSheetFrames = options.sheetFrames;
+    this.exportSheetLayout = options.sheetLayout;
+    this.exportSheetTrim = options.sheetTrim;
+    this.exportSheetAllowRotation = options.sheetAllowRotation;
+    this.exportSheetVisibleLayersOnly = options.sheetVisibleLayersOnly;
+    this.exportSheetAnimationData = options.sheetAnimationData;
+    this.exportSheetDebugCorners = options.sheetDebugCorners;
+    this.exportSheetCount = options.sheetCount;
+    this.exportSheetFullSize = options.sheetFullSize;
+    this.exportSheetFormat = options.sheetFormat;
+    this.exportSheetLossless = options.sheetLossless;
+    this.exportSheetQuality = options.sheetQuality;
+    this.sheetNameStem = options.sheetNameStem;
+    this.exportBackground = options.background;
+    this.exportBackgroundType = options.backgroundType;
+    this.exportSolidColor = options.solidColor;
+    this.exportCheckerWidth = options.checkerWidth;
+    this.exportCheckerHeight = options.checkerHeight;
+    this.exportCheckerColorA = options.checkerColorA;
+    this.exportCheckerColorB = options.checkerColorB;
+    this.requestUpdate();
+  }
+
   /** Test hook: name of the currently selected brush preset. */
   brushPresetSelected(): string {
     return this.brushPresetName;
@@ -20939,7 +21023,11 @@ export class GnumarusShell extends LitElement {
       return;
     }
     const layoutSelect = this.shadowRoot?.getElementById("exportSheetLayout") as HTMLSelectElement | null;
-    const layoutValue = layoutSelect?.value ?? this.exportSheetLayout;
+    const layoutRaw = layoutSelect?.value ?? this.exportSheetLayout;
+    const layoutValue: GnumarusSheetLayout | "individual" =
+      layoutRaw === "line" || layoutRaw === "column" || layoutRaw === "per-line" || layoutRaw === "per-column" || layoutRaw === "packed" || layoutRaw === "fixed-rows" || layoutRaw === "fixed-cols" || layoutRaw === "individual"
+        ? layoutRaw
+        : "line";
     this.exportSheetLayout = layoutValue;
     const trimSelect = this.shadowRoot?.getElementById("exportSheetTrim") as HTMLSelectElement | null;
     const trimRaw = trimSelect?.value ?? this.exportSheetTrim;
@@ -21318,7 +21406,8 @@ export class GnumarusShell extends LitElement {
       blob, ext, cells, frameWidth, frameHeight, sheetWidth, sheetHeight,
       packed, offsets, resolve, skipAnimations, fullWidth, fullHeight, base,
     };
-    this.sheetNameStem = base;
+    this.sheetNameStem = this.sheetNameStem !== "" ? this.sheetNameStem : base;
+    this.sheetNameOpenedStem = this.sheetNameStem;
     this.requestUpdate();
     const dialog = this.shadowRoot?.getElementById("sheetNameDialog") as HTMLDialogElement | null;
     dialog?.showModal();
@@ -21354,6 +21443,7 @@ export class GnumarusShell extends LitElement {
     };
     const cleaned = asked.trim().replace(/[\\/]/g, "_");
     const stem = cleaned === "" ? base : cleaned;
+    this.sheetNameStem = stem;
     const names = new Set<string>();
     const select = this.shadowRoot?.getElementById("exportSheetAnimations") as HTMLSelectElement | null;
     if (select !== null) {
@@ -21624,6 +21714,9 @@ export class GnumarusShell extends LitElement {
 
   /** File stem typed into the sheet name dialog. */
   private sheetNameStem = "";
+
+  /** Persisted stem shown when the sheet name dialog opens (cancel restores it). */
+  private sheetNameOpenedStem = "";
 
   private layerRenameValue(): string {
     if (this.layerRenameTarget === null || this.engine === null) {
@@ -23900,6 +23993,9 @@ export class GnumarusShell extends LitElement {
       if (project.toolOptions !== undefined) {
         this.applyToolOptionsSnapshot(project.toolOptions);
       }
+      if (project.exportDialog !== undefined) {
+        this.applyExportDialogSnapshot(project.exportDialog);
+      }
       this.refreshLayers();
       this.directoryHandle = dir;
       this.embeddedProjectName = embeddedName;
@@ -24908,6 +25004,7 @@ export class GnumarusShell extends LitElement {
         cells: exported.cells.map((cell) => ({ ...cell })),
       },
       toolOptions: this.collectToolOptions(),
+      exportDialog: this.collectExportDialogOptions(),
       assistants: (this.engine?.exportAssistants() ?? []).map((entry) => ({
         id: entry.id,
         name: entry.name,

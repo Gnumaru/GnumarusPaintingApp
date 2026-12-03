@@ -13,6 +13,9 @@ import {
   findStaleProjectPaths,
   parseProject,
   parseAssistantMetas,
+  parseExportDialogOptions,
+  GNUMARUS_DEFAULT_EXPORT_DIALOG_OPTIONS,
+  type GnumarusExportDialogOptions,
   parseToolOptions,
   type GnumarusAssistantMeta,
   type GnumarusToolOptions,
@@ -1177,5 +1180,113 @@ describe("GnumarusAssistantMetas", () => {
     const project = createDefaultProject(8, 8);
     project.assistants = [validAssistant()];
     expect(parseProject(serializeProject(project)).assistants).toEqual([validAssistant()]);
+  });
+});
+
+describe("GnumarusExportDialogOptions", () => {
+  function validExportDialog(): GnumarusExportDialogOptions {
+    return {
+      ...GNUMARUS_DEFAULT_EXPORT_DIALOG_OPTIONS,
+      tab: "sheet",
+      frame: 3,
+      format: "image/webp",
+      lossless: false,
+      quality: 80,
+      animation: "walk",
+      animatedFormat: "webm-video",
+      animatedLossless: false,
+      animatedQuality: 70,
+      sheetSource: "both",
+      sheetAnimations: ["walk", "idle"],
+      sheetRegions: ["Head"],
+      sheetFrames: "1,3-5",
+      sheetLayout: "packed",
+      sheetTrim: "individual",
+      sheetAllowRotation: false,
+      sheetVisibleLayersOnly: false,
+      sheetAnimationData: false,
+      sheetDebugCorners: true,
+      sheetCount: 4,
+      sheetFullSize: true,
+      sheetFormat: "image/jpeg",
+      sheetLossless: false,
+      sheetQuality: 75,
+      sheetNameStem: "my-sheet",
+      background: true,
+      backgroundType: "checkers",
+      solidColor: "#123456",
+      checkerWidth: 32,
+      checkerHeight: 8,
+      checkerColorA: "#111111",
+      checkerColorB: "#222222",
+    };
+  }
+
+  it("round-trips a complete snapshot through JSON", () => {
+    const parsed = parseExportDialogOptions(JSON.parse(JSON.stringify(validExportDialog())));
+    expect(parsed).toEqual(validExportDialog());
+  });
+
+  it("treats a missing section as keep-current-settings", () => {
+    expect(parseExportDialogOptions(undefined)).toBeUndefined();
+    expect(parseExportDialogOptions(null)).toBeUndefined();
+    expect(parseExportDialogOptions("nope")).toBeUndefined();
+    const project = createDefaultProject(8, 8);
+    expect(parseProject(serializeProject(project)).exportDialog).toBeUndefined();
+  });
+
+  it("falls back per field instead of bricking the project", () => {
+    const d = GNUMARUS_DEFAULT_EXPORT_DIALOG_OPTIONS;
+    const parsed = parseExportDialogOptions({
+      tab: "everywhere",
+      frame: -3,
+      format: "",
+      lossless: "yes",
+      quality: 500,
+      animation: 42,
+      animatedFormat: "",
+      animatedLossless: 0,
+      animatedQuality: Number.NaN,
+      sheetSource: "frames",
+      sheetAnimations: ["ok", 7],
+      sheetRegions: {},
+      sheetFrames: 9,
+      sheetLayout: "masonry",
+      sheetTrim: "auto",
+      sheetAllowRotation: 1,
+      sheetVisibleLayersOnly: null,
+      sheetAnimationData: "true",
+      sheetDebugCorners: 0,
+      sheetCount: 2.5,
+      sheetFullSize: "false",
+      sheetFormat: "",
+      sheetLossless: [],
+      sheetQuality: -10,
+      sheetNameStem: 5,
+      background: 1,
+      backgroundType: "gradient",
+      solidColor: "red",
+      checkerWidth: 0,
+      checkerHeight: 999,
+      checkerColorA: "#12345",
+      checkerColorB: null,
+    });
+    expect(parsed).toEqual({
+      ...d,
+      frame: 1,
+      lossless: true,
+      quality: 100,
+      sheetAnimations: ["ok"],
+      animatedQuality: d.animatedQuality,
+      sheetQuality: 1,
+      checkerHeight: 128,
+      checkerWidth: 1,
+    });
+  });
+
+  it("round-trips through a saved project", () => {
+    const project = createDefaultProject(8, 8);
+    project.exportDialog = validExportDialog();
+    expect(parseProject(serializeProject(project)).exportDialog).toEqual(validExportDialog());
   });
 });

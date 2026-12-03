@@ -201,6 +201,8 @@ export interface GnumarusProjectMeta {
   animation: GnumarusAnimationMeta;
   /** Snapshot of the tool options at save time; absent means keep current settings. */
   toolOptions?: GnumarusToolOptions;
+  /** Snapshot of the export dialog at save time; absent means keep current settings. */
+  exportDialog?: GnumarusExportDialogOptions;
   /** Painting assistants (frame-independent guides); absent in legacy files means none. */
   assistants?: GnumarusAssistantMeta[];
 }
@@ -746,6 +748,164 @@ export function parseToolOptions(value: unknown): GnumarusToolOptions | undefine
           ? value.tileTilesetId
           : missingToolOption("tileTilesetId"),
     pressureSensitivity: parseBool(value.pressureSensitivity, "pressureSensitivity"),
+  };
+}
+
+/** Export dialog snapshot: every tab plus the active tab and the last sheet stem. */
+export interface GnumarusExportDialogOptions {
+  tab: "frame" | "animation" | "sheet" | "full";
+  frame: number;
+  format: string;
+  lossless: boolean;
+  quality: number;
+  animation: string;
+  animatedFormat: string;
+  animatedLossless: boolean;
+  animatedQuality: number;
+  sheetSource: "all" | "animations" | "regions" | "both";
+  sheetAnimations: string[];
+  sheetRegions: string[];
+  sheetFrames: string;
+  /** "individual" exports one file per frame instead of arranging a sheet. */
+  sheetLayout: "line" | "column" | "per-line" | "per-column" | "packed" | "fixed-rows" | "fixed-cols" | "individual";
+  sheetTrim: "none" | "uniform" | "individual";
+  sheetAllowRotation: boolean;
+  sheetVisibleLayersOnly: boolean;
+  sheetAnimationData: boolean;
+  sheetDebugCorners: boolean;
+  sheetCount: number;
+  sheetFullSize: boolean;
+  sheetFormat: string;
+  sheetLossless: boolean;
+  sheetQuality: number;
+  sheetNameStem: string;
+  background: boolean;
+  backgroundType: "project" | "solid" | "checkers";
+  solidColor: string;
+  checkerWidth: number;
+  checkerHeight: number;
+  checkerColorA: string;
+  checkerColorB: string;
+}
+
+/** Default export dialog: what a fresh project (or a legacy file) shows. */
+export const GNUMARUS_DEFAULT_EXPORT_DIALOG_OPTIONS: GnumarusExportDialogOptions = {
+  tab: "frame",
+  frame: 1,
+  format: "image/png",
+  lossless: true,
+  quality: 92,
+  animation: "",
+  animatedFormat: "gif",
+  animatedLossless: true,
+  animatedQuality: 92,
+  sheetSource: "animations",
+  sheetAnimations: [],
+  sheetRegions: [],
+  sheetFrames: "",
+  sheetLayout: "line",
+  sheetTrim: "none",
+  sheetAllowRotation: true,
+  sheetVisibleLayersOnly: true,
+  sheetAnimationData: true,
+  sheetDebugCorners: false,
+  sheetCount: 2,
+  sheetFullSize: false,
+  sheetFormat: "image/png",
+  sheetLossless: true,
+  sheetQuality: 92,
+  sheetNameStem: "",
+  background: false,
+  backgroundType: "project",
+  solidColor: "#808080",
+  checkerWidth: 16,
+  checkerHeight: 16,
+  checkerColorA: "#c7c7c7",
+  checkerColorB: "#949494",
+};
+
+function exportBool(value: unknown, fallback: boolean): boolean {
+  return typeof value === "boolean" ? value : fallback;
+}
+
+function exportInt(value: unknown, fallback: number): number {
+  return typeof value === "number" && Number.isInteger(value) ? value : fallback;
+}
+
+function exportString(value: unknown, fallback: string): string {
+  return typeof value === "string" ? value : fallback;
+}
+
+function exportStringList(value: unknown): string[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+  return value.filter((entry): entry is string => typeof entry === "string");
+}
+
+function exportEnum<T extends string>(value: unknown, allowed: readonly T[], fallback: T): T {
+  return typeof value === "string" && (allowed as readonly string[]).includes(value) ? (value as T) : fallback;
+}
+
+function exportHexColor(value: unknown, fallback: string): string {
+  return typeof value === "string" && /^#[0-9a-fA-F]{6}$/.test(value) ? value : fallback;
+}
+
+/**
+ * Lenient export-dialog snapshot (absent section means keep current
+ * settings). Unlike tool options, a corrupt preference never blocks
+ * opening the project: every invalid field quietly falls back to the
+ * default so a stale export setting cannot brick an artwork file.
+ */
+export function parseExportDialogOptions(value: unknown): GnumarusExportDialogOptions | undefined {
+  if (value === undefined || value === null) {
+    return undefined;
+  }
+  if (!isRecord(value)) {
+    return undefined;
+  }
+  const d = GNUMARUS_DEFAULT_EXPORT_DIALOG_OPTIONS;
+  const quality = (field: string): number => {
+    const raw = value[field];
+    return typeof raw === "number" && Number.isFinite(raw) ? Math.min(100, Math.max(1, Math.round(raw))) : d.quality;
+  };
+  return {
+    tab: exportEnum(value.tab, ["frame", "animation", "sheet", "full"] as const, d.tab),
+    frame: Math.max(1, exportInt(value.frame, d.frame)),
+    format: exportString(value.format, d.format) === "" ? d.format : exportString(value.format, d.format),
+    lossless: exportBool(value.lossless, d.lossless),
+    quality: quality("quality"),
+    animation: exportString(value.animation, d.animation),
+    animatedFormat: exportString(value.animatedFormat, d.animatedFormat) === "" ? d.animatedFormat : exportString(value.animatedFormat, d.animatedFormat),
+    animatedLossless: exportBool(value.animatedLossless, d.animatedLossless),
+    animatedQuality: quality("animatedQuality"),
+    sheetSource: exportEnum(value.sheetSource, ["all", "animations", "regions", "both"] as const, d.sheetSource),
+    sheetAnimations: exportStringList(value.sheetAnimations),
+    sheetRegions: exportStringList(value.sheetRegions),
+    sheetFrames: exportString(value.sheetFrames, d.sheetFrames),
+    sheetLayout: exportEnum(
+      value.sheetLayout,
+      ["line", "column", "per-line", "per-column", "packed", "fixed-rows", "fixed-cols", "individual"] as const,
+      d.sheetLayout,
+    ),
+    sheetTrim: exportEnum(value.sheetTrim, ["none", "uniform", "individual"] as const, d.sheetTrim),
+    sheetAllowRotation: exportBool(value.sheetAllowRotation, d.sheetAllowRotation),
+    sheetVisibleLayersOnly: exportBool(value.sheetVisibleLayersOnly, d.sheetVisibleLayersOnly),
+    sheetAnimationData: exportBool(value.sheetAnimationData, d.sheetAnimationData),
+    sheetDebugCorners: exportBool(value.sheetDebugCorners, d.sheetDebugCorners),
+    sheetCount: exportInt(value.sheetCount, d.sheetCount),
+    sheetFullSize: exportBool(value.sheetFullSize, d.sheetFullSize),
+    sheetFormat: exportString(value.sheetFormat, d.sheetFormat) === "" ? d.sheetFormat : exportString(value.sheetFormat, d.sheetFormat),
+    sheetLossless: exportBool(value.sheetLossless, d.sheetLossless),
+    sheetQuality: quality("sheetQuality"),
+    sheetNameStem: exportString(value.sheetNameStem, d.sheetNameStem),
+    background: exportBool(value.background, d.background),
+    backgroundType: exportEnum(value.backgroundType, ["project", "solid", "checkers"] as const, d.backgroundType),
+    solidColor: exportHexColor(value.solidColor, d.solidColor),
+    checkerWidth: typeof value.checkerWidth === "number" && Number.isInteger(value.checkerWidth) ? Math.min(128, Math.max(1, value.checkerWidth)) : d.checkerWidth,
+    checkerHeight: typeof value.checkerHeight === "number" && Number.isInteger(value.checkerHeight) ? Math.min(128, Math.max(1, value.checkerHeight)) : d.checkerHeight,
+    checkerColorA: exportHexColor(value.checkerColorA, d.checkerColorA),
+    checkerColorB: exportHexColor(value.checkerColorB, d.checkerColorB),
   };
 }
 
@@ -1529,7 +1689,7 @@ export function parseProject(jsonText: string): GnumarusProjectMeta {
   if (!isRecord(parsed)) {
     throw new GnumarusProjectError("project.json root must be an object");
   }
-  const { app, version, width, height, layers, animation, toolOptions, assistants } = parsed;
+  const { app, version, width, height, layers, animation, toolOptions, exportDialog, assistants } = parsed;
   if (app !== GNUMARUS_APP_ID) {
     throw new GnumarusProjectError("project.json app id mismatch");
   }
@@ -1659,6 +1819,7 @@ export function parseProject(jsonText: string): GnumarusProjectMeta {
     layers: checkedLayers,
     animation: checkedAnimation,
     toolOptions: parseToolOptions(toolOptions),
+    exportDialog: parseExportDialogOptions(exportDialog),
     // Absent (or emptied) in the file means none; keeps legacy round-trips stable.
     assistants: checkedAssistants.length > 0 ? checkedAssistants : undefined,
   };
