@@ -74,7 +74,6 @@ extends Node
 @export_node_path('AnimationPlayer') var m_animator_path: NodePath
 @export_node_path('Sprite2D') var m_sprite_path: NodePath
 @export_node_path('AnimatedSprite2D') var m_animated_sprite_path: NodePath
-@export var m_sheet_texture: Texture2D ## sheet texture for the animatedsprite2d import (its .json sibling is read)
 @export_file('*.json') var m_sidecar_json_path: String = '' ## sidecar json driving the imports; when set, the sprite texture is never used for discovery (avoids stale-texture confusion)
 @export var m_prefix: String = 'gnumarus_'
 @export var m_postfix: String = '_gnumarus'
@@ -388,7 +387,7 @@ func execute_animated_sprite_import() -> int:
 	## AnimatedSprite2D import: one SpriteFrames animation per sidecar
 	## animation (speed 1.0 with per-frame duration = secs, loop from
 	## loop/pingpong). The AnimationPlayer and Sprite2D are ignored; the
-	## sheet texture prefers the sidecar `sheet` (or m_sheet_texture).
+	## sheet texture always comes from the sidecar `sheet`, loaded from disk.
 	if not Engine.is_editor_hint():
 		return ERR_UNAVAILABLE
 	var v_animated: AnimatedSprite2D = _find_animated_sprite()
@@ -396,24 +395,16 @@ func execute_animated_sprite_import() -> int:
 		_print('animated sprite not found. aborting')
 		return ERR_CANT_RESOLVE
 	var v_json_data: Dictionary = _get_json_data()
-	if v_json_data.is_empty() and m_sheet_texture != null:
-		# legacy: sidecar next to the explicitly assigned sheet texture
-		v_json_data = _read_sidecar(_sidecar_json_path(m_sheet_texture.resource_path))
-		if not v_json_data.is_empty():
-			v_json_data['texture_path'] = m_sheet_texture.resource_path
 	if v_json_data.is_empty():
-		if m_sidecar_json_path == '' and m_sheet_texture == null:
-			_print('sheet texture not assigned. aborting')
+		if m_sidecar_json_path == '':
+			_print('sidecar json path not assigned. aborting')
 		return ERR_PARSE_ERROR
 	var v_texture_path: String = str(v_json_data.get('texture_path', v_json_data.get('json_path', '')))
-	var v_sheet_tex: Texture2D = m_sheet_texture
-	if v_json_data.has('sheet'):
-		v_sheet_tex = _load_sheet_from_json(v_json_data)
-		if v_sheet_tex == null:
-			return ERR_FILE_NOT_FOUND
+	var v_sheet_tex: Texture2D = _load_sheet_from_json(v_json_data)
 	if v_sheet_tex == null:
-		_print('sheet texture not assigned. aborting')
-		return ERR_CANT_RESOLVE
+		if not v_json_data.has('sheet'):
+			_print('sidecar has no sheet entry; re-export to include the sheet texture path')
+		return ERR_FILE_NOT_FOUND
 	var v_animations: Dictionary = v_json_data['animations']
 	var v_frames: Dictionary = v_json_data['frames']
 	var v_default_secs: float = float(v_json_data.get('default_frame_time', 0.25))
