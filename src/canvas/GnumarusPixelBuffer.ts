@@ -501,6 +501,155 @@ export function drawPixelLine(
 }
 
 /**
+ * Summed-area table of a byte mask: sat[y * (width + 1) + x] holds the sum
+ * of walls[0..y-1][0..x-1], so any clamped box sum is one O(1) lookup.
+ */
+function summedAreaTable(src: Uint8Array, width: number, height: number): Uint32Array {
+  const sat = new Uint32Array((width + 1) * (height + 1));
+  for (let y = 0; y < height; y += 1) {
+    let rowSum = 0;
+    for (let x = 0; x < width; x += 1) {
+      rowSum += src[y * width + x] as number;
+      sat[(y + 1) * (width + 1) + (x + 1)] = (sat[y * (width + 1) + (x + 1)] as number) + rowSum;
+    }
+  }
+  return sat;
+}
+
+/** Inclusive, edge-clamped box sum from a summed-area table. */
+function boxSum(sat: Uint32Array, width: number, height: number, x0: number, y0: number, x1: number, y1: number): number {
+  const ax = Math.min(Math.max(x0, 0), width - 1);
+  const ay = Math.min(Math.max(y0, 0), height - 1);
+  const bx = Math.min(Math.max(x1, 0), width - 1);
+  const by = Math.min(Math.max(y1, 0), height - 1);
+  if (bx < ax || by < ay) {
+    return 0;
+  }
+  const stride = width + 1;
+  return (
+    (sat[(by + 1) * stride + (bx + 1)] as number) -
+    (sat[ay * stride + (bx + 1)] as number) -
+    (sat[(by + 1) * stride + ax] as number) +
+    (sat[ay * stride + ax] as number)
+  );
+}
+
+/**
+ * Square morphological closing (dilate then erode) with a Chebyshev radius:
+ * bridges straight wall gaps up to twice the radius while leaving longer
+ * walls untouched. Dilation marks every pixel within the radius of a wall;
+ * erosion keeps the pixels whose full window survived dilation.
+ * Note: a square element cannot bridge thin *diagonal* gaps (erosion
+ * always reopens the single-pixel diagonal bridge), so diagonal breaks
+ * are handled separately by `bridgeDiagonalGaps` below.
+ */
+function closeStraightGaps(walls: Uint8Array, width: number, height: number, radius: number): Uint8Array {
+  const sat = summedAreaTable(walls, width, height);
+  const dilated = new Uint8Array(width * height);
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      dilated[y * width + x] = boxSum(sat, width, height, x - radius, y - radius, x + radius, y + radius) > 0 ? 1 : 0;
+    }
+  }
+  const satDilated = summedAreaTable(dilated, width, height);
+  const closed = new Uint8Array(width * height);
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      // Out-of-bounds counts as free space: a clamped window would shrink
+      // near the border and wrongly preserve dilated walls there (spurious
+      // bands along the canvas edges). Border walls themselves are restored
+      // by the union with the input in `closeWallGaps`.
+      if (x - radius < 0 || y - radius < 0 || x + radius >= width || y + radius >= height) {
+        closed[y * width + x] = 0;
+        continue;
+      }
+      const full = (2 * radius + 1) * (2 * radius + 1);
+      closed[y * width + x] =
+        boxSum(satDilated, width, height, x - radius, y - radius, x + radius, y + radius) === full ? 1 : 0;
+    }
+  }
+  return closed;
+}
+
+/**
+ * Bridge diagonal wall breaks: a free pixel with walls on both opposite
+ * strict diagonals (NW+SE or NE+SW rays within the radius) *and* a fully
+ * free orthogonal cross of the same radius becomes a wall. Strict rays
+ * (not quadrants) keep perpendicular structures apart, and the cross
+ * keeps inside corners untouched; wide open areas never qualify. Single
+ * pass over the original mask (never cascades).
+ */
+function bridgeDiagonalGaps(walls: Uint8Array, width: number, height: number, radius: number): Uint8Array {
+  const out = walls.slice();
+  const isWall = (x: number, y: number): boolean =>
+    x >= 0 && y >= 0 && x < width && y < height && walls[y * width + x] === 1;
+  // A diagonal ray has a wall when any of its first `radius` cells is one.
+  const rayHasWall = (x: number, y: number, dx: number, dy: number): boolean => {
+    for (let step = 1; step <= radius; step += 1) {
+      if (isWall(x + dx * step, y + dy * step)) {
+        return true;
+      }
+    }
+    return false;
+  };
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      if (walls[y * width + x] === 1) {
+        continue;
+      }
+      // Inside corners sit next to walls orthogonally: the whole cross
+      // (not just the neighbors) must be free, so wide radii cannot see
+      // past a corner into perpendicular walls.
+      let clear = true;
+      for (let delta = 1; delta <= radius; delta += 1) {
+        if (isWall(x - delta, y) || isWall(x + delta, y) || isWall(x, y - delta) || isWall(x, y + delta)) {
+          clear = false;
+          break;
+        }
+      }
+      if (!clear) {
+        continue;
+      }
+      const nw = rayHasWall(x, y, -1, -1);
+      const se = rayHasWall(x, y, 1, 1);
+      const ne = rayHasWall(x, y, 1, -1);
+      const sw = rayHasWall(x, y, -1, 1);
+      if ((nw && se) || (ne && sw)) {
+        out[y * width + x] = 1;
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * Binary wall closing for gap-tolerant flood fill: square closing (straight
+ * gaps up to twice the radius; out-of-bounds counts as free space so no
+ * spurious bands form along the canvas edges) union single-pixel diagonal
+ * bridges. Extensive: no input wall is ever removed (border walls are
+ * re-added by the union). Returns a new mask; the input is unchanged.
+ * A radius of 0 (or a size mismatch) returns an identical copy.
+ */
+export function closeWallGaps(
+  walls: Uint8Array,
+  width: number,
+  height: number,
+  radius: number,
+): Uint8Array {
+  if (radius <= 0 || width < 1 || height < 1 || walls.length !== width * height) {
+    return walls.slice();
+  }
+  const straight = closeStraightGaps(walls, width, height, radius);
+  const diagonal = bridgeDiagonalGaps(walls, width, height, radius);
+  for (let index = 0; index < straight.length; index += 1) {
+    if (diagonal[index] === 1 || walls[index] === 1) {
+      straight[index] = 1;
+    }
+  }
+  return straight;
+}
+
+/**
  * 4-way flood fill of the contiguous region holding the exact start pixel
  * RGBA value. Writes `color` with the same channel-lock masking as `setPixel`.
  * Returns the number of region pixels visited (0 when out of bounds or, in
@@ -509,6 +658,9 @@ export function drawPixelLine(
  * (normal translucent blends, eraser subtraction). Uses a `Uint8Array`
  * visited mask plus an explicit stack so large fills never recurse and RAM
  * stays proportional to the image (one byte per pixel plus frontier).
+ * `gapRadius` bridges boundary gaps up to twice its value (a morphological
+ * closing of the wall mask): the fill will not leak through them. Zero
+ * skips the closing pass entirely, keeping the exact legacy behavior.
  */
 export function floodFill(
   buffer: Uint8ClampedArray,
@@ -520,6 +672,7 @@ export function floodFill(
   locked: GnumarusChannelLock | undefined = undefined,
   blend: GnumarusBlendMode = "normal",
   gate: GnumarusPixelWriteGate | undefined = undefined,
+  gapRadius = 0,
 ): number {
   if (!Number.isInteger(startX) || !Number.isInteger(startY)) {
     return 0;
@@ -544,6 +697,21 @@ export function floodFill(
   ) {
     return 0;
   }
+  // Gap closing builds a second wall mask with small boundary gaps
+  // bridged; closing is extensive, so free(closed) is a subset of the
+  // plain region and every traversed pixel below is paintable.
+  let closed: Uint8Array | null = null;
+  if (gapRadius > 0) {
+    const walls = new Uint8Array(width * height);
+    for (let index = 0; index < width * height; index += 1) {
+      const at = index * 4;
+      walls[index] =
+        buffer[at] !== targetR || buffer[at + 1] !== targetG || buffer[at + 2] !== targetB || buffer[at + 3] !== targetA
+          ? 1
+          : 0;
+    }
+    closed = closeWallGaps(walls, width, height, gapRadius);
+  }
   const visited = new Uint8Array(width * height);
   const stack: number[] = [startY * width + startX];
   visited[startY * width + startX] = 1;
@@ -556,7 +724,11 @@ export function floodFill(
     const x = index % width;
     const y = Math.floor(index / width);
     const i = index * 4;
-    if (buffer[i] !== targetR || buffer[i + 1] !== targetG || buffer[i + 2] !== targetB || buffer[i + 3] !== targetA) {
+    const isWall =
+      closed !== null
+        ? closed[index] === 1
+        : buffer[i] !== targetR || buffer[i + 1] !== targetG || buffer[i + 2] !== targetB || buffer[i + 3] !== targetA;
+    if (isWall) {
       continue;
     }
     // The gate clips writes (e.g. to the floating selection) while the
@@ -619,6 +791,17 @@ export function clampBrushSizeFloat(value: number, max: number = GNUMARUS_MAX_BR
     return GNUMARUS_MIN_BRUSH_SIZE;
   }
   return Math.min(max, Math.max(GNUMARUS_MIN_BRUSH_SIZE_FLOAT, value));
+}
+
+/** Largest boundary gap (pixels) the bucket fill bridges instead of leaking through. */
+export const GNUMARUS_MAX_FILL_GAP = 16;
+
+/** Clamp a fill gap size to the supported integer range 0..16. */
+export function clampFillGap(value: number): number {
+  if (!Number.isFinite(value)) {
+    return 0;
+  }
+  return Math.min(GNUMARUS_MAX_FILL_GAP, Math.max(0, Math.floor(value)));
 }
 
 /** Round a float width to the nearest integer for non-anti-aliased painting (min 1, max defaults to 64). */

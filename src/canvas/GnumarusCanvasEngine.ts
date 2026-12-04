@@ -61,6 +61,7 @@ import {
   clearPixelBuffer,
   clampBrushAngle,
   clampBrushSizeFloat,
+  clampFillGap,
   clampLayerDim,
   compositePixelOver,
   createPixelBuffer,
@@ -1656,6 +1657,8 @@ export class GnumarusCanvasEngine {
   private colorThreshold = 10;
   /** Color selection matches only the contiguous region when true. */
   private colorContiguous = true;
+  /** Boundary gap size (pixels) the bucket fill bridges instead of leaking through. */
+  private fillGapSize = 0;
   /** Active destructive-transform move (grab offset from the selection center). */
   private moveDrag: { grabDX: number; grabDY: number } | null = null;
   /** Active 3D model orbit/pan drag (button + last client position), if any. */
@@ -19960,6 +19963,7 @@ export class GnumarusCanvasEngine {
       layer.lockedChannels,
       this.blendMode,
       this.selectionPaintGate(tex),
+      Math.ceil(this.fillGapSize / 2),
     );
     if (filled === 0) {
       return 0;
@@ -20015,6 +20019,22 @@ export class GnumarusCanvasEngine {
       return false;
     }
     this.colorContiguous = value;
+    return true;
+  }
+
+  /** Boundary gap size (pixels) the bucket fill bridges instead of leaking through. */
+  getFillGapSize(): number {
+    return this.fillGapSize;
+  }
+
+  setFillGapSize(value: number): boolean {
+    const next = clampFillGap(value);
+    if (next === this.fillGapSize) {
+      return false;
+    }
+    this.fillGapSize = next;
+    this.emitStats();
+    this.updatePreviews();
     return true;
   }
 

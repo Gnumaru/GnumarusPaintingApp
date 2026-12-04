@@ -7,6 +7,7 @@ import {
   blendLayerChannel,
   buffersEqual,
   clampBrushSize,
+  closeWallGaps,
   compositeBlendPixelOver,
   extractAlphaPlane,
   clampBrushSizeFloat,
@@ -1016,5 +1017,130 @@ describe("selection-clipped flood fill", () => {
         }
       }
     }
+  });
+});
+
+describe("closeWallGaps", () => {
+  it("returns an identical copy for radius 0 or degenerate input", () => {
+    const walls = new Uint8Array([0, 1, 0, 1]);
+    expect(closeWallGaps(walls, 2, 2, 0)).toEqual(walls);
+    expect(closeWallGaps(walls, 2, 2, 0)).not.toBe(walls);
+    expect(closeWallGaps(walls, 3, 3, 2)).toEqual(walls);
+  });
+
+  it("bridges a short straight gap while keeping the wall", () => {
+    // 1px wall row with a 2px gap at x=4..5, free rows above and below.
+    const walls = new Uint8Array(30);
+    for (let x = 0; x < 10; x += 1) {
+      if (x !== 4 && x !== 5) {
+        walls[1 * 10 + x] = 1;
+      }
+    }
+    const closed = closeWallGaps(walls, 10, 3, 1);
+    for (let x = 0; x < 10; x += 1) {
+      expect(closed[1 * 10 + x]).toBe(1);
+    }
+    expect(closed).not.toBe(walls);
+  });
+
+  it("leaves a gap wider than twice the radius open", () => {
+    // 5px gap at x=2..6, radius 1: the middle stays open.
+    const walls = new Uint8Array(10);
+    walls[0] = 1;
+    walls[1] = 1;
+    walls[7] = 1;
+    walls[8] = 1;
+    walls[9] = 1;
+    const closed = closeWallGaps(walls, 10, 1, 1);
+    expect(closed[0]).toBe(1);
+    expect(closed[4]).toBe(0);
+    expect(closed[7]).toBe(1);
+    // Radius 2 bridges a 4px gap but a 5px gap stays open.
+    const wider = new Uint8Array([1, 1, 1, 0, 0, 0, 0, 0, 1, 1, 1]);
+    const closedWide = closeWallGaps(wider, 11, 1, 2);
+    expect(closedWide).toEqual(wider);
+  });
+
+  it("bridges a diagonal gap (orientation independent)", () => {
+    const at = (x: number, y: number): number => y * 8 + x;
+    const walls = new Uint8Array(64);
+    for (let i = 0; i < 8; i += 1) {
+      if (i !== 3) {
+        walls[at(i, i)] = 1;
+      }
+    }
+    const closed = closeWallGaps(walls, 8, 8, 1);
+    expect(closed[at(3, 3)]).toBe(1);
+    expect(closed[at(0, 0)]).toBe(1);
+    expect(closed[at(7, 7)]).toBe(1);
+    expect(closed[at(0, 7)]).toBe(0);
+  });
+
+  it("round-trips an intact wall unchanged", () => {
+    const walls = new Uint8Array([1, 1, 1, 0, 0, 0, 0, 0, 1, 1, 1]);
+    expect(closeWallGaps(walls, 11, 1, 2)).toEqual(walls);
+  });
+});
+
+describe("gap-aware flood fill", () => {
+  const RED = { r: 255, g: 0, b: 0, a: 255 };
+  const CLEAR = { r: 0, g: 0, b: 0, a: 0 };
+
+  /** 12x12 canvas with a black 1px box (2,2)-(9,9); top edge gap at x=gapX0..gapX1. */
+  function gappedBox(gapX0: number, gapX1: number): Uint8ClampedArray {
+    const buffer = new Uint8ClampedArray(12 * 12 * 4);
+    const wall = (x: number, y: number): void => {
+      const at = (y * 12 + x) * 4;
+      buffer[at] = 0;
+      buffer[at + 1] = 0;
+      buffer[at + 2] = 0;
+      buffer[at + 3] = 255;
+    };
+    for (let x = 2; x <= 9; x += 1) {
+      if (x < gapX0 || x > gapX1) {
+        wall(x, 2);
+      }
+      wall(x, 9);
+    }
+    for (let y = 3; y <= 8; y += 1) {
+      wall(2, y);
+      wall(9, y);
+    }
+    return buffer;
+  }
+
+  it("leaks through a 2px gap with radius 0 and is contained with radius 1", () => {
+    const open = gappedBox(5, 6);
+    const leaked = floodFill(open, 12, 12, 5, 5, RED, undefined, "normal", undefined, 0);
+    expect(leaked).toBeGreaterThan(36);
+    expect(getPixel(open, 12, 12, 5, 0)).toEqual(RED);
+
+    const closed = gappedBox(5, 6);
+    const filled = floodFill(closed, 12, 12, 5, 5, RED, undefined, "normal", undefined, 1);
+    // Interior x=3..8, y=3..8 fully painted, nothing outside.
+    expect(filled).toBe(36);
+    for (let y = 0; y < 12; y += 1) {
+      for (let x = 0; x < 12; x += 1) {
+        const pixel = getPixel(closed, 12, 12, x, y);
+        if (x >= 3 && x <= 8 && y >= 3 && y <= 8) {
+          expect(pixel).toEqual(RED);
+        } else {
+          expect(pixel).not.toEqual(RED);
+        }
+      }
+    }
+    // The bridged gap itself stays unpainted (free space, never a wall).
+    expect(getPixel(closed, 12, 12, 5, 2)).toEqual(CLEAR);
+    expect(getPixel(closed, 12, 12, 6, 2)).toEqual(CLEAR);
+  });
+
+  it("keeps an intact box identical with and without a gap radius", () => {
+    const plain = gappedBox(10, 9);
+    const filledPlain = floodFill(plain, 12, 12, 5, 5, RED, undefined, "normal", undefined, 0);
+    const gapped = gappedBox(10, 9);
+    const filledGap = floodFill(gapped, 12, 12, 5, 5, RED, undefined, "normal", undefined, 2);
+    expect(filledPlain).toBe(36);
+    expect(filledGap).toBe(36);
+    expect(buffersEqual(plain, gapped)).toBe(true);
   });
 });

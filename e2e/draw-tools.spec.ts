@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { layerPixelToScreen } from "../src/canvas/GnumarusViewportMath";
-import { getViewState, loadBlankProject, openPicker, paintedPixelCount, readPixel, selectTool, setBrushColor, shapePreviewVisible } from "./e2e-helpers";
+import { getViewState, loadBlankProject, openPicker, paintedPixelCount, readPixel, selectTool, setBrushColor, shapePreviewVisible, stubProjectDirectory } from "./e2e-helpers";
 
 test("line tool draws two-click segments with the active brush", async ({ page }) => {
   await page.goto("/");
@@ -226,6 +226,76 @@ test("line tool chains segments until Enter or Escape @recent", async ({ page })
   await page.keyboard.press("Control+z");
   expect(await readPixel(page, 2, 6)).toEqual({ r: 0, g: 0, b: 0, a: 0 });
   expect(await readPixel(page, 6, 3)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
+});
+
+test("bucket fill closes small gaps instead of leaking @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  const canvas = page.locator("gnumarus-shell canvas");
+  const box = await canvas.boundingBox();
+  if (box === null) {
+    throw new Error("canvas has no bounding box");
+  }
+  const clickAt = async (lx: number, ly: number): Promise<void> => {
+    const state = await getViewState(page);
+    const target = layerPixelToScreen(
+      lx,
+      ly,
+      { left: box.x, top: box.y, width: box.width, height: box.height },
+      64,
+      64,
+      { zoom: state.zoom, panX: 0, panY: 0, rotation: state.rotation, flipX: false, flipY: false },
+      { x: 0, y: 0, rotation: 0, flipX: false, flipY: false, scaleX: 1, scaleY: 1, skewX: 0, skewY: 0, rotationX: 0, rotationY: 0 },
+    );
+    await page.mouse.click(target.x, target.y);
+  };
+  // Black 1px box (20,20)-(43,43) with a 2px gap on the top edge.
+  await setBrushColor(page, "#000000");
+  await selectTool(page, "Line");
+  await page.locator('gnumarus-shell [aria-label="Line options"] select#brushPreset').selectOption("Pixel Hard");
+  await page.locator("gnumarus-shell input#brushSize").fill("1");
+  await clickAt(20, 20);
+  await clickAt(29, 20);
+  // Disarm before the gap so the chained stroke does not bridge it.
+  await page.keyboard.press("Escape");
+  await clickAt(32, 20);
+  await clickAt(43, 20);
+  await clickAt(43, 43);
+  await clickAt(20, 43);
+  await clickAt(20, 20);
+  await selectTool(page, "Bucket fill");
+  const gap = page.locator('gnumarus-shell [aria-label="Bucket options"] input#bucketGap');
+  await expect(gap).toHaveValue("0");
+  await setBrushColor(page, "#ff0000");
+  // Default (0): the fill leaks through the gap.
+  await clickAt(32, 32);
+  expect(await readPixel(page, 32, 32)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
+  expect(await readPixel(page, 32, 10)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
+  await page.keyboard.press("Control+z");
+  expect(await readPixel(page, 32, 10)).toEqual({ r: 0, g: 0, b: 0, a: 0 });
+  // Closed gaps contain the fill; the bridge itself stays unpainted.
+  await gap.fill("2");
+  await expect(page.locator("gnumarus-shell")).toContainText("Close gaps: 2");
+  await clickAt(32, 32);
+  expect(await readPixel(page, 32, 32)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
+  expect(await readPixel(page, 32, 10)).toEqual({ r: 0, g: 0, b: 0, a: 0 });
+  expect(await readPixel(page, 30, 20)).toEqual({ r: 0, g: 0, b: 0, a: 0 });
+  expect(await readPixel(page, 31, 20)).toEqual({ r: 0, g: 0, b: 0, a: 0 });
+  // The gap size survives save and reopen.
+  const project = await stubProjectDirectory(page);
+  await page.getByRole("button", { name: "File" }).click();
+  await page.getByRole("button", { name: "Save Project", exact: true }).click();
+  await expect(page.locator("gnumarus-shell")).toContainText("Saved to MockProject");
+  const saved = await project.writtenProject();
+  expect(saved).not.toBeNull();
+  const meta = JSON.parse(saved as string) as { toolOptions?: { bucketGapSize?: number } };
+  expect(meta.toolOptions?.bucketGapSize).toBe(2);
+  await gap.fill("0");
+  await page.getByRole("button", { name: "File" }).click();
+  await page.getByRole("button", { name: "Open Project", exact: true }).click();
+  await expect(page.locator("gnumarus-shell")).toContainText("Opened MockProject");
+  await expect(gap).toHaveValue("2");
 });
 
 test("brush and line previews follow the mouse", async ({ page }) => {

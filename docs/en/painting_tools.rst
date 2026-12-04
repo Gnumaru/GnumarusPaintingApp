@@ -64,7 +64,8 @@ chain (painted segments already committed their own undo entries, so
 ending never discards paint). Their bars show the same brush options
 as the brush tool (minus the stabilizer).
 **rectangle/ellipse/polygon/gradient** shapes and the **bucket** fill
-(blend option) complete the paint drawer.
+(blend option, plus Close gaps to bridge boundary gaps instead of
+leaking through them) complete the paint drawer.
 
 Live feedback
 -------------

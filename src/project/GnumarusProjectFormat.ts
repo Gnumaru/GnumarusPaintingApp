@@ -249,6 +249,7 @@ export interface GnumarusToolOptions {
   recolorTolerance: number;
   bucketThreshold: number;
   bucketContiguous: boolean;
+  bucketGapSize: number;
   featherRadius: number;
   growShrinkPx: number;
   tileTilesetId: string | null;
@@ -739,6 +740,9 @@ export function parseToolOptions(value: unknown): GnumarusToolOptions | undefine
     recolorTolerance: parseIntIn(value.recolorTolerance, "recolorTolerance", 0, 100),
     bucketThreshold: parseIntIn(value.bucketThreshold, "bucketThreshold", 0, 100),
     bucketContiguous: parseBool(value.bucketContiguous, "bucketContiguous"),
+    // Lenient default (not strict like its siblings): projects saved before
+    // this option existed carry no value and must still open.
+    bucketGapSize: value.bucketGapSize === undefined ? 0 : parseIntIn(value.bucketGapSize, "bucketGapSize", 0, 16),
     featherRadius: parseIntIn(value.featherRadius, "featherRadius", 0, 32),
     growShrinkPx: parseIntIn(value.growShrinkPx, "growShrink", 1, 64),
     tileTilesetId:

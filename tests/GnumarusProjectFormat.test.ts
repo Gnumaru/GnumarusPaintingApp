@@ -1095,6 +1095,7 @@ describe("GnumarusToolOptions", () => {
       recolorTolerance: 30,
       bucketThreshold: 16,
       bucketContiguous: false,
+      bucketGapSize: 3,
       featherRadius: 3,
       growShrinkPx: 2,
       tileTilesetId: null,
@@ -1121,7 +1122,14 @@ describe("GnumarusToolOptions", () => {
     expect(() => parseToolOptions({ ...validToolOptions(), lineWidth: -1 })).toThrow(GnumarusProjectError);
     expect(() => parseToolOptions({ ...validToolOptions(), gradientMode: "conic" })).toThrow(GnumarusProjectError);
     expect(() => parseToolOptions({ ...validToolOptions(), bucketContiguous: 1 })).toThrow(GnumarusProjectError);
+    expect(() => parseToolOptions({ ...validToolOptions(), bucketGapSize: 99 })).toThrow(GnumarusProjectError);
+    expect(() => parseToolOptions({ ...validToolOptions(), bucketGapSize: -1 })).toThrow(GnumarusProjectError);
     expect(() => parseToolOptions({ ...validToolOptions(), featherRadius: 99 })).toThrow(GnumarusProjectError);
+  });
+
+  it("defaults a missing gap size so older snapshots still open", () => {
+    const { bucketGapSize: _dropped, ...legacy } = validToolOptions();
+    expect(parseToolOptions(legacy)?.bucketGapSize).toBe(0);
   });
 
   it("omits tool options from legacy projects", () => {

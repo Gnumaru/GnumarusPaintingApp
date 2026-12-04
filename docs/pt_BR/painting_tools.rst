@@ -66,7 +66,8 @@ encerra o encadeamento (segmentos pintados já confirmaram seus
 próprios desfazer, então encerrar nunca descarta tinta). As barras
 delas mostram as mesmas opções de pincel (menos o estabilizador); as
 formas de **retângulo/elipse/polígono/gradiente** e o **balde**
-(opção de mesclagem) completam a gaveta.
+(mesclagem e fechar vãos, que emenda vãos na borda em vez de vazar por
+eles) completam a gaveta.
 
 Resposta ao vivo
 ----------------

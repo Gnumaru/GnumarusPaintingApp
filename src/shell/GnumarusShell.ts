@@ -2750,6 +2750,7 @@ export class GnumarusShell extends LitElement {
     drawerFlyoutPos: { attribute: false },
     colorThreshold: { type: Number },
     colorContiguous: { type: Boolean },
+    fillGapSize: { type: Number },
     brushHardness: { type: Number },
     brushSpacing: { type: Number },
     brushFlow: { type: Number },
@@ -2814,6 +2815,7 @@ export class GnumarusShell extends LitElement {
   declare drawerFlyoutPos: { left: number; top: number } | null;
   declare colorThreshold: number;
   declare colorContiguous: boolean;
+  declare fillGapSize: number;
   declare actionPaletteQuery: string;
   declare actionPaletteIndex: number;
   declare shortcutPreset: GnumarusShortcutPresetId;
@@ -3210,6 +3212,7 @@ export class GnumarusShell extends LitElement {
     this.drawerFlyoutPos = null;
     this.colorThreshold = 10;
     this.colorContiguous = true;
+    this.fillGapSize = 0;
     this.actionPaletteQuery = "";
     this.actionPaletteIndex = 0;
     this.shortcutPreset = "gnumarus";
@@ -8675,6 +8678,18 @@ export class GnumarusShell extends LitElement {
       return html`
         <div class="tool-options" data-testid=${sfx === "" ? "tool-options" : "tool-options-window"} aria-label=${tr("opt.bucketAria")} ?hidden=${this.uiHidden}>
           ${this.renderBlendModeOption(sfx)}
+          <label title=${tr("opt.bucketGapHint")}
+            >${tr("opt.bucketGap")}
+            <input
+              type="number"
+              id="bucketGap${sfx}"
+              min="0"
+              max="16"
+              step="1"
+              .value=${String(this.fillGapSize)}
+              @input=${(): void => this.applyFillGapFromDialog(sfx)}
+            />
+          </label>
         </div>
       `;
     }
@@ -14206,6 +14221,15 @@ export class GnumarusShell extends LitElement {
     this.engine?.setColorContiguous(value);
   }
 
+  private applyFillGapFromDialog(scope = ""): void {
+    const input = this.shadowRoot?.getElementById(`bucketGap${scope}`) as HTMLInputElement | null;
+    const raw = Math.floor(Number(input?.value));
+    const value = Number.isFinite(raw) ? Math.min(16, Math.max(0, raw)) : this.fillGapSize;
+    this.fillGapSize = value;
+    this.engine?.setFillGapSize(value);
+    this.statusMessage = tr("status.fillGap", { value });
+  }
+
   private applyBrushShapeFromDialog(scope = ""): void {
     const shape = this.currentDialogBrushShape(scope);
     this.brushShape = shape;
@@ -14887,6 +14911,7 @@ export class GnumarusShell extends LitElement {
       recolorTolerance: this.recolorTolerance,
       bucketThreshold: this.colorThreshold,
       bucketContiguous: this.colorContiguous,
+      bucketGapSize: this.fillGapSize,
       featherRadius: this.featherRadius,
       growShrinkPx: this.growShrinkPx,
       tileTilesetId: this.engine?.getTileBrushTilesetId() ?? null,
@@ -14941,6 +14966,8 @@ export class GnumarusShell extends LitElement {
     this.engine?.setColorThreshold(tools.bucketThreshold);
     this.colorContiguous = tools.bucketContiguous;
     this.engine?.setColorContiguous(tools.bucketContiguous);
+    this.fillGapSize = tools.bucketGapSize;
+    this.engine?.setFillGapSize(tools.bucketGapSize);
     this.featherRadius = tools.featherRadius;
     this.growShrinkPx = tools.growShrinkPx;
     // Tilesets live outside the project; a missing id clears the brush.
