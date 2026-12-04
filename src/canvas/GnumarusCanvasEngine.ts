@@ -20622,11 +20622,11 @@ export class GnumarusCanvasEngine {
     try {
       for (const load of pending) {
         const bytes = await this.historyFileReader(load.path);
-        if (bytes === null || bytes.length !== load.expectedBytes) {
+        if (bytes === null || bytes.length === 0) {
           this.historyPendingLoads.delete(entry);
           return false;
         }
-        load.assign(bytes);
+        await load.assign(bytes);
       }
     } catch {
       this.historyPendingLoads.delete(entry);

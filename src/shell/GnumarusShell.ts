@@ -4321,7 +4321,6 @@ export class GnumarusShell extends LitElement {
             ? html`
                 <div class="dropdown">
                   <button title=${tr("menu.manualTitle")} @click=${(): void => void this.runAction("manual")}>${tr("menu.manual")}</button>
-                  <button title=${tr("menu.shortcutsTitle")} @click=${(): void => void this.runAction("shortcuts")}>${tr("menu.shortcuts")}</button>
                   <button title=${tr("menu.licensesTitle")} @click=${(): void => void this.runAction("licenses")}>${tr("menu.licenses")}</button>
                   <button title=${tr("menu.sourceCodeTitle")} @click=${(): void => void this.runAction("source-code")}>${tr("menu.sourceCode")}</button>
                   <button
@@ -11342,14 +11341,6 @@ export class GnumarusShell extends LitElement {
       requirements: [],
       run: (): void => {
         this.openSettingsDialog();
-      },
-    });
-    this.actionRegistry.register({
-      id: "shortcuts",
-      name: tr("menu.shortcuts"),
-      requirements: [],
-      run: (): void => {
-        this.openShortcutsEditor();
       },
     });
     this.actionRegistry.register({
@@ -24066,14 +24057,14 @@ export class GnumarusShell extends LitElement {
     const loads = new Map<GnumarusHistoryEntry, import("../history/GnumarusHistoryPersist").GnumarusMaterializedLoad[]>();
     try {
       for (const meta of keptUndoMeta) {
-        const materialized = materializeHistoryEntry(meta);
+        const materialized = materializeHistoryEntry(meta, decodeJxlBytes);
         undoEntries.push(materialized.entry);
         if (materialized.loads.length > 0) {
           loads.set(materialized.entry, materialized.loads);
         }
       }
       for (const meta of keptRedoMeta) {
-        const materialized = materializeHistoryEntry(meta);
+        const materialized = materializeHistoryEntry(meta, decodeJxlBytes);
         redoEntries.push(materialized.entry);
         if (materialized.loads.length > 0) {
           loads.set(materialized.entry, materialized.loads);
@@ -25298,10 +25289,29 @@ export class GnumarusShell extends LitElement {
         const kept = selectHistoryToSave(stacks.undo, stacks.redo, maxSteps, maxBytes);
         if (kept.undo.length > 0 || kept.redo.length > 0) {
           const historyFiles = new Map<string, Uint8Array>();
-          const undoMetas = kept.undo.map((entry, index) => serializeHistoryEntry(entry, "u", index, historyFiles));
-          const redoMetas = kept.redo.map((entry, index) => serializeHistoryEntry(entry, "r", index, historyFiles));
+          const encodeHistoryPixels = (
+            pixels: Uint8ClampedArray,
+            width: number,
+            height: number,
+          ): Promise<Uint8Array> => encodeJxlStill(pixels, width, height, { lossless: true, effort: JXL_STORAGE_EFFORT });
+          const undoMetas: import("../history/GnumarusHistoryPersist").GnumarusHistoryEntryMeta[] = [];
+          for (let index = 0; index < kept.undo.length; index += 1) {
+            const entry = kept.undo[index];
+            if (entry === undefined) {
+              continue;
+            }
+            undoMetas.push(await serializeHistoryEntry(entry, "u", index, historyFiles, encodeHistoryPixels));
+          }
+          const redoMetas: import("../history/GnumarusHistoryPersist").GnumarusHistoryEntryMeta[] = [];
+          for (let index = 0; index < kept.redo.length; index += 1) {
+            const entry = kept.redo[index];
+            if (entry === undefined) {
+              continue;
+            }
+            redoMetas.push(await serializeHistoryEntry(entry, "r", index, historyFiles, encodeHistoryPixels));
+          }
           for (const [path, bytes] of historyFiles) {
-            blobs.set(path, new Blob([bytes as Uint8Array<ArrayBuffer>], { type: "application/octet-stream" }));
+            blobs.set(path, new Blob([bytes as Uint8Array<ArrayBuffer>], { type: JXL_MIME }));
           }
           const textureHashes = exported.textures.map((texture) => ({
             id: texture.id,

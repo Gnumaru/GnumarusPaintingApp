@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createPixelBuffer } from "../src/canvas/GnumarusPixelBuffer";
+import { GnumarusJxlCodec } from "../src/codec/jxl/GnumarusJxl";
 import { computeImageDiff, type GnumarusHistoryEntry } from "../src/history/GnumarusHistory";
 import {
   historyEntryTextureBytes,
@@ -7,6 +8,8 @@ import {
   parseHistoryManifest,
   selectHistoryToSave,
   serializeHistoryEntry,
+  type GnumarusHistoryPixelDecoder,
+  type GnumarusHistoryPixelEncoder,
 } from "../src/history/GnumarusHistoryPersist";
 
 function strokeEntry(size: number, fill: number): GnumarusHistoryEntry {
@@ -32,6 +35,17 @@ function textEntry(id: string): GnumarusHistoryEntry {
   };
 }
 
+async function jxlCodec(): Promise<{
+  encode: GnumarusHistoryPixelEncoder;
+  decode: GnumarusHistoryPixelDecoder;
+}> {
+  const codec = await GnumarusJxlCodec.create();
+  return {
+    encode: async (pixels, width, height) => codec.encode(pixels, width, height, { lossless: true, effort: 1 }),
+    decode: async (encoded) => codec.decode(encoded),
+  };
+}
+
 describe("history persistence", () => {
   it("counts raw texture bytes per entry", () => {
     const stroke = strokeEntry(4, 7);
@@ -53,13 +67,20 @@ describe("history persistence", () => {
     expect(selectHistoryToSave(entries, [], 0, 1024 * 1024).undo.length).toBe(0);
   });
 
-  it("round-trips a stroke through serialize/materialize with validation", () => {
+  it("round-trips a stroke through JXL serialize/materialize with validation", async () => {
+    const { encode, decode } = await jxlCodec();
     const entry = strokeEntry(4, 9);
     const files = new Map<string, Uint8Array>();
-    const meta = serializeHistoryEntry(entry, "u", 0, files);
+    const meta = await serializeHistoryEntry(entry, "u", 0, files, encode);
     expect(meta.type).toBe("stroke");
     expect(files.size).toBe(2);
-    const materialized = materializeHistoryEntry(meta);
+    for (const path of files.keys()) {
+      expect(path.endsWith(".jxl")).toBe(true);
+    }
+    for (const bytes of files.values()) {
+      expect(Array.from(bytes.subarray(0, 2))).toEqual([0xff, 0x0a]);
+    }
+    const materialized = materializeHistoryEntry(meta, decode);
     expect(materialized.loads.length).toBe(2);
     // Placeholders start empty (lazy).
     const stroke = materialized.entry;
@@ -72,31 +93,84 @@ describe("history persistence", () => {
       if (bytes === undefined) {
         throw new Error(`missing file ${load.path}`);
       }
-      load.assign(bytes);
+      await load.assign(bytes);
     }
     const original = entry as { type: "stroke"; diff: { before: Uint8ClampedArray; after: Uint8ClampedArray } };
     expect([...stroke.diff.before]).toEqual([...original.diff.before]);
     expect([...stroke.diff.after]).toEqual([...original.diff.after]);
   });
 
-  it("parses manifests tolerantly", () => {
+  it("loads legacy raw .bin payloads without decoding", async () => {
+    const { decode } = await jxlCodec();
+    const entry = strokeEntry(4, 6);
+    if (entry.type !== "stroke") {
+      throw new Error("expected stroke");
+    }
+    const rawBefore = new Uint8Array(entry.diff.before);
+    const rawAfter = new Uint8Array(entry.diff.after);
+    const meta = {
+      type: "stroke" as const,
+      layerId: "layer0",
+      diff: {
+        x: entry.diff.x,
+        y: entry.diff.y,
+        w: entry.diff.w,
+        h: entry.diff.h,
+        before: { file: "history/u0000-stroke-before.bin", width: 4, height: 4, bytes: 64 },
+        after: { file: "history/u0000-stroke-after.bin", width: 4, height: 4, bytes: 64 },
+      },
+    };
+    const materialized = materializeHistoryEntry(meta, async () => {
+      throw new Error("decoder must not run for legacy .bin files");
+    });
+    expect(materialized.loads.length).toBe(2);
+    await materialized.loads[0]?.assign(rawBefore);
+    await materialized.loads[1]?.assign(rawAfter);
+    const stroke = materialized.entry;
+    if (stroke.type !== "stroke") {
+      throw new Error("expected stroke");
+    }
+    expect([...stroke.diff.before]).toEqual([...entry.diff.before]);
+    expect([...stroke.diff.after]).toEqual([...entry.diff.after]);
+    void decode;
+  });
+
+  it("parses manifests tolerantly", async () => {
+    const { encode, decode } = await jxlCodec();
     expect(parseHistoryManifest(undefined)).toBeNull();
     expect(parseHistoryManifest(null)).toBeNull();
     expect(parseHistoryManifest({})).toBeNull();
     const entry = strokeEntry(2, 3);
     const files = new Map<string, Uint8Array>();
-    const meta = serializeHistoryEntry(entry, "u", 0, files);
+    const meta = await serializeHistoryEntry(entry, "u", 0, files, encode);
     const manifest = { version: 1, undo: [meta], redo: [], textures: [] };
     expect(parseHistoryManifest(manifest)?.undo.length).toBe(1);
     expect(parseHistoryManifest({ ...manifest, version: 2 })).toBeNull();
     expect(parseHistoryManifest({ ...manifest, undo: [{ type: "nope" }] })).toBeNull();
+    void decode;
   });
 
-  it("rejects mismatched buffer sizes on load", () => {
+  it("rejects mismatched payloads on load", async () => {
+    const { encode, decode } = await jxlCodec();
     const entry = strokeEntry(4, 5);
     const files = new Map<string, Uint8Array>();
-    const meta = serializeHistoryEntry(entry, "u", 3, files);
-    const materialized = materializeHistoryEntry(meta);
-    expect(() => materialized.loads[0]?.assign(new Uint8Array(1))).toThrow();
+    const meta = await serializeHistoryEntry(entry, "u", 3, files, encode);
+    const materialized = materializeHistoryEntry(meta, decode);
+    await expect(materialized.loads[0]?.assign(new Uint8Array(1))).rejects.toThrow();
+    // Legacy raw path also rejects short buffers.
+    const legacyMeta = {
+      type: "stroke" as const,
+      layerId: "layer0",
+      diff: {
+        x: 0,
+        y: 0,
+        w: 4,
+        h: 4,
+        before: { file: "history/u0003-stroke-before.bin", width: 4, height: 4, bytes: 64 },
+        after: { file: "history/u0003-stroke-after.bin", width: 4, height: 4, bytes: 64 },
+      },
+    };
+    const legacy = materializeHistoryEntry(legacyMeta, decode);
+    await expect(legacy.loads[0]?.assign(new Uint8Array(1))).rejects.toThrow();
   });
 });

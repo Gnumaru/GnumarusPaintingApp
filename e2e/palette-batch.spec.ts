@@ -48,7 +48,7 @@ test("quick action palette filters and runs actions", async ({ page }) => {
     "Save project as",
     "Set total duration",
     "Settings",
-    "Shortcuts",
+    "Edit shortcuts",
     "Source code",
     "Toggle layer mask",
     "Undo",

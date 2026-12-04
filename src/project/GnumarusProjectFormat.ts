@@ -207,7 +207,7 @@ export interface GnumarusProjectMeta {
   exportDialog?: GnumarusExportDialogOptions;
   /** Painting assistants (frame-independent guides); absent in legacy files means none. */
   assistants?: GnumarusAssistantMeta[];
-  /** Persisted undo/redo stacks (inline manifest + `history/*.bin` files); absent means none. */
+  /** Persisted undo/redo stacks (inline manifest + `history/*.jxl` files); absent means none. */
   history?: GnumarusHistoryManifest;
 }
 
@@ -605,7 +605,7 @@ function parseTextureStem(file: string): string | null {
 /**
  * Every file path referenced by a project: texture files, their JPEG alpha
  * companions, external text files, legacy per-cell files, and persisted
- * undo-history payloads (`history/*.bin`).
+ * undo-history payloads (`history/*.jxl`, legacy `history/*.bin`).
  */
 export function collectProjectFileReferences(project: GnumarusProjectMeta): Set<string> {
   const out = new Set<string>();
@@ -640,7 +640,7 @@ export function collectProjectFileReferences(project: GnumarusProjectMeta): Set<
   return out;
 }
 
-/** Every `history/*.bin` payload referenced by a history manifest. */
+/** Every `history/*.jxl` payload (plus legacy `history/*.bin`) referenced by a history manifest. */
 export function collectHistoryFileReferences(manifest: GnumarusHistoryManifest | undefined): Set<string> {
   const out = new Set<string>();
   if (manifest === undefined) {

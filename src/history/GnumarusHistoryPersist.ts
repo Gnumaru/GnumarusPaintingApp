@@ -1,9 +1,12 @@
 /**
  * Persisted undo/redo history: the manifest (plain JSON, stored inline in
- * project.json) plus one raw RGBA file per pixel payload under `history/`.
- * Buffers always travel as separate files (never base64 in JSON) and are
- * only read on demand, so opening a project never pays for history bytes
- * until an undo/redo actually needs them.
+ * project.json) plus one JXL lossless file per pixel payload under
+ * `history/`. Buffers always travel as separate `.jxl` files (never base64
+ * in JSON) and are only read on demand, so opening a project never pays
+ * for history bytes until an undo/redo actually needs them. The JSON
+ * manifest stores only pointers (`file/width/height/bytes`) plus the
+ * metadata needed to apply each patch (`layerId`/`textureId` and the
+ * diff `x/y/w/h` box).
  */
 import type {
   GnumarusAddedContentSnapshot,
@@ -124,25 +127,34 @@ export interface GnumarusHistoryManifest {
   textures: GnumarusHistoryTextureHash[];
 }
 
-function copyBytes(source: Uint8ClampedArray): Uint8Array {
-  const out = new Uint8Array(source.byteLength);
-  out.set(source);
-  return out;
-}
-
 function bufferRef(path: string, width: number, height: number): GnumarusHistoryBufferRef {
   return { file: path, width, height, bytes: width * height * 4 };
 }
 
-function serializeDiff(
+/** Encode one RGBA patch to JXL lossless bytes (injected so tests can use the raw codec). */
+export type GnumarusHistoryPixelEncoder = (
+  pixels: Uint8ClampedArray,
+  width: number,
+  height: number,
+) => Promise<Uint8Array>;
+
+/** Decode one history payload (JXL today, raw RGBA for legacy `.bin` files). */
+export type GnumarusHistoryPixelDecoder = (encoded: Uint8Array) => Promise<{
+  width: number;
+  height: number;
+  buffer: Uint8ClampedArray;
+}>;
+
+async function serializeDiff(
   diff: GnumarusImageDiff,
   files: Map<string, Uint8Array>,
   makePath: (slot: string) => string,
-): GnumarusHistoryDiffMeta {
+  encode: GnumarusHistoryPixelEncoder,
+): Promise<GnumarusHistoryDiffMeta> {
   const beforePath = makePath("before");
   const afterPath = makePath("after");
-  files.set(beforePath, copyBytes(diff.before));
-  files.set(afterPath, copyBytes(diff.after));
+  files.set(beforePath, await encode(diff.before, diff.w, diff.h));
+  files.set(afterPath, await encode(diff.after, diff.w, diff.h));
   return {
     x: diff.x,
     y: diff.y,
@@ -199,26 +211,30 @@ function pad4(index: number): string {
 }
 
 /**
- * Serialize one entry: metadata plus raw buffer files collected into
+ * Serialize one entry: metadata plus JXL lossless files collected into
  * `files` (keyed by project-relative path). `stack` is "u" (undo) or "r"
  * (redo) and `index` the position inside that stack, so file names stay
- * deterministic across saves.
+ * deterministic across saves. Pixel encoding goes through `encode`
+ * (JXL lossless in the app, raw codec in unit tests).
  */
-export function serializeHistoryEntry(
+export async function serializeHistoryEntry(
   entry: GnumarusHistoryEntry,
   stack: "u" | "r",
   index: number,
   files: Map<string, Uint8Array>,
-): GnumarusHistoryEntryMeta {
-  const makePath = (slot: string): string => `history/${stack}${pad4(index)}-${entry.type}-${slot}.bin`;
+  encode: GnumarusHistoryPixelEncoder,
+): Promise<GnumarusHistoryEntryMeta> {
+  const makePath = (slot: string): string => `history/${stack}${pad4(index)}-${entry.type}-${slot}.jxl`;
   switch (entry.type) {
     case "stroke":
-      return { type: "stroke", layerId: entry.layerId, diff: serializeDiff(entry.diff, files, makePath) };
+      return { type: "stroke", layerId: entry.layerId, diff: await serializeDiff(entry.diff, files, makePath, encode) };
     case "merge": {
       const lowerDiff =
-        entry.merge.lowerDiff === null ? null : serializeDiff(entry.merge.lowerDiff, files, (slot) => makePath(`lower-${slot}`));
+        entry.merge.lowerDiff === null
+          ? null
+          : await serializeDiff(entry.merge.lowerDiff, files, (slot) => makePath(`lower-${slot}`), encode);
       const upperPath = makePath("upper");
-      files.set(upperPath, copyBytes(entry.merge.upper.buffer));
+      files.set(upperPath, await encode(entry.merge.upper.buffer, entry.merge.upper.width, entry.merge.upper.height));
       const upper = entry.merge.upper;
       return {
         type: "merge",
@@ -255,8 +271,8 @@ export function serializeHistoryEntry(
       const r: GnumarusResizeRecord = entry.resize;
       const beforePath = makePath("before");
       const afterPath = makePath("after");
-      files.set(beforePath, copyBytes(r.beforeBuffer));
-      files.set(afterPath, copyBytes(r.afterBuffer));
+      files.set(beforePath, await encode(r.beforeBuffer, r.beforeWidth, r.beforeHeight));
+      files.set(afterPath, await encode(r.afterBuffer, r.afterWidth, r.afterHeight));
       return {
         type: "resize",
         resize: {
@@ -275,8 +291,8 @@ export function serializeHistoryEntry(
       const f: GnumarusFitRecord = entry.fit;
       const beforePath = makePath("before");
       const afterPath = makePath("after");
-      files.set(beforePath, copyBytes(f.beforeBuffer));
-      files.set(afterPath, copyBytes(f.afterBuffer));
+      files.set(beforePath, await encode(f.beforeBuffer, f.beforeWidth, f.beforeHeight));
+      files.set(afterPath, await encode(f.afterBuffer, f.afterWidth, f.afterHeight));
       return {
         type: "fit",
         fit: {
@@ -291,45 +307,51 @@ export function serializeHistoryEntry(
         },
       };
     }
-    case "fitBatch":
-      return {
-        type: "fitBatch",
-        fits: entry.fits.map((f, fitIndex) => {
-          const beforePath = makePath(`fit${fitIndex}-before`);
-          const afterPath = makePath(`fit${fitIndex}-after`);
-          files.set(beforePath, copyBytes(f.beforeBuffer));
-          files.set(afterPath, copyBytes(f.afterBuffer));
-          const out: GnumarusHistoryFitMeta = {
-            textureId: f.textureId,
-            beforeWidth: f.beforeWidth,
-            beforeHeight: f.beforeHeight,
-            beforeBuffer: bufferRef(beforePath, f.beforeWidth, f.beforeHeight),
-            afterWidth: f.afterWidth,
-            afterHeight: f.afterHeight,
-            afterBuffer: bufferRef(afterPath, f.afterWidth, f.afterHeight),
-            transforms: f.transforms.map((t) => ({ contentId: t.contentId, before: { ...t.before }, after: { ...t.after } })),
-          };
-          return out;
-        }),
-      };
-    case "reloadBatch":
-      return {
-        type: "reloadBatch",
-        reloads: entry.reloads.map((reload, reloadIndex) => {
-          const beforePath = makePath(`reload${reloadIndex}-before`);
-          const afterPath = makePath(`reload${reloadIndex}-after`);
-          files.set(beforePath, copyBytes(reload.beforeBuffer));
-          files.set(afterPath, copyBytes(reload.afterBuffer));
-          const out: GnumarusHistoryReloadMeta = {
-            textureId: reload.textureId,
-            width: reload.width,
-            height: reload.height,
-            beforeBuffer: bufferRef(beforePath, reload.width, reload.height),
-            afterBuffer: bufferRef(afterPath, reload.width, reload.height),
-          };
-          return out;
-        }),
-      };
+    case "fitBatch": {
+      const fits: GnumarusHistoryFitMeta[] = [];
+      for (let fitIndex = 0; fitIndex < entry.fits.length; fitIndex += 1) {
+        const f = entry.fits[fitIndex];
+        if (f === undefined) {
+          continue;
+        }
+        const beforePath = makePath(`fit${fitIndex}-before`);
+        const afterPath = makePath(`fit${fitIndex}-after`);
+        files.set(beforePath, await encode(f.beforeBuffer, f.beforeWidth, f.beforeHeight));
+        files.set(afterPath, await encode(f.afterBuffer, f.afterWidth, f.afterHeight));
+        fits.push({
+          textureId: f.textureId,
+          beforeWidth: f.beforeWidth,
+          beforeHeight: f.beforeHeight,
+          beforeBuffer: bufferRef(beforePath, f.beforeWidth, f.beforeHeight),
+          afterWidth: f.afterWidth,
+          afterHeight: f.afterHeight,
+          afterBuffer: bufferRef(afterPath, f.afterWidth, f.afterHeight),
+          transforms: f.transforms.map((t) => ({ contentId: t.contentId, before: { ...t.before }, after: { ...t.after } })),
+        });
+      }
+      return { type: "fitBatch", fits };
+    }
+    case "reloadBatch": {
+      const reloads: GnumarusHistoryReloadMeta[] = [];
+      for (let reloadIndex = 0; reloadIndex < entry.reloads.length; reloadIndex += 1) {
+        const reload = entry.reloads[reloadIndex];
+        if (reload === undefined) {
+          continue;
+        }
+        const beforePath = makePath(`reload${reloadIndex}-before`);
+        const afterPath = makePath(`reload${reloadIndex}-after`);
+        files.set(beforePath, await encode(reload.beforeBuffer, reload.width, reload.height));
+        files.set(afterPath, await encode(reload.afterBuffer, reload.width, reload.height));
+        reloads.push({
+          textureId: reload.textureId,
+          width: reload.width,
+          height: reload.height,
+          beforeBuffer: bufferRef(beforePath, reload.width, reload.height),
+          afterBuffer: bufferRef(afterPath, reload.width, reload.height),
+        });
+      }
+      return { type: "reloadBatch", reloads };
+    }
     case "text":
       return { type: "text", text: entry.text };
     case "tilemap":
@@ -560,8 +582,10 @@ export function parseHistoryManifest(value: unknown): GnumarusHistoryManifest | 
 
 export interface GnumarusMaterializedLoad {
   path: string;
-  expectedBytes: number;
-  assign: (bytes: Uint8Array) => void;
+  width: number;
+  height: number;
+  rawBytes: number;
+  assign: (fileBytes: Uint8Array) => Promise<void>;
 }
 
 /** Allocate the placeholder: zero-length until the loader fills it in. */
@@ -569,24 +593,55 @@ function emptyBuffer(): Uint8ClampedArray {
   return new Uint8ClampedArray(0);
 }
 
-function fillBuffer(ref: GnumarusHistoryBufferRef, bytes: Uint8Array): Uint8ClampedArray {
-  if (bytes.length !== ref.width * ref.height * 4) {
-    throw new Error(`history file ${ref.file} has ${bytes.length} bytes, expected ${ref.width * ref.height * 4}`);
-  }
+function copyRawBytes(bytes: Uint8Array): Uint8ClampedArray {
   return new Uint8ClampedArray(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
 }
 
 /**
  * Rebuild an entry with empty placeholder buffers plus the list of file
- * loads that materialize it. Each load validates the exact byte length
- * and swaps in the real buffer; a mismatch throws so the entry is
- * dropped instead of corrupting the canvas.
+ * loads that materialize it. Each load decodes its `.jxl` payload (or
+ * copies a legacy `.bin` raw payload), validates dimensions against the
+ * manifest ref, and swaps in the real buffer; a mismatch throws so the
+ * entry is dropped instead of corrupting the canvas.
  */
-export function materializeHistoryEntry(meta: GnumarusHistoryEntryMeta): {
+export function materializeHistoryEntry(
+  meta: GnumarusHistoryEntryMeta,
+  decode: GnumarusHistoryPixelDecoder,
+): {
   entry: GnumarusHistoryEntry;
   loads: GnumarusMaterializedLoad[];
 } {
   const loads: GnumarusMaterializedLoad[] = [];
+  const takePixels = (
+    ref: GnumarusHistoryBufferRef,
+    assignPixels: (pixels: Uint8ClampedArray) => void,
+  ): void => {
+    loads.push({
+      path: ref.file,
+      width: ref.width,
+      height: ref.height,
+      rawBytes: ref.width * ref.height * 4,
+      assign: async (fileBytes: Uint8Array): Promise<void> => {
+        if (ref.file.endsWith(".bin")) {
+          if (fileBytes.length !== ref.width * ref.height * 4) {
+            throw new Error(`history file ${ref.file} has ${fileBytes.length} bytes, expected ${ref.width * ref.height * 4}`);
+          }
+          assignPixels(copyRawBytes(fileBytes));
+          return;
+        }
+        const decoded = await decode(fileBytes);
+        if (decoded.width !== ref.width || decoded.height !== ref.height) {
+          throw new Error(
+            `history file ${ref.file} decoded as ${decoded.width}x${decoded.height}, expected ${ref.width}x${ref.height}`,
+          );
+        }
+        if (decoded.buffer.length !== ref.width * ref.height * 4) {
+          throw new Error(`history file ${ref.file} decoded to ${decoded.buffer.length} bytes, expected ${ref.width * ref.height * 4}`);
+        }
+        assignPixels(decoded.buffer);
+      },
+    });
+  };
   const takeDiff = (diff: GnumarusHistoryDiffMeta): GnumarusImageDiff => {
     const out: GnumarusImageDiff = {
       x: diff.x,
@@ -598,19 +653,11 @@ export function materializeHistoryEntry(meta: GnumarusHistoryEntryMeta): {
     };
     const beforeRef = diff.before;
     const afterRef = diff.after;
-    loads.push({
-      path: beforeRef.file,
-      expectedBytes: beforeRef.width * beforeRef.height * 4,
-      assign: (bytes: Uint8Array): void => {
-        out.before = fillBuffer(beforeRef, bytes);
-      },
+    takePixels(beforeRef, (pixels) => {
+      out.before = pixels;
     });
-    loads.push({
-      path: afterRef.file,
-      expectedBytes: afterRef.width * afterRef.height * 4,
-      assign: (bytes: Uint8Array): void => {
-        out.after = fillBuffer(afterRef, bytes);
-      },
+    takePixels(afterRef, (pixels) => {
+      out.after = pixels;
     });
     return out;
   };
@@ -625,21 +672,11 @@ export function materializeHistoryEntry(meta: GnumarusHistoryEntryMeta): {
       afterHeight: metaResize.afterHeight,
       afterBuffer: emptyBuffer(),
     };
-    const beforeRef = metaResize.beforeBuffer;
-    const afterRef = metaResize.afterBuffer;
-    loads.push({
-      path: beforeRef.file,
-      expectedBytes: beforeRef.width * beforeRef.height * 4,
-      assign: (bytes: Uint8Array): void => {
-        out.beforeBuffer = fillBuffer(beforeRef, bytes);
-      },
+    takePixels(metaResize.beforeBuffer, (pixels) => {
+      out.beforeBuffer = pixels;
     });
-    loads.push({
-      path: afterRef.file,
-      expectedBytes: afterRef.width * afterRef.height * 4,
-      assign: (bytes: Uint8Array): void => {
-        out.afterBuffer = fillBuffer(afterRef, bytes);
-      },
+    takePixels(metaResize.afterBuffer, (pixels) => {
+      out.afterBuffer = pixels;
     });
     return out;
   };
@@ -658,21 +695,11 @@ export function materializeHistoryEntry(meta: GnumarusHistoryEntryMeta): {
         after: { ...t.after },
       })),
     };
-    const beforeRef = metaFit.beforeBuffer;
-    const afterRef = metaFit.afterBuffer;
-    loads.push({
-      path: beforeRef.file,
-      expectedBytes: beforeRef.width * beforeRef.height * 4,
-      assign: (bytes: Uint8Array): void => {
-        out.beforeBuffer = fillBuffer(beforeRef, bytes);
-      },
+    takePixels(metaFit.beforeBuffer, (pixels) => {
+      out.beforeBuffer = pixels;
     });
-    loads.push({
-      path: afterRef.file,
-      expectedBytes: afterRef.width * afterRef.height * 4,
-      assign: (bytes: Uint8Array): void => {
-        out.afterBuffer = fillBuffer(afterRef, bytes);
-      },
+    takePixels(metaFit.afterBuffer, (pixels) => {
+      out.afterBuffer = pixels;
     });
     return out;
   };
@@ -684,21 +711,11 @@ export function materializeHistoryEntry(meta: GnumarusHistoryEntryMeta): {
       beforeBuffer: emptyBuffer(),
       afterBuffer: emptyBuffer(),
     };
-    const beforeRef = metaReload.beforeBuffer;
-    const afterRef = metaReload.afterBuffer;
-    loads.push({
-      path: beforeRef.file,
-      expectedBytes: beforeRef.width * beforeRef.height * 4,
-      assign: (bytes: Uint8Array): void => {
-        out.beforeBuffer = fillBuffer(beforeRef, bytes);
-      },
+    takePixels(metaReload.beforeBuffer, (pixels) => {
+      out.beforeBuffer = pixels;
     });
-    loads.push({
-      path: afterRef.file,
-      expectedBytes: afterRef.width * afterRef.height * 4,
-      assign: (bytes: Uint8Array): void => {
-        out.afterBuffer = fillBuffer(afterRef, bytes);
-      },
+    takePixels(metaReload.afterBuffer, (pixels) => {
+      out.afterBuffer = pixels;
     });
     return out;
   };
@@ -709,12 +726,8 @@ export function materializeHistoryEntry(meta: GnumarusHistoryEntryMeta): {
       const diff = meta.merge.lowerDiff === null ? null : takeDiff(meta.merge.lowerDiff);
       const upperRef = meta.merge.upper.buffer;
       const upperBuffer: { current: Uint8ClampedArray } = { current: emptyBuffer() };
-      loads.push({
-        path: upperRef.file,
-        expectedBytes: upperRef.width * upperRef.height * 4,
-        assign: (bytes: Uint8Array): void => {
-          upperBuffer.current = fillBuffer(upperRef, bytes);
-        },
+      takePixels(upperRef, (pixels) => {
+        upperBuffer.current = pixels;
       });
       const upper = {
         id: meta.merge.upper.id,
@@ -752,8 +765,8 @@ export function materializeHistoryEntry(meta: GnumarusHistoryEntryMeta): {
       const originalAssign = loads[loads.length - 1];
       if (originalAssign !== undefined) {
         const prev = originalAssign.assign;
-        originalAssign.assign = (bytes: Uint8Array): void => {
-          prev(bytes);
+        originalAssign.assign = async (bytes: Uint8Array): Promise<void> => {
+          await prev(bytes);
           upper.buffer = upperBuffer.current;
         };
       }

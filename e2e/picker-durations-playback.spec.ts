@@ -218,7 +218,7 @@ test("menubar switches menus on hover while open", async ({ page }) => {
   const menubar = page.locator("gnumarus-shell .menubar");
   const fileItem = menubar.getByRole("button", { name: "New Project", exact: true });
   const editItem = menubar.getByRole("button", { name: "Settings", exact: true });
-  const helpItem = menubar.getByRole("button", { name: "Shortcuts", exact: true });
+  const helpItem = menubar.getByRole("button", { name: "Manual", exact: true });
   // Hovering with no menu open opens nothing.
   await menubar.getByRole("button", { name: "Edit", exact: true }).hover();
   await expect(fileItem).toBeHidden();

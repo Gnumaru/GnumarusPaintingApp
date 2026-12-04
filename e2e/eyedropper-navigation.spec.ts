@@ -373,11 +373,11 @@ test("frames can be renamed like layers", async ({ page }) => {
   await expect(page.locator('gnumarus-shell [data-testid="toast"]')).toContainText("Outro");
 });
 
-test("Help menu lists every keyboard shortcut in a modal", async ({ page }) => {
+test("Edit menu lists every keyboard shortcut in a modal", async ({ page }) => {
   await page.goto("/");
   await page.waitForSelector("gnumarus-shell canvas");
-  await page.getByRole("button", { name: "Help" }).click();
-  await page.getByRole("button", { name: "Shortcuts" }).click();
+  await page.getByRole("button", { name: "Edit" }).click();
+  await page.getByRole("button", { name: "Edit shortcuts" }).click();
   const dialog = page.locator("gnumarus-shell dialog#shortcutsDialog");
   await expect(dialog).toBeVisible();
   await expect(dialog).toContainText("Keyboard shortcuts");

@@ -819,13 +819,14 @@ test("file menu shows renamed import items with tooltips @recent", async ({ page
   const edit = page.locator("gnumarus-shell .menubar .dropdown");
   await expect(edit.getByRole("button", { name: "Undo" })).toHaveAttribute("title", "Undo the last change (Ctrl+Z)");
   await expect(edit.getByRole("button", { name: "Settings" })).toBeVisible();
+  await expect(edit.getByRole("button", { name: "Edit shortcuts" })).toHaveAttribute(
+    "title",
+    "Configure keyboard shortcuts",
+  );
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Help" }).click();
   const help = page.locator("gnumarus-shell .menubar .dropdown");
-  await expect(help.getByRole("button", { name: "Shortcuts" })).toHaveAttribute(
-    "title",
-    "List every keyboard shortcut",
-  );
+  await expect(help.getByRole("button", { name: "Shortcuts" })).toHaveCount(0);
   await expect(help.getByRole("button", { name: "Source code" })).toHaveAttribute(
     "title",
     "Open the project source code page",

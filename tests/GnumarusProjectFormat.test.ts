@@ -1327,8 +1327,8 @@ describe("GnumarusHistoryManifest", () => {
             y: 0,
             w: 2,
             h: 2,
-            before: { file: "history/u0000-stroke-before.bin", width: 2, height: 2, bytes: 16 },
-            after: { file: "history/u0000-stroke-after.bin", width: 2, height: 2, bytes: 16 },
+            before: { file: "history/u0000-stroke-before.jxl", width: 2, height: 2, bytes: 16 },
+            after: { file: "history/u0000-stroke-after.jxl", width: 2, height: 2, bytes: 16 },
           },
         },
       ],
@@ -1337,8 +1337,8 @@ describe("GnumarusHistoryManifest", () => {
     };
     const parsed = parseProject(serializeProject(project));
     expect(parsed.history?.undo.length).toBe(1);
-    expect(collectProjectFileReferences(parsed)).toContain("history/u0000-stroke-before.bin");
-    expect(collectProjectFileReferences(parsed)).toContain("history/u0000-stroke-after.bin");
+    expect(collectProjectFileReferences(parsed)).toContain("history/u0000-stroke-before.jxl");
+    expect(collectProjectFileReferences(parsed)).toContain("history/u0000-stroke-after.jxl");
   });
 
   it("drops corrupt history instead of failing the open", () => {

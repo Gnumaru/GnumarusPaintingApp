@@ -9,8 +9,8 @@ test("shortcuts dialog shows translated key labels in Brazilian Portuguese @rece
   const settings = page.locator("gnumarus-shell dialog#settingsDialog");
   await settings.locator("select#localeSelect").selectOption("pt-BR");
   await settings.getByRole("button", { name: "Fechar" }).click();
-  await page.getByRole("button", { name: "Ajuda", exact: true }).click();
-  await page.getByRole("button", { name: "Atalhos", exact: true }).click();
+  await page.getByRole("button", { name: "Editar", exact: true }).click();
+  await page.getByRole("button", { name: "Editar atalhos", exact: true }).click();
   const dialog = page.locator("gnumarus-shell dialog#shortcutsDialog");
   await expect(dialog).toBeVisible();
   // Editor chrome and action names are translated; key symbols stay universal.
@@ -25,8 +25,8 @@ test("shortcuts dialog shows translated key labels in Brazilian Portuguese @rece
 test("new/open project default to Ctrl+Alt+N and Ctrl+Alt+O in the shortcuts editor", async ({ page }) => {
   await page.goto("/");
   await page.waitForSelector("gnumarus-shell canvas");
-  await page.getByRole("button", { name: "Help", exact: true }).click();
-  await page.getByRole("button", { name: "Shortcuts", exact: true }).click();
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await page.getByRole("button", { name: "Edit shortcuts", exact: true }).click();
   const dialog = page.locator("gnumarus-shell dialog#shortcutsDialog");
   await expect(dialog).toBeVisible();
   await expect(

@@ -36,7 +36,7 @@ Actions
   ``0`` reset canvas transform, ``Tab`` hide interface, ``F`` bucket,
   ``Z`` loupe
 
-Every binding above is a factory default: open **Edit > Shortcuts**
+Every binding above is a factory default: open **Edit > Edit shortcuts**
 (or run the ``edit shortcuts`` action) to remap the keyboard part of any
 entry. The editor lists every menu/tool/run-action shortcut with a live
 search filter, a presets dropdown (Gnumaru's Paint, Photoshop, Krita, Gimp,
@@ -46,4 +46,4 @@ checkboxes plus a key symbol; mouse buttons, wheel direction and drag
 interpretation stay fixed and are only described), a **Reset all to
 default** button, red highlighting for conflicting duplicates, and
 automatic disabling of conflicting shortcuts until they are changed. The
-full list lives in **Help > Shortcuts** inside the app.
+full list lives in **Edit > Edit shortcuts** inside the app.

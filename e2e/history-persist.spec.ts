@@ -55,7 +55,11 @@ test("undo history saves and lazy-loads after reopen @recent", async ({ page }) 
   const meta = JSON.parse(saved as string) as { history?: { undo: unknown[]; redo: unknown[] } };
   expect(meta.history?.undo.length).toBeGreaterThan(0);
   const blobs = await project.writtenBlobs();
-  expect(Object.keys(blobs).some((key) => key.startsWith("history/"))).toBe(true);
+  const historyKeys = Object.keys(blobs).filter((key) => key.startsWith("history/"));
+  expect(historyKeys.length).toBeGreaterThan(0);
+  for (const key of historyKeys) {
+    expect(key.endsWith(".jxl")).toBe(true);
+  }
   // New blank project clears the live stacks.
   await loadBlankProject(page, 64);
   expect(await readPixel(page, 32, 32)).toBeNull();
