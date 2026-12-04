@@ -12406,6 +12406,8 @@ export class GnumarusShell extends LitElement {
         return tr("history.addFrame", { name: entry.addFrame.name });
       case "addContent":
         return tr("history.addContent");
+      case "cell-transform":
+        return tr("history.cellTransform");
     }
   }
 

@@ -6,14 +6,19 @@ Transformar célula (T)
 
 A transformação não destrutiva move, redimensiona, gira, inclina e
 espelha a célula ativa por âncoras arrastáveis (o centro redefine);
-segurar ``Alt`` proporcionaliza. Confirmar funde o resultado; giros
+segurar ``Alt`` proporcionaliza. Cada arrasto é um passo desfazível
+(``Ctrl+Z``/``Ctrl+Y``, "Transformar célula" em Exibir > Histórico de
+desfazer) e persiste ao salvar/reabrir; ``Esc`` cancela o arrasto sem
+empilhar histórico. Confirmar funde o resultado; giros
 que crescem expandem a textura para caber.
 
 Rotação 3D (Y) e 3D de seleção (U)
 ----------------------------------
 
 Incline a camada com o gizmo trackball (anéis giram um eixo); as
-variantes destrutivas transformam o conteúdo flutuante. ``Esc``
+variantes destrutivas transformam o conteúdo flutuante. Cada arrasto 3D
+é um passo desfazível como na ferramenta 2D (``Ctrl+Z``/``Ctrl+Y``,
+"Transformar célula" no histórico). ``Esc``
 cancela, ``Enter`` confirma.
 
 Transformar modelo 3D e câmera livre

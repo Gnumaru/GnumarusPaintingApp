@@ -260,6 +260,30 @@ export interface GnumarusAddedContentSnapshot {
   createdContent: boolean;
 }
 
+/** One non-destructive cell transform change (2D tool and 3D rotation tool share it). */
+export interface GnumarusCellTransformRecord {
+  contentId: string;
+  before: GnumarusLayerTransform;
+  after: GnumarusLayerTransform;
+}
+
+/** Exact equality for cell transforms (all fields compared verbatim). */
+export function cellTransformsEqual(a: GnumarusLayerTransform, b: GnumarusLayerTransform): boolean {
+  return (
+    a.x === b.x &&
+    a.y === b.y &&
+    a.rotation === b.rotation &&
+    a.flipX === b.flipX &&
+    a.flipY === b.flipY &&
+    a.scaleX === b.scaleX &&
+    a.scaleY === b.scaleY &&
+    a.skewX === b.skewX &&
+    a.skewY === b.skewY &&
+    a.rotationX === b.rotationX &&
+    a.rotationY === b.rotationY
+  );
+}
+
 export type GnumarusHistoryEntry =
   | { type: "stroke"; layerId: string; diff: GnumarusImageDiff }
   | { type: "merge"; merge: GnumarusMergeRecord }
@@ -274,7 +298,8 @@ export type GnumarusHistoryEntry =
   | { type: "assistant"; assistant: GnumarusAssistantRecord }
   | { type: "addLayer"; addLayer: GnumarusAddedLayerSnapshot }
   | { type: "addFrame"; addFrame: GnumarusAddedFrameSnapshot }
-  | { type: "addContent"; addContent: GnumarusAddedContentSnapshot };
+  | { type: "addContent"; addContent: GnumarusAddedContentSnapshot }
+  | { type: "cell-transform"; transform: GnumarusCellTransformRecord };
 
 export interface GnumarusHistoryLayer {
   buffer: Uint8ClampedArray;
@@ -309,6 +334,22 @@ export class GnumarusHistory {
     const redoKept = redo.slice(Math.max(0, redo.length - this.maxEntries));
     this.undoStack.push(...undoKept);
     this.redoStack.push(...redoKept);
+  }
+
+  /**
+   * Push a non-destructive cell transform (one entry per call; callers
+   * coalesce drags into a single session entry themselves). Returns null
+   * when nothing changed (no push, redo kept); otherwise the evicted count.
+   */
+  pushCellTransform(
+    contentId: string,
+    before: GnumarusLayerTransform,
+    after: GnumarusLayerTransform,
+  ): number | null {
+    if (cellTransformsEqual(before, after)) {
+      return null;
+    }
+    return this.push({ type: "cell-transform", transform: { contentId, before: { ...before }, after: { ...after } } });
   }
 
   /** Number of undoable entries (lets owners track entry lifecycles). */
@@ -362,6 +403,7 @@ export class GnumarusHistory {
     applyAddedFrame?: (snapshot: GnumarusAddedFrameSnapshot, remove: boolean) => boolean,
     applyAddedContent?: (snapshot: GnumarusAddedContentSnapshot, remove: boolean) => boolean,
     ensureLoaded?: (entry: GnumarusHistoryEntry) => Promise<boolean>,
+    applyCellTransform?: (contentId: string, transform: GnumarusLayerTransform) => boolean,
   ): Promise<boolean> {
     for (;;) {
       const entry = this.undoStack.pop();
@@ -527,6 +569,13 @@ export class GnumarusHistory {
         this.redoStack.push(entry);
         return true;
       }
+      if (entry.type === "cell-transform") {
+        if (applyCellTransform === undefined || !applyCellTransform(entry.transform.contentId, { ...entry.transform.before })) {
+          continue;
+        }
+        this.redoStack.push(entry);
+        return true;
+      }
       const needsAssociate = !entry.merge.removedLayer;
       if (needsAssociate && associateCell === undefined) {
         continue;
@@ -594,6 +643,7 @@ export class GnumarusHistory {
     applyAddedFrame?: (snapshot: GnumarusAddedFrameSnapshot, remove: boolean) => boolean,
     applyAddedContent?: (snapshot: GnumarusAddedContentSnapshot, remove: boolean) => boolean,
     ensureLoaded?: (entry: GnumarusHistoryEntry) => Promise<boolean>,
+    applyCellTransform?: (contentId: string, transform: GnumarusLayerTransform) => boolean,
   ): Promise<boolean> {
     for (;;) {
       const entry = this.redoStack.pop();
@@ -746,6 +796,13 @@ export class GnumarusHistory {
       }
       if (entry.type === "addContent") {
         if (applyAddedContent === undefined || !applyAddedContent(entry.addContent, false)) {
+          continue;
+        }
+        this.undoStack.push(entry);
+        return true;
+      }
+      if (entry.type === "cell-transform") {
+        if (applyCellTransform === undefined || !applyCellTransform(entry.transform.contentId, { ...entry.transform.after })) {
           continue;
         }
         this.undoStack.push(entry);

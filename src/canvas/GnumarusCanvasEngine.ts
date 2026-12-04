@@ -370,6 +370,7 @@ import {
   type GnumarusHslAdjustMode,
 } from "../color/GnumarusAdjustments";
 import {
+  cellTransformsEqual,
   computeImageDiff,
   GnumarusHistory,
   type GnumarusAddedContentSnapshot,
@@ -1737,6 +1738,17 @@ export class GnumarusCanvasEngine {
   private layerCenterTap: { layerId: string; startClientX: number; startClientY: number } | null = null;
   /** Pending non-destructive flip tap (click toggles the mirror flag). */
   private layerFlipTap: { layerId: string; axis: "x" | "y"; startClientX: number; startClientY: number } | null = null;
+  /**
+   * Open non-destructive transform session (one drag = one undo step).
+   * The `before` snapshot is captured lazily on the first mutation so
+   * empty cells materialize with the correct identity baseline.
+   */
+  private transformHistorySession: {
+    layerId: string;
+    frame: number;
+    contentId: string | null;
+    before: GnumarusLayerTransform | null;
+  } | null = null;
   /** Active 3D trackball drag (screen-space sphere around the gizmo center). */
   private trackballDrag: {
     /** "layer" (non-destructive) or "floating" (destructive) target. */
@@ -9416,46 +9428,91 @@ export class GnumarusCanvasEngine {
     if (ensured === null) {
       return false;
     }
+    const session = this.transformHistorySession;
+    if (session !== null && session.layerId === id && session.frame === this.currentFrame) {
+      // Inside a drag gesture: the session owns history (one entry on
+      // pointerup). Capture the baseline once, then mutate without pushing.
+      if (session.contentId === null) {
+        session.contentId = ensured.id;
+        session.before = { ...ensured.transform };
+      } else if (session.contentId !== ensured.id) {
+        // Content swapped mid-gesture (should not happen): fall back to a
+        // discrete step so the session baseline stays coherent.
+        const before = { ...ensured.transform };
+        this.writePartialTransform(ensured.transform, transform, id);
+        this.pushCellTransformHistory(ensured.id, before, ensured.transform);
+        this.syncAllLayerRenders();
+        this.layoutSceneTransforms();
+        this.render();
+        this.updatePreviews();
+        this.onTransformChanged?.();
+        return true;
+      }
+      this.writePartialTransform(ensured.transform, transform, id);
+      this.syncAllLayerRenders();
+      this.layoutSceneTransforms();
+      this.render();
+      this.updatePreviews();
+      this.onTransformChanged?.();
+      return true;
+    }
+    const before = { ...ensured.transform };
+    this.writePartialTransform(ensured.transform, transform, id);
+    this.pushCellTransformHistory(ensured.id, before, ensured.transform);
+    this.syncAllLayerRenders();
+    this.layoutSceneTransforms();
+    this.render();
+    this.updatePreviews();
+    this.onTransformChanged?.();
+    return true;
+  }
+
+  /** Clamp and write one partial transform onto a content transform in place. */
+  private writePartialTransform(
+    target: GnumarusLayerTransform,
+    transform: Partial<GnumarusLayerTransform>,
+    layerId: string,
+  ): void {
     if (transform.x !== undefined) {
-      ensured.transform.x = transform.x;
+      target.x = transform.x;
     }
     if (transform.y !== undefined) {
-      ensured.transform.y = transform.y;
+      target.y = transform.y;
     }
     if (transform.rotation !== undefined) {
-      ensured.transform.rotation = normalizeRotation(transform.rotation);
+      target.rotation = normalizeRotation(transform.rotation);
     }
     if (transform.rotationX !== undefined) {
       const raw = Number.isFinite(transform.rotationX) ? (transform.rotationX as number) : 0;
-      ensured.transform.rotationX = normalizeRotation(raw);
+      target.rotationX = normalizeRotation(raw);
     }
     if (transform.rotationY !== undefined) {
       const raw = Number.isFinite(transform.rotationY) ? (transform.rotationY as number) : 0;
-      ensured.transform.rotationY = normalizeRotation(raw);
+      target.rotationY = normalizeRotation(raw);
     }
     if (transform.flipX !== undefined) {
-      ensured.transform.flipX = transform.flipX;
+      target.flipX = transform.flipX;
     }
     if (transform.flipY !== undefined) {
-      ensured.transform.flipY = transform.flipY;
+      target.flipY = transform.flipY;
     }
     if (transform.scaleX !== undefined || transform.scaleY !== undefined) {
       // Keep at least 1px (and at most GNUMARUS_MAX_LAYER_DIMENSION) of
       // effective dimension per axis; non-finite or non-positive scales
       // fall back to the minimum.
-      const layer = this.findLayer(id);
+      const layer = this.findLayer(layerId);
       const width = layer === null ? 64 : Math.max(1, layer.width);
       const height = layer === null ? 64 : Math.max(1, layer.height);
       if (transform.scaleX !== undefined) {
         const raw = Number.isFinite(transform.scaleX) ? (transform.scaleX as number) : 0;
-        ensured.transform.scaleX = Math.min(
+        target.scaleX = Math.min(
           GNUMARUS_MAX_LAYER_DIMENSION / width,
           Math.max(1 / width, raw),
         );
       }
       if (transform.scaleY !== undefined) {
         const raw = Number.isFinite(transform.scaleY) ? (transform.scaleY as number) : 0;
-        ensured.transform.scaleY = Math.min(
+        target.scaleY = Math.min(
           GNUMARUS_MAX_LAYER_DIMENSION / height,
           Math.max(1 / height, raw),
         );
@@ -9463,24 +9520,18 @@ export class GnumarusCanvasEngine {
     }
     if (transform.skewX !== undefined) {
       const raw = Number.isFinite(transform.skewX) ? (transform.skewX as number) : 0;
-      ensured.transform.skewX = Math.min(
+      target.skewX = Math.min(
         GNUMARUS_MAX_LAYER_SKEW,
         Math.max(-GNUMARUS_MAX_LAYER_SKEW, raw),
       );
     }
     if (transform.skewY !== undefined) {
       const raw = Number.isFinite(transform.skewY) ? (transform.skewY as number) : 0;
-      ensured.transform.skewY = Math.min(
+      target.skewY = Math.min(
         GNUMARUS_MAX_LAYER_SKEW,
         Math.max(-GNUMARUS_MAX_LAYER_SKEW, raw),
       );
     }
-    this.syncAllLayerRenders();
-    this.layoutSceneTransforms();
-    this.render();
-    this.updatePreviews();
-    this.onTransformChanged?.();
-    return true;
   }
 
   resetLayerTransform(id: string): boolean {
@@ -9502,7 +9553,35 @@ export class GnumarusCanvasEngine {
     if (ensured === null) {
       return false;
     }
+    const session = this.transformHistorySession;
+    if (session !== null && session.layerId === id && session.frame === this.currentFrame) {
+      if (session.contentId === null) {
+        session.contentId = ensured.id;
+        session.before = { ...ensured.transform };
+      } else if (session.contentId !== ensured.id) {
+        const before = { ...ensured.transform };
+        ensured.transform = { ...IDENTITY_LAYER_TRANSFORM };
+        this.pushCellTransformHistory(ensured.id, before, ensured.transform);
+        this.syncAllLayerRenders();
+        this.layoutSceneTransforms();
+        this.render();
+        this.updatePreviews();
+        this.emitStats();
+        this.onTransformChanged?.();
+        return true;
+      }
+      ensured.transform = { ...IDENTITY_LAYER_TRANSFORM };
+      this.syncAllLayerRenders();
+      this.layoutSceneTransforms();
+      this.render();
+      this.updatePreviews();
+      this.emitStats();
+      this.onTransformChanged?.();
+      return true;
+    }
+    const before = { ...ensured.transform };
     ensured.transform = { ...IDENTITY_LAYER_TRANSFORM };
+    this.pushCellTransformHistory(ensured.id, before, ensured.transform);
     this.syncAllLayerRenders();
     this.layoutSceneTransforms();
     this.render();
@@ -14440,6 +14519,96 @@ export class GnumarusCanvasEngine {
     }
   }
 
+  /**
+   * Push a non-destructive cell transform, coalescing consecutive edits of
+   * the same content into one undo step (one drag = one undo). No-op when
+   * nothing changed (keeps the redo chain); otherwise mirrors pushHistory
+   * bookkeeping (pending creation underneath, eviction shifts cutDepth).
+   */
+  private pushCellTransformHistory(
+    contentId: string,
+    before: GnumarusLayerTransform,
+    after: GnumarusLayerTransform,
+  ): void {
+    if (this.applyingHistory) {
+      return;
+    }
+    if (cellTransformsEqual(before, after)) {
+      return;
+    }
+    this.pixelsVersion += 1;
+    const pending = this.pendingContentCreation;
+    this.pendingContentCreation = null;
+    let evicted = 0;
+    if (pending !== null) {
+      evicted += this.history.push({ type: "addContent", addContent: pending });
+    }
+    const result = this.history.pushCellTransform(contentId, before, after);
+    if (result === null) {
+      // No-op after the pending flush above cannot happen (we checked
+      // equality first), but restore the pending accounting just in case.
+      return;
+    }
+    evicted += result;
+    this.pruneHistoryLoaders();
+    if (this.floating !== null) {
+      this.floating.cutDepth = Math.max(0, this.floating.cutDepth - evicted);
+    }
+    if (this.floating !== null && !this.floating.active) {
+      this.floating = null;
+      this.syncFloatingPlane();
+      this.updatePreviews();
+    }
+  }
+
+  /** Apply one persisted cell transform (undo/redo); false when the content is gone. */
+  private applyCellTransformForHistory(contentId: string, transform: GnumarusLayerTransform): boolean {
+    const content = this.contents.get(contentId);
+    if (content === undefined) {
+      return false;
+    }
+    content.transform = { ...transform };
+    this.syncAllLayerRenders();
+    this.layoutSceneTransforms();
+    this.render();
+    this.updatePreviews();
+    this.onTransformChanged?.();
+    return true;
+  }
+
+  /** Start one transform history session (a drag ends as a single undo step). */
+  private beginTransformHistorySession(): void {
+    if (this.applyingHistory) {
+      return;
+    }
+    const layer = this.activeLayer();
+    if (layer === null) {
+      return;
+    }
+    this.transformHistorySession = { layerId: layer.id, frame: this.currentFrame, contentId: null, before: null };
+  }
+
+  /** End the open transform session, pushing one entry when anything changed. */
+  private endTransformHistorySession(): void {
+    const session = this.transformHistorySession;
+    this.transformHistorySession = null;
+    if (session === null || this.applyingHistory) {
+      return;
+    }
+    if (session.contentId === null || session.before === null) {
+      return;
+    }
+    const content = this.contents.get(session.contentId);
+    if (content === undefined) {
+      return;
+    }
+    const after = { ...content.transform };
+    if (cellTransformsEqual(session.before, after)) {
+      return;
+    }
+    this.pushCellTransformHistory(session.contentId, session.before, after);
+  }
+
   /** Whether a floating selection is currently active (committable, movable). */
   hasFloatingSelection(): boolean {
     return this.floating !== null && this.floating.active;
@@ -15567,6 +15736,7 @@ export class GnumarusCanvasEngine {
         centerX: center.x,
         centerY: center.y,
       };
+      this.beginTransformHistorySession();
       return true;
     }
     const snapshot = { ...layer.transform };
@@ -15626,6 +15796,7 @@ export class GnumarusCanvasEngine {
         extent: perpLength,
         snapshot,
       };
+      this.beginTransformHistorySession();
       return true;
     }
     const opposite: Record<string, { ix: number; iy: number; axis: "both" | "x" | "y" }> = {
@@ -15656,6 +15827,7 @@ export class GnumarusCanvasEngine {
       axis: info.axis,
       snapshot,
     };
+    this.beginTransformHistorySession();
     return true;
   }
 
@@ -16010,6 +16182,9 @@ export class GnumarusCanvasEngine {
         sphereR: frame.sphereR,
         project: frame.toScreen,
       };
+      if (target === "layer") {
+        this.beginTransformHistorySession();
+      }
       return true;
     }
     const startX = this.rot3DStartAngle(target, frame.layerId, "x");
@@ -16026,6 +16201,9 @@ export class GnumarusCanvasEngine {
       grabClientY: event.clientY,
       radiusPx: frame.radiusPx,
     };
+    if (target === "layer") {
+      this.beginTransformHistorySession();
+    }
     return true;
   }
 
@@ -20475,6 +20653,7 @@ export class GnumarusCanvasEngine {
     this.retouchStart = null;
     this.lassoPath = null;
     this.polyLassoPath = null;
+    this.endTransformHistorySession();
     this.clearTransformGestures();
     this.resetBrushPixelPerfect();
     this.updatePreviews();
@@ -20569,6 +20748,7 @@ export class GnumarusCanvasEngine {
 
   /** Drop all undo/redo state including lazy loaders (Clear button, new/load). */
   clearHistory(): void {
+    this.transformHistorySession = null;
     this.history.clear();
     this.historyPendingLoads.clear();
     this.historyFileReader = null;
@@ -20586,6 +20766,7 @@ export class GnumarusCanvasEngine {
     loads: Map<GnumarusHistoryEntry, GnumarusMaterializedLoad[]>,
     reader: ((path: string) => Promise<Uint8Array | null>) | null,
   ): void {
+    this.transformHistorySession = null;
     this.history.replaceStacks(undo, redo);
     this.historyPendingLoads.clear();
     for (const [entry, entryLoads] of loads) {
@@ -20673,6 +20854,7 @@ export class GnumarusCanvasEngine {
         (snapshot, remove) => this.applyAddedFrame(snapshot, remove),
         (snapshot, remove) => this.applyAddedContent(snapshot, remove),
         (entry) => this.ensureHistoryEntryLoaded(entry),
+        (contentId, transform) => this.applyCellTransformForHistory(contentId, transform),
       );
     } finally {
       this.applyingHistory = false;
@@ -20719,6 +20901,7 @@ export class GnumarusCanvasEngine {
         (snapshot, remove) => this.applyAddedFrame(snapshot, remove),
         (snapshot, remove) => this.applyAddedContent(snapshot, remove),
         (entry) => this.ensureHistoryEntryLoaded(entry),
+        (contentId, transform) => this.applyCellTransformForHistory(contentId, transform),
       );
     } finally {
       this.applyingHistory = false;
@@ -21649,6 +21832,7 @@ export class GnumarusCanvasEngine {
         this.transformRotating = true;
         this.transformLastAngle = angle;
         canvas.setPointerCapture(event.pointerId);
+        this.beginTransformHistorySession();
         return;
       }
       if (event.button === 2 && this.tool === "polylasso") {
@@ -21730,6 +21914,7 @@ export class GnumarusCanvasEngine {
           y: layer.transform.y,
         };
         canvas.setPointerCapture(event.pointerId);
+        this.beginTransformHistorySession();
         return;
       }
       if (this.tool === "transform3d" || this.tool === "destransform3d") {
@@ -22595,6 +22780,9 @@ export class GnumarusCanvasEngine {
             grabClientY: tap.startClientY,
             radiusPx: tap.radiusPx,
           };
+          if (tap.target === "layer") {
+            this.beginTransformHistorySession();
+          }
           this.updateRot3DGesture(event.clientX, event.clientY);
         }
         return;
@@ -22623,6 +22811,7 @@ export class GnumarusCanvasEngine {
               x: layer.transform.x,
               y: layer.transform.y,
             };
+            this.beginTransformHistorySession();
           }
         } else {
           return;
@@ -22976,6 +23165,7 @@ export class GnumarusCanvasEngine {
         this.strokeLayerId = null;
         this.strokeMask = null;
       }
+      this.endTransformHistorySession();
       this.drawing = false;
       this.panning = false;
       this.rotating = false;

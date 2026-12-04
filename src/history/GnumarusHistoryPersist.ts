@@ -13,6 +13,7 @@ import type {
   GnumarusAddedFrameSnapshot,
   GnumarusAddedLayerSnapshot,
   GnumarusAssistantRecord,
+  GnumarusCellTransformRecord,
   GnumarusFitRecord,
   GnumarusHistoryEntry,
   GnumarusImageDiff,
@@ -113,7 +114,8 @@ export type GnumarusHistoryEntryMeta =
   | { type: "assistant"; assistant: GnumarusAssistantRecord }
   | { type: "addLayer"; addLayer: GnumarusAddedLayerSnapshot }
   | { type: "addFrame"; addFrame: GnumarusAddedFrameSnapshot }
-  | { type: "addContent"; addContent: GnumarusAddedContentSnapshot };
+  | { type: "addContent"; addContent: GnumarusAddedContentSnapshot }
+  | { type: "cell-transform"; transform: GnumarusCellTransformRecord };
 
 export interface GnumarusHistoryTextureHash {
   id: string;
@@ -368,6 +370,15 @@ export async function serializeHistoryEntry(
       return { type: "addFrame", addFrame: entry.addFrame };
     case "addContent":
       return { type: "addContent", addContent: entry.addContent };
+    case "cell-transform":
+      return {
+        type: "cell-transform",
+        transform: {
+          contentId: entry.transform.contentId,
+          before: { ...entry.transform.before },
+          after: { ...entry.transform.after },
+        },
+      };
   }
 }
 
@@ -501,6 +512,29 @@ function isMergeMeta(value: unknown): value is GnumarusHistoryMergeMeta {
   return typeof upper["id"] === "string" && isBufferRef(upper["buffer"]);
 }
 
+function isLayerTransform(value: unknown): value is GnumarusCellTransformRecord["before"] {
+  if (!isRecord(value)) {
+    return false;
+  }
+  const numbers = ["x", "y", "rotation", "scaleX", "scaleY", "skewX", "skewY", "rotationX", "rotationY"] as const;
+  for (const key of numbers) {
+    if (typeof value[key] !== "number" || !Number.isFinite(value[key] as number)) {
+      return false;
+    }
+  }
+  return typeof value["flipX"] === "boolean" && typeof value["flipY"] === "boolean";
+}
+
+function isCellTransformMeta(value: unknown): value is GnumarusCellTransformRecord {
+  return (
+    isRecord(value) &&
+    typeof value["contentId"] === "string" &&
+    (value["contentId"] as string).length > 0 &&
+    isLayerTransform(value["before"]) &&
+    isLayerTransform(value["after"])
+  );
+}
+
 const KNOWN_ENTRY_TYPES = new Set([
   "stroke",
   "merge",
@@ -516,6 +550,7 @@ const KNOWN_ENTRY_TYPES = new Set([
   "addLayer",
   "addFrame",
   "addContent",
+  "cell-transform",
 ]);
 
 function isEntryMeta(value: unknown): value is GnumarusHistoryEntryMeta {
@@ -535,6 +570,8 @@ function isEntryMeta(value: unknown): value is GnumarusHistoryEntryMeta {
       return Array.isArray(value["fits"]) && (value["fits"] as unknown[]).every(isFitMeta);
     case "reloadBatch":
       return Array.isArray(value["reloads"]) && (value["reloads"] as unknown[]).every(isReloadMeta);
+    case "cell-transform":
+      return isCellTransformMeta(value["transform"]);
     case "text":
     case "tilemap":
     case "model3d-view":
@@ -802,5 +839,17 @@ export function materializeHistoryEntry(
       return { entry: { type: "addFrame", addFrame: meta.addFrame }, loads };
     case "addContent":
       return { entry: { type: "addContent", addContent: meta.addContent }, loads };
+    case "cell-transform":
+      return {
+        entry: {
+          type: "cell-transform",
+          transform: {
+            contentId: meta.transform.contentId,
+            before: { ...meta.transform.before },
+            after: { ...meta.transform.after },
+          },
+        },
+        loads,
+      };
   }
 }

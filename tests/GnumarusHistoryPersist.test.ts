@@ -100,6 +100,27 @@ describe("history persistence", () => {
     expect([...stroke.diff.after]).toEqual([...original.diff.after]);
   });
 
+  it("round-trips a cell transform inline without files", async () => {
+    const { encode, decode } = await jxlCodec();
+    const before = { x: 0, y: 0, rotation: 0, flipX: false, flipY: false, scaleX: 1, scaleY: 1, skewX: 0, skewY: 0, rotationX: 0, rotationY: 0 };
+    const after = { x: 3, y: 4, rotation: 0.5, flipX: true, flipY: false, scaleX: 2, scaleY: 2, skewX: 0.1, skewY: 0, rotationX: 0.2, rotationY: 0 };
+    const entry = { type: "cell-transform" as const, transform: { contentId: "c9", before, after } };
+    const files = new Map<string, Uint8Array>();
+    const meta = await serializeHistoryEntry(entry, "u", 0, files, encode);
+    expect(meta.type).toBe("cell-transform");
+    expect(files.size).toBe(0);
+    if (meta.type !== "cell-transform") {
+      throw new Error("expected cell-transform");
+    }
+    expect(meta.transform.contentId).toBe("c9");
+    const materialized = materializeHistoryEntry(meta, decode);
+    expect(materialized.loads.length).toBe(0);
+    if (materialized.entry.type !== "cell-transform") {
+      throw new Error("expected cell-transform entry");
+    }
+    expect(materialized.entry.transform.after).toEqual(after);
+  });
+
   it("loads legacy raw .bin payloads without decoding", async () => {
     const { decode } = await jxlCodec();
     const entry = strokeEntry(4, 6);

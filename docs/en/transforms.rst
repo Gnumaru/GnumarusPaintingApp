@@ -6,7 +6,10 @@ Cell transform (T)
 
 The non-destructive cell transform moves, resizes, rotates, skews and
 flips the active cell around draggable anchors (center resets);
-holding ``Alt`` on a handle resizes proportionally. Committing merges
+holding ``Alt`` on a handle resizes proportionally. Every drag is one
+undoable step (``Ctrl+Z``/``Ctrl+Y``, listed as "Transform cell" in
+View > Undo history) and persists across save/reopen; ``Esc`` cancels
+the in-progress drag without pushing history. Committing merges
 the result; growing rotations expand the home texture to fit.
 
 3D cell rotation (Y) and selection 3D (U)
@@ -14,6 +17,8 @@ the result; growing rotations expand the home texture to fit.
 
 Tilt the layer with a trackball gizmo (rings rotate one axis); the
 destructive selection variants transform the floating content instead.
+Every 3D drag is one undoable step just like the 2D tool (``Ctrl+Z``/
+``Ctrl+Y``, "Transform cell" in View > Undo history).
 ``Esc`` cancels, ``Enter`` commits.
 
 3D model transform and fly camera

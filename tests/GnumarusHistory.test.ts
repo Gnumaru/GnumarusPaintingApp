@@ -653,4 +653,54 @@ describe("GnumarusHistory", () => {
     expect(await history.undo(() => null, async () => {})).toBe(false);
     expect(history.canUndo()).toBe(false);
   });
+
+  it("pushes separate cell transform steps per call (drags coalesce via session)", async () => {
+    const history = new GnumarusHistory();
+    const t0 = { ...IDENTITY_LAYER_TRANSFORM };
+    const t1 = { ...IDENTITY_LAYER_TRANSFORM, x: 5 };
+    const t2 = { ...IDENTITY_LAYER_TRANSFORM, x: 9, rotation: 0.5 };
+    expect(history.pushCellTransform("c1", t0, t0)).toBeNull();
+    expect(history.undoDepth()).toBe(0);
+    expect(history.pushCellTransform("c1", t0, t1)).not.toBeNull();
+    expect(history.undoDepth()).toBe(1);
+    // Separate calls stay separate steps (no cross-action coalescing).
+    expect(history.pushCellTransform("c1", t1, t2)).not.toBeNull();
+    expect(history.undoDepth()).toBe(2);
+    expect(history.pushCellTransform("c2", t0, t1)).not.toBeNull();
+    expect(history.undoDepth()).toBe(3);
+  });
+
+  it("undoes and redoes a cell transform", async () => {
+    const history = new GnumarusHistory();
+    const before = { ...IDENTITY_LAYER_TRANSFORM };
+    const after = { ...IDENTITY_LAYER_TRANSFORM, x: 7, rotationY: 0.3 };
+    const transforms = new Map<string, typeof before>([["c1", { ...before }]]);
+    const apply = (contentId: string, transform: typeof before): boolean => {
+      if (!transforms.has(contentId)) {
+        return false;
+      }
+      transforms.set(contentId, { ...transform });
+      return true;
+    };
+    history.pushCellTransform("c1", before, after);
+    transforms.set("c1", { ...after });
+    const none = undefined;
+    expect(
+      await history.undo(() => null, async () => {}, none, none, none, none, none, none, none, none, none, none, none, none, none, none, apply),
+    ).toBe(true);
+    expect(transforms.get("c1")).toEqual(before);
+    expect(
+      await history.redo(() => null, async () => {}, none, none, none, none, none, none, none, none, none, none, none, none, none, none, apply),
+    ).toBe(true);
+    expect(transforms.get("c1")).toEqual(after);
+  });
+
+  it("skips a cell transform when the content is gone", async () => {
+    const history = new GnumarusHistory();
+    history.pushCellTransform("missing", IDENTITY_LAYER_TRANSFORM, { ...IDENTITY_LAYER_TRANSFORM, x: 1 });
+    const none = undefined;
+    expect(
+      await history.undo(() => null, async () => {}, none, none, none, none, none, none, none, none, none, none, none, none, none, none, () => false),
+    ).toBe(false);
+  });
 });
