@@ -7976,6 +7976,87 @@ export class GnumarusCanvasEngine {
     return this.activeLayerId;
   }
 
+  /** Layer name by id (null when the layer is gone); for history labels. */
+  getLayerName(id: string): string | null {
+    return this.findLayer(id)?.name ?? null;
+  }
+
+  /** Content name by id (null when the content is gone); for history labels. */
+  getContentName(id: string): string | null {
+    return this.contents.get(id)?.name ?? null;
+  }
+
+  /** Rich-text name by id (null when removed); for history labels. */
+  getTextName(id: string): string | null {
+    return this.texts.get(id)?.name ?? null;
+  }
+
+  /** Tilemap name by id (null when removed); for history labels. */
+  getTilemapName(id: string): string | null {
+    return this.tilemaps.get(id)?.name ?? null;
+  }
+
+  /** 3D model name by id (null when removed); for history labels. */
+  getModel3dName(id: string): string | null {
+    return this.models3d.get(id)?.name ?? null;
+  }
+
+  /**
+   * Layer whose cell (current frame first) uses a content; topmost wins.
+   * Null when no cell references it anymore.
+   */
+  layerNameForContent(contentId: string): string | null {
+    for (let index = this.layers.length - 1; index >= 0; index -= 1) {
+      const layer = this.layers[index];
+      if (layer === undefined) {
+        continue;
+      }
+      if (this.cells.get(animationCellKey(layer.id, this.currentFrame)) === contentId) {
+        return layer.name;
+      }
+    }
+    for (const [key, content] of this.cells) {
+      if (content !== contentId) {
+        continue;
+      }
+      const separator = key.lastIndexOf("\n");
+      const layer = this.findLayer(key.slice(0, separator));
+      if (layer !== null) {
+        return layer.name;
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Layer whose cell (current frame first) shows a texture; topmost wins.
+   * Null when no cell references it anymore.
+   */
+  layerNameForTexture(textureId: string): string | null {
+    let fallback: string | null = null;
+    for (let index = this.layers.length - 1; index >= 0; index -= 1) {
+      const layer = this.layers[index];
+      if (layer === undefined) {
+        continue;
+      }
+      const contentId = this.cells.get(animationCellKey(layer.id, this.currentFrame));
+      if (contentId !== undefined && this.contents.get(contentId)?.textureId === textureId) {
+        return layer.name;
+      }
+    }
+    for (const [key, contentId] of this.cells) {
+      if (this.contents.get(contentId)?.textureId !== textureId) {
+        continue;
+      }
+      const separator = key.lastIndexOf("\n");
+      const layer = this.findLayer(key.slice(0, separator));
+      if (layer !== null && fallback === null) {
+        fallback = layer.name;
+      }
+    }
+    return fallback;
+  }
+
   setActiveLayer(id: string): boolean {
     if (this.findLayer(id) === null) {
       return false;
@@ -14498,6 +14579,15 @@ export class GnumarusCanvasEngine {
    */
   private pushHistory(entry: GnumarusHistoryEntry): void {
     this.pixelsVersion += 1;
+    // Stroke entries paint the active layer's cell: freeze its name now so
+    // the history row keeps naming the layer even after later merges,
+    // renames or deletions orphan the texture.
+    if (entry.type === "stroke" && entry.layerName === undefined) {
+      const active = this.activeLayer();
+      if (active !== null) {
+        entry.layerName = active.name;
+      }
+    }
     // A materialization with no edit of its own stays out of the stack, but
     // the next real entry carries it underneath so both steps stay undoable.
     const pending = this.pendingContentCreation;

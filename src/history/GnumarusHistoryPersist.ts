@@ -101,7 +101,7 @@ export interface GnumarusHistoryMergeMeta {
 }
 
 export type GnumarusHistoryEntryMeta =
-  | { type: "stroke"; layerId: string; diff: GnumarusHistoryDiffMeta }
+  | { type: "stroke"; layerId: string; layerName?: string; diff: GnumarusHistoryDiffMeta }
   | { type: "merge"; merge: GnumarusHistoryMergeMeta }
   | { type: "resize"; resize: GnumarusHistoryResizeMeta }
   | { type: "fit"; fit: GnumarusHistoryFitMeta }
@@ -228,8 +228,13 @@ export async function serializeHistoryEntry(
 ): Promise<GnumarusHistoryEntryMeta> {
   const makePath = (slot: string): string => `history/${stack}${pad4(index)}-${entry.type}-${slot}.jxl`;
   switch (entry.type) {
-    case "stroke":
-      return { type: "stroke", layerId: entry.layerId, diff: await serializeDiff(entry.diff, files, makePath, encode) };
+    case "stroke": {
+      const diff = await serializeDiff(entry.diff, files, makePath, encode);
+      if (typeof entry.layerName === "string" && entry.layerName.length > 0) {
+        return { type: "stroke", layerId: entry.layerId, layerName: entry.layerName, diff };
+      }
+      return { type: "stroke", layerId: entry.layerId, diff };
+    }
     case "merge": {
       const lowerDiff =
         entry.merge.lowerDiff === null
@@ -558,8 +563,14 @@ function isEntryMeta(value: unknown): value is GnumarusHistoryEntryMeta {
     return false;
   }
   switch (value["type"]) {
-    case "stroke":
-      return typeof value["layerId"] === "string" && isDiffMeta(value["diff"]);
+    case "stroke": {
+      const layerName = value["layerName"];
+      return (
+        typeof value["layerId"] === "string" &&
+        isDiffMeta(value["diff"]) &&
+        (layerName === undefined || typeof layerName === "string")
+      );
+    }
     case "merge":
       return isMergeMeta(value["merge"]);
     case "resize":
@@ -757,8 +768,13 @@ export function materializeHistoryEntry(
     return out;
   };
   switch (meta.type) {
-    case "stroke":
-      return { entry: { type: "stroke", layerId: meta.layerId, diff: takeDiff(meta.diff) }, loads };
+    case "stroke": {
+      const diff = takeDiff(meta.diff);
+      if (typeof meta.layerName === "string" && meta.layerName.length > 0) {
+        return { entry: { type: "stroke", layerId: meta.layerId, layerName: meta.layerName, diff }, loads };
+      }
+      return { entry: { type: "stroke", layerId: meta.layerId, diff }, loads };
+    }
     case "merge": {
       const diff = meta.merge.lowerDiff === null ? null : takeDiff(meta.merge.lowerDiff);
       const upperRef = meta.merge.upper.buffer;

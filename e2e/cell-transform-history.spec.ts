@@ -39,7 +39,7 @@ test("non-destructive 2D transform undo/redo @recent", async ({ page }) => {
   expect((await getLayerTransform(page)).x).toBeCloseTo(7, 6);
   await page.getByRole("button", { name: "View", exact: true }).click();
   await page.getByRole("button", { name: "Undo history", exact: true }).click();
-  await expect(page.locator('gnumarus-shell [data-testid="history-window"]')).toContainText("Transform cell (move)");
+  await expect(page.locator('gnumarus-shell [data-testid="history-window"]')).toContainText("Transform cell (L1: move)");
 });
 
 test("non-destructive 3D tilt undo/redo @recent", async ({ page }) => {
@@ -128,7 +128,7 @@ test("reset transform is undoable and history panel labels it @recent", async ({
   await page.getByRole("button", { name: "Undo history", exact: true }).click();
   const window = page.locator('gnumarus-shell [data-testid="history-window"]');
   await expect(window).toBeVisible();
-  await expect(window).toContainText("Transform cell (move, rotation)");
+  await expect(window).toContainText("Transform cell (L1: move, rotation)");
 });
 
 test("cell transform survives save and reopen @recent", async ({ page }) => {

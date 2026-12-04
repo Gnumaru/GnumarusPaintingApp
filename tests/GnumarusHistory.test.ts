@@ -1,16 +1,21 @@
 import { describe, expect, it } from "vitest";
 import { createPixelBuffer, setPixel } from "../src/canvas/GnumarusPixelBuffer";
 import { IDENTITY_LAYER_TRANSFORM } from "../src/canvas/GnumarusViewportMath";
+import { GNUMARUS_MODEL3D_DEFAULT_VIEW } from "../src/project/GnumarusProjectFormat";
 import {
   applyImageDiff,
   cellTransformKinds,
   computeImageDiff,
   GnumarusHistory,
+  historyEntryLabelDetail,
   type GnumarusAddedContentSnapshot,
   type GnumarusAddedFrameSnapshot,
   type GnumarusAddedLayerSnapshot,
   type GnumarusFitRecord,
+  type GnumarusHistoryEntry,
+  type GnumarusHistoryNameLookup,
   type GnumarusHistoryLayer,
+  type GnumarusReloadRecord,
 } from "../src/history/GnumarusHistory";
 
 const BLACK = { r: 0, g: 0, b: 0, a: 255 };
@@ -722,5 +727,235 @@ describe("GnumarusHistory", () => {
     expect(
       cellTransformKinds(t0, { ...t0, x: 1, rotation: 0.5, flipX: true, scaleX: 2, skewY: 0.1, rotationY: 0.2 }),
     ).toEqual(["move", "rotation", "flipX", "scale", "skewY", "rotationY"]);
+  });
+});
+
+describe("historyEntryLabelDetail", () => {
+  function testLookup(names: {
+    textureLayers?: Record<string, string | null>;
+    layers?: Record<string, string | null>;
+    contentLayers?: Record<string, string | null>;
+    contents?: Record<string, string | null>;
+    texts?: Record<string, string | null>;
+    tilemaps?: Record<string, string | null>;
+    models?: Record<string, string | null>;
+  }): GnumarusHistoryNameLookup {
+    const pick = (map: Record<string, string | null> | undefined, id: string): string | null => map?.[id] ?? null;
+    return {
+      layerNameForTexture: (id) => pick(names.textureLayers, id),
+      layerName: (id) => pick(names.layers, id),
+      contentLayerName: (id) => pick(names.contentLayers, id),
+      contentName: (id) => pick(names.contents, id),
+      textName: (id) => pick(names.texts, id),
+      tilemapName: (id) => pick(names.tilemaps, id),
+      modelName: (id) => pick(names.models, id),
+      cellTransformKindName: (kind) => `[${kind}]`,
+    };
+  }
+
+  const emptyLookup = testLookup({});
+
+  function stroke(layerId = "tex0"): Extract<GnumarusHistoryEntry, { type: "stroke" }> {
+    return {
+      type: "stroke",
+      layerId,
+      diff: { x: 0, y: 0, w: 1, h: 1, before: new Uint8ClampedArray(4), after: new Uint8ClampedArray(4) },
+    };
+  }
+
+  function merge(lowerLayerId = "layer0", upperName = "L2"): GnumarusHistoryEntry {
+    return {
+      type: "merge",
+      merge: {
+        lowerLayerId,
+        lowerDiff: null,
+        upper: {
+          id: "upper",
+          name: upperName,
+          textureName: null,
+          visible: true,
+          locked: false,
+          opacity: 1,
+          blend: "normal",
+          width: 4,
+          height: 4,
+          transform: { ...IDENTITY_LAYER_TRANSFORM },
+          lockedChannels: { r: false, g: false, b: false, a: false },
+          parentId: null,
+          isMask: false,
+          stackIndex: 1,
+          buffer: new Uint8ClampedArray(64),
+          cells: [],
+          detachedContents: [],
+        },
+        removedLayer: true,
+        dissociatedCell: null,
+        associatedCell: null,
+        textureLink: null,
+      },
+    };
+  }
+
+  it("names the stroke texture owner and falls back when gone", () => {
+    const lookup = testLookup({ textureLayers: { tex0: "L1" } });
+    expect(historyEntryLabelDetail(stroke("tex0"), lookup)).toEqual({
+      key: "history.strokeTarget",
+      params: { name: "L1" },
+    });
+    expect(historyEntryLabelDetail(stroke("tex9"), lookup)).toEqual({ key: "history.stroke", params: {} });
+    // Push-time names win over later lookups.
+    expect(historyEntryLabelDetail({ ...stroke("tex9"), layerName: "L9" }, lookup)).toEqual({
+      key: "history.strokeTarget",
+      params: { name: "L9" },
+    });
+  });
+
+  it("names both merge sides and falls back when the lower texture is gone", () => {
+    const lookup = testLookup({ textureLayers: { tex0: "L1" }, layers: { layer0: "L1-legacy" } });
+    expect(historyEntryLabelDetail(merge("tex0", "L2"), lookup)).toEqual({
+      key: "history.mergeTarget",
+      params: { upper: "L2", lower: "L1" },
+    });
+    // Legacy manifests stored a layer id instead of a texture id.
+    expect(historyEntryLabelDetail(merge("layer0", "L2"), lookup)).toEqual({
+      key: "history.mergeTarget",
+      params: { upper: "L2", lower: "L1-legacy" },
+    });
+    expect(historyEntryLabelDetail(merge("gone", "L2"), lookup)).toEqual({ key: "history.merge", params: {} });
+  });
+
+  it("names single-target pixel entries and falls back when gone", () => {
+    const lookup = testLookup({ layers: { layer0: "L1" }, textureLayers: { tex0: "L1" } });
+    expect(
+      historyEntryLabelDetail({ type: "resize", resize: { layerId: "layer0", textureId: "tex0", beforeWidth: 4, beforeHeight: 4, beforeBuffer: new Uint8ClampedArray(64), afterWidth: 8, afterHeight: 8, afterBuffer: new Uint8ClampedArray(256) } }, lookup),
+    ).toEqual({ key: "history.resizeTarget", params: { name: "L1" } });
+    expect(
+      historyEntryLabelDetail({ type: "fit", fit: { textureId: "tex0", beforeWidth: 4, beforeHeight: 4, beforeBuffer: new Uint8ClampedArray(64), afterWidth: 8, afterHeight: 8, afterBuffer: new Uint8ClampedArray(256), transforms: [] } }, lookup),
+    ).toEqual({ key: "history.fitTarget", params: { name: "L1" } });
+    expect(
+      historyEntryLabelDetail({ type: "fit", fit: { textureId: "missing", beforeWidth: 4, beforeHeight: 4, beforeBuffer: new Uint8ClampedArray(64), afterWidth: 8, afterHeight: 8, afterBuffer: new Uint8ClampedArray(256), transforms: [] } }, lookup),
+    ).toEqual({ key: "history.fit", params: {} });
+  });
+
+  it("lists batch layers when fully resolved, else falls back to the count", () => {
+    const fit = (textureId: string): GnumarusFitRecord => ({
+      textureId,
+      beforeWidth: 4,
+      beforeHeight: 4,
+      beforeBuffer: new Uint8ClampedArray(64),
+      afterWidth: 4,
+      afterHeight: 4,
+      afterBuffer: new Uint8ClampedArray(64),
+      transforms: [],
+    });
+    const lookup = testLookup({ textureLayers: { tex0: "L1", tex1: "L2" } });
+    expect(historyEntryLabelDetail({ type: "fitBatch", fits: [fit("tex0"), fit("tex1")] }, lookup)).toEqual({
+      key: "history.fitBatchTarget",
+      params: { names: "L1, L2" },
+    });
+    expect(historyEntryLabelDetail({ type: "fitBatch", fits: [fit("tex0"), fit("missing")] }, lookup)).toEqual({
+      key: "history.fitBatch",
+      params: { count: 2 },
+    });
+    const reload = (textureId: string): GnumarusReloadRecord => ({
+      textureId,
+      width: 4,
+      height: 4,
+      beforeBuffer: new Uint8ClampedArray(64),
+      afterBuffer: new Uint8ClampedArray(64),
+    });
+    expect(historyEntryLabelDetail({ type: "reloadBatch", reloads: [reload("tex0")] }, lookup)).toEqual({
+      key: "history.reloadBatchTarget",
+      params: { names: "L1" },
+    });
+    expect(historyEntryLabelDetail({ type: "reloadBatch", reloads: [reload("missing")] }, lookup)).toEqual({
+      key: "history.reloadBatch",
+      params: {},
+    });
+  });
+
+  it("names text, tilemap and model entries and falls back when gone", () => {
+    const lookup = testLookup({ texts: { text1: "T1" }, tilemaps: { tile1: "Tiles" }, models: { model1: "Cube" } });
+    expect(
+      historyEntryLabelDetail({ type: "text", text: { textId: "text1", before: { html: "a" }, after: { html: "b" } } }, lookup),
+    ).toEqual({ key: "history.textTarget", params: { name: "T1" } });
+    expect(
+      historyEntryLabelDetail({ type: "text", text: { textId: "gone", before: { html: "a" }, after: { html: "b" } } }, lookup),
+    ).toEqual({ key: "history.text", params: {} });
+    expect(historyEntryLabelDetail({ type: "tilemap", tilemap: { tilemapId: "tile1", before: [], after: [] } }, lookup)).toEqual({
+      key: "history.tilemapTarget",
+      params: { name: "Tiles" },
+    });
+    expect(historyEntryLabelDetail({ type: "tilemap", tilemap: { tilemapId: "gone", before: [], after: [] } }, lookup)).toEqual({
+      key: "history.tilemap",
+      params: {},
+    });
+    expect(
+      historyEntryLabelDetail(
+        { type: "model3d-view", view: { modelId: "model1", before: GNUMARUS_MODEL3D_DEFAULT_VIEW, after: GNUMARUS_MODEL3D_DEFAULT_VIEW } },
+        lookup,
+      ),
+    ).toEqual({ key: "history.modelViewTarget", params: { name: "Cube" } });
+    expect(
+      historyEntryLabelDetail(
+        { type: "model3d-view", view: { modelId: "gone", before: GNUMARUS_MODEL3D_DEFAULT_VIEW, after: GNUMARUS_MODEL3D_DEFAULT_VIEW } },
+        lookup,
+      ),
+    ).toEqual({ key: "history.modelView", params: {} });
+  });
+
+  it("names changed regions and assistants from their snapshots", () => {
+    const regionEntry: GnumarusHistoryEntry = {
+      type: "region",
+      region: {
+        regions: [
+          { id: "r1", before: null, after: { id: "r1", name: "R1", frame: 0, x: 0, y: 0, w: 4, h: 4 } },
+          { id: "r2", before: { id: "r2", name: "R2", frame: 0, x: 0, y: 0, w: 4, h: 4 }, after: { id: "r2", name: "R2b", frame: 0, x: 1, y: 1, w: 4, h: 4 } },
+        ],
+      },
+    };
+    expect(historyEntryLabelDetail(regionEntry, emptyLookup)).toEqual({
+      key: "history.regionTarget",
+      params: { names: "R1, R2b" },
+    });
+    expect(
+      historyEntryLabelDetail({ type: "region", region: { regions: [] } }, emptyLookup),
+    ).toEqual({ key: "history.region", params: {} });
+    const assistantEntry: GnumarusHistoryEntry = {
+      type: "assistant",
+      assistant: {
+        before: [{ id: "a1", name: "Guide", type: "ruler", visible: true, locked: false, snapping: true, handles: [{ x: 0, y: 0 }], options: {} }],
+        after: [{ id: "a1", name: "Guide", type: "ruler", visible: true, locked: false, snapping: true, handles: [{ x: 5, y: 5 }], options: {} }],
+      },
+    };
+    expect(historyEntryLabelDetail(assistantEntry, emptyLookup)).toEqual({
+      key: "history.assistantTarget",
+      params: { names: "Guide" },
+    });
+  });
+
+  it("names created content and cell-transform targets with kinds", () => {
+    expect(
+      historyEntryLabelDetail(
+        { type: "addContent", addContent: { contentId: "c1", contentName: "C1", textureId: null, textureName: null, textureWidth: 0, textureHeight: 0, layerId: "layer0", frame: 0, createdContent: true } },
+        emptyLookup,
+      ),
+    ).toEqual({ key: "history.addContentTarget", params: { name: "C1" } });
+    const t0 = { ...IDENTITY_LAYER_TRANSFORM };
+    const lookup = testLookup({ contentLayers: { c1: "L1" }, contents: { c1: "C1" } });
+    const moved = { ...t0, x: 4 };
+    expect(historyEntryLabelDetail({ type: "cell-transform", transform: { contentId: "c1", before: t0, after: moved } }, lookup)).toEqual({
+      key: "history.cellTransformTarget",
+      params: { name: "L1", kinds: "[move]" },
+    });
+    const noLayer = testLookup({ contents: { c1: "C1" } });
+    expect(historyEntryLabelDetail({ type: "cell-transform", transform: { contentId: "c1", before: t0, after: moved } }, noLayer)).toEqual({
+      key: "history.cellTransformTarget",
+      params: { name: "C1", kinds: "[move]" },
+    });
+    expect(historyEntryLabelDetail({ type: "cell-transform", transform: { contentId: "gone", before: t0, after: moved } }, emptyLookup)).toEqual({
+      key: "history.cellTransformKinds",
+      params: { kinds: "[move]" },
+    });
   });
 });

@@ -69,7 +69,7 @@ describe("history persistence", () => {
 
   it("round-trips a stroke through JXL serialize/materialize with validation", async () => {
     const { encode, decode } = await jxlCodec();
-    const entry = strokeEntry(4, 9);
+    const entry = { ...strokeEntry(4, 9), layerName: "L1" };
     const files = new Map<string, Uint8Array>();
     const meta = await serializeHistoryEntry(entry, "u", 0, files, encode);
     expect(meta.type).toBe("stroke");
@@ -80,6 +80,10 @@ describe("history persistence", () => {
     for (const bytes of files.values()) {
       expect(Array.from(bytes.subarray(0, 2))).toEqual([0xff, 0x0a]);
     }
+    if (meta.type !== "stroke") {
+      throw new Error("expected stroke meta");
+    }
+    expect(meta.layerName).toBe("L1");
     const materialized = materializeHistoryEntry(meta, decode);
     expect(materialized.loads.length).toBe(2);
     // Placeholders start empty (lazy).
@@ -98,6 +102,26 @@ describe("history persistence", () => {
     const original = entry as { type: "stroke"; diff: { before: Uint8ClampedArray; after: Uint8ClampedArray } };
     expect([...stroke.diff.before]).toEqual([...original.diff.before]);
     expect([...stroke.diff.after]).toEqual([...original.diff.after]);
+    expect(stroke.layerName).toBe("L1");
+  });
+
+  it("tolerates stroke manifests without a layer name and rejects bad ones", async () => {
+    const { encode, decode } = await jxlCodec();
+    const files = new Map<string, Uint8Array>();
+    const meta = await serializeHistoryEntry(strokeEntry(4, 9), "u", 0, files, encode);
+    expect(parseHistoryManifest({ version: 1, undo: [meta], redo: [], textures: [] })?.undo.length).toBe(1);
+    const legacy = JSON.parse(JSON.stringify({ version: 1, undo: [meta], redo: [], textures: [] })) as {
+      undo: Array<Record<string, unknown>>;
+    };
+    const legacyStroke = legacy.undo[0] as Record<string, unknown>;
+    delete legacyStroke["layerName"];
+    expect(parseHistoryManifest(legacy)?.undo.length).toBe(1);
+    const bad = JSON.parse(JSON.stringify({ version: 1, undo: [meta], redo: [], textures: [] })) as {
+      undo: Array<Record<string, unknown>>;
+    };
+    (bad.undo[0] as Record<string, unknown>)["layerName"] = 42;
+    expect(parseHistoryManifest(bad)).toBeNull();
+    void decode;
   });
 
   it("round-trips a cell transform inline without files", async () => {

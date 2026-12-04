@@ -335,8 +335,195 @@ export function cellTransformKinds(
   return kinds;
 }
 
+/**
+ * Name lookups for history labels (null when the target is gone). The
+ * shell wires these to the engine; unit tests use fakes. All lookups are
+ * best-effort: a null answer falls back to the generic label.
+ */
+export interface GnumarusHistoryNameLookup {
+  /** Layer using a texture (stroke, fit). */
+  layerNameForTexture: (textureId: string) => string | null;
+  /** Layer by id (merge lower, resize). */
+  layerName: (layerId: string) => string | null;
+  /** Layer whose cell (preferably the current frame) uses a content. */
+  contentLayerName: (contentId: string) => string | null;
+  /** Content by id (fallback when its layer is gone). */
+  contentName: (contentId: string) => string | null;
+  textName: (textId: string) => string | null;
+  tilemapName: (tilemapId: string) => string | null;
+  modelName: (modelId: string) => string | null;
+  /** Translated single kind name (e.g. "move", "rotation x"). */
+  cellTransformKindName: (kind: GnumarusCellTransformKind) => string;
+}
+
+/** i18n key plus params for one history entry (the shell just calls `tr`). */
+export interface GnumarusHistoryLabel {
+  key: string;
+  params: Record<string, string | number>;
+}
+
+function joinedNames(names: string[]): string {
+  return names.join(", ");
+}
+
+/** Names of assistants that changed between two snapshots (by id). */
+function changedAssistantNames(record: GnumarusAssistantRecord): string[] {
+  const before = new Map(record.before.map((snapshot) => [snapshot.id, JSON.stringify(snapshot)] as const));
+  const after = new Map(record.after.map((snapshot) => [snapshot.id, JSON.stringify(snapshot)] as const));
+  const ids = new Set([...before.keys(), ...after.keys()]);
+  const names: string[] = [];
+  for (const id of ids) {
+    if (before.get(id) !== after.get(id)) {
+      const snapshot = record.after.find((entry) => entry.id === id) ?? record.before.find((entry) => entry.id === id);
+      if (snapshot !== undefined) {
+        names.push(snapshot.name);
+      }
+    }
+  }
+  return names;
+}
+
+/**
+ * Pure label for one history entry: an i18n key plus interpolation params,
+ * with the altered target named when it can still be resolved. Entries
+ * whose target is gone fall back to the generic label.
+ */
+export function historyEntryLabelDetail(
+  entry: GnumarusHistoryEntry,
+  lookup: GnumarusHistoryNameLookup,
+): GnumarusHistoryLabel {
+  switch (entry.type) {
+    case "stroke": {
+      const stored = typeof entry.layerName === "string" && entry.layerName.length > 0 ? entry.layerName : null;
+      const name = stored ?? lookup.layerNameForTexture(entry.layerId);
+      return name === null
+        ? { key: "history.stroke", params: {} }
+        : { key: "history.strokeTarget", params: { name } };
+    }
+    case "merge": {
+      const lower = lookup.layerNameForTexture(entry.merge.lowerLayerId) ?? lookup.layerName(entry.merge.lowerLayerId);
+      if (lower === null) {
+        return { key: "history.merge", params: {} };
+      }
+      return { key: "history.mergeTarget", params: { upper: entry.merge.upper.name, lower } };
+    }
+    case "resize": {
+      const name = lookup.layerName(entry.resize.layerId);
+      return name === null
+        ? { key: "history.resize", params: {} }
+        : { key: "history.resizeTarget", params: { name } };
+    }
+    case "fit": {
+      const name = lookup.layerNameForTexture(entry.fit.textureId);
+      return name === null
+        ? { key: "history.fit", params: {} }
+        : { key: "history.fitTarget", params: { name } };
+    }
+    case "fitBatch": {
+      const names: string[] = [];
+      for (const fit of entry.fits) {
+        const name = lookup.layerNameForTexture(fit.textureId);
+        if (name === null) {
+          return { key: "history.fitBatch", params: { count: entry.fits.length } };
+        }
+        if (!names.includes(name)) {
+          names.push(name);
+        }
+      }
+      if (names.length === 0 || names.length > 3) {
+        return { key: "history.fitBatch", params: { count: entry.fits.length } };
+      }
+      return { key: "history.fitBatchTarget", params: { names: joinedNames(names) } };
+    }
+    case "reloadBatch": {
+      const names: string[] = [];
+      for (const reload of entry.reloads) {
+        const name = lookup.layerNameForTexture(reload.textureId);
+        if (name === null) {
+          return { key: "history.reloadBatch", params: {} };
+        }
+        if (!names.includes(name)) {
+          names.push(name);
+        }
+      }
+      if (names.length === 0 || names.length > 3) {
+        return { key: "history.reloadBatch", params: {} };
+      }
+      return { key: "history.reloadBatchTarget", params: { names: joinedNames(names) } };
+    }
+    case "text": {
+      const name = lookup.textName(entry.text.textId);
+      return name === null
+        ? { key: "history.text", params: {} }
+        : { key: "history.textTarget", params: { name } };
+    }
+    case "tilemap": {
+      const name = lookup.tilemapName(entry.tilemap.tilemapId);
+      return name === null
+        ? { key: "history.tilemap", params: {} }
+        : { key: "history.tilemapTarget", params: { name } };
+    }
+    case "model3d-view": {
+      const name = lookup.modelName(entry.view.modelId);
+      return name === null
+        ? { key: "history.modelView", params: {} }
+        : { key: "history.modelViewTarget", params: { name } };
+    }
+    case "region": {
+      const names: string[] = [];
+      for (const change of entry.region.regions) {
+        const name = change.after?.name ?? change.before?.name ?? null;
+        if (name === null || name.length === 0) {
+          return { key: "history.region", params: {} };
+        }
+        if (!names.includes(name)) {
+          names.push(name);
+        }
+      }
+      if (names.length === 0) {
+        return { key: "history.region", params: {} };
+      }
+      return { key: "history.regionTarget", params: { names: joinedNames(names) } };
+    }
+    case "assistant": {
+      const names = changedAssistantNames(entry.assistant);
+      if (names.length === 0) {
+        return { key: "history.assistant", params: {} };
+      }
+      return { key: "history.assistantTarget", params: { names: joinedNames(names) } };
+    }
+    case "addLayer":
+      return { key: "history.addLayer", params: { name: entry.addLayer.name } };
+    case "addFrame":
+      return { key: "history.addFrame", params: { name: entry.addFrame.name } };
+    case "addContent": {
+      const name = entry.addContent.contentName;
+      return typeof name === "string" && name.length > 0
+        ? { key: "history.addContentTarget", params: { name } }
+        : { key: "history.addContent", params: {} };
+    }
+    case "cell-transform": {
+      const kinds = cellTransformKinds(entry.transform.before, entry.transform.after).map((kind) =>
+        lookup.cellTransformKindName(kind),
+      );
+      const name =
+        lookup.contentLayerName(entry.transform.contentId) ?? lookup.contentName(entry.transform.contentId);
+      if (name !== null && kinds.length > 0) {
+        return { key: "history.cellTransformTarget", params: { name, kinds: joinedNames(kinds) } };
+      }
+      if (kinds.length > 0) {
+        return { key: "history.cellTransformKinds", params: { kinds: joinedNames(kinds) } };
+      }
+      if (name !== null) {
+        return { key: "history.cellTransformOn", params: { name } };
+      }
+      return { key: "history.cellTransform", params: {} };
+    }
+  }
+}
+
 export type GnumarusHistoryEntry =
-  | { type: "stroke"; layerId: string; diff: GnumarusImageDiff }
+  | { type: "stroke"; layerId: string; layerName?: string; diff: GnumarusImageDiff }
   | { type: "merge"; merge: GnumarusMergeRecord }
   | { type: "resize"; resize: GnumarusResizeRecord }
   | { type: "fit"; fit: GnumarusFitRecord }

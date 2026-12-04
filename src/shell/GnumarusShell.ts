@@ -129,7 +129,7 @@ import {
   type GnumarusToolOptions,
 } from "../project/GnumarusProjectFormat";
 import type { GnumarusHistoryEntry } from "../history/GnumarusHistory";
-import { cellTransformKinds } from "../history/GnumarusHistory";
+import { historyEntryLabelDetail } from "../history/GnumarusHistory";
 import {
   materializeHistoryEntry,
   selectHistoryToSave,
@@ -12378,45 +12378,18 @@ export class GnumarusShell extends LitElement {
 
   /** Human-readable label for one history entry (panel rows). */
   private historyEntryLabel(entry: GnumarusHistoryEntry): string {
-    switch (entry.type) {
-      case "stroke":
-        return tr("history.stroke");
-      case "merge":
-        return tr("history.merge");
-      case "resize":
-        return tr("history.resize");
-      case "fit":
-        return tr("history.fit");
-      case "fitBatch":
-        return tr("history.fitBatch", { count: entry.fits.length });
-      case "reloadBatch":
-        return tr("history.reloadBatch");
-      case "text":
-        return tr("history.text");
-      case "tilemap":
-        return tr("history.tilemap");
-      case "model3d-view":
-        return tr("history.modelView");
-      case "region":
-        return tr("history.region");
-      case "assistant":
-        return tr("history.assistant");
-      case "addLayer":
-        return tr("history.addLayer", { name: entry.addLayer.name });
-      case "addFrame":
-        return tr("history.addFrame", { name: entry.addFrame.name });
-      case "addContent":
-        return tr("history.addContent");
-      case "cell-transform": {
-        const kinds = cellTransformKinds(entry.transform.before, entry.transform.after).map(
-          (kind) => tr(`history.cellTransformKind.${kind}` as GnumarusMessageKey),
-        );
-        if (kinds.length === 0) {
-          return tr("history.cellTransform");
-        }
-        return tr("history.cellTransformKinds", { kinds: kinds.join(", ") });
-      }
-    }
+    const engine = this.engine;
+    const { key, params } = historyEntryLabelDetail(entry, {
+      layerNameForTexture: (textureId) => engine?.layerNameForTexture(textureId) ?? null,
+      layerName: (layerId) => engine?.getLayerName(layerId) ?? null,
+      contentLayerName: (contentId) => engine?.layerNameForContent(contentId) ?? null,
+      contentName: (contentId) => engine?.getContentName(contentId) ?? null,
+      textName: (textId) => engine?.getTextName(textId) ?? null,
+      tilemapName: (tilemapId) => engine?.getTilemapName(tilemapId) ?? null,
+      modelName: (modelId) => engine?.getModel3dName(modelId) ?? null,
+      cellTransformKindName: (kind) => tr(`history.cellTransformKind.${kind}` as GnumarusMessageKey),
+    });
+    return tr(key as GnumarusMessageKey, params);
   }
 
   /** Walk undo/redo until the stack holds exactly `depth` entries. */
