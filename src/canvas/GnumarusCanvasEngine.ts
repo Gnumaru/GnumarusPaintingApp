@@ -989,6 +989,8 @@ export interface GnumarusEngineOptions {
   onNotice?: (kind: "text-paint-blocked" | "vector-paint-blocked" | "model3d-paint-blocked" | "tilemap-paint-blocked" | "tile-rot-needs-square" | "model3d-needs-cell" | "region-name-taken" | "region-name-empty" | "edits-locked" | "edits-grayscale" | "edits-hidden-layer" | "edits-locked-layer") => void;
   /** Tile-brush click outcomes for shell status/toast display. */
   onTileBrushOutcome?: (outcome: "placed" | "erased" | "no-tileset" | "occupied" | "nothing") => void;
+  /** Fired when a line chain arms (status hint only, no toast). */
+  onLineArmed?: () => void;
   checker?: GnumarusCheckerSettings;
   gridMinZoom?: number;
   gridOpacityPercent?: number;
@@ -1804,6 +1806,7 @@ export class GnumarusCanvasEngine {
   private readonly onTileBrushOutcome:
     | ((outcome: "placed" | "erased" | "no-tileset" | "occupied" | "nothing") => void)
     | undefined;
+  private readonly onLineArmed: (() => void) | undefined;
   private readonly onCropOutcome:
     | ((outcome: "cropped" | "unchanged" | "outside" | "empty", width: number, height: number) => void)
     | undefined;
@@ -1822,6 +1825,7 @@ export class GnumarusCanvasEngine {
     this.onNotice = options.onNotice;
     this.onCropOutcome = options.onCropOutcome;
     this.onTileBrushOutcome = options.onTileBrushOutcome;
+    this.onLineArmed = options.onLineArmed;
     const initialChecker = options.checker ?? DEFAULT_CHECKER_SETTINGS;
     this.checkerMode = initialChecker.mode;
     this.checkerSizeX = clampCheckerSize(initialChecker.sizeX);
@@ -22167,6 +22171,7 @@ export class GnumarusCanvasEngine {
         if (this.lineAnchor === null) {
           this.lineAnchor = { x: pixel.x, y: pixel.y, clientX: event.clientX, clientY: event.clientY };
           this.lastMouseClient = { x: event.clientX, y: event.clientY };
+          this.onLineArmed?.();
           this.updatePreviews();
           return;
         }

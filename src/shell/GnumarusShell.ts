@@ -9680,6 +9680,9 @@ export class GnumarusShell extends LitElement {
             this.showToast(tr("status.tileCellOccupied"));
           }
         },
+        onLineArmed: (): void => {
+          this.statusMessage = tr("status.lineChain");
+        },
         onCropOutcome: (outcome, width, height): void => {
           if (outcome === "cropped") {
             this.statusMessage = tr("status.textureCropped", { w: width, h: height });

@@ -204,6 +204,7 @@ test("line tool chains segments until Enter or Escape @recent", async ({ page })
   };
   // First click only arms; the next two clicks paint a chained corner.
   await clickAt(1, 1);
+  await expect(page.locator("gnumarus-shell")).toContainText("Line: click to add points, Enter or Esc to finish");
   expect(await readPixel(page, 1, 1)).toEqual({ r: 0, g: 0, b: 0, a: 0 });
   await clickAt(6, 1);
   expect(await readPixel(page, 3, 1)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
