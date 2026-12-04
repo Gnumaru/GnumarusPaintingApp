@@ -871,7 +871,7 @@ test("touch without reported force paints at full pressure (iOS reports zero) @r
   // Synthetic touch has no OS pointer backing it, like penDot's pen events.
   await stubPenPointerCapture(page);
   await setBrushColor(page, "#ff0000");
-  // The default Soft Round answers size+opacity to pressure; iOS touch
+  // The default Soft Round answers opacity to pressure; iOS touch
   // always reports pressure 0 (no force sensor), which must read as full
   // pressure or every dab stays transparent.
   const center = await canvasCenter(page);

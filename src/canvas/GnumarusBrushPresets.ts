@@ -471,7 +471,7 @@ export const BUILT_IN_BRUSH_PRESETS: GnumarusBrushPreset[] = [  {
     brushHardness: 0.5,
     brushSpacing: 0.15,
     brushFlow: 1,
-    pressureResponse: "size+opacity",
+    pressureResponse: "opacity",
     pressureSizeCurve: "linear",
     pressureAlphaCurve: "linear",
     paintFuzzy: 0,
