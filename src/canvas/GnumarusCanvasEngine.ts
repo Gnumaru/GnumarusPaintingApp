@@ -35,11 +35,9 @@ import {
 } from "../content/GnumarusContentManager";
 import {
   bayerThreshold,
-  paintCurveStroke,
   paintEllipseFilled,
   paintEllipseOutline,
   paintGradient,
-  paintLineSegment,
   paintPolygon,
   paintRectFilled,
   paintRectOutline,
@@ -1458,7 +1456,6 @@ export class GnumarusCanvasEngine {
   private pressureSensitivity = true;
   private brushAntialias = false;
   private brushPixelPerfect = false;
-  private curvePixelPerfect = false;
   private readonly brushPixelPerfectStroke = new GnumarusPixelPerfectStroke();
   private stabilizerMode: GnumarusStabilizerMode = GNUMARUS_DEFAULT_STABILIZER_MODE;
   private ropeLength = GNUMARUS_DEFAULT_ROPE_LENGTH;
@@ -1466,15 +1463,7 @@ export class GnumarusCanvasEngine {
   private stabilizerPos: { x: number; y: number } | null = null;
   private stabilizerTarget: { x: number; y: number } | null = null;
   private followLoopId: number | null = null;
-  private lineWidth = 1;
-  private lineWidthMin = 1;
-  private lineShape: GnumarusBrushShape = "circle";
-  private lineAntialias = false;
   private lineAnchor: { x: number; y: number; clientX: number; clientY: number } | null = null;
-  private curveWidth = 1;
-  private curveWidthMin = 1;
-  private curveShape: GnumarusBrushShape = "circle";
-  private curveAntialias = false;
   private curvePhase: "idle" | "dragging" | "awaitC1" | "awaitC2" = "idle";
   /** Outline/fill width for the shape paint tools (always the max; no pressure). */
   private shapeWidth = 1;
@@ -10935,14 +10924,14 @@ export class GnumarusCanvasEngine {
    * Snap a texture-space stroke point to visible snapping assistants.
    * Texture -> project (active layer transform) -> guide snap (12px
    * screen threshold) -> texture. Identity when the magnet is off, the
-   * tool is not the brush, or nothing is in range.
+   * tool is not a paint tool (brush, line or curve), or nothing is in range.
    */
   private snapPaintPoint(
     tex: { width: number; height: number },
     x: number,
     y: number,
   ): { x: number; y: number } {
-    if (!this.magnetEnabled || this.tool !== "brush") {
+    if (!this.magnetEnabled || (this.tool !== "brush" && this.tool !== "line" && this.tool !== "curve")) {
       return { x, y };
     }
     const layer = this.activeLayer();
@@ -12145,12 +12134,6 @@ export class GnumarusCanvasEngine {
     if (this.setBrushSize(this.brushSize)) {
       changed = true;
     }
-    if (this.setLineWidth(this.lineWidth)) {
-      changed = true;
-    }
-    if (this.setCurveWidth(this.curveWidth)) {
-      changed = true;
-    }
     return changed;
   }
 
@@ -13177,27 +13160,12 @@ export class GnumarusCanvasEngine {
     return this.brushPixelPerfect;
   }
 
-  getCurvePixelPerfect(): boolean {
-    return this.curvePixelPerfect;
-  }
-
   setBrushPixelPerfect(enabled: boolean): boolean {
     const next = enabled === true;
     if (next === this.brushPixelPerfect) {
       return false;
     }
     this.brushPixelPerfect = next;
-    this.emitStats();
-    this.updatePreviews();
-    return true;
-  }
-
-  setCurvePixelPerfect(enabled: boolean): boolean {
-    const next = enabled === true;
-    if (next === this.curvePixelPerfect) {
-      return false;
-    }
-    this.curvePixelPerfect = next;
     this.emitStats();
     this.updatePreviews();
     return true;
@@ -13211,16 +13179,6 @@ export class GnumarusCanvasEngine {
       this.brushSizeMin === 1 &&
       this.brushSize === 1 &&
       !this.brushAntialias &&
-      this.wrapMode === "off"
-    );
-  }
-
-  private curvePixelPerfectActive(): boolean {
-    return (
-      this.curvePixelPerfect &&
-      this.curveWidthMin === 1 &&
-      this.curveWidth === 1 &&
-      !this.curveAntialias &&
       this.wrapMode === "off"
     );
   }
@@ -13306,70 +13264,6 @@ export class GnumarusCanvasEngine {
     return this.stabilizerMode === "follow";
   }
 
-  getLineWidth(): number {
-    return this.lineWidth;
-  }
-
-  getLineShape(): GnumarusBrushShape {
-    return this.lineShape;
-  }
-
-  getLineAntialias(): boolean {
-    return this.lineAntialias;
-  }
-
-  setLineWidth(size: number): boolean {
-    const clamped = clampBrushSizeFloat(size, this.maxBrushSize);
-    if (clamped === this.lineWidth) {
-      return false;
-    }
-    this.lineWidth = clamped;
-    if (this.lineWidthMin > clamped) {
-      this.lineWidthMin = clamped;
-    }
-    this.emitStats();
-    this.updatePreviews();
-    return true;
-  }
-
-  getLineWidthMin(): number {
-    return this.lineWidthMin;
-  }
-
-  setLineWidthMin(size: number): boolean {
-    const clamped = Math.min(clampBrushSizeFloat(size, this.maxBrushSize), this.lineWidth);
-    if (clamped === this.lineWidthMin) {
-      return false;
-    }
-    this.lineWidthMin = clamped;
-    this.emitStats();
-    this.updatePreviews();
-    return true;
-  }
-
-  setLineShape(shape: GnumarusBrushShape): boolean {
-    const parsed = parseBrushShape(shape);
-    // Width profiles stay square/circle: "line" is a dab footprint, not a cap.
-    if (parsed === "line" || parsed === this.lineShape) {
-      return false;
-    }
-    this.lineShape = parsed;
-    this.emitStats();
-    this.updatePreviews();
-    return true;
-  }
-
-  setLineAntialias(enabled: boolean): boolean {
-    const next = enabled === true;
-    if (next === this.lineAntialias) {
-      return false;
-    }
-    this.lineAntialias = next;
-    this.emitStats();
-    this.updatePreviews();
-    return true;
-  }
-
   /** Pending line start in texture pixels, or null when no line is armed. */
   getLineAnchor(): { x: number; y: number } | null {
     return this.lineAnchor === null ? null : { x: this.lineAnchor.x, y: this.lineAnchor.y };
@@ -13380,32 +13274,6 @@ export class GnumarusCanvasEngine {
       return false;
     }
     this.lineAnchor = null;
-    this.updatePreviews();
-    return true;
-  }
-
-  getCurveWidth(): number {
-    return this.curveWidth;
-  }
-
-  getCurveShape(): GnumarusBrushShape {
-    return this.curveShape;
-  }
-
-  getCurveAntialias(): boolean {
-    return this.curveAntialias;
-  }
-
-  setCurveWidth(size: number): boolean {
-    const clamped = clampBrushSizeFloat(size, this.maxBrushSize);
-    if (clamped === this.curveWidth) {
-      return false;
-    }
-    this.curveWidth = clamped;
-    if (this.curveWidthMin > clamped) {
-      this.curveWidthMin = clamped;
-    }
-    this.emitStats();
     this.updatePreviews();
     return true;
   }
@@ -13945,44 +13813,6 @@ export class GnumarusCanvasEngine {
     return this.shapePolygon === null ? null : this.shapePolygon.map((point) => ({ ...point }));
   }
 
-  getCurveWidthMin(): number {
-    return this.curveWidthMin;
-  }
-
-  setCurveWidthMin(size: number): boolean {
-    const clamped = Math.min(clampBrushSizeFloat(size, this.maxBrushSize), this.curveWidth);
-    if (clamped === this.curveWidthMin) {
-      return false;
-    }
-    this.curveWidthMin = clamped;
-    this.emitStats();
-    this.updatePreviews();
-    return true;
-  }
-
-  setCurveShape(shape: GnumarusBrushShape): boolean {
-    const parsed = parseBrushShape(shape);
-    // Width profiles stay square/circle: "line" is a dab footprint, not a cap.
-    if (parsed === "line" || parsed === this.curveShape) {
-      return false;
-    }
-    this.curveShape = parsed;
-    this.emitStats();
-    this.updatePreviews();
-    return true;
-  }
-
-  setCurveAntialias(enabled: boolean): boolean {
-    const next = enabled === true;
-    if (next === this.curveAntialias) {
-      return false;
-    }
-    this.curveAntialias = next;
-    this.emitStats();
-    this.updatePreviews();
-    return true;
-  }
-
   /** Current curve phase for tests and UI. */
   getCurvePhase(): "idle" | "dragging" | "awaitC1" | "awaitC2" {
     return this.curvePhase;
@@ -14430,7 +14260,7 @@ export class GnumarusCanvasEngine {
     const gate = this.combinePaintGates(this.pixelArtGate(color), this.selectionPaintGate(tex));
     // Dithered dabs keep full opacity: pressure already thins the pattern.
     const paint = ditherPaintColor(this.color, color, this.brushDither);
-    if (this.tool === "brush" && this.brushSource === "selection" && this.selectionBrush !== null) {
+    if ((this.tool === "brush" || this.tool === "line" || this.tool === "curve") && this.brushSource === "selection" && this.selectionBrush !== null) {
       this.paintSelectionStroke(tex, locked, x0, y0, x1, y1, gate);
       return;
     }
@@ -17735,11 +17565,196 @@ export class GnumarusCanvasEngine {
   }
 
   /**
-   * Draw the pending line through (x, y). When no anchor exists, arm it and
-   * return 0 without drawing. Otherwise draws the segment, clears the anchor
-   * and returns true when pixels changed.
+   * Set up per-stroke brush state for an atomic committed stroke (line and
+   * curve commits): snapshot base, union mask when needed, fresh dab and
+   * pixel-perfect state, and the stroke pressure for this commit.
    */
-  commitLineTo(x: number, y: number): boolean {
+  private beginCommittedBrushStroke(tex: GnumarusTextureEntry, pressure: number): void {
+    this.strokeBase = tex.buffer.slice();
+    this.strokeLayerId = tex.id;
+    if (!this.accumulate || this.shadeModeActive()) {
+      this.strokeMask = new Uint8Array(tex.width * tex.height);
+    }
+    this.resetBrushPixelPerfect();
+    this.resetPaintStroke();
+    this.strokePressure = pressure;
+  }
+
+  /**
+   * Finish an atomic committed stroke: push one history entry when pixels
+   * changed and clear all stroke state (mirrors the pointerup endStroke).
+   */
+  private finishCommittedBrushStroke(tex: GnumarusTextureEntry): boolean {
+    const base = this.strokeBase;
+    let pushed = false;
+    if (base !== null) {
+      const diff = computeImageDiff(base, tex.buffer, tex.width, tex.height);
+      if (diff !== null) {
+        this.pushHistory({ type: "stroke", layerId: tex.id, diff });
+        pushed = true;
+      }
+    }
+    this.strokeBase = null;
+    this.strokeLayerId = null;
+    this.strokeMask = null;
+    this.strokeStartProject = null;
+    this.assistantRayLock.clear();
+    return pushed;
+  }
+
+  /**
+   * Paint a sampled path with the brush engine, sharing one stroke state
+   * across segments (dab carry, pixel-perfect elbows, symmetry mirrors).
+   * Callers set up the stroke with beginCommittedBrushStroke first.
+   */
+  private paintBrushStrokePath(
+    tex: GnumarusPaintTarget,
+    locked: GnumarusChannelLock,
+    points: Array<{ x: number; y: number }>,
+  ): void {
+    for (let index = 1; index < points.length; index += 1) {
+      const from = points[index - 1];
+      const to = points[index];
+      if (from === undefined || to === undefined) {
+        continue;
+      }
+      this.paintBrushLine(tex, locked, from.x, from.y, to.x, to.y);
+    }
+  }
+
+  /**
+   * Paint a committed-tool preview (line/curve rubber bands) with the
+   * brush engine into a scratch texture. Saves and restores every piece
+   * of stroke state the pipeline mutates, so hover previews never leak
+   * into real strokes. Pressure reads full (like the on-canvas tip
+   * preview, which always shows maximum size).
+   */
+  private paintPreviewBrushStroke(
+    tex: GnumarusPaintTarget,
+    zeros: Uint8ClampedArray,
+    locked: GnumarusChannelLock,
+    points: Array<{ x: number; y: number }>,
+  ): void {
+    const savedBase = this.strokeBase;
+    const savedMask = this.strokeMask;
+    const savedCarry = this.strokeDabCarry;
+    const savedDabIndex = this.strokeDabIndex;
+    const savedPaintStart = this.strokePaintStart;
+    const savedDabAngle = this.strokeDabAngle;
+    const savedAnchor = this.strokeAnchor;
+    const savedTilt = this.strokeTiltMag;
+    const savedVelocity = this.strokeVelocity;
+    const savedPressure = this.strokePressure;
+    const savedStartProject = this.strokeStartProject;
+    const savedRayLock = new Map(this.assistantRayLock);
+    this.resetBrushPixelPerfect();
+    try {
+      this.strokeBase = zeros;
+      this.strokeMask = new Uint8Array(tex.width * tex.height);
+      this.strokeDabCarry = 0;
+      this.strokeDabIndex = 0;
+      this.strokePaintStart = true;
+      this.strokeDabAngle = 0;
+      this.strokeAnchor = null;
+      this.strokeTiltMag = 0;
+      this.strokeVelocity = 0;
+      this.strokePressure = 1;
+      this.paintBrushStrokePath(tex, locked, points);
+    } finally {
+      this.strokeBase = savedBase;
+      this.strokeMask = savedMask;
+      this.strokeDabCarry = savedCarry;
+      this.strokeDabIndex = savedDabIndex;
+      this.strokePaintStart = savedPaintStart;
+      this.strokeDabAngle = savedDabAngle;
+      this.strokeAnchor = savedAnchor;
+      this.strokeTiltMag = savedTilt;
+      this.strokeVelocity = savedVelocity;
+      this.strokePressure = savedPressure;
+      this.strokeStartProject = savedStartProject;
+      this.assistantRayLock.clear();
+      for (const [id, point] of savedRayLock) {
+        this.assistantRayLock.set(id, point);
+      }
+      this.resetBrushPixelPerfect();
+    }
+  }
+
+  /** Cache key for brush-driven tool previews (repaint when any input changes). */
+  private brushStrokePreviewKey(): string {
+    const tip = this.paintTipImage;
+    const dual = this.paintDualTip;
+    return JSON.stringify([
+      this.color.r,
+      this.color.g,
+      this.color.b,
+      this.color.a,
+      this.brushSize,
+      this.brushSizeMin,
+      this.brushShape,
+      this.brushAngle,
+      this.brushTipKind,
+      this.brushHardness,
+      this.brushSpacing,
+      this.brushFlow,
+      this.brushAntialias,
+      this.brushPixelPerfect,
+      this.brushDither,
+      this.blendMode,
+      this.accumulate,
+      this.symmetryMode,
+      this.symmetryCenter.x,
+      this.symmetryCenter.y,
+      this.pressureResponse,
+      this.wrapMode,
+      this.paintFuzzy,
+      this.paintGrainStrength,
+      this.paintGrainScale,
+      this.tipAngleMode,
+      this.tiltSizeAmount,
+      this.speedFadeAmount,
+      this.paintDualScale,
+      this.paintDualStrength,
+      this.brushSource,
+      this.selectionBrushMode,
+      tip === null ? 0 : tip.width * 1000000 + tip.height * 1000 + (tip.alpha.length % 1000),
+      dual === null ? 0 : dual.width * 1000000 + dual.height * 1000 + (dual.alpha.length % 1000),
+    ]);
+  }
+
+  /**
+   * Sample a cubic Bezier into a dense polyline for brush-dab painting.
+   * Density follows the control-polygon length so dab spacing stays even.
+   */
+  private flattenCubicForBrush(
+    p0: { x: number; y: number },
+    c1: { x: number; y: number },
+    c2: { x: number; y: number },
+    p3: { x: number; y: number },
+  ): Array<{ x: number; y: number }> {
+    const length =
+      Math.hypot(c1.x - p0.x, c1.y - p0.y) +
+      Math.hypot(c2.x - c1.x, c2.y - c1.y) +
+      Math.hypot(p3.x - c2.x, p3.y - c2.y);
+    const steps = Math.min(4096, Math.max(8, Math.ceil(length)));
+    const points: Array<{ x: number; y: number }> = [];
+    for (let index = 0; index <= steps; index += 1) {
+      const t = index / steps;
+      const mt = 1 - t;
+      points.push({
+        x: mt * mt * mt * p0.x + 3 * mt * mt * t * c1.x + 3 * mt * t * t * c2.x + t * t * t * p3.x,
+        y: mt * mt * mt * p0.y + 3 * mt * mt * t * c1.y + 3 * mt * t * t * c2.y + t * t * t * p3.y,
+      });
+    }
+    return points;
+  }
+
+  /**
+   * Draw the pending line through (x, y). When no anchor exists, arm it and
+   * return 0 without drawing. Otherwise paints the segment with the active
+   * brush preset and returns true when pixels changed.
+   */
+  commitLineTo(x: number, y: number, pressure: number): boolean {
     if (this.denyEditsLocked()) {
       return false;
     }
@@ -17764,15 +17779,13 @@ export class GnumarusCanvasEngine {
       return false;
     }
     const tex = ensured.texture;
-    const base = tex.buffer.slice();
-    paintLineSegment(
-      tex, base,
-      this.shapeStyleFor(this.lineWidth, this.lineShape, this.lineAntialias, layer.lockedChannels, false, this.selectionPaintGate(tex)),
-      this.lineAnchor.x, this.lineAnchor.y, x, y, this.maxBrushSize,
-    );
+    const ax = this.lineAnchor.x;
+    const ay = this.lineAnchor.y;
+    this.beginCommittedBrushStroke(tex, pressure);
+    this.paintBrushStrokePath(tex, layer.lockedChannels, [{ x: ax, y: ay }, { x, y }]);
+    const painted = this.finishCommittedBrushStroke(tex);
     this.lineAnchor = null;
-    const diff = computeImageDiff(base, tex.buffer, tex.width, tex.height);
-    if (diff === null) {
+    if (!painted) {
       this.syncAllLayerRenders();
       this.refreshLayerStacking();
       this.render();
@@ -17780,7 +17793,6 @@ export class GnumarusCanvasEngine {
       this.emitStats();
       return false;
     }
-    this.pushHistory({ type: "stroke", layerId: tex.id, diff });
     this.syncAllLayerRenders();
     this.markTextureViewsDirty(tex.id);
     this.refreshLayerStacking();
@@ -17816,7 +17828,9 @@ export class GnumarusCanvasEngine {
       dither: this.gradientDither,
       radial: this.gradientMode === "radial",
       accumulate: this.accumulate,
-      pixelPerfect: this.curvePixelPerfectActive(),
+      // Line/curve now paint with the brush engine, so the curve pixel
+      // perfect toggle is gone; shapes never take the 1px path.
+      pixelPerfect: false,
       gate,
     };
   }
@@ -18157,7 +18171,7 @@ export class GnumarusCanvasEngine {
    * Requires start/end plus the start control point; renders the curve,
    * destroys all auxiliaries and returns true when pixels changed.
    */
-  commitCurveTo(c2x: number, c2y: number): boolean {
+  commitCurveTo(c2x: number, c2y: number, pressure: number): boolean {
     if (this.denyEditsLocked()) {
       return false;
     }
@@ -18185,19 +18199,24 @@ export class GnumarusCanvasEngine {
       return false;
     }
     const tex = ensured.texture;
-    const base = tex.buffer.slice();
-    paintCurveStroke(
-      tex, base,
-      this.shapeStyleFor(this.curveWidth, this.curveShape, this.curveAntialias, layer.lockedChannels, false, this.selectionPaintGate(tex)),
+    this.beginCommittedBrushStroke(tex, pressure);
+    // Quantize like the brush input path (floored when not anti-aliased)
+    // so the integer-only stroke walkers receive valid endpoints.
+    const quantize = (value: number): number => (this.brushAntialias ? value : Math.floor(value));
+    const samples = this.flattenCubicForBrush(
       { x: p0.x, y: p0.y },
       { x: c1.x, y: c1.y },
       { x: c2x, y: c2y },
       { x: p3.x, y: p3.y },
-      this.maxBrushSize,
     );
+    this.paintBrushStrokePath(
+      tex,
+      layer.lockedChannels,
+      samples.map((point) => ({ x: quantize(point.x), y: quantize(point.y) })),
+    );
+    const painted = this.finishCommittedBrushStroke(tex);
     this.resetCurveState();
-    const diff = computeImageDiff(base, tex.buffer, tex.width, tex.height);
-    if (diff === null) {
+    if (!painted) {
       this.syncAllLayerRenders();
       this.refreshLayerStacking();
       this.render();
@@ -18205,7 +18224,6 @@ export class GnumarusCanvasEngine {
       this.emitStats();
       return false;
     }
-    this.pushHistory({ type: "stroke", layerId: tex.id, diff });
     this.syncAllLayerRenders();
     this.markTextureViewsDirty(tex.id);
     this.refreshLayerStacking();
@@ -19184,11 +19202,13 @@ export class GnumarusCanvasEngine {
         if (pixel !== null) {
           const ax = this.lineAnchor.x;
           const ay = this.lineAnchor.y;
-          const style = this.shapeStyleFor(this.lineWidth, this.lineShape, this.lineAntialias, layer.lockedChannels, false);
-          key = `line|${ax}|${ay}|${pixel.x}|${pixel.y}|${this.shapeStyleKey(style)}`;
+          const brushKey = this.brushStrokePreviewKey();
+          key = `line|${ax}|${ay}|${pixel.x}|${pixel.y}|${brushKey}`;
           paint = (tex, zeros) => {
-            style.gate = this.selectionPaintGate(tex);
-            paintLineSegment(tex, zeros, style, ax, ay, pixel.x, pixel.y, this.maxBrushSize);
+            this.paintPreviewBrushStroke(tex, zeros, layer.lockedChannels, [
+              { x: ax, y: ay },
+              { x: pixel.x, y: pixel.y },
+            ]);
           };
         }
       } else if (
@@ -19237,17 +19257,29 @@ export class GnumarusCanvasEngine {
           };
         }
       } else if (this.tool === "curve") {
-        const style = this.shapeStyleFor(this.curveWidth, this.curveShape, this.curveAntialias, layer.lockedChannels, false);
+        const brushKey = this.brushStrokePreviewKey();
+        // Quantize like the commit path (floored when not anti-aliased).
+        const brushQuantize = (value: number): number => (this.brushAntialias ? value : Math.floor(value));
+        const previewCurve = (points: Array<{ x: number; y: number }>): void => {
+          paint = (tex, zeros) => {
+            this.paintPreviewBrushStroke(
+              tex,
+              zeros,
+              layer.lockedChannels,
+              points.map((point) => ({ x: brushQuantize(point.x), y: brushQuantize(point.y) })),
+            );
+          };
+        };
         if (this.curvePhase === "dragging" && this.curveP0 !== null) {
           const p0 = this.curveP0;
           // Before the first move event the drag cursor is unset: anchor the
           // rubber line on the start point, like the old overlay did.
           const current = this.curveDragCurrent ?? { x: p0.x, y: p0.y };
-          key = `curve-drag|${p0.x}|${p0.y}|${current.x}|${current.y}|${this.shapeStyleKey(style)}`;
-          paint = (tex, zeros) => {
-            style.gate = this.selectionPaintGate(tex);
-            paintLineSegment(tex, zeros, style, p0.x, p0.y, current.x, current.y, this.maxBrushSize);
-          };
+          key = `curve-drag|${p0.x}|${p0.y}|${current.x}|${current.y}|${brushKey}`;
+          previewCurve([
+            { x: p0.x, y: p0.y },
+            { x: current.x, y: current.y },
+          ]);
         } else if (this.curvePhase === "awaitC1" && this.curveP0 !== null && this.curveP3 !== null) {
           const control = this.clientToLayerImageFloat(mouse.x, mouse.y);
           if (control !== null) {
@@ -19255,12 +19287,16 @@ export class GnumarusCanvasEngine {
             const p3 = this.curveP3;
             key =
               `curve-c1|${p0.x}|${p0.y}|${quantize(control.x)}|${quantize(control.y)}|${p3.x}|${p3.y}` +
-              `|${this.shapeStyleKey(style)}`;
+              `|${brushKey}`;
             const frozen = { x: control.x, y: control.y };
-            paint = (tex, zeros) => {
-              style.gate = this.selectionPaintGate(tex);
-              paintCurveStroke(tex, zeros, style, p0, frozen, p3, p3, this.maxBrushSize);
-            };
+            previewCurve(
+              this.flattenCubicForBrush(
+                { x: p0.x, y: p0.y },
+                { x: frozen.x, y: frozen.y },
+                { x: p3.x, y: p3.y },
+                { x: p3.x, y: p3.y },
+              ),
+            );
           }
         } else if (
           this.curvePhase === "awaitC2" &&
@@ -19275,12 +19311,16 @@ export class GnumarusCanvasEngine {
             const p3 = this.curveP3;
             key =
               `curve-c2|${p0.x}|${p0.y}|${c1.x}|${c1.y}|${quantize(control.x)}|${quantize(control.y)}|${p3.x}|${p3.y}` +
-              `|${this.shapeStyleKey(style)}`;
+              `|${brushKey}`;
             const frozen = { x: control.x, y: control.y };
-            paint = (tex, zeros) => {
-              style.gate = this.selectionPaintGate(tex);
-              paintCurveStroke(tex, zeros, style, p0, c1, frozen, p3, this.maxBrushSize);
-            };
+            previewCurve(
+              this.flattenCubicForBrush(
+                { x: p0.x, y: p0.y },
+                { x: c1.x, y: c1.y },
+                { x: frozen.x, y: frozen.y },
+                { x: p3.x, y: p3.y },
+              ),
+            );
           }
         }
       }
@@ -19378,18 +19418,14 @@ export class GnumarusCanvasEngine {
       this.eraserBadge.style.display = "none";
     } else {
       const rect = this.renderer.domElement.getBoundingClientRect();
-      const tipSize =
-        (this.tool === "brush"
-          ? this.brushSize
-          : this.tool === "line"
-            ? this.lineWidth
-            : this.curveWidth) * this.zoom;
-      const tipShape =
-        this.tool === "brush" ? this.brushShape : this.tool === "line" ? this.lineShape : this.curveShape;
+      const tipSize = this.brushSize * this.zoom;
+      const tipShape = this.brushShape;
       // A captured brush stamps its whole bbox: outline it instead of the
       // geometric tip (pattern modes keep the geometric preview below).
       const stampBox =
-        this.tool === "brush" && this.brushSource === "selection" && this.selectionBrushMode === "stamp"
+        (this.tool === "brush" || this.tool === "line" || this.tool === "curve") &&
+        this.brushSource === "selection" &&
+        this.selectionBrushMode === "stamp"
           ? this.getSelectionBrushSize()
           : null;
       const size = Math.max(2, tipSize);
@@ -19411,12 +19447,12 @@ export class GnumarusCanvasEngine {
         this.previewTip.style.borderRadius = tipShape === "circle" ? "50%" : "0";
         // The line tip previews as a rotated bar (positive angles clockwise,
         // matching the stamp); a rotated square shows its own rotation.
-        // Only the brush uses dab tips (line/curve shapes are width profiles).
-        if (this.tool === "brush" && tipShape === "line") {
+        const paintTool = this.tool === "brush" || this.tool === "line" || this.tool === "curve";
+        if (paintTool && tipShape === "line") {
           this.previewTip.style.height = "2px";
           this.previewTip.style.top = `${mouse.y - rect.top - 1}px`;
           this.previewTip.style.transform = `rotate(${this.brushAngle}deg)`;
-        } else if (this.tool === "brush" && tipShape === "square" && this.brushAngle !== 0) {
+        } else if (paintTool && tipShape === "square" && this.brushAngle !== 0) {
           this.previewTip.style.transform = `rotate(${this.brushAngle}deg)`;
         } else {
           this.previewTip.style.transform = "";
@@ -21521,13 +21557,14 @@ export class GnumarusCanvasEngine {
         (this.tool === "brush" || this.tool === "line" || this.tool === "curve") &&
         this.gestureModifiersSatisfied("view-live-resize", event)
       ) {
-        // Shift+Left-drag resizes the active size tool from horizontal
-        // movement only; no painting starts. (Pointer lock was tried here
-        // to freeze the cursor, but the canvas lives in shadow DOM: the
-        // lock lands on the host element, starving canvas listeners and
-        // breaking pointer capture. Absolute positioning stays.)
-        const startSize =
-          this.tool === "brush" ? this.brushSize : this.tool === "line" ? this.lineWidth : this.curveWidth;
+        // Shift+Left-drag resizes the active paint tool's brush size from
+        // horizontal movement only; no painting starts. (Pointer lock was
+        // tried here but the canvas lives in shadow DOM: the lock lands on
+        // the host element, starving canvas listeners and breaking pointer
+        // capture. Absolute positioning stays.)
+        // Line and curve paint with the brush engine, so they resize the
+        // brush size just like the brush tool.
+        const startSize = this.brushSize;
         this.sizeDrag = { tool: this.tool, startClientX: event.clientX, startSize };
         canvas.setPointerCapture(event.pointerId);
         return;
@@ -22128,7 +22165,7 @@ export class GnumarusCanvasEngine {
           this.updatePreviews();
           return;
         }
-        this.commitLineTo(pixel.x, pixel.y);
+        this.commitLineTo(pixel.x, pixel.y, this.pointerStrokePressure(event));
         return;
       }
       if (this.tool === "curve") {
@@ -22148,7 +22185,7 @@ export class GnumarusCanvasEngine {
           }
           this.syncLayerRender(layer);
           this.refreshLayerStacking();
-          this.commitCurveTo(control.x, control.y);
+          this.commitCurveTo(control.x, control.y, this.pointerStrokePressure(event));
           return;
         }
         if (this.curvePhase === "awaitC1") {
@@ -22716,16 +22753,8 @@ export class GnumarusCanvasEngine {
           this.sizeDrag.startSize + (event.clientX - this.sizeDrag.startClientX) / GNUMARUS_SIZE_DRAG_PX_PER_UNIT,
           this.maxBrushSize,
         );
-        if (this.sizeDrag.tool === "brush") {
-          if (this.setBrushSize(size)) {
-            this.onToolSizeChanged?.("brush", size);
-          }
-        } else if (this.sizeDrag.tool === "line") {
-          if (this.setLineWidth(size)) {
-            this.onToolSizeChanged?.("line", size);
-          }
-        } else if (this.setCurveWidth(size)) {
-          this.onToolSizeChanged?.("curve", size);
+        if (this.setBrushSize(size)) {
+          this.onToolSizeChanged?.("brush", size);
         }
         return;
       }

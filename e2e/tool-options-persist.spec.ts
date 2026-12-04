@@ -34,7 +34,9 @@ test("tool options survive save and reopen @recent", async ({ page }) => {
   await options.locator("input#brushSize").fill("24");
   await selectTool(page, "Line");
   const lineOptions = page.locator('gnumarus-shell [aria-label="Line options"]');
-  await lineOptions.locator("input#lineWidth").fill("7");
+  // Line and curve paint with the brush engine: the line bar edits the
+  // shared brush size.
+  await lineOptions.locator("input#brushSize").fill("7");
   await switchToBrush(page);
   await paintCenter(page);
   const project = await stubProjectDirectory(page);
@@ -45,8 +47,7 @@ test("tool options survive save and reopen @recent", async ({ page }) => {
   expect(saved).not.toBeNull();
   const meta = JSON.parse(saved as string) as { toolOptions?: Record<string, unknown> };
   expect(meta.toolOptions).toMatchObject({ brushPresetName: "Soft Round" });
-  expect((meta.toolOptions as { brush: { brushSize: number } }).brush.brushSize).toBe(24);
-  expect((meta.toolOptions as { lineWidth: number }).lineWidth).toBe(7);
+  expect((meta.toolOptions as { brush: { brushSize: number } }).brush.brushSize).toBe(7);
   // Diverge the live session, then reopen: the saved snapshot must win.
   await options.locator("select#brushPreset").selectOption("Chalk");
   await options.locator("input#brushSize").fill("5");
@@ -55,7 +56,7 @@ test("tool options survive save and reopen @recent", async ({ page }) => {
   await expect(page.locator("gnumarus-shell")).toContainText("Opened MockProject");
   await switchToBrush(page);
   await expect(options.locator("select#brushPreset")).toHaveValue("Soft Round");
-  await expect(options.locator("input#brushSize")).toHaveValue("24");
+  await expect(options.locator("input#brushSize")).toHaveValue("7");
   await selectTool(page, "Line");
-  await expect(page.locator('gnumarus-shell [aria-label="Line options"] input#lineWidth')).toHaveValue("7");
+  await expect(page.locator('gnumarus-shell [aria-label="Line options"] input#brushSize')).toHaveValue("7");
 });

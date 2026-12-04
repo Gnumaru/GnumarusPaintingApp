@@ -29,7 +29,8 @@ Barra de opções da ferramenta
 
 Logo abaixo da barra de menus, ela segue a ferramenta ativa: o pincel
 mostra tamanho, forma, tipo de ponta, dinâmicas, estabilizador e modo
-de mesclagem; linha/curva/balde e as demais mostram suas próprias
+de mesclagem; linha e curva mostram as mesmas linhas do pincel (menos
+o estabilizador), balde e as demais mostram suas próprias
 configurações. Ferramentas sem nada a configurar dizem isso
 explicitamente. O botão **Opções da ferramenta** à extrema esquerda
 abre as mesmas configurações numa janela flutuante arrastável,

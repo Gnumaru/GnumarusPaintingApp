@@ -55,8 +55,11 @@ painting.
 Line, curve, shapes, bucket
 ---------------------------
 
-**Line** (width, shape, anti-aliasing, two-click segments),
-**curve** (dragged endpoints plus two Bézier controls),
+**Line** (two-click segments) and **curve** (dragged endpoints plus
+two Bézier controls) paint with the active brush preset — size, tip,
+textures, dynamics, snap and symmetry all apply; the committed
+pressure comes from the final click. Their bars show the same brush
+options as the brush tool (minus the stabilizer).
 **rectangle/ellipse/polygon/gradient** shapes and the **bucket** fill
 (blend option) complete the paint drawer.
 

@@ -203,30 +203,22 @@ test("brush brush size and shape paint thick strokes", async ({ page }) => {
   expect(await readPixel(page, 4, 3)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
 });
 
-test("brush shape defaults to circle for brush, line and curve", async ({ page }) => {
+test("brush shape defaults to circle and line/curve share the brush tip", async ({ page }) => {
   await page.goto("/");
   await page.waitForSelector("gnumarus-shell canvas");
-  const shapeOf = (kind: string): Promise<string> =>
-    page.evaluate((which: string) => {
-      const root = window as unknown as {
-        __gnumarus?: { engine?: { getBrushShape(): string; getLineShape(): string; getCurveShape(): string } };
-      };
-      if (which === "line") {
-        return root.__gnumarus?.engine?.getLineShape() ?? "";
-      }
-      if (which === "curve") {
-        return root.__gnumarus?.engine?.getCurveShape() ?? "";
-      }
+  const shapeOf = (): Promise<string> =>
+    page.evaluate(() => {
+      const root = window as unknown as { __gnumarus?: { engine?: { getBrushShape(): string } } };
       return root.__gnumarus?.engine?.getBrushShape() ?? "";
-    }, kind);
-  expect(await shapeOf("brush")).toBe("circle");
-  expect(await shapeOf("line")).toBe("circle");
-  expect(await shapeOf("curve")).toBe("circle");
+    });
+  expect(await shapeOf()).toBe("circle");
   await expect(page.locator("gnumarus-shell select#brushShape")).toHaveValue("circle");
+  // Line and curve paint with the brush engine: their bars expose the same
+  // brush shape control.
   await selectTool(page, 'Line');
-  await expect(page.locator("gnumarus-shell select#lineShape")).toHaveValue("circle");
+  await expect(page.locator('gnumarus-shell [aria-label="Line options"] select#brushShape')).toHaveValue("circle");
   await selectTool(page, 'Curve');
-  await expect(page.locator("gnumarus-shell select#curveShape")).toHaveValue("circle");
+  await expect(page.locator('gnumarus-shell [aria-label="Curve options"] select#brushShape')).toHaveValue("circle");
 });
 
 test("soft brush tip paints with feathered edges", async ({ page }) => {

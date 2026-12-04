@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { layerPixelToScreen } from "../src/canvas/GnumarusViewportMath";
 import { getViewState, loadBlankProject, openPicker, paintedPixelCount, readPixel, selectTool, setBrushColor, shapePreviewVisible } from "./e2e-helpers";
 
-test("line tool draws two-click segments with width, shape and aliasing", async ({ page }) => {
+test("line tool draws two-click segments with the active brush", async ({ page }) => {
   await page.goto("/");
   await page.waitForSelector("gnumarus-shell canvas");
   await page.evaluate(() => {
@@ -42,10 +42,11 @@ test("line tool draws two-click segments with width, shape and aliasing", async 
   await setBrushColor(page, "#ff0000");
   await selectTool(page, 'Line');
   const options = page.locator('gnumarus-shell [data-testid="tool-options"]');
-  await expect(options).toContainText("Line width");
+  await expect(options).toContainText("Brush size");
   await expect(options).toContainText("Anti-aliasing");
-  await page.locator("gnumarus-shell input#lineWidth").fill("1");
-  await expect(page.locator("gnumarus-shell")).toContainText("Line width: 1");
+  await page.locator('gnumarus-shell [aria-label="Line options"] select#brushPreset').selectOption("Pixel Hard");
+  await page.locator("gnumarus-shell input#brushSize").fill("1");
+  await expect(page.locator("gnumarus-shell input#brushSize")).toHaveValue("1");
   const canvas = page.locator("gnumarus-shell canvas");
   const box = await canvas.boundingBox();
   if (box === null) {
@@ -73,8 +74,8 @@ test("line tool draws two-click segments with width, shape and aliasing", async 
   expect(await readPixel(page, 3, 3)).toEqual({ r: 0, g: 0, b: 0, a: 0 });
   await page.keyboard.press("Control+z");
   expect(await readPixel(page, 1, 1)).toEqual({ r: 0, g: 0, b: 0, a: 0 });
-  await page.locator("gnumarus-shell input#lineAntialias").check();
-  await expect(page.locator("gnumarus-shell")).toContainText("Line anti-aliasing: on");
+  await page.locator("gnumarus-shell input#brushAntialias").check();
+  await expect(page.locator("gnumarus-shell")).toContainText("Brush anti-aliasing: on");
   await clickAt(0, 0);
   await clickAt(7, 7);
   expect(await readPixel(page, 3, 3)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
@@ -85,6 +86,61 @@ test("line tool draws two-click segments with width, shape and aliasing", async 
   expect(edge!.a).toBeLessThan(255);
   await page.keyboard.press("n");
   await expect(page.locator("gnumarus-shell")).toContainText("line");
+});
+
+test("line tool paints with soft tips and textured presets @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  await setBrushColor(page, "#ff0000");
+  await selectTool(page, 'Line');
+  // A soft tip feathers the line edges like a brush stroke does.
+  await page.locator('gnumarus-shell [aria-label="Line options"] select#brushPreset').selectOption("Soft Round");
+  await page.locator("gnumarus-shell input#brushSize").fill("8");
+  const canvas = page.locator("gnumarus-shell canvas");
+  const box = await canvas.boundingBox();
+  if (box === null) {
+    throw new Error("canvas has no bounding box");
+  }
+  const clickAt = async (lx: number, ly: number): Promise<void> => {
+    const state = await getViewState(page);
+    const target = layerPixelToScreen(
+      lx, ly,
+      { left: box.x, top: box.y, width: box.width, height: box.height },
+      64, 64,
+      { zoom: state.zoom, panX: 0, panY: 0, rotation: state.rotation, flipX: false, flipY: false },
+      { x: 0, y: 0, rotation: 0, flipX: false, flipY: false, scaleX: 1, scaleY: 1, skewX: 0, skewY: 0, rotationX: 0, rotationY: 0 },
+    );
+    await page.mouse.click(target.x, target.y);
+  };
+  await clickAt(20, 32);
+  await clickAt(44, 32);
+  expect(await readPixel(page, 32, 32)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
+  let feathered = false;
+  for (let y = 24; y < 32; y += 1) {
+    const pixel = await readPixel(page, 32, y);
+    if (pixel !== null && pixel.r === 255 && pixel.a > 0 && pixel.a < 255) {
+      feathered = true;
+      break;
+    }
+  }
+  expect(feathered).toBe(true);
+  // A spray preset dithers the line instead of laying flat color.
+  await page.locator('gnumarus-shell [aria-label="Line options"] select#brushPreset').selectOption("Pixel Spray");
+  await clickAt(20, 40);
+  await clickAt(44, 40);
+  let painted = 0;
+  let empty = 0;
+  for (let x = 20; x <= 44; x += 1) {
+    const pixel = await readPixel(page, x, 40);
+    if (pixel !== null && pixel.a > 0) {
+      painted += 1;
+    } else {
+      empty += 1;
+    }
+  }
+  expect(painted).toBeGreaterThan(0);
+  expect(empty).toBeGreaterThan(0);
 });
 
 test("brush and line previews follow the mouse", async ({ page }) => {
@@ -114,7 +170,7 @@ test("brush and line previews follow the mouse", async ({ page }) => {
   expect(tipSize.w).not.toBe("");
   expect(tipSize.radius).toBe("50%");
   await selectTool(page, 'Line');
-  await expect(page.locator('gnumarus-shell [data-testid="tool-options"]')).toContainText("Line width");
+  await expect(page.locator('gnumarus-shell [data-testid="tool-options"]')).toContainText("Brush size");
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await expect.poll(() => previewState().then((state) => state.brush)).toBe("block");
   const state = await getViewState(page);
@@ -284,10 +340,11 @@ test("curve tool draws cubic beziers with two control clicks", async ({ page }) 
   });
   await setBrushColor(page, "#ff0000");
   await selectTool(page, 'Curve');
-  await expect(page.locator('gnumarus-shell [data-testid="tool-options"]')).toContainText("Curve width");
+  await expect(page.locator('gnumarus-shell [data-testid="tool-options"]')).toContainText("Brush size");
   await expect(page.locator('gnumarus-shell [data-testid="tool-options"]')).toContainText("Anti-aliasing");
-  await page.locator("gnumarus-shell input#curveWidth").fill("1");
-  await expect(page.locator("gnumarus-shell")).toContainText("Curve width: 1");
+  await page.locator('gnumarus-shell [aria-label="Curve options"] select#brushPreset').selectOption("Pixel Hard");
+  await page.locator("gnumarus-shell input#brushSize").fill("1");
+  await expect(page.locator("gnumarus-shell input#brushSize")).toHaveValue("1");
   const phaseOf = (): Promise<string> =>
     page.evaluate(() => {
       const root = window as unknown as { __gnumarus?: { engine?: { getCurvePhase(): string } } };
@@ -436,14 +493,9 @@ test("brush and line widths accept floats with AA-dependent rounding", async ({ 
   expect(soft!.a).toBeGreaterThan(0);
   expect(soft!.a).toBeLessThan(255);
   await selectTool(page, 'Line');
-  const lineOf = (): Promise<number> =>
-    page.evaluate(() => {
-      const root = window as unknown as { __gnumarus?: { engine?: { getLineWidth(): number } } };
-      return root.__gnumarus?.engine?.getLineWidth() ?? 0;
-    });
-  await page.locator("gnumarus-shell input#lineWidth").fill("1.5");
-  expect(await lineOf()).toBeCloseTo(1.5, 5);
-  await expect(page.locator("gnumarus-shell")).toContainText("Line width: 1 – 1.5");
+  await page.locator("gnumarus-shell input#brushSize").fill("1.5");
+  expect(await brushOf()).toBeCloseTo(1.5, 5);
+  await expect(page.locator("gnumarus-shell")).toContainText("Brush size");
 });
 
 test("hsv triangle and hue ring edit the color in any model", async ({ page }) => {

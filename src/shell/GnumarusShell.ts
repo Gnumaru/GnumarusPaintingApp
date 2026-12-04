@@ -2778,7 +2778,6 @@ export class GnumarusShell extends LitElement {
     pressureResponse: { type: String },
     brushAntialias: { type: Boolean },
     brushPixelPerfect: { type: Boolean },
-    curvePixelPerfect: { type: Boolean },
     stabilizerMode: { type: String },
     ropeLength: { type: Number },
     followStrength: { type: Number },
@@ -3130,7 +3129,6 @@ export class GnumarusShell extends LitElement {
   declare pressureResponse: GnumarusPressureResponse;
   declare brushAntialias: boolean;
   declare brushPixelPerfect: boolean;
-  declare curvePixelPerfect: boolean;
   declare stabilizerMode: GnumarusStabilizerMode;
   declare ropeLength: number;
   declare followStrength: number;
@@ -3486,7 +3484,6 @@ export class GnumarusShell extends LitElement {
     this.pressureResponse = "none";
     this.brushAntialias = false;
     this.brushPixelPerfect = false;
-    this.curvePixelPerfect = false;
     this.stabilizerMode = GNUMARUS_DEFAULT_STABILIZER_MODE;
     this.ropeLength = GNUMARUS_DEFAULT_ROPE_LENGTH;
     this.followStrength = GNUMARUS_DEFAULT_FOLLOW_STRENGTH;
@@ -8162,7 +8159,12 @@ export class GnumarusShell extends LitElement {
   }
 
   /** Brush size, tip, dynamics, pressure, AA, pixel-perfect, stabilizer, blend, accumulate. */
-  private renderBrushTipOptions(sfx: "" | "Panel" | "Window") {
+  /**
+   * Brush tip rows shared by the brush, line and curve tools (all three
+   * paint with the active brush preset). Line/curve pass stabilizer=false:
+   * constrained paths are not stabilized.
+   */
+  private renderBrushTipOptions(sfx: "" | "Panel" | "Window", stabilizer = true) {
     return html`
               <label title=${tr("opt.brushSizeHint")}
                 >${tr("opt.brushSize")}
@@ -8510,7 +8512,7 @@ export class GnumarusShell extends LitElement {
                 />
                 ${tr("opt.pixelPerfect")}
               </label>
-              ${this.renderStabilizerOption(sfx)} ${this.renderBlendModeOption(sfx)} ${this.renderAccumulateOption(sfx)}
+              ${stabilizer ? this.renderStabilizerOption(sfx) : ""} ${this.renderBlendModeOption(sfx)} ${this.renderAccumulateOption(sfx)}
     `;
   }
 
@@ -8661,106 +8663,11 @@ export class GnumarusShell extends LitElement {
         </div>
       `;
     }
-    if (this.tool === "line") {
+    if (this.tool === "line" || this.tool === "curve") {
       return html`
-        <div class="tool-options" data-testid=${sfx === "" ? "tool-options" : "tool-options-window"} aria-label=${tr("opt.lineAria")} ?hidden=${this.uiHidden}>
-          <label
-            >${tr("opt.lineWidth")}
-            <input
-              type="number"
-              id="lineWidth${sfx}"
-              min="0.1"
-              max=${String(this.maxBrushSize)}
-              step="0.1"
-              .value=${String(this.lineWidth)}
-              @input=${(): void => this.applyLineWidthFromDialog(sfx)}
-            />
-          </label>
-          <label title=${tr("opt.lineWidthMinHint")}
-            >${tr("opt.lineWidthMin")}
-            <input
-              type="number"
-              id="lineWidthMin${sfx}"
-              min="0.1"
-              max=${String(this.maxBrushSize)}
-              step="0.1"
-              .value=${String(this.lineWidthMin)}
-              @input=${(): void => this.applyLineWidthMinFromDialog(sfx)}
-            />
-          </label>
-          <label
-            >${tr("opt.lineShape")}
-            <select id="lineShape${sfx}" .value=${this.lineShape} @change=${(): void => this.applyLineShapeFromDialog(sfx)}>
-              <option value="square">${tr("val.square")}</option>
-              <option value="circle">${tr("val.circle")}</option>
-            </select>
-          </label>
-          <label title=${tr("opt.lineAntialiasHint")}
-            ><input
-              type="checkbox"
-              id="lineAntialias${sfx}"
-              .checked=${this.lineAntialias}
-              @change=${(): void => this.applyLineAntialiasFromDialog(sfx)}
-            />
-            ${tr("opt.antialias")}
-          </label>
-          ${this.renderBlendModeOption(sfx)} ${this.renderAccumulateOption(sfx)}
-        </div>
-      `;
-    }
-    if (this.tool === "curve") {
-      return html`
-        <div class="tool-options" data-testid=${sfx === "" ? "tool-options" : "tool-options-window"} aria-label=${tr("opt.curveAria")} ?hidden=${this.uiHidden}>
-          <label
-            >${tr("opt.curveWidth")}
-            <input
-              type="number"
-              id="curveWidth${sfx}"
-              min="0.1"
-              max=${String(this.maxBrushSize)}
-              step="0.1"
-              .value=${String(this.curveWidth)}
-              @input=${(): void => this.applyCurveWidthFromDialog(sfx)}
-            />
-          </label>
-          <label title=${tr("opt.curveWidthMinHint")}
-            >${tr("opt.curveWidthMin")}
-            <input
-              type="number"
-              id="curveWidthMin${sfx}"
-              min="0.1"
-              max=${String(this.maxBrushSize)}
-              step="0.1"
-              .value=${String(this.curveWidthMin)}
-              @input=${(): void => this.applyCurveWidthMinFromDialog(sfx)}
-            />
-          </label>
-          <label
-            >${tr("opt.curveShape")}
-            <select id="curveShape${sfx}" .value=${this.curveShape} @change=${(): void => this.applyCurveShapeFromDialog(sfx)}>
-              <option value="square">${tr("val.square")}</option>
-              <option value="circle">${tr("val.circle")}</option>
-            </select>
-          </label>
-          <label title=${tr("opt.curveAntialiasHint")}
-            ><input
-              type="checkbox"
-              id="curveAntialias${sfx}"
-              .checked=${this.curveAntialias}
-              @change=${(): void => this.applyCurveAntialiasFromDialog(sfx)}
-            />
-            ${tr("opt.antialias")}
-          </label>
-          <label title=${tr("opt.curvePixelPerfectHint")}
-            ><input
-              type="checkbox"
-              id="curvePixelPerfect${sfx}"
-              .checked=${this.curvePixelPerfect}
-              @change=${(): void => this.applyCurvePixelPerfectFromDialog(sfx)}
-            />
-            ${tr("opt.pixelPerfect")}
-          </label>
-          ${this.renderBlendModeOption(sfx)} ${this.renderAccumulateOption(sfx)}
+        <div class="tool-options" data-testid=${sfx === "" ? "tool-options" : "tool-options-window"} aria-label=${this.tool === "line" ? tr("opt.lineAria") : tr("opt.curveAria")} ?hidden=${this.uiHidden}>
+          ${this.renderBrushPresetRow(sfx)}
+          ${this.renderBrushTipOptions(sfx, false)}
         </div>
       `;
     }
@@ -9826,26 +9733,14 @@ export class GnumarusShell extends LitElement {
             this.showToast(tr("status.model3dNeedsCell"));
           }
         },
-        onToolSizeChanged: (kind, size): void => {
-          if (kind === "brush") {
-            this.brushSize = size;
-            if (this.brushSizeMin > size) {
-              this.brushSizeMin = size;
-            }
-            this.statusMessage = this.brushSizeStatus();
-          } else if (kind === "line") {
-            this.lineWidth = size;
-            if (this.lineWidthMin > size) {
-              this.lineWidthMin = size;
-            }
-            this.statusMessage = this.lineWidthStatus();
-          } else {
-            this.curveWidth = size;
-            if (this.curveWidthMin > size) {
-              this.curveWidthMin = size;
-            }
-            this.statusMessage = this.curveWidthStatus();
+        onToolSizeChanged: (_kind, size): void => {
+          // Line and curve paint with the brush engine, so live-resize
+          // always lands on the brush size.
+          this.brushSize = size;
+          if (this.brushSizeMin > size) {
+            this.brushSizeMin = size;
           }
+          this.statusMessage = this.brushSizeStatus();
         },
       });
       this.engine.setColor(this.colorValue);
@@ -9859,7 +9754,6 @@ export class GnumarusShell extends LitElement {
       this.engine.setOnionTint(this.onionTint);
       this.engine.setOnionCache(this.onionResolutionScale, this.onionCacheFrames);
       this.engine.setBrushPixelPerfect(this.brushPixelPerfect);
-      this.engine.setCurvePixelPerfect(this.curvePixelPerfect);
       this.engine.setModelLighting(this.storageModelLighting);
       this.engine.setMaxBrushSize(this.maxBrushSize);
       this.engine.setPixelSprayDensity(this.pixelSprayDensity);
@@ -14270,18 +14164,6 @@ export class GnumarusShell extends LitElement {
       : tr("status.brushSizeRange", { min: this.brushSizeMin, max: this.brushSize });
   }
 
-  private lineWidthStatus(): string {
-    return this.lineWidthMin === this.lineWidth
-      ? tr("status.lineWidth", { value: this.lineWidth })
-      : tr("status.lineWidthRange", { min: this.lineWidthMin, max: this.lineWidth });
-  }
-
-  private curveWidthStatus(): string {
-    return this.curveWidthMin === this.curveWidth
-      ? tr("status.curveWidth", { value: this.curveWidth })
-      : tr("status.curveWidthRange", { min: this.curveWidthMin, max: this.curveWidth });
-  }
-
   private applyBrushSizeFromDialog(scope = ""): void {
     const size = this.currentDialogBrushSize(scope);
     this.brushSize = size;
@@ -15021,16 +14903,17 @@ export class GnumarusShell extends LitElement {
     // A saved "selection" source has no captured pixels after a reload.
     this.setBrushSource(tools.brushSource === "selection" ? "tip" : tools.brushSource);
     this.setSelectionBrushMode(tools.selectionBrushMode);
-    this.setLineWidth(tools.lineWidth);
+    // Line and curve paint with the brush engine now: their saved widths
+    // and shapes are preserved for round-trip compatibility but no longer
+    // applied anywhere.
+    this.lineWidth = tools.lineWidth;
     this.lineWidthMin = Math.min(tools.lineWidthMin, this.lineWidth);
-    this.engine?.setLineWidthMin(this.lineWidthMin);
-    this.setLineShape(tools.lineShape);
-    this.setLineAntialias(tools.lineAntialias);
-    this.setCurveWidth(tools.curveWidth);
+    this.lineShape = tools.lineShape;
+    this.lineAntialias = tools.lineAntialias;
+    this.curveWidth = tools.curveWidth;
     this.curveWidthMin = Math.min(tools.curveWidthMin, this.curveWidth);
-    this.engine?.setCurveWidthMin(this.curveWidthMin);
-    this.setCurveShape(tools.curveShape);
-    this.setCurveAntialias(tools.curveAntialias);
+    this.curveShape = tools.curveShape;
+    this.curveAntialias = tools.curveAntialias;
     this.shapeWidth = tools.shapeWidth;
     this.engine?.setShapeWidth(tools.shapeWidth);
     this.shapeFilled = tools.shapeFilled;
@@ -15475,29 +15358,12 @@ export class GnumarusShell extends LitElement {
     this.statusMessage = tr("status.brushPixelPerfect", { value: this.onOffLabel(next) });
   }
 
-  /** Test hook: enable or disable curve pixel perfect (enabling snaps curve width min/max to 1). */
-  setCurvePixelPerfect(enabled: boolean): void {
-    const next = enabled === true;
-    if (next) {
-      this.curveWidth = 1;
-      this.curveWidthMin = 1;
-      this.engine?.setCurveWidth(1);
-      this.engine?.setCurveWidthMin(1);
-    }
-    this.curvePixelPerfect = next;
-    this.engine?.setCurvePixelPerfect(next);
-    this.statusMessage = tr("status.curvePixelPerfect", { value: this.onOffLabel(next) });
-  }
 
   private currentDialogBrushPixelPerfect(scope = ""): boolean {
     const input = this.shadowRoot?.getElementById("brushPixelPerfect" + scope) as HTMLInputElement | null;
     return input?.checked === true;
   }
 
-  private currentDialogCurvePixelPerfect(scope = ""): boolean {
-    const input = this.shadowRoot?.getElementById(`curvePixelPerfect${scope}`) as HTMLInputElement | null;
-    return input?.checked === true;
-  }
 
   private applyBrushPixelPerfectFromDialog(scope = ""): void {
     const enabled = this.currentDialogBrushPixelPerfect(scope);
@@ -15512,18 +15378,6 @@ export class GnumarusShell extends LitElement {
     this.statusMessage = tr("status.brushPixelPerfect", { value: this.onOffLabel(enabled) });
   }
 
-  private applyCurvePixelPerfectFromDialog(scope = ""): void {
-    const enabled = this.currentDialogCurvePixelPerfect(scope);
-    if (enabled) {
-      this.curveWidth = 1;
-      this.curveWidthMin = 1;
-      this.engine?.setCurveWidth(1);
-      this.engine?.setCurveWidthMin(1);
-    }
-    this.curvePixelPerfect = enabled;
-    this.engine?.setCurvePixelPerfect(enabled);
-    this.statusMessage = tr("status.curvePixelPerfect", { value: this.onOffLabel(enabled) });
-  }
 
   /** Test hook: set the brush stabilizer mode (none/rope/follow, defaults to none). */
   setStabilizerMode(mode: GnumarusStabilizerMode): void {
@@ -15637,185 +15491,29 @@ export class GnumarusShell extends LitElement {
     this.statusMessage = tr("status.blend", { value: this.blendLabel(mode) });
   }
 
-  /** Test hook: set the line width (floats 0.1..64, clamped). */
-  setLineWidth(size: number): void {
-    const clamped = clampBrushSizeFloat(size, this.maxBrushSize);
-    this.lineWidth = clamped;
-    if (this.lineWidthMin > clamped) {
-      this.lineWidthMin = clamped;
-      this.engine?.setLineWidthMin(clamped);
-    }
-    this.engine?.setLineWidth(clamped);
-    this.statusMessage = this.lineWidthStatus();
-  }
 
-  /** Test hook: set the minimum line width (floats 0.1..max, clamped). */
-  setLineWidthMin(size: number): void {
-    const clamped = Math.min(clampBrushSizeFloat(size, this.maxBrushSize), this.lineWidth);
-    this.lineWidthMin = clamped;
-    this.engine?.setLineWidthMin(clamped);
-    this.statusMessage = this.lineWidthStatus();
-  }
 
-  /** Test hook: set the line shape (square/circle, defaults to circle). */
-  setLineShape(shape: GnumarusBrushShape): void {
-    const parsed = parseBrushShape(shape);
-    this.lineShape = parsed;
-    this.engine?.setLineShape(parsed);
-    this.statusMessage = tr("status.lineShape", { value: this.shapeLabel(parsed) });
-  }
 
-  /** Test hook: enable or disable line anti-aliasing. */
-  setLineAntialias(enabled: boolean): void {
-    const next = enabled === true;
-    this.lineAntialias = next;
-    this.engine?.setLineAntialias(next);
-    this.statusMessage = tr("status.lineAntialias", { value: this.onOffLabel(next) });
-  }
 
-  private currentDialogLineWidth(scope = ""): number {
-    const input = this.shadowRoot?.getElementById(`lineWidth${scope}`) as HTMLInputElement | null;
-    const parsed = Number(input?.value ?? "1");
-    return clampBrushSizeFloat(Number.isFinite(parsed) ? parsed : 1, this.maxBrushSize);
-  }
 
-  private currentDialogLineShape(scope = ""): GnumarusBrushShape {
-    const select = this.shadowRoot?.getElementById(`lineShape${scope}`) as HTMLSelectElement | null;
-    return parseBrushShape(select?.value ?? "square");
-  }
 
-  private currentDialogLineAntialias(scope = ""): boolean {
-    const input = this.shadowRoot?.getElementById(`lineAntialias${scope}`) as HTMLInputElement | null;
-    return input?.checked === true;
-  }
 
-  private applyLineWidthFromDialog(scope = ""): void {
-    const size = this.currentDialogLineWidth(scope);
-    this.lineWidth = size;
-    if (this.lineWidthMin > size) {
-      this.lineWidthMin = size;
-      this.engine?.setLineWidthMin(size);
-    }
-    this.engine?.setLineWidth(size);
-    this.statusMessage = this.lineWidthStatus();
-  }
 
-  private currentDialogLineWidthMin(scope = ""): number {
-    const input = this.shadowRoot?.getElementById(`lineWidthMin${scope}`) as HTMLInputElement | null;
-    const parsed = Number(input?.value ?? "1");
-    return clampBrushSizeFloat(Number.isFinite(parsed) ? parsed : 1, this.maxBrushSize);
-  }
 
-  private applyLineWidthMinFromDialog(scope = ""): void {
-    const size = Math.min(this.currentDialogLineWidthMin(scope), this.lineWidth);
-    this.lineWidthMin = size;
-    this.engine?.setLineWidthMin(size);
-    this.statusMessage = this.lineWidthStatus();
-  }
 
-  private applyLineShapeFromDialog(scope = ""): void {
-    const shape = this.currentDialogLineShape(scope);
-    this.lineShape = shape;
-    this.engine?.setLineShape(shape);
-    this.statusMessage = tr("status.lineShape", { value: this.shapeLabel(shape) });
-  }
 
-  private applyLineAntialiasFromDialog(scope = ""): void {
-    const enabled = this.currentDialogLineAntialias(scope);
-    this.lineAntialias = enabled;
-    this.engine?.setLineAntialias(enabled);
-    this.statusMessage = tr("status.lineAntialias", { value: this.onOffLabel(enabled) });
-  }
 
-  /** Test hook: set the curve width (floats 0.1..64, clamped). */
-  setCurveWidth(size: number): void {
-    const clamped = clampBrushSizeFloat(size, this.maxBrushSize);
-    this.curveWidth = clamped;
-    if (this.curveWidthMin > clamped) {
-      this.curveWidthMin = clamped;
-      this.engine?.setCurveWidthMin(clamped);
-    }
-    this.engine?.setCurveWidth(clamped);
-    this.statusMessage = this.curveWidthStatus();
-  }
 
-  /** Test hook: set the minimum curve width (floats 0.1..max, clamped). */
-  setCurveWidthMin(size: number): void {
-    const clamped = Math.min(clampBrushSizeFloat(size, this.maxBrushSize), this.curveWidth);
-    this.curveWidthMin = clamped;
-    this.engine?.setCurveWidthMin(clamped);
-    this.statusMessage = this.curveWidthStatus();
-  }
 
-  /** Test hook: set the curve shape (square/circle, defaults to circle). */
-  setCurveShape(shape: GnumarusBrushShape): void {
-    const parsed = parseBrushShape(shape);
-    this.curveShape = parsed;
-    this.engine?.setCurveShape(parsed);
-    this.statusMessage = tr("status.curveShape", { value: this.shapeLabel(parsed) });
-  }
 
-  /** Test hook: enable or disable curve anti-aliasing. */
-  setCurveAntialias(enabled: boolean): void {
-    const next = enabled === true;
-    this.curveAntialias = next;
-    this.engine?.setCurveAntialias(next);
-    this.statusMessage = tr("status.curveAntialias", { value: this.onOffLabel(next) });
-  }
 
-  private currentDialogCurveWidth(scope = ""): number {
-    const input = this.shadowRoot?.getElementById(`curveWidth${scope}`) as HTMLInputElement | null;
-    const parsed = Number(input?.value ?? "1");
-    return clampBrushSizeFloat(Number.isFinite(parsed) ? parsed : 1, this.maxBrushSize);
-  }
 
-  private currentDialogCurveShape(scope = ""): GnumarusBrushShape {
-    const select = this.shadowRoot?.getElementById(`curveShape${scope}`) as HTMLSelectElement | null;
-    return parseBrushShape(select?.value ?? "square");
-  }
 
-  private currentDialogCurveAntialias(scope = ""): boolean {
-    const input = this.shadowRoot?.getElementById(`curveAntialias${scope}`) as HTMLInputElement | null;
-    return input?.checked === true;
-  }
 
-  private applyCurveWidthFromDialog(scope = ""): void {
-    const size = this.currentDialogCurveWidth(scope);
-    this.curveWidth = size;
-    if (this.curveWidthMin > size) {
-      this.curveWidthMin = size;
-      this.engine?.setCurveWidthMin(size);
-    }
-    this.engine?.setCurveWidth(size);
-    this.statusMessage = this.curveWidthStatus();
-  }
 
-  private currentDialogCurveWidthMin(scope = ""): number {
-    const input = this.shadowRoot?.getElementById(`curveWidthMin${scope}`) as HTMLInputElement | null;
-    const parsed = Number(input?.value ?? "1");
-    return clampBrushSizeFloat(Number.isFinite(parsed) ? parsed : 1, this.maxBrushSize);
-  }
 
-  private applyCurveWidthMinFromDialog(scope = ""): void {
-    const size = Math.min(this.currentDialogCurveWidthMin(scope), this.curveWidth);
-    this.curveWidthMin = size;
-    this.engine?.setCurveWidthMin(size);
-    this.statusMessage = this.curveWidthStatus();
-  }
 
-  private applyCurveShapeFromDialog(scope = ""): void {
-    const shape = this.currentDialogCurveShape(scope);
-    this.curveShape = shape;
-    this.engine?.setCurveShape(shape);
-    this.statusMessage = tr("status.curveShape", { value: this.shapeLabel(shape) });
-  }
 
-  private applyCurveAntialiasFromDialog(scope = ""): void {
-    const enabled = this.currentDialogCurveAntialias(scope);
-    this.curveAntialias = enabled;
-    this.engine?.setCurveAntialias(enabled);
-    this.statusMessage = tr("status.curveAntialias", { value: this.onOffLabel(enabled) });
-  }
 
   private currentDialogShapeWidth(scope = ""): number {
     const input = this.shadowRoot?.getElementById(`shapeWidth${scope}`) as HTMLInputElement | null;

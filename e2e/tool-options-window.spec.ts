@@ -29,14 +29,15 @@ test("tool options window mirrors the bar vertically and edits live", async ({ p
   await expect(page.locator("gnumarus-shell #brushSize")).toHaveValue("7.5");
   // Switching tools swaps the window content (run via action so the
   // floating window, which sits over the toolbar, never covers the click).
+  // Line and curve paint with the brush engine, so their window shows the
+  // same brush controls as the brush tool.
   await page.evaluate(() => {
     const root = window as unknown as { __gnumarus?: { shell?: { runAction(id: string): boolean } } };
     root.__gnumarus?.shell?.runAction("tool-line");
   });
-  await expect(win.locator("#lineWidthWindow")).toBeVisible();
-  await expect(win.locator("#brushSizeWindow")).toBeHidden();
-  await win.locator("#lineWidthWindow").fill("3");
-  await expect(page.locator("gnumarus-shell #lineWidth")).toHaveValue("3");
+  await expect(win.locator("#brushSizeWindow")).toBeVisible();
+  await win.locator("#brushSizeWindow").fill("3");
+  await expect(page.locator("gnumarus-shell #brushSize")).toHaveValue("3");
 });
 
 test("tool options window drags by its header and closes", async ({ page }) => {

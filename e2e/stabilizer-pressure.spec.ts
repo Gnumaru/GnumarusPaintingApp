@@ -265,7 +265,7 @@ test("shift-drag adjusts the brush brush size live without painting", async ({ p
   expect(await readPixel(page, 32, 32)).toBeNull();
 });
 
-test("shift-drag adjusts line and curve widths", async ({ page }) => {
+test("shift-drag with line and curve resizes the shared brush", async ({ page }) => {
   await page.goto("/");
   await page.waitForSelector("gnumarus-shell canvas");
   const canvas = page.locator("gnumarus-shell canvas");
@@ -275,6 +275,12 @@ test("shift-drag adjusts line and curve widths", async ({ page }) => {
   }
   const cx = box.x + box.width / 2;
   const cy = box.y + box.height / 2;
+  const sizeOf = (): Promise<number> =>
+    page.evaluate(() => {
+      const root = window as unknown as { __gnumarus?: { engine?: { getBrushSize(): number } } };
+      return root.__gnumarus?.engine?.getBrushSize() ?? 0;
+    });
+  await page.locator('gnumarus-shell [aria-label="Brush options"] select#brushPreset').selectOption("Pixel Hard");
   await selectTool(page, 'Line');
   await page.mouse.move(cx, cy);
   await page.keyboard.down("Shift");
@@ -282,12 +288,8 @@ test("shift-drag adjusts line and curve widths", async ({ page }) => {
   await page.mouse.move(cx + 60, cy, { steps: 3 });
   await page.mouse.up();
   await page.keyboard.up("Shift");
-  const lineWidth = await page.evaluate(() => {
-    const root = window as unknown as { __gnumarus?: { engine?: { getLineWidth(): number } } };
-    return root.__gnumarus?.engine?.getLineWidth() ?? 0;
-  });
-  expect(lineWidth).toBeCloseTo(1 + 60 / 20, 5);
-  await expect(page.locator("gnumarus-shell")).toContainText("Line width: 1 – 4");
+  expect(await sizeOf()).toBeCloseTo(1 + 60 / 20, 5);
+  await expect(page.locator("gnumarus-shell")).toContainText("Brush size: 1 – 4");
   await selectTool(page, 'Curve');
   await page.mouse.move(cx, cy);
   await page.keyboard.down("Shift");
@@ -295,11 +297,8 @@ test("shift-drag adjusts line and curve widths", async ({ page }) => {
   await page.mouse.move(cx - 40, cy, { steps: 2 });
   await page.mouse.up();
   await page.keyboard.up("Shift");
-  const curveWidth = await page.evaluate(() => {
-    const root = window as unknown as { __gnumarus?: { engine?: { getCurveWidth(): number } } };
-    return root.__gnumarus?.engine?.getCurveWidth() ?? 0;
-  });
-  expect(curveWidth).toBeCloseTo(Math.max(0.1, 1 - 40 / 20), 5);
+  // Started at 4 from the line drag, shrunk by 2.
+  expect(await sizeOf()).toBeCloseTo(Math.max(0.1, 4 - 40 / 20), 5);
 });
 
 test("brush pressure size scales the stroke", async ({ page }) => {
@@ -472,20 +471,24 @@ test("brush pixel perfect still paints crossings and revisits", async ({ page })
   expect(await readPixel(page, 3, 3)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
 });
 
-test("curve pixel perfect snaps width to 1 and keeps curves thin @recent", async ({ page }) => {
+test("curve pixel perfect snaps brush size to 1 and keeps curves thin @recent", async ({ page }) => {
   await page.goto("/");
   await page.waitForSelector("gnumarus-shell canvas");
   await loadTinyLayer(page, 16);
   await setBrushColor(page, "#ff0000");
   await selectTool(page, 'Curve');
-  const pixelPerfect = page.locator("gnumarus-shell input#curvePixelPerfect");
+  // Curves paint with the brush engine: the brush pixel-perfect control
+  // lives in the curve bar too.
+  await page.locator('gnumarus-shell [aria-label="Curve options"] select#brushPreset').selectOption("Pixel Hard");
+  await page.locator("gnumarus-shell input#brushSize").fill("2");
+  const pixelPerfect = page.locator('gnumarus-shell [aria-label="Curve options"] input#brushPixelPerfect');
   await expect(pixelPerfect).toBeEnabled();
-  await page.locator("gnumarus-shell input#curveWidth").fill("2");
+  await page.locator("gnumarus-shell input#brushSize").fill("2");
   await expect(pixelPerfect).toBeEnabled();
   await pixelPerfect.check();
-  await expect(page.locator("gnumarus-shell input#curveWidth")).toHaveValue("1");
-  await expect(page.locator("gnumarus-shell input#curveWidthMin")).toHaveValue("1");
-  await expect(page.locator("gnumarus-shell")).toContainText("Curve pixel perfect: on");
+  await expect(page.locator("gnumarus-shell input#brushSize")).toHaveValue("1");
+  await expect(page.locator("gnumarus-shell input#brushSizeMin")).toHaveValue("1");
+  await expect(page.locator("gnumarus-shell")).toContainText("Brush pixel perfect: on");
   const canvas = page.locator("gnumarus-shell canvas");
   const box = await canvas.boundingBox();
   if (box === null) {
