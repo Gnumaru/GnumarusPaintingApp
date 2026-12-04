@@ -15,6 +15,7 @@ import {
   type GnumarusAddedLayerSnapshot,
   type GnumarusFitRecord,
   type GnumarusFloatingPlacement,
+  type GnumarusFloatingSnapshot,
   type GnumarusHistoryEntry,
   type GnumarusHistoryNameLookup,
   type GnumarusHistoryLayer,
@@ -704,13 +705,21 @@ describe("GnumarusHistory", () => {
     expect(transforms.get("c1")).toEqual(after);
   });
 
-  it("skips a cell transform when the content is gone", async () => {
+  it("preserves a cell transform when the content is gone", async () => {
     const history = new GnumarusHistory();
     history.pushCellTransform("missing", IDENTITY_LAYER_TRANSFORM, { ...IDENTITY_LAYER_TRANSFORM, x: 1 });
     const none = undefined;
+    // No live target: the step moves to redo instead of vanishing.
     expect(
       await history.undo(() => null, async () => {}, none, none, none, none, none, none, none, none, none, none, none, none, none, none, () => false),
-    ).toBe(false);
+    ).toBe(true);
+    expect(history.undoDepth()).toBe(0);
+    expect(history.redoDepth()).toBe(1);
+    expect(
+      await history.redo(() => null, async () => {}, none, none, none, none, none, none, none, none, none, none, none, none, none, none, () => false),
+    ).toBe(true);
+    expect(history.undoDepth()).toBe(1);
+    expect(history.redoDepth()).toBe(0);
   });
 
   it("describes which cell transform aspects changed", () => {
@@ -813,6 +822,50 @@ describe("historyEntryLabelDetail", () => {
     });
   });
 
+  it("names selection cuts and transform commits instead of paint strokes", () => {
+    const lookup = testLookup({ textureLayers: { tex0: "L1" } });
+    expect(historyEntryLabelDetail({ ...stroke("tex0"), cutSelection: true }, lookup)).toEqual({
+      key: "history.cutSelectionTarget",
+      params: { name: "L1" },
+    });
+    expect(historyEntryLabelDetail({ ...stroke("gone"), cutSelection: true }, lookup)).toEqual({
+      key: "history.cutSelection",
+      params: {},
+    });
+    const snapshot = (name?: string): GnumarusFloatingSnapshot => ({
+      layerId: "layer0",
+      frame: 0,
+      textureId: "tex0",
+      cutDepth: 2,
+      ...(name === undefined ? {} : { layerName: name }),
+      placement: {
+        cx: 5, cy: 5, rotation: 0, flipX: false, flipY: false,
+        scaleX: 1, scaleY: 1, skewX: 0, skewY: 0, rotationX: 0, rotationY: 0,
+      },
+      initial: {
+        cx: 4, cy: 4, rotation: 0, flipX: false, flipY: false,
+        scaleX: 1, scaleY: 1, skewX: 0, skewY: 0, rotationX: 0, rotationY: 0,
+      },
+      width: 2,
+      height: 2,
+      buffer: new Uint8ClampedArray(16),
+      mask: new Uint8Array(4),
+    });
+    // In-place merge commits (stroke) prefer the snapshot name, then the lookup.
+    expect(historyEntryLabelDetail({ ...stroke("tex0"), floating: snapshot("L9") }, lookup)).toEqual({
+      key: "history.commitTransformTarget",
+      params: { name: "L9" },
+    });
+    expect(historyEntryLabelDetail({ ...stroke("tex0"), floating: snapshot() }, lookup)).toEqual({
+      key: "history.commitTransformTarget",
+      params: { name: "L1" },
+    });
+    expect(historyEntryLabelDetail({ ...stroke("gone"), floating: snapshot() }, lookup)).toEqual({
+      key: "history.commitTransform",
+      params: {},
+    });
+  });
+
   it("names both merge sides and falls back when the lower texture is gone", () => {
     const lookup = testLookup({ textureLayers: { tex0: "L1" }, layers: { layer0: "L1-legacy" } });
     expect(historyEntryLabelDetail(merge("tex0", "L2"), lookup)).toEqual({
@@ -838,6 +891,27 @@ describe("historyEntryLabelDetail", () => {
     expect(
       historyEntryLabelDetail({ type: "fit", fit: { textureId: "missing", beforeWidth: 4, beforeHeight: 4, beforeBuffer: new Uint8ClampedArray(64), afterWidth: 8, afterHeight: 8, afterBuffer: new Uint8ClampedArray(256), transforms: [] } }, lookup),
     ).toEqual({ key: "history.fit", params: {} });
+    // Grow-merge commits name the snapshot layer, then the live layer.
+    const placement = {
+      cx: 5, cy: 5, rotation: 0, flipX: false, flipY: false,
+      scaleX: 1, scaleY: 1, skewX: 0, skewY: 0, rotationX: 0, rotationY: 0,
+    };
+    const snapshot = {
+      layerId: "layer0", frame: 0, textureId: "tex0", cutDepth: 2, layerName: "L9",
+      placement, initial: placement, width: 2, height: 2,
+      buffer: new Uint8ClampedArray(16), mask: new Uint8Array(4),
+    };
+    const fitOf = (textureId: string): GnumarusFitRecord => ({
+      textureId, beforeWidth: 4, beforeHeight: 4, beforeBuffer: new Uint8ClampedArray(64),
+      afterWidth: 8, afterHeight: 8, afterBuffer: new Uint8ClampedArray(256), transforms: [],
+    });
+    expect(historyEntryLabelDetail({ type: "fit", fit: fitOf("tex0"), floating: snapshot }, lookup)).toEqual({
+      key: "history.commitTransformTarget",
+      params: { name: "L9" },
+    });
+    expect(
+      historyEntryLabelDetail({ type: "fit", fit: fitOf("other"), floating: { ...snapshot, layerName: undefined } }, lookup),
+    ).toEqual({ key: "history.commitTransform", params: {} });
   });
 
   it("lists batch layers when fully resolved, else falls back to the count", () => {
@@ -1018,7 +1092,7 @@ describe("GnumarusFloatingTransform", () => {
     expect(history.undoDepth()).toBe(2);
   });
 
-  it("undoes and redoes a floating transform, skipping a missing floating", async () => {
+  it("preserves a floating transform when the floating selection is gone", async () => {
     const history = new GnumarusHistory();
     const p0 = placement0();
     const moved = { ...p0, cx: 4, cy: 2 };
@@ -1041,11 +1115,69 @@ describe("GnumarusFloatingTransform", () => {
       await history.redo(() => null, async () => {}, none, none, none, none, none, none, none, none, none, none, none, none, none, none, none, apply),
     ).toBe(true);
     expect(current).toEqual(moved);
+    // No live floating selection: the step moves stacks instead of vanishing.
+    const gone = new GnumarusHistory();
+    gone.pushFloatingTransform("layer0", 0, p0, moved);
+    expect(gone.undoDepth()).toBe(1);
     current = null;
-    history.pushFloatingTransform("layer0", 0, p0, moved);
     expect(
-      await history.undo(() => null, async () => {}, none, none, none, none, none, none, none, none, none, none, none, none, none, none, none, apply),
-    ).toBe(false);
+      await gone.undo(() => null, async () => {}, none, none, none, none, none, none, none, none, none, none, none, none, none, none, none, apply),
+    ).toBe(true);
+    expect(gone.undoDepth()).toBe(0);
+    expect(gone.redoDepth()).toBe(1);
+    expect(current).toBeNull();
+    // Revived floating selection: redo applies the preserved step again.
+    current = { ...p0 };
+    expect(
+      await gone.redo(() => null, async () => {}, none, none, none, none, none, none, none, none, none, none, none, none, none, none, none, apply),
+    ).toBe(true);
+    expect(current).toEqual(moved);
+    expect(gone.undoDepth()).toBe(1);
+    expect(gone.redoDepth()).toBe(0);
+  });
+
+  it("undoes a commit stroke by restoring pixels and resurrecting the floating", async () => {
+    const history = new GnumarusHistory();
+    const width = 4;
+    const before = new Uint8ClampedArray([1, 0, 0, 255, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+    const after = new Uint8ClampedArray([1, 0, 0, 255, 9, 9, 9, 255, 0, 0, 0, 0, 0, 0, 0, 0]);
+    const layer = { buffer: before.slice(), width };
+    const find = (): { buffer: Uint8ClampedArray; width: number } => layer;
+    const snapshot = {
+      layerId: "layer0",
+      frame: 0,
+      textureId: "tex0",
+      cutDepth: 1,
+      layerName: "L1",
+      placement: { ...placement0(), cx: 3, cy: 3 },
+      initial: placement0(),
+      width: 1,
+      height: 1,
+      buffer: new Uint8ClampedArray([7, 7, 7, 255]),
+      mask: new Uint8Array([255]),
+    };
+    history.push({ type: "stroke", layerId: "tex0", diff: { x: 0, y: 0, w: width, h: 1, before: before.slice(), after: after.slice() }, floating: { ...snapshot, buffer: snapshot.buffer.slice(), mask: snapshot.mask.slice() } });
+    layer.buffer = after.slice();
+    let restored: GnumarusFloatingSnapshot | null = null;
+    let cleared = 0;
+    const none = undefined;
+    expect(
+      await history.undo(find, async () => {}, none, none, none, none, none, none, none, none, none, none, none, none, none, none, none, none, (s) => {
+        restored = s;
+        return true;
+      }),
+    ).toBe(true);
+    expect(layer.buffer).toEqual(before);
+    expect(restored).not.toBeNull();
+    expect(
+      await history.redo(find, async () => {}, none, none, none, none, none, none, none, none, none, none, none, none, none, none, none, none, (s) => {
+        cleared += 1;
+        expect(s.layerId).toBe("layer0");
+        return true;
+      }),
+    ).toBe(true);
+    expect(layer.buffer).toEqual(after);
+    expect(cleared).toBe(1);
   });
 
   it("names floating-transform targets with kinds", () => {

@@ -292,6 +292,30 @@ export interface GnumarusFloatingTransformRecord {
   after: GnumarusFloatingPlacement;
 }
 
+/**
+ * Floating pixel state saved on a commit entry (grow-fit or in-place
+ * stroke) so undoing the commit resurrects the selection instead of
+ * leaving the cut hole behind. Buffers are owned copies; the live
+ * floating selection gets its own copies on restore.
+ */
+export interface GnumarusFloatingSnapshot {
+  layerId: string;
+  frame: number;
+  textureId: string;
+  /** Undo depth of the cut entry (floating deactivates below it). */
+  cutDepth: number;
+  /** Home layer name at commit time (labels survive renames/deletes). */
+  layerName?: string;
+  /** Placement at commit time (pre-grow coordinates). */
+  placement: GnumarusFloatingPlacement;
+  /** As-cut placement (reset target after resurrection). */
+  initial: GnumarusFloatingPlacement;
+  width: number;
+  height: number;
+  buffer: Uint8ClampedArray;
+  mask: Uint8Array;
+}
+
 /** Exact equality for cell transforms (all fields compared verbatim). */
 export function cellTransformsEqual(a: GnumarusLayerTransform, b: GnumarusLayerTransform): boolean {
   return (
@@ -476,6 +500,19 @@ export function historyEntryLabelDetail(
     case "stroke": {
       const stored = typeof entry.layerName === "string" && entry.layerName.length > 0 ? entry.layerName : null;
       const name = stored ?? lookup.layerNameForTexture(entry.layerId);
+      if (entry.floating !== undefined) {
+        const commitName = (typeof entry.floating.layerName === "string" && entry.floating.layerName.length > 0
+          ? entry.floating.layerName
+          : null) ?? name;
+        return commitName === null
+          ? { key: "history.commitTransform", params: {} }
+          : { key: "history.commitTransformTarget", params: { name: commitName } };
+      }
+      if (entry.cutSelection === true) {
+        return name === null
+          ? { key: "history.cutSelection", params: {} }
+          : { key: "history.cutSelectionTarget", params: { name } };
+      }
       return name === null
         ? { key: "history.stroke", params: {} }
         : { key: "history.strokeTarget", params: { name } };
@@ -494,6 +531,15 @@ export function historyEntryLabelDetail(
         : { key: "history.resizeTarget", params: { name } };
     }
     case "fit": {
+      if (entry.floating !== undefined) {
+        const stored = typeof entry.floating.layerName === "string" && entry.floating.layerName.length > 0
+          ? entry.floating.layerName
+          : null;
+        const name = stored ?? lookup.layerNameForTexture(entry.fit.textureId);
+        return name === null
+          ? { key: "history.commitTransform", params: {} }
+          : { key: "history.commitTransformTarget", params: { name } };
+      }
       const name = lookup.layerNameForTexture(entry.fit.textureId);
       return name === null
         ? { key: "history.fit", params: {} }
@@ -622,10 +668,19 @@ export function historyEntryLabelDetail(
 }
 
 export type GnumarusHistoryEntry =
-  | { type: "stroke"; layerId: string; layerName?: string; diff: GnumarusImageDiff }
+  | {
+      type: "stroke";
+      layerId: string;
+      layerName?: string;
+      /** Selection cut (hole punch), not a paint stroke. */
+      cutSelection?: true;
+      /** Commit snapshot (in-place merge): undo resurrects the floating selection. */
+      floating?: GnumarusFloatingSnapshot;
+      diff: GnumarusImageDiff;
+    }
   | { type: "merge"; merge: GnumarusMergeRecord }
   | { type: "resize"; resize: GnumarusResizeRecord }
-  | { type: "fit"; fit: GnumarusFitRecord }
+  | { type: "fit"; fit: GnumarusFitRecord; floating?: GnumarusFloatingSnapshot }
   | { type: "fitBatch"; fits: GnumarusFitRecord[] }
   | { type: "reloadBatch"; reloads: GnumarusReloadRecord[] }
   | { type: "text"; text: GnumarusTextRecord }
@@ -660,6 +715,23 @@ export class GnumarusHistory {
       this.undoStack.shift();
       evicted += 1;
     }
+    if (evicted > 0) {
+      // Keep commit snapshots coherent with the trimmed stacks (mirrors
+      // the live floating cutDepth shift the engine applies on eviction).
+      const shift = (candidate: GnumarusHistoryEntry): void => {
+        if (candidate.type === "stroke" && candidate.floating !== undefined) {
+          candidate.floating.cutDepth = Math.max(0, candidate.floating.cutDepth - evicted);
+        } else if (candidate.type === "fit" && candidate.floating !== undefined) {
+          candidate.floating.cutDepth = Math.max(0, candidate.floating.cutDepth - evicted);
+        }
+      };
+      for (const candidate of this.undoStack) {
+        shift(candidate);
+      }
+      for (const candidate of this.redoStack) {
+        shift(candidate);
+      }
+    }
     this.redoStack.length = 0;
     return evicted;
   }
@@ -670,6 +742,20 @@ export class GnumarusHistory {
     this.redoStack.length = 0;
     const undoKept = undo.slice(Math.max(0, undo.length - this.maxEntries));
     const redoKept = redo.slice(Math.max(0, redo.length - this.maxEntries));
+    const shiftKept = (kept: GnumarusHistoryEntry[], removed: number): void => {
+      if (removed <= 0) {
+        return;
+      }
+      for (const candidate of kept) {
+        if (candidate.type === "stroke" && candidate.floating !== undefined) {
+          candidate.floating.cutDepth = Math.max(0, candidate.floating.cutDepth - removed);
+        } else if (candidate.type === "fit" && candidate.floating !== undefined) {
+          candidate.floating.cutDepth = Math.max(0, candidate.floating.cutDepth - removed);
+        }
+      }
+    };
+    shiftKept(undoKept, undo.length - undoKept.length);
+    shiftKept(redoKept, redo.length - redoKept.length);
     this.undoStack.push(...undoKept);
     this.redoStack.push(...redoKept);
   }
@@ -770,14 +856,16 @@ export class GnumarusHistory {
     ensureLoaded?: (entry: GnumarusHistoryEntry) => Promise<boolean>,
     applyCellTransform?: (contentId: string, transform: GnumarusLayerTransform) => boolean,
     applyFloatingTransform?: (layerId: string, frame: number, transform: GnumarusFloatingPlacement) => boolean,
+    restoreFloating?: (snapshot: GnumarusFloatingSnapshot) => boolean,
   ): Promise<boolean> {
+    let preserved = false;
     for (;;) {
       const entry = this.undoStack.pop();
       if (entry !== undefined && ensureLoaded !== undefined && !(await ensureLoaded(entry))) {
         continue;
       }
       if (entry === undefined) {
-        return false;
+        return preserved;
       }
       if (entry.type === "stroke") {
         const layer = findLayer(entry.layerId);
@@ -785,6 +873,9 @@ export class GnumarusHistory {
           continue;
         }
         applyImageDiff(layer.buffer, layer.width, entry.diff, "before");
+        if (entry.floating !== undefined && restoreFloating !== undefined) {
+          restoreFloating(entry.floating);
+        }
         this.redoStack.push(entry);
         return true;
       }
@@ -817,6 +908,9 @@ export class GnumarusHistory {
         );
         if (!ok) {
           continue;
+        }
+        if (entry.floating !== undefined && restoreFloating !== undefined) {
+          restoreFloating(entry.floating);
         }
         this.redoStack.push(entry);
         return true;
@@ -936,17 +1030,29 @@ export class GnumarusHistory {
         return true;
       }
       if (entry.type === "cell-transform") {
-        if (applyCellTransform === undefined || !applyCellTransform(entry.transform.contentId, { ...entry.transform.before })) {
+        if (applyCellTransform === undefined) {
+          continue;
+        }
+        if (!applyCellTransform(entry.transform.contentId, { ...entry.transform.before })) {
+          // No matching live target (undone past its lifetime): keep the
+          // step so time travel never silently deletes it.
+          this.redoStack.push(entry);
+          preserved = true;
           continue;
         }
         this.redoStack.push(entry);
         return true;
       }
       if (entry.type === "floating-transform") {
+        if (applyFloatingTransform === undefined) {
+          continue;
+        }
         if (
-          applyFloatingTransform === undefined ||
           !applyFloatingTransform(entry.transform.layerId, entry.transform.frame, { ...entry.transform.before })
         ) {
+          // No matching active floating selection: preserve the step.
+          this.redoStack.push(entry);
+          preserved = true;
           continue;
         }
         this.redoStack.push(entry);
@@ -1021,14 +1127,16 @@ export class GnumarusHistory {
     ensureLoaded?: (entry: GnumarusHistoryEntry) => Promise<boolean>,
     applyCellTransform?: (contentId: string, transform: GnumarusLayerTransform) => boolean,
     applyFloatingTransform?: (layerId: string, frame: number, transform: GnumarusFloatingPlacement) => boolean,
+    clearFloating?: (snapshot: GnumarusFloatingSnapshot) => boolean,
   ): Promise<boolean> {
+    let preserved = false;
     for (;;) {
       const entry = this.redoStack.pop();
       if (entry !== undefined && ensureLoaded !== undefined && !(await ensureLoaded(entry))) {
         continue;
       }
       if (entry === undefined) {
-        return false;
+        return preserved;
       }
       if (entry.type === "stroke") {
         const layer = findLayer(entry.layerId);
@@ -1036,6 +1144,9 @@ export class GnumarusHistory {
           continue;
         }
         applyImageDiff(layer.buffer, layer.width, entry.diff, "after");
+        if (entry.floating !== undefined && clearFloating !== undefined) {
+          clearFloating(entry.floating);
+        }
         this.undoStack.push(entry);
         return true;
       }
@@ -1068,6 +1179,9 @@ export class GnumarusHistory {
         );
         if (!ok) {
           continue;
+        }
+        if (entry.floating !== undefined && clearFloating !== undefined) {
+          clearFloating(entry.floating);
         }
         this.undoStack.push(entry);
         return true;
@@ -1179,17 +1293,28 @@ export class GnumarusHistory {
         return true;
       }
       if (entry.type === "cell-transform") {
-        if (applyCellTransform === undefined || !applyCellTransform(entry.transform.contentId, { ...entry.transform.after })) {
+        if (applyCellTransform === undefined) {
+          continue;
+        }
+        if (!applyCellTransform(entry.transform.contentId, { ...entry.transform.after })) {
+          // No matching live target: keep the step so it never vanishes.
+          this.undoStack.push(entry);
+          preserved = true;
           continue;
         }
         this.undoStack.push(entry);
         return true;
       }
       if (entry.type === "floating-transform") {
+        if (applyFloatingTransform === undefined) {
+          continue;
+        }
         if (
-          applyFloatingTransform === undefined ||
           !applyFloatingTransform(entry.transform.layerId, entry.transform.frame, { ...entry.transform.after })
         ) {
+          // No matching active floating selection: preserve the step.
+          this.undoStack.push(entry);
+          preserved = true;
           continue;
         }
         this.undoStack.push(entry);

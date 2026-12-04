@@ -15,6 +15,7 @@ import type {
   GnumarusAssistantRecord,
   GnumarusCellTransformRecord,
   GnumarusFitRecord,
+  GnumarusFloatingSnapshot,
   GnumarusFloatingTransformRecord,
   GnumarusHistoryEntry,
   GnumarusImageDiff,
@@ -65,6 +66,21 @@ export interface GnumarusHistoryFitMeta {
   transforms: GnumarusFitRecord["transforms"];
 }
 
+/** Persisted floating commit snapshot (pixel + mask sidecars, placement inline). */
+export interface GnumarusHistoryFloatingMeta {
+  layerId: string;
+  frame: number;
+  textureId: string;
+  cutDepth: number;
+  layerName?: string;
+  placement: GnumarusFloatingTransformRecord["before"];
+  initial: GnumarusFloatingTransformRecord["before"];
+  width: number;
+  height: number;
+  pixels: GnumarusHistoryBufferRef;
+  mask: GnumarusHistoryBufferRef;
+}
+
 export interface GnumarusHistoryReloadMeta {
   textureId: string;
   width: number;
@@ -102,10 +118,10 @@ export interface GnumarusHistoryMergeMeta {
 }
 
 export type GnumarusHistoryEntryMeta =
-  | { type: "stroke"; layerId: string; layerName?: string; diff: GnumarusHistoryDiffMeta }
+  | { type: "stroke"; layerId: string; layerName?: string; cutSelection?: true; diff: GnumarusHistoryDiffMeta; floating?: GnumarusHistoryFloatingMeta }
   | { type: "merge"; merge: GnumarusHistoryMergeMeta }
   | { type: "resize"; resize: GnumarusHistoryResizeMeta }
-  | { type: "fit"; fit: GnumarusHistoryFitMeta }
+  | { type: "fit"; fit: GnumarusHistoryFitMeta; floating?: GnumarusHistoryFloatingMeta }
   | { type: "fitBatch"; fits: GnumarusHistoryFitMeta[] }
   | { type: "reloadBatch"; reloads: GnumarusHistoryReloadMeta[] }
   | { type: "text"; text: GnumarusTextRecord }
@@ -169,6 +185,47 @@ async function serializeDiff(
   };
 }
 
+/** Expand a 0..255 selection mask to RGBA grayscale (JXL has no gray-alpha path). */
+function maskToRgba(mask: Uint8Array): Uint8ClampedArray {
+  const out = new Uint8ClampedArray(mask.length * 4);
+  for (let index = 0; index < mask.length; index += 1) {
+    const value = mask[index] ?? 0;
+    out[index * 4] = value;
+    out[index * 4 + 1] = value;
+    out[index * 4 + 2] = value;
+    out[index * 4 + 3] = 255;
+  }
+  return out;
+}
+
+async function serializeFloating(
+  snapshot: GnumarusFloatingSnapshot,
+  files: Map<string, Uint8Array>,
+  makePath: (slot: string) => string,
+  encode: GnumarusHistoryPixelEncoder,
+): Promise<GnumarusHistoryFloatingMeta> {
+  const pixelsPath = makePath("floating-pixels");
+  const maskPath = makePath("floating-mask");
+  files.set(pixelsPath, await encode(snapshot.buffer, snapshot.width, snapshot.height));
+  files.set(maskPath, await encode(maskToRgba(snapshot.mask), snapshot.width, snapshot.height));
+  const out: GnumarusHistoryFloatingMeta = {
+    layerId: snapshot.layerId,
+    frame: snapshot.frame,
+    textureId: snapshot.textureId,
+    cutDepth: snapshot.cutDepth,
+    placement: { ...snapshot.placement },
+    initial: { ...snapshot.initial },
+    width: snapshot.width,
+    height: snapshot.height,
+    pixels: bufferRef(pixelsPath, snapshot.width, snapshot.height),
+    mask: bufferRef(maskPath, snapshot.width, snapshot.height),
+  };
+  if (typeof snapshot.layerName === "string" && snapshot.layerName.length > 0) {
+    out.layerName = snapshot.layerName;
+  }
+  return out;
+}
+
 /** Raw pixel bytes carried by one entry (used for the MiB cap). */
 export function historyEntryTextureBytes(entry: GnumarusHistoryEntry): number {
   let total = 0;
@@ -181,6 +238,9 @@ export function historyEntryTextureBytes(entry: GnumarusHistoryEntry): number {
   switch (entry.type) {
     case "stroke":
       diffBytes(entry.diff);
+      if (entry.floating !== undefined) {
+        total += entry.floating.buffer.byteLength + entry.floating.mask.byteLength;
+      }
       break;
     case "merge":
       if (entry.merge.lowerDiff !== null) {
@@ -193,6 +253,9 @@ export function historyEntryTextureBytes(entry: GnumarusHistoryEntry): number {
       break;
     case "fit":
       rectBytes(entry.fit.beforeWidth, entry.fit.beforeHeight, entry.fit.afterWidth, entry.fit.afterHeight);
+      if (entry.floating !== undefined) {
+        total += entry.floating.buffer.byteLength + entry.floating.mask.byteLength;
+      }
       break;
     case "fitBatch":
       for (const fit of entry.fits) {
@@ -232,10 +295,17 @@ export async function serializeHistoryEntry(
   switch (entry.type) {
     case "stroke": {
       const diff = await serializeDiff(entry.diff, files, makePath, encode);
+      const out: Extract<GnumarusHistoryEntryMeta, { type: "stroke" }> = { type: "stroke", layerId: entry.layerId, diff };
       if (typeof entry.layerName === "string" && entry.layerName.length > 0) {
-        return { type: "stroke", layerId: entry.layerId, layerName: entry.layerName, diff };
+        out.layerName = entry.layerName;
       }
-      return { type: "stroke", layerId: entry.layerId, diff };
+      if (entry.cutSelection === true) {
+        out.cutSelection = true;
+      }
+      if (entry.floating !== undefined) {
+        out.floating = await serializeFloating(entry.floating, files, makePath, encode);
+      }
+      return out;
     }
     case "merge": {
       const lowerDiff =
@@ -302,7 +372,7 @@ export async function serializeHistoryEntry(
       const afterPath = makePath("after");
       files.set(beforePath, await encode(f.beforeBuffer, f.beforeWidth, f.beforeHeight));
       files.set(afterPath, await encode(f.afterBuffer, f.afterWidth, f.afterHeight));
-      return {
+      const out: Extract<GnumarusHistoryEntryMeta, { type: "fit" }> = {
         type: "fit",
         fit: {
           textureId: f.textureId,
@@ -315,6 +385,10 @@ export async function serializeHistoryEntry(
           transforms: f.transforms.map((t) => ({ contentId: t.contentId, before: { ...t.before }, after: { ...t.after } })),
         },
       };
+      if (entry.floating !== undefined) {
+        out.floating = await serializeFloating(entry.floating, files, makePath, encode);
+      }
+      return out;
     }
     case "fitBatch": {
       const fits: GnumarusHistoryFitMeta[] = [];
@@ -603,6 +677,49 @@ const KNOWN_ENTRY_TYPES = new Set([
   "floating-transform",
 ]);
 
+function isFloatingSnapshotMeta(value: unknown): value is GnumarusHistoryFloatingMeta {
+  if (!isRecord(value)) {
+    return false;
+  }
+  if (typeof value["layerId"] !== "string" || (value["layerId"] as string).length === 0) {
+    return false;
+  }
+  if (!Number.isInteger(value["frame"]) || (value["frame"] as number) < 0) {
+    return false;
+  }
+  if (typeof value["textureId"] !== "string" || (value["textureId"] as string).length === 0) {
+    return false;
+  }
+  if (!Number.isInteger(value["cutDepth"]) || (value["cutDepth"] as number) < 0) {
+    return false;
+  }
+  if (value["layerName"] !== undefined && typeof value["layerName"] !== "string") {
+    return false;
+  }
+  if (!Number.isInteger(value["width"]) || (value["width"] as number) < 1) {
+    return false;
+  }
+  if (!Number.isInteger(value["height"]) || (value["height"] as number) < 1) {
+    return false;
+  }
+  const width = value["width"] as number;
+  const height = value["height"] as number;
+  const pixels = value["pixels"];
+  const mask = value["mask"];
+  if (!isBufferRef(pixels) || !isBufferRef(mask)) {
+    return false;
+  }
+  if (
+    pixels.width !== width ||
+    pixels.height !== height ||
+    mask.width !== width ||
+    mask.height !== height
+  ) {
+    return false;
+  }
+  return isFloatingPlacement(value["placement"]) && isFloatingPlacement(value["initial"]);
+}
+
 function isEntryMeta(value: unknown): value is GnumarusHistoryEntryMeta {
   if (!isRecord(value) || typeof value["type"] !== "string" || !KNOWN_ENTRY_TYPES.has(value["type"])) {
     return false;
@@ -610,18 +727,24 @@ function isEntryMeta(value: unknown): value is GnumarusHistoryEntryMeta {
   switch (value["type"]) {
     case "stroke": {
       const layerName = value["layerName"];
+      const cutSelection = value["cutSelection"];
+      const floating = value["floating"];
       return (
         typeof value["layerId"] === "string" &&
         isDiffMeta(value["diff"]) &&
-        (layerName === undefined || typeof layerName === "string")
+        (layerName === undefined || typeof layerName === "string") &&
+        (cutSelection === undefined || cutSelection === true) &&
+        (floating === undefined || isFloatingSnapshotMeta(floating))
       );
     }
     case "merge":
       return isMergeMeta(value["merge"]);
     case "resize":
       return isResizeMeta(value["resize"]);
-    case "fit":
-      return isFitMeta(value["fit"]);
+    case "fit": {
+      const floating = value["floating"];
+      return isFitMeta(value["fit"]) && (floating === undefined || isFloatingSnapshotMeta(floating));
+    }
     case "fitBatch":
       return Array.isArray(value["fits"]) && (value["fits"] as unknown[]).every(isFitMeta);
     case "reloadBatch":
@@ -814,13 +937,49 @@ export function materializeHistoryEntry(
     });
     return out;
   };
+  const takeFloating = (metaFloating: GnumarusHistoryFloatingMeta): GnumarusFloatingSnapshot => {
+    const out: GnumarusFloatingSnapshot = {
+      layerId: metaFloating.layerId,
+      frame: metaFloating.frame,
+      textureId: metaFloating.textureId,
+      cutDepth: metaFloating.cutDepth,
+      ...(typeof metaFloating.layerName === "string" && metaFloating.layerName.length > 0
+        ? { layerName: metaFloating.layerName }
+        : {}),
+      placement: { ...metaFloating.placement },
+      initial: { ...metaFloating.initial },
+      width: metaFloating.width,
+      height: metaFloating.height,
+      buffer: emptyBuffer(),
+      mask: new Uint8Array(0),
+    };
+    takePixels(metaFloating.pixels, (pixels) => {
+      out.buffer = pixels;
+    });
+    takePixels(metaFloating.mask, (pixels) => {
+      // Masks travel as grayscale RGBA (see serializeFloating): keep the red channel.
+      const mask = new Uint8Array(metaFloating.width * metaFloating.height);
+      for (let index = 0; index < mask.length; index += 1) {
+        mask[index] = pixels[index * 4] ?? 0;
+      }
+      out.mask = mask;
+    });
+    return out;
+  };
   switch (meta.type) {
     case "stroke": {
       const diff = takeDiff(meta.diff);
+      const entry: Extract<GnumarusHistoryEntry, { type: "stroke" }> = { type: "stroke", layerId: meta.layerId, diff };
       if (typeof meta.layerName === "string" && meta.layerName.length > 0) {
-        return { entry: { type: "stroke", layerId: meta.layerId, layerName: meta.layerName, diff }, loads };
+        entry.layerName = meta.layerName;
       }
-      return { entry: { type: "stroke", layerId: meta.layerId, diff }, loads };
+      if (meta.cutSelection === true) {
+        entry.cutSelection = true;
+      }
+      if (meta.floating !== undefined) {
+        entry.floating = takeFloating(meta.floating);
+      }
+      return { entry, loads };
     }
     case "merge": {
       const diff = meta.merge.lowerDiff === null ? null : takeDiff(meta.merge.lowerDiff);
@@ -874,8 +1033,14 @@ export function materializeHistoryEntry(
     }
     case "resize":
       return { entry: { type: "resize", resize: takeResize(meta.resize) }, loads };
-    case "fit":
-      return { entry: { type: "fit", fit: takeFit(meta.fit) }, loads };
+    case "fit": {
+      const fit = takeFit(meta.fit);
+      const entry: Extract<GnumarusHistoryEntry, { type: "fit" }> = { type: "fit", fit };
+      if (meta.floating !== undefined) {
+        entry.floating = takeFloating(meta.floating);
+      }
+      return { entry, loads };
+    }
     case "fitBatch":
       return {
         entry: { type: "fitBatch", fits: meta.fits.map((fit) => takeFit(fit)) },

@@ -9,6 +9,7 @@ import {
   readPixel,
   selectTool,
   setBrushColor,
+  stubProjectDirectory,
 } from "./e2e-helpers";
 
 async function historyRows(page: import("@playwright/test").Page): Promise<string[]> {
@@ -141,5 +142,125 @@ test("committing after a transform keeps the merge undoable @recent", async ({ p
   await undo(page);
   expect(await readPixel(page, 40, 32)).toEqual({ r: 0, g: 0, b: 0, a: 0 });
   await redo(page);
+  expect(await readPixel(page, 40, 32)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
+});
+
+test("cut and commit rows are named, commit undo resurrects the floating @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await makeFloating(page);
+  await selectTool(page, "Destructive selection transform");
+  const grab = await layerScreenTarget(page, 31, 31);
+  const drop = await layerScreenTarget(page, 39, 31);
+  await page.mouse.move(grab.x, grab.y);
+  await page.mouse.down();
+  await page.mouse.move(drop.x, drop.y, { steps: 4 });
+  await page.mouse.up();
+  const moved = await getFloatingTransform(page);
+  expect(moved).not.toBeNull();
+  const window = await openHistory(page);
+  await expect(window).toContainText("Cut selection (L1)");
+  await expect(window).toContainText("Transform selection (L1: move)");
+  await page.getByRole("button", { name: "Commit selection" }).click();
+  await expect(page.locator("gnumarus-shell")).toContainText("Floating selection merged");
+  await expect(window).toContainText("Commit transform (L1)");
+  expect(await getFloatingTransform(page)).toBeNull();
+  // Undoing the commit brings the floating selection back instead of a hole.
+  await undo(page);
+  const resurrected = await getFloatingTransform(page);
+  expect(resurrected).not.toBeNull();
+  expect(resurrected?.cx ?? 0).toBeCloseTo(moved?.cx ?? 0, 6);
+  expect(await readPixel(page, 40, 32)).toEqual({ r: 0, g: 0, b: 0, a: 0 });
+  await redo(page);
+  expect(await getFloatingTransform(page)).toBeNull();
+  expect(await readPixel(page, 40, 32)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
+});
+
+test("time travel across transform steps keeps every step and the floating @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await makeFloating(page);
+  await selectTool(page, "Destructive selection transform");
+  const before = await getFloatingTransform(page);
+  const grab = await layerScreenTarget(page, 31, 31);
+  const drop = await layerScreenTarget(page, 39, 31);
+  await page.mouse.move(grab.x, grab.y);
+  await page.mouse.down();
+  await page.mouse.move(drop.x, drop.y, { steps: 4 });
+  await page.mouse.up();
+  const moved = await getFloatingTransform(page);
+  expect(moved).not.toBeNull();
+  await page.getByRole("button", { name: "Commit selection" }).click();
+  await expect(page.locator("gnumarus-shell")).toContainText("Floating selection merged");
+  const window = await openHistory(page);
+  await expect(window).toContainText("Commit transform (L1)");
+  // Back to the transform step: the floating is back, nothing vanished.
+  await window.getByRole("button", { name: "Transform selection (L1: move)", exact: true }).click();
+  expect(await getFloatingTransform(page)).not.toBeNull();
+  let rows = await historyRows(page);
+  expect(rows).toContain("Cut selection (L1)");
+  expect(rows).toContain("Transform selection (L1: move)");
+  expect(rows).toContain("Commit transform (L1)");
+  // Back to the cut step: the floating sits at its original placement.
+  await window.getByRole("button", { name: "Cut selection (L1)", exact: true }).click();
+  const atCut = await getFloatingTransform(page);
+  expect(atCut).not.toBeNull();
+  expect(atCut?.cx ?? 0).toBeCloseTo(before?.cx ?? 0, 6);
+  rows = await historyRows(page);
+  expect(rows).toContain("Transform selection (L1: move)");
+  expect(rows).toContain("Commit transform (L1)");
+  // Forward again: the merge replays and the floating is gone.
+  await window.getByRole("button", { name: "Commit transform (L1)", exact: true }).click();
+  expect(await getFloatingTransform(page)).toBeNull();
+  expect(await readPixel(page, 40, 32)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
+});
+
+test("commit snapshot survives save and reopen with lazy loads @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await makeFloating(page);
+  await page.evaluate(() => {
+    const root = window as unknown as {
+      __gnumarus?: {
+        shell?: {
+          setSaveHistoryWithProject(enabled: boolean): void;
+          setMaxHistorySteps(steps: number): void;
+          setMaxHistoryTextureMB(mb: number): void;
+        };
+      };
+    };
+    root.__gnumarus?.shell?.setSaveHistoryWithProject(true);
+    root.__gnumarus?.shell?.setMaxHistorySteps(200);
+    root.__gnumarus?.shell?.setMaxHistoryTextureMB(10);
+  });
+  await selectTool(page, "Destructive selection transform");
+  const grab = await layerScreenTarget(page, 31, 31);
+  const drop = await layerScreenTarget(page, 39, 31);
+  await page.mouse.move(grab.x, grab.y);
+  await page.mouse.down();
+  await page.mouse.move(drop.x, drop.y, { steps: 4 });
+  await page.mouse.up();
+  await page.getByRole("button", { name: "Commit selection" }).click();
+  await expect(page.locator("gnumarus-shell")).toContainText("Floating selection merged");
+  const project = await stubProjectDirectory(page);
+  await page.getByRole("button", { name: "File" }).click();
+  await page.getByRole("button", { name: "Save Project", exact: true }).click();
+  await expect(page.locator("gnumarus-shell")).toContainText("Saved to MockProject");
+  const blobs = await project.writtenBlobs();
+  const snapshots = Object.keys(blobs).filter((key) => key.includes("floating-"));
+  expect(snapshots.length).toBeGreaterThan(0);
+  // Reopen restores the stacks lazily; undoing the commit still resurrects.
+  await loadBlankProject(page, 64);
+  expect(await getFloatingTransform(page)).toBeNull();
+  await page.getByRole("button", { name: "File" }).click();
+  await page.getByRole("button", { name: "Open Project", exact: true }).click();
+  await expect(page.locator("gnumarus-shell")).toContainText("Opened MockProject");
+  expect(await readPixel(page, 40, 32)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
+  await undo(page);
+  await expect
+    .poll(async () => getFloatingTransform(page), { timeout: 5000 })
+    .not.toBeNull();
+  await redo(page);
+  expect(await getFloatingTransform(page)).toBeNull();
   expect(await readPixel(page, 40, 32)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
 });

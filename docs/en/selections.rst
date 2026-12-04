@@ -52,9 +52,14 @@ Transforming selections
 -----------------------
 
 With content floating, drag anchors to move, resize, rotate, skew and
-flip; the center handle resets the transform. Every drag is one
-undoable step (``Ctrl+Z``/``Ctrl+Y``, "Transform selection (…kinds…)"
-with the changed aspects in View > Undo history), just like the
-non-destructive cell transform tools (plus a 3D rotation variant),
+flip; the center handle resets the transform. Grabbing the pixels cuts
+them out of the home layer first ("Cut selection (…)" in
+View > Undo history), every drag is one undoable step
+("Transform selection (…kinds…)" with the changed aspects, just like
+the non-destructive cell transform tools plus a 3D rotation variant),
 and proportional resize comes from holding ``Alt`` on any handle.
-**Crop to canvas** trims the home texture to the canvas bounds.
+Committing (``Enter`` or the Commit button) merges the floating content
+back as one undoable "Commit transform (…)" step; undoing it brings the
+floating selection back, and time-travelling across the steps never
+deletes them. **Crop to canvas** trims the home texture to the canvas
+bounds.

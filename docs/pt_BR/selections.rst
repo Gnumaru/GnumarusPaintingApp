@@ -52,9 +52,13 @@ Transformando seleções
 -----------------------
 
 Com conteúdo flutuante, arraste âncoras para mover, redimensionar,
-girar, inclinar e espelhar; a alça central redefine. Cada arrasto é um
-passo desfazível (``Ctrl+Z``/``Ctrl+Y``, "Transformar seleção (…tipos…)"
-com os aspectos alterados em Exibir > Histórico de desfazer), como nas
-ferramentas não destrutivas de célula (mais variante de rotação 3D),
-e segurar ``Alt`` proporcionaliza. **Cortar para o
+girar, inclinar e espelhar; a alça central redefine. Agarrar os pixels
+recorta-os da camada primeiro ("Recortar seleção (…)" em
+Exibir > Histórico de desfazer), cada arrasto é um passo desfazível
+("Transformar seleção (…tipos…)" com os aspectos alterados, como nas
+ferramentas não destrutivas de célula mais variante de rotação 3D),
+e segurar ``Alt`` proporcionaliza. Confirmar (``Enter`` ou o botão
+Confirmar) mescla de volta num passo "Confirmar transformação (…)"
+desfazível; desfazê-lo traz a seleção flutuante de volta, e passear
+pelos passos nunca os apaga. **Cortar para o
 canvas** apara a textura nos limites.

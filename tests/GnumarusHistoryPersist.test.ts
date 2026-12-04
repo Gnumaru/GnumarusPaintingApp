@@ -179,6 +179,112 @@ describe("history persistence", () => {
     expect(parseHistoryManifest(bad)).toBeNull();
   });
 
+  it("round-trips cut and commit markers with a floating snapshot", async () => {
+    const { encode, decode } = await jxlCodec();
+    const placement = { cx: 10, cy: 12, rotation: 0, flipX: false, flipY: false, scaleX: 1, scaleY: 1, skewX: 0, skewY: 0, rotationX: 0, rotationY: 0 };
+    const snapshot = {
+      layerId: "layer0",
+      frame: 0,
+      textureId: "layer0",
+      cutDepth: 3,
+      layerName: "L1",
+      placement: { ...placement },
+      initial: { ...placement, cx: 8 },
+      width: 2,
+      height: 2,
+      buffer: new Uint8ClampedArray([1, 2, 3, 255, 4, 5, 6, 255, 7, 8, 9, 255, 10, 11, 12, 255]),
+      mask: new Uint8Array([255, 128, 0, 255]),
+    };
+    const base = strokeEntry(2, 7);
+    if (base.type !== "stroke") {
+      throw new Error("expected stroke");
+    }
+    const cut = { ...base, cutSelection: true as const };
+    // Markers + snapshot count toward the byte caps.
+    expect(historyEntryTextureBytes(cut)).toBe(historyEntryTextureBytes(base));
+    const commit = { ...base, floating: snapshot };
+    expect(historyEntryTextureBytes(commit)).toBe(
+      historyEntryTextureBytes(base) + snapshot.buffer.byteLength + snapshot.mask.byteLength,
+    );
+    const files = new Map<string, Uint8Array>();
+    const meta = await serializeHistoryEntry(commit, "u", 0, files, encode);
+    expect(meta.type).toBe("stroke");
+    // Diff before/after plus floating pixels/mask.
+    expect(files.size).toBe(4);
+    if (meta.type !== "stroke") {
+      throw new Error("expected stroke meta");
+    }
+    expect(meta.cutSelection).toBeUndefined();
+    expect(meta.floating?.layerName).toBe("L1");
+    expect(meta.floating?.cutDepth).toBe(3);
+    const materialized = materializeHistoryEntry(meta, decode);
+    expect(materialized.loads.length).toBe(4);
+    if (materialized.entry.type !== "stroke") {
+      throw new Error("expected stroke entry");
+    }
+    expect(materialized.entry.floating?.width).toBe(2);
+    for (const load of materialized.loads) {
+      const bytes = files.get(load.path);
+      if (bytes === undefined) {
+        throw new Error(`missing file ${load.path}`);
+      }
+      await load.assign(bytes);
+    }
+    expect([...(materialized.entry.floating?.buffer ?? [])]).toEqual([...snapshot.buffer]);
+    expect([...(materialized.entry.floating?.mask ?? [])]).toEqual([...snapshot.mask]);
+    expect(materialized.entry.floating?.placement).toEqual(placement);
+    expect(materialized.entry.floating?.layerName).toBe("L1");
+    // Legacy manifests without the new fields still parse.
+    const legacy = JSON.parse(JSON.stringify({ version: 1, undo: [meta], redo: [], textures: [] })) as {
+      undo: Array<{ type: string; floating?: Record<string, unknown> }>;
+    };
+    delete legacy.undo[0]?.floating;
+    expect(parseHistoryManifest(legacy)?.undo.length).toBe(1);
+    // A corrupt snapshot rejects the manifest instead of opening half-broken.
+    const bad = JSON.parse(JSON.stringify({ version: 1, undo: [meta], redo: [], textures: [] })) as {
+      undo: Array<{ type: string; floating?: Record<string, unknown> }>;
+    };
+    (bad.undo[0]?.floating as Record<string, unknown>)["cutDepth"] = -1;
+    expect(parseHistoryManifest(bad)).toBeNull();
+  });
+
+  it("round-trips a fit commit snapshot", async () => {
+    const { encode, decode } = await jxlCodec();
+    const placement = { cx: 4, cy: 4, rotation: 0, flipX: false, flipY: false, scaleX: 1, scaleY: 1, skewX: 0, skewY: 0, rotationX: 0, rotationY: 0 };
+    const entry: GnumarusHistoryEntry = {
+      type: "fit",
+      fit: {
+        textureId: "tex0", beforeWidth: 2, beforeHeight: 2, beforeBuffer: createPixelBuffer(2, 2),
+        afterWidth: 4, afterHeight: 4, afterBuffer: createPixelBuffer(4, 4), transforms: [],
+      },
+      floating: {
+        layerId: "layer0", frame: 0, textureId: "tex0", cutDepth: 2, placement: { ...placement }, initial: { ...placement },
+        width: 1, height: 1, buffer: new Uint8ClampedArray([9, 9, 9, 255]), mask: new Uint8Array([255]),
+      },
+    };
+    const files = new Map<string, Uint8Array>();
+    const meta = await serializeHistoryEntry(entry, "u", 0, files, encode);
+    expect(meta.type).toBe("fit");
+    expect(files.size).toBe(4);
+    if (meta.type !== "fit") {
+      throw new Error("expected fit meta");
+    }
+    const materialized = materializeHistoryEntry(meta, decode);
+    expect(materialized.loads.length).toBe(4);
+    if (materialized.entry.type !== "fit" || materialized.entry.floating === undefined) {
+      throw new Error("expected fit entry with snapshot");
+    }
+    for (const load of materialized.loads) {
+      const bytes = files.get(load.path);
+      if (bytes === undefined) {
+        throw new Error(`missing file ${load.path}`);
+      }
+      await load.assign(bytes);
+    }
+    expect([...materialized.entry.floating.buffer]).toEqual([9, 9, 9, 255]);
+    expect([...materialized.entry.floating.mask]).toEqual([255]);
+  });
+
   it("loads legacy raw .bin payloads without decoding", async () => {
     const { decode } = await jxlCodec();
     const entry = strokeEntry(4, 6);

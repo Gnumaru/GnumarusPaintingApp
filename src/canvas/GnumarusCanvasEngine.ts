@@ -380,6 +380,7 @@ import {
   type GnumarusAssistantSnapshot,
   type GnumarusFitRecord,
   type GnumarusFloatingPlacement,
+  type GnumarusFloatingSnapshot,
   type GnumarusHistoryEntry,
   type GnumarusMergedLayerSnapshot,
   type GnumarusRegionChange,
@@ -14727,6 +14728,120 @@ export class GnumarusCanvasEngine {
     };
   }
 
+  /**
+   * Pixel snapshot of the active floating selection for a commit entry.
+   * Callers must capture before mutating the placement (the grow path
+   * shifts the center into grown-texture coordinates). Null without an
+   * active, already-cut floating selection.
+   */
+  private floatingCommitSnapshot(): GnumarusFloatingSnapshot | null {
+    const floating = this.floating;
+    if (floating === null || !floating.active || floating.pendingCut) {
+      return null;
+    }
+    if (floating.width < 1 || floating.height < 1) {
+      return null;
+    }
+    if (floating.buffer.length !== floating.width * floating.height * 4) {
+      return null;
+    }
+    if (floating.mask.length !== floating.width * floating.height) {
+      return null;
+    }
+    const layerName = this.getLayerName(floating.layerId) ?? this.activeLayer()?.name ?? undefined;
+    return {
+      layerId: floating.layerId,
+      frame: floating.frame,
+      textureId: floating.textureId,
+      cutDepth: floating.cutDepth,
+      ...(layerName !== undefined ? { layerName } : {}),
+      placement: GnumarusCanvasEngine.floatingPlacementOf(floating),
+      initial: { ...floating.initial },
+      width: floating.width,
+      height: floating.height,
+      buffer: floating.buffer.slice(),
+      mask: floating.mask.slice(),
+    };
+  }
+
+  /**
+   * Resurrect a committed floating selection (commit-undo). Best-effort:
+   * false without the home texture or with corrupt dimensions, leaving
+   * the already-restored pixels as the undo result.
+   */
+  private restoreFloatingFromHistory(snapshot: GnumarusFloatingSnapshot): boolean {
+    if (snapshot.width < 1 || snapshot.height < 1) {
+      return false;
+    }
+    if (snapshot.buffer.length !== snapshot.width * snapshot.height * 4) {
+      return false;
+    }
+    if (snapshot.mask.length !== snapshot.width * snapshot.height) {
+      return false;
+    }
+    const tex = this.textures.get(snapshot.textureId);
+    if (tex === undefined) {
+      return false;
+    }
+    if (this.getLayerName(snapshot.layerId) === null && this.activeLayer()?.id !== snapshot.layerId) {
+      return false;
+    }
+    this.endFloatingTransformHistorySession();
+    this.disposeFloatingPlane();
+    const mask = snapshot.mask.slice();
+    this.floating = {
+      buffer: snapshot.buffer.slice(),
+      width: snapshot.width,
+      height: snapshot.height,
+      mask,
+      maskFull: countSelectionMask(mask) === snapshot.width * snapshot.height,
+      cx: snapshot.placement.cx,
+      cy: snapshot.placement.cy,
+      rotation: snapshot.placement.rotation,
+      scaleX: snapshot.placement.scaleX,
+      scaleY: snapshot.placement.scaleY,
+      skewX: snapshot.placement.skewX,
+      skewY: snapshot.placement.skewY,
+      rotationX: snapshot.placement.rotationX,
+      rotationY: snapshot.placement.rotationY,
+      flipX: snapshot.placement.flipX,
+      flipY: snapshot.placement.flipY,
+      initial: { ...snapshot.initial },
+      layerId: snapshot.layerId,
+      frame: snapshot.frame,
+      textureId: snapshot.textureId,
+      cutDepth: Math.max(0, Math.min(snapshot.cutDepth, this.history.undoDepth())),
+      active: true,
+      pendingCut: false,
+      selectionKind: null,
+    };
+    this.syncFloatingPlane();
+    this.updatePreviews();
+    return true;
+  }
+
+  /**
+   * Drop the committed floating selection again (commit-redo). Always
+   * succeeds: a missing or foreign floating selection simply means there
+   * is nothing to clear while the merged pixels still apply.
+   */
+  private clearFloatingForHistory(snapshot: GnumarusFloatingSnapshot): boolean {
+    const floating = this.floating;
+    if (
+      floating !== null &&
+      floating.active &&
+      floating.layerId === snapshot.layerId &&
+      floating.frame === snapshot.frame
+    ) {
+      this.endFloatingTransformHistorySession();
+      this.floating = null;
+      this.disposeFloatingPlane();
+      this.syncFloatingPlane();
+      this.updatePreviews();
+    }
+    return true;
+  }
+
   /** Start one floating-transform history session (a drag ends as a single undo step). */
   private beginFloatingTransformHistorySession(): void {
     if (this.applyingHistory) {
@@ -16584,6 +16699,8 @@ export class GnumarusCanvasEngine {
     if (isSelectionDegenerate(placement)) {
       return false;
     }
+    // Snapshot before the grow shift (pre-grow coordinates restore cleanly).
+    const commitSnapshot = this.floatingCommitSnapshot();
     const box = selectionCornerBox(placement);
     // Union of the home texture with the transformed content: the texture
     // grows (never shrinks) so nothing transformed is clipped. A 100x100
@@ -16642,7 +16759,11 @@ export class GnumarusCanvasEngine {
     this.hsSession = null;
     this.clearTransformGestures();
     this.disposeFloatingPlane();
-    this.pushHistory({ type: "fit", fit: record });
+    this.pushHistory({
+      type: "fit",
+      fit: record,
+      ...(commitSnapshot === null ? {} : { floating: commitSnapshot }),
+    });
     this.markTextureViewsDirty(tex.id);
     this.syncAllLayerRenders();
     this.refreshLayerStacking();
@@ -16732,6 +16853,7 @@ export class GnumarusCanvasEngine {
     }
     const base = tex.buffer.slice();
     this.mergeFloatingIntoTexture(tex, floating, placement, minX, minY, maxX, maxY);
+    const commitSnapshot = this.floatingCommitSnapshot();
     this.floating = null;
     // Live adjust sessions target the floating content: merging it bakes
     // the previewed pixels, so the sessions end here (no separate history).
@@ -16748,7 +16870,12 @@ export class GnumarusCanvasEngine {
       this.updatePreviews();
       return false;
     }
-    this.pushHistory({ type: "stroke", layerId: tex.id, diff });
+    this.pushHistory({
+      type: "stroke",
+      layerId: tex.id,
+      diff,
+      ...(commitSnapshot === null ? {} : { floating: commitSnapshot }),
+    });
     this.markTextureViewsDirty(tex.id);
     this.syncAllLayerRenders();
     this.refreshLayerStacking();
@@ -17091,7 +17218,7 @@ export class GnumarusCanvasEngine {
     }
     const diff = computeImageDiff(base, tex.buffer, tex.width, tex.height);
     if (diff !== null) {
-      this.pushHistory({ type: "stroke", layerId: tex.id, diff });
+      this.pushHistory({ type: "stroke", layerId: tex.id, diff, cutSelection: true });
     }
     floating.buffer = cut;
     floating.pendingCut = false;
@@ -17548,7 +17675,7 @@ export class GnumarusCanvasEngine {
     }
     const diff = computeImageDiff(base, tex.buffer, tex.width, tex.height);
     if (diff !== null) {
-      this.pushHistory({ type: "stroke", layerId: tex.id, diff });
+      this.pushHistory({ type: "stroke", layerId: tex.id, diff, cutSelection: true });
     }
     this.floating = {
       buffer: cut,
@@ -21099,6 +21226,7 @@ export class GnumarusCanvasEngine {
         (entry) => this.ensureHistoryEntryLoaded(entry),
         (contentId, transform) => this.applyCellTransformForHistory(contentId, transform),
         (layerId, frame, transform) => this.applyFloatingTransformForHistory(layerId, frame, transform),
+        (snapshot) => this.restoreFloatingFromHistory(snapshot),
       );
     } finally {
       this.applyingHistory = false;
@@ -21147,6 +21275,7 @@ export class GnumarusCanvasEngine {
         (entry) => this.ensureHistoryEntryLoaded(entry),
         (contentId, transform) => this.applyCellTransformForHistory(contentId, transform),
         (layerId, frame, transform) => this.applyFloatingTransformForHistory(layerId, frame, transform),
+        (snapshot) => this.clearFloatingForHistory(snapshot),
       );
     } finally {
       this.applyingHistory = false;
