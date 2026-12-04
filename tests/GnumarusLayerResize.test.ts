@@ -61,7 +61,7 @@ describe("GnumarusLayerResize", () => {
     expect(getPixel(narrower, 2, 1, 1, 0)).toEqual({ r: 0, g: 0, b: 0, a: 0 });
   });
 
-  it("undoes and redoes a resize entry", () => {
+  it("undoes and redoes a resize entry", async () => {
     const history = new GnumarusHistory();
     const before = createPixelBuffer(2, 2);
     setPixel(before, 2, 2, 0, 0, { r: 255, g: 0, b: 0, a: 255 });
@@ -88,19 +88,19 @@ describe("GnumarusLayerResize", () => {
       return true;
     };
     expect(history.canUndo()).toBe(true);
-    expect(history.undo(() => null, () => {}, apply)).toBe(true);
+    expect(await history.undo(() => null, () => {}, apply)).toBe(true);
     expect(current.width).toBe(2);
     expect(current.height).toBe(2);
     expect(getPixel(current.buffer, 2, 2, 0, 0)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
     expect(history.canRedo()).toBe(true);
-    expect(history.redo(() => null, () => {}, apply)).toBe(true);
+    expect(await history.redo(() => null, () => {}, apply)).toBe(true);
     expect(current.width).toBe(4);
     expect(current.height).toBe(4);
     expect(getPixel(current.buffer, 4, 4, 0, 0)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
     expect(getPixel(current.buffer, 4, 4, 3, 3)).toEqual({ r: 0, g: 0, b: 0, a: 0 });
   });
 
-  it("skips resize entries for missing layers", () => {
+  it("skips resize entries for missing layers", async () => {
     const history = new GnumarusHistory();
     const before = createPixelBuffer(2, 2);
     const after = resizePixelBuffer(before, 2, 2, 3, 3);
@@ -117,6 +117,6 @@ describe("GnumarusLayerResize", () => {
         afterBuffer: after,
       },
     });
-    expect(history.undo(() => null, () => {}, () => false)).toBe(false);
+    expect(await history.undo(() => null, () => {}, () => false)).toBe(false);
   });
 });

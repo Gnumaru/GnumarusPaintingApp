@@ -42,7 +42,7 @@ describe("GnumarusModel3dView", () => {
     expect(view.panY).toBe(2);
   });
 
-  it("undoes and redoes a model view commit", () => {
+  it("undoes and redoes a model view commit", async () => {
     const history = new GnumarusHistory();
     const before = { ...GNUMARUS_MODEL3D_DEFAULT_VIEW };
     const after = { ...before, azimuth: 120, elevation: -10 };
@@ -56,7 +56,7 @@ describe("GnumarusModel3dView", () => {
       return true;
     };
     expect(
-      history.undo(
+      await history.undo(
         () => null,
         () => {},
         () => true,
@@ -71,7 +71,7 @@ describe("GnumarusModel3dView", () => {
     ).toBe(true);
     expect(stored).toEqual(before);
     expect(
-      history.redo(
+      await history.redo(
         () => null,
         () => {},
         () => true,

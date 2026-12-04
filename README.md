@@ -4,7 +4,7 @@ Live demo (GitHub Pages): https://gnumaru.github.io/GnumarusPaintingApp/
 
 Source code: https://github.com/Gnumaru/GnumarusPaintingApp
 
-Frontend-only single page web application for digital painting, pixel art, vector art and frame-by-frame animation, accelerated with WebGL2.
+Frontend-only single page web application for digital painting, pixel art, vector art and frame-by-frame animation, accelerated with WebGL2. Undo history can optionally travel with the project (off by default; capped by steps and texture MiB, lazy-loaded on first undo, with a Clear button in View > Undo history).
 
 ## Intended use
 

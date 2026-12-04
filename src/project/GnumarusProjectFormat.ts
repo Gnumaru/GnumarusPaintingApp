@@ -16,6 +16,8 @@ import { parseModelLighting, type GnumarusModelLighting } from "../settings/Gnum
 import type { GnumarusLayerTransform } from "../canvas/GnumarusViewportMath";
 import { IDENTITY_LAYER_TRANSFORM } from "../canvas/GnumarusViewportMath";
 import { parseChannelLock, parseLayerBlendMode, type GnumarusChannelLock, type GnumarusLayerBlendMode } from "../canvas/GnumarusPixelBuffer";
+import type { GnumarusHistoryManifest } from "../history/GnumarusHistoryPersist";
+import { parseHistoryManifest } from "../history/GnumarusHistoryPersist";
 import { parseBrushPreset, type GnumarusBrushPreset } from "../canvas/GnumarusBrushPresets";
 import { parseSelectionBrushMode, type GnumarusSelectionBrushMode } from "../canvas/GnumarusPixelBuffer";
 import { parseBlurMode, parseShadeMode, type GnumarusBlurMode, type GnumarusShadeMode } from "../retouch/GnumarusRetouch";
@@ -205,6 +207,8 @@ export interface GnumarusProjectMeta {
   exportDialog?: GnumarusExportDialogOptions;
   /** Painting assistants (frame-independent guides); absent in legacy files means none. */
   assistants?: GnumarusAssistantMeta[];
+  /** Persisted undo/redo stacks (inline manifest + `history/*.bin` files); absent means none. */
+  history?: GnumarusHistoryManifest;
 }
 
 /** One stored painting assistant (geometry in project pixels, centered origin). */
@@ -600,7 +604,8 @@ function parseTextureStem(file: string): string | null {
 
 /**
  * Every file path referenced by a project: texture files, their JPEG alpha
- * companions, external text files, and legacy per-cell files.
+ * companions, external text files, legacy per-cell files, and persisted
+ * undo-history payloads (`history/*.bin`).
  */
 export function collectProjectFileReferences(project: GnumarusProjectMeta): Set<string> {
   const out = new Set<string>();
@@ -627,6 +632,62 @@ export function collectProjectFileReferences(project: GnumarusProjectMeta): Set<
   for (const layer of project.layers) {
     for (const cell of layer.cells ?? []) {
       out.add(cell.file);
+    }
+  }
+  for (const file of collectHistoryFileReferences(project.history)) {
+    out.add(file);
+  }
+  return out;
+}
+
+/** Every `history/*.bin` payload referenced by a history manifest. */
+export function collectHistoryFileReferences(manifest: GnumarusHistoryManifest | undefined): Set<string> {
+  const out = new Set<string>();
+  if (manifest === undefined) {
+    return out;
+  }
+  const collectRef = (ref: { file: string }): void => {
+    if (typeof ref.file === "string" && ref.file.length > 0) {
+      out.add(ref.file);
+    }
+  };
+  const collectDiff = (diff: { before: { file: string }; after: { file: string } }): void => {
+    collectRef(diff.before);
+    collectRef(diff.after);
+  };
+  for (const entry of [...manifest.undo, ...manifest.redo]) {
+    switch (entry.type) {
+      case "stroke":
+        collectDiff(entry.diff);
+        break;
+      case "merge":
+        if (entry.merge.lowerDiff !== null) {
+          collectDiff(entry.merge.lowerDiff);
+        }
+        collectRef(entry.merge.upper.buffer);
+        break;
+      case "resize":
+        collectRef(entry.resize.beforeBuffer);
+        collectRef(entry.resize.afterBuffer);
+        break;
+      case "fit":
+        collectRef(entry.fit.beforeBuffer);
+        collectRef(entry.fit.afterBuffer);
+        break;
+      case "fitBatch":
+        for (const fit of entry.fits) {
+          collectRef(fit.beforeBuffer);
+          collectRef(fit.afterBuffer);
+        }
+        break;
+      case "reloadBatch":
+        for (const reload of entry.reloads) {
+          collectRef(reload.beforeBuffer);
+          collectRef(reload.afterBuffer);
+        }
+        break;
+      default:
+        break;
     }
   }
   return out;
@@ -1705,7 +1766,7 @@ export function parseProject(jsonText: string): GnumarusProjectMeta {
   if (!isRecord(parsed)) {
     throw new GnumarusProjectError("project.json root must be an object");
   }
-  const { app, version, width, height, layers, animation, toolOptions, exportDialog, assistants } = parsed;
+  const { app, version, width, height, layers, animation, toolOptions, exportDialog, assistants, history } = parsed;
   if (app !== GNUMARUS_APP_ID) {
     throw new GnumarusProjectError("project.json app id mismatch");
   }
@@ -1827,6 +1888,8 @@ export function parseProject(jsonText: string): GnumarusProjectMeta {
       ? migrateLegacyLayersToAnimation(checkedLayers, widthDim, heightDim)
       : parseAnimationMeta(animation, layerIds, durationsInMs, widthDim, heightDim);
   const checkedAssistants = parseAssistantMetas(assistants);
+  // Tolerant: absent or malformed history means no restored stacks, never a failed open.
+  const checkedHistory = parseHistoryManifest(history);
   return {
     app: GNUMARUS_APP_ID,
     version: 3,
@@ -1838,5 +1901,6 @@ export function parseProject(jsonText: string): GnumarusProjectMeta {
     exportDialog: parseExportDialogOptions(exportDialog),
     // Absent (or emptied) in the file means none; keeps legacy round-trips stable.
     assistants: checkedAssistants.length > 0 ? checkedAssistants : undefined,
+    ...(checkedHistory === null ? {} : { history: checkedHistory }),
   };
 }

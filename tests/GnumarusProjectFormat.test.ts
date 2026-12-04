@@ -1306,3 +1306,48 @@ describe("GnumarusExportDialogOptions", () => {
     expect(parseProject(serializeProject(project)).exportDialog).toEqual(validExportDialog());
   });
 });
+
+describe("GnumarusHistoryManifest", () => {
+  it("omits history from legacy projects", () => {
+    const project = createDefaultProject(8, 8);
+    expect(project.history).toBeUndefined();
+    expect(parseProject(serializeProject(project)).history).toBeUndefined();
+  });
+
+  it("round-trips a manifest and collects its files", () => {
+    const project = createDefaultProject(8, 8);
+    project.history = {
+      version: 1,
+      undo: [
+        {
+          type: "stroke",
+          layerId: "layer0",
+          diff: {
+            x: 0,
+            y: 0,
+            w: 2,
+            h: 2,
+            before: { file: "history/u0000-stroke-before.bin", width: 2, height: 2, bytes: 16 },
+            after: { file: "history/u0000-stroke-after.bin", width: 2, height: 2, bytes: 16 },
+          },
+        },
+      ],
+      redo: [],
+      textures: [],
+    };
+    const parsed = parseProject(serializeProject(project));
+    expect(parsed.history?.undo.length).toBe(1);
+    expect(collectProjectFileReferences(parsed)).toContain("history/u0000-stroke-before.bin");
+    expect(collectProjectFileReferences(parsed)).toContain("history/u0000-stroke-after.bin");
+  });
+
+  it("drops corrupt history instead of failing the open", () => {
+    const project = createDefaultProject(8, 8);
+    const raw = JSON.parse(serializeProject(project)) as Record<string, unknown>;
+    raw["history"] = { version: 99, undo: [], redo: [], textures: [] };
+    expect(parseProject(JSON.stringify(raw)).history).toBeUndefined();
+    const rawBad = JSON.parse(serializeProject(project)) as Record<string, unknown>;
+    rawBad["history"] = { version: 1, undo: [{ type: "nope" }], redo: [], textures: [] };
+    expect(parseProject(JSON.stringify(rawBad)).history).toBeUndefined();
+  });
+});

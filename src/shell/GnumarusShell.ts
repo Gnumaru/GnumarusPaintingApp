@@ -130,6 +130,12 @@ import {
 } from "../project/GnumarusProjectFormat";
 import type { GnumarusHistoryEntry } from "../history/GnumarusHistory";
 import {
+  materializeHistoryEntry,
+  selectHistoryToSave,
+  serializeHistoryEntry,
+  type GnumarusHistoryManifest,
+} from "../history/GnumarusHistoryPersist";
+import {
   CHECKER_SETTINGS_STORAGE_KEY,
   DEFAULT_CHECKER_SETTINGS,
   clampCheckerSize,
@@ -179,6 +185,14 @@ import {
   parseToastSettings,
   serializeToastSettings,
 } from "../settings/GnumarusToastSettings";
+import {
+  DEFAULT_HISTORY_SETTINGS,
+  HISTORY_SETTINGS_STORAGE_KEY,
+  clampHistorySteps,
+  clampHistoryTextureMB,
+  parseHistorySettings,
+  serializeHistorySettings,
+} from "../settings/GnumarusHistorySettings";
 import {
   DEFAULT_PLAYBACK_SETTINGS,
   PLAYBACK_SETTINGS_STORAGE_KEY,
@@ -2698,6 +2712,9 @@ export class GnumarusShell extends LitElement {
     toastDurationSec: { type: Number },
     allowChangesWhilePlaying: { type: Boolean },
     wideSpritesheetPacks: { type: Boolean },
+    saveHistoryWithProject: { type: Boolean },
+    maxHistorySteps: { type: Number },
+    maxHistoryTextureMB: { type: Number },
     swatches: { attribute: false },
     recentColors: { attribute: false },
     onionEnabled: { type: Boolean },
@@ -3041,6 +3058,12 @@ export class GnumarusShell extends LitElement {
   declare allowChangesWhilePlaying: boolean;
   /** Packed spritesheets round the column count up (wide) instead of down. */
   declare wideSpritesheetPacks: boolean;
+  /** Persist undo/redo stacks inside the project folder (default off). */
+  declare saveHistoryWithProject: boolean;
+  /** Most recent history entries kept on save (0..1000). */
+  declare maxHistorySteps: number;
+  /** Raw texture bytes kept on save, in MiB (0..200). */
+  declare maxHistoryTextureMB: number;
   declare onionEnabled: boolean;
   declare onionResolutionScale: number;
   declare onionCacheFrames: number;
@@ -3397,6 +3420,9 @@ export class GnumarusShell extends LitElement {
     this.sheetNameStem = exportDefaults.sheetNameStem;
     this.allowChangesWhilePlaying = DEFAULT_PLAYBACK_SETTINGS.allowChangesWhilePlaying;
     this.wideSpritesheetPacks = DEFAULT_SHEET_PACK_SETTINGS.wideSpritesheetPacks;
+    this.saveHistoryWithProject = DEFAULT_HISTORY_SETTINGS.saveHistory;
+    this.maxHistorySteps = DEFAULT_HISTORY_SETTINGS.maxSteps;
+    this.maxHistoryTextureMB = DEFAULT_HISTORY_SETTINGS.maxTextureMB;
     this.playing = false;
     this.playTimer = null;
     this.uiHidden = false;
@@ -5768,6 +5794,57 @@ export class GnumarusShell extends LitElement {
                 aria-label=${tr("a11y.resetWidePacks")}
                 title=${tr("a11y.resetToDefault")}
                 @click=${(): void => this.resetSheetPackToDefault()}
+              >
+                ↻
+              </button>`
+            : html``}
+        </div>
+        <div class="setting-row">
+          <label title=${tr("setting.saveHistoryHint")}
+            ><input
+              type="checkbox"
+              id="saveHistoryWithProject"
+              .checked=${this.saveHistoryWithProject}
+              @change=${(): void => this.applyHistoryFromDialog()}
+            />
+            ${tr("setting.saveHistory")}
+          </label>
+        </div>
+        <div class="setting-row">
+          <label title=${tr("setting.maxHistoryStepsHint")}
+            >${tr("setting.maxHistorySteps")}
+            <input
+              type="number"
+              id="maxHistorySteps"
+              min="0"
+              max="1000"
+              step="1"
+              .value=${String(this.maxHistorySteps)}
+              @input=${(): void => this.applyHistoryFromDialog()}
+            />
+          </label>
+        </div>
+        <div class="setting-row">
+          <label title=${tr("setting.maxHistoryTextureMBHint")}
+            >${tr("setting.maxHistoryTextureMB")}
+            <input
+              type="number"
+              id="maxHistoryTextureMB"
+              min="0"
+              max="200"
+              step="1"
+              .value=${String(this.maxHistoryTextureMB)}
+              @input=${(): void => this.applyHistoryFromDialog()}
+            />
+          </label>
+          ${this.saveHistoryWithProject !== DEFAULT_HISTORY_SETTINGS.saveHistory ||
+          this.maxHistorySteps !== DEFAULT_HISTORY_SETTINGS.maxSteps ||
+          this.maxHistoryTextureMB !== DEFAULT_HISTORY_SETTINGS.maxTextureMB
+            ? html`<button
+                class="reset-btn"
+                aria-label=${tr("a11y.resetToDefault")}
+                title=${tr("a11y.resetToDefault")}
+                @click=${(): void => this.resetHistoryToDefault()}
               >
                 ↻
               </button>`
@@ -9583,6 +9660,10 @@ export class GnumarusShell extends LitElement {
     this.allowChangesWhilePlaying = storedPlayback.allowChangesWhilePlaying;
     const storedSheetPack = this.loadSheetPackSettings();
     this.wideSpritesheetPacks = storedSheetPack.wideSpritesheetPacks;
+    const storedHistory = this.loadHistorySettings();
+    this.saveHistoryWithProject = storedHistory.saveHistory;
+    this.maxHistorySteps = storedHistory.maxSteps;
+    this.maxHistoryTextureMB = storedHistory.maxTextureMB;
     const storedSwatches = this.loadSwatchSettings();
     this.swatches = storedSwatches.swatches;
     this.recentColors = storedSwatches.recent;
@@ -11204,7 +11285,7 @@ export class GnumarusShell extends LitElement {
       name: tr("menu.undo"),
       requirements: [],
       run: (): void => {
-        this.doUndo();
+        void this.doUndo();
       },
     });
     this.actionRegistry.register({
@@ -11212,7 +11293,7 @@ export class GnumarusShell extends LitElement {
       name: tr("menu.redo"),
       requirements: [],
       run: (): void => {
-        this.doRedo();
+        void this.doRedo();
       },
     });
     this.actionRegistry.register({
@@ -12338,7 +12419,7 @@ export class GnumarusShell extends LitElement {
   }
 
   /** Walk undo/redo until the stack holds exactly `depth` entries. */
-  private jumpHistoryTo(depth: number): void {
+  private async jumpHistoryTo(depth: number): Promise<void> {
     if (this.denyEditWhileLocked()) {
       return;
     }
@@ -12349,14 +12430,14 @@ export class GnumarusShell extends LitElement {
     let guard = this.engine.undoDepth() + this.engine.redoDepth() + 1;
     while (this.engine.undoDepth() > depth && guard > 0) {
       guard -= 1;
-      if (!this.engine.undo()) {
+      if (!(await this.engine.undo())) {
         break;
       }
       applied += 1;
     }
     while (this.engine.undoDepth() < depth && guard > 0) {
       guard -= 1;
-      if (!this.engine.redo()) {
+      if (!(await this.engine.redo())) {
         break;
       }
       applied += 1;
@@ -12367,24 +12448,26 @@ export class GnumarusShell extends LitElement {
     }
   }
 
-  private doUndo(): void {
+  private async doUndo(): Promise<void> {
     if (this.denyEditWhileLocked()) {
       return;
     }
     this.editMenuOpen = false;
     this.viewMenuOpen = false;
     this.fileMenuOpen = false;
-    this.statusMessage = this.engine?.undo() === true ? tr("status.undo") : tr("status.nothingToUndo");
+    const applied = this.engine === null ? false : await this.engine.undo();
+    this.statusMessage = applied === true ? tr("status.undo") : tr("status.nothingToUndo");
   }
 
-  private doRedo(): void {
+  private async doRedo(): Promise<void> {
     if (this.denyEditWhileLocked()) {
       return;
     }
     this.editMenuOpen = false;
     this.viewMenuOpen = false;
     this.fileMenuOpen = false;
-    this.statusMessage = this.engine?.redo() === true ? tr("status.redo") : tr("status.nothingToRedo");
+    const applied = this.engine === null ? false : await this.engine.redo();
+    this.statusMessage = applied === true ? tr("status.redo") : tr("status.nothingToRedo");
   }
 
   /** Cut the active floating selection into memory and discard it. */
@@ -12838,6 +12921,72 @@ export class GnumarusShell extends LitElement {
   private resetSheetPackToDefault(): void {
     this.setWideSpritesheetPacks(DEFAULT_SHEET_PACK_SETTINGS.wideSpritesheetPacks);
     this.statusMessage = tr("status.widePacksReset");
+  }
+
+  private loadHistorySettings(): { saveHistory: boolean; maxSteps: number; maxTextureMB: number } {
+    try {
+      const stored = window.localStorage.getItem(HISTORY_SETTINGS_STORAGE_KEY);
+      if (stored !== null) {
+        return parseHistorySettings(stored);
+      }
+    } catch {
+      // Corrupt or unavailable storage falls back to defaults.
+    }
+    return { ...DEFAULT_HISTORY_SETTINGS };
+  }
+
+  private persistHistorySettings(): void {
+    try {
+      window.localStorage.setItem(
+        HISTORY_SETTINGS_STORAGE_KEY,
+        serializeHistorySettings({
+          saveHistory: this.saveHistoryWithProject,
+          maxSteps: this.maxHistorySteps,
+          maxTextureMB: this.maxHistoryTextureMB,
+        }),
+      );
+    } catch {
+      // Storage failures must not break the settings flow.
+    }
+  }
+
+  /** Test hook: set whether undo history travels with the project. */
+  setSaveHistoryWithProject(enabled: boolean): void {
+    this.saveHistoryWithProject = enabled === true;
+    this.persistHistorySettings();
+  }
+
+  /** Test hook: set the max persisted history steps (0..1000). */
+  setMaxHistorySteps(steps: number): void {
+    this.maxHistorySteps = clampHistorySteps(steps);
+    this.persistHistorySettings();
+  }
+
+  /** Test hook: set the max persisted texture history size in MiB (0..200). */
+  setMaxHistoryTextureMB(mb: number): void {
+    this.maxHistoryTextureMB = clampHistoryTextureMB(mb);
+    this.persistHistorySettings();
+  }
+
+  private applyHistoryFromDialog(): void {
+    const enabledInput = this.shadowRoot?.getElementById("saveHistoryWithProject") as HTMLInputElement | null;
+    const stepsInput = this.shadowRoot?.getElementById("maxHistorySteps") as HTMLInputElement | null;
+    const sizeInput = this.shadowRoot?.getElementById("maxHistoryTextureMB") as HTMLInputElement | null;
+    this.saveHistoryWithProject = enabledInput?.checked === true;
+    if (stepsInput !== null) {
+      this.maxHistorySteps = clampHistorySteps(Number(stepsInput.value));
+    }
+    if (sizeInput !== null) {
+      this.maxHistoryTextureMB = clampHistoryTextureMB(Number(sizeInput.value));
+    }
+    this.persistHistorySettings();
+  }
+
+  private resetHistoryToDefault(): void {
+    this.saveHistoryWithProject = DEFAULT_HISTORY_SETTINGS.saveHistory;
+    this.maxHistorySteps = DEFAULT_HISTORY_SETTINGS.maxSteps;
+    this.maxHistoryTextureMB = DEFAULT_HISTORY_SETTINGS.maxTextureMB;
+    this.persistHistorySettings();
   }
 
   private loadBlackSwitchSettings(): { switchOutOfBlack: boolean } {
@@ -15786,6 +15935,10 @@ export class GnumarusShell extends LitElement {
     const importSettings = DEFAULT_IMPORT_CLEANUP;
     this.importCleanup = importSettings;
     this.persistImportCleanup();
+    this.saveHistoryWithProject = DEFAULT_HISTORY_SETTINGS.saveHistory;
+    this.maxHistorySteps = DEFAULT_HISTORY_SETTINGS.maxSteps;
+    this.maxHistoryTextureMB = DEFAULT_HISTORY_SETTINGS.maxTextureMB;
+    this.persistHistorySettings();
     void this.refreshPreview();
     this.statusMessage = tr("status.settingsReset");
   }
@@ -18923,6 +19076,7 @@ export class GnumarusShell extends LitElement {
     const undos = this.engine?.undoEntries() ?? [];
     const redos = [...(this.engine?.redoEntries() ?? [])].reverse();
     const depth = this.engine?.undoDepth() ?? 0;
+    const hasHistory = undos.length > 0 || redos.length > 0;
     return html`
       <div class="float-anchor" style="left: ${this.undoHistoryX}px; top: ${this.undoHistoryY}px; z-index: ${this.floatZ("history")};" data-float-window="history" ?hidden=${this.uiHidden}>
         <div class="preview-window size-auto ${this.floatFocus === "history" ? "float-focused" : ""}" data-testid="history-window">
@@ -18945,7 +19099,9 @@ export class GnumarusShell extends LitElement {
                 class="history-row ${depth === 0 ? "current" : ""}"
                 data-testid="history-row-0"
                 aria-current=${depth === 0 ? "true" : "false"}
-                @click=${(): void => this.jumpHistoryTo(0)}
+                @click=${(): void => {
+                  void this.jumpHistoryTo(0);
+                }}
               >
                 ${tr("history.initialState")}
               </button>
@@ -18955,7 +19111,9 @@ export class GnumarusShell extends LitElement {
                     class="history-row ${index + 1 === depth ? "current" : ""}"
                     data-testid="history-row-${index + 1}"
                     aria-current=${index + 1 === depth ? "true" : "false"}
-                    @click=${(): void => this.jumpHistoryTo(index + 1)}
+                    @click=${(): void => {
+                      void this.jumpHistoryTo(index + 1);
+                    }}
                   >
                     ${this.historyEntryLabel(entry)}
                   </button>
@@ -18966,17 +19124,38 @@ export class GnumarusShell extends LitElement {
                   <button
                     class="history-row redo"
                     data-testid="history-redo-${index}"
-                    @click=${(): void => this.jumpHistoryTo(depth + index + 1)}
+                    @click=${(): void => {
+                      void this.jumpHistoryTo(depth + index + 1);
+                    }}
                   >
                     ${this.historyEntryLabel(entry)}
                   </button>
                 `,
               )}
             </div>
+            <div class="setting-row">
+              <button
+                data-testid="history-clear"
+                ?disabled=${!hasHistory}
+                @click=${(): void => this.clearUndoHistory()}
+              >
+                ${tr("history.clear")}
+              </button>
+            </div>
           </div>
         </div>
       </div>
     `;
+  }
+
+  /** Clear button in the undo-history panel: drops undo and redo stacks. */
+  private clearUndoHistory(): void {
+    if (this.denyEditWhileLocked()) {
+      return;
+    }
+    this.engine?.clearHistory();
+    this.statusMessage = tr("status.historyCleared");
+    this.requestUpdate();
   }
 
   private undoHistoryDragState: { startX: number; startY: number; originX: number; originY: number } | null = null;
@@ -23758,6 +23937,180 @@ export class GnumarusShell extends LitElement {
     return out;
   }
 
+  /** Raw texture bytes carried by one history manifest entry (for the MiB cap). */
+  private historyManifestEntryBytes(entry: GnumarusHistoryManifest["undo"][number]): number {
+    let total = 0;
+    const refBytes = (ref: { bytes: number }): number => (Number.isFinite(ref.bytes) && ref.bytes > 0 ? ref.bytes : 0);
+    switch (entry.type) {
+      case "stroke":
+        total += refBytes(entry.diff.before) + refBytes(entry.diff.after);
+        break;
+      case "merge":
+        if (entry.merge.lowerDiff !== null) {
+          total += refBytes(entry.merge.lowerDiff.before) + refBytes(entry.merge.lowerDiff.after);
+        }
+        total += refBytes(entry.merge.upper.buffer);
+        break;
+      case "resize":
+        total += refBytes(entry.resize.beforeBuffer) + refBytes(entry.resize.afterBuffer);
+        break;
+      case "fit":
+        total += refBytes(entry.fit.beforeBuffer) + refBytes(entry.fit.afterBuffer);
+        break;
+      case "fitBatch":
+        for (const fit of entry.fits) {
+          total += refBytes(fit.beforeBuffer) + refBytes(fit.afterBuffer);
+        }
+        break;
+      case "reloadBatch":
+        for (const reload of entry.reloads) {
+          total += refBytes(reload.beforeBuffer) + refBytes(reload.afterBuffer);
+        }
+        break;
+      default:
+        break;
+    }
+    return total;
+  }
+
+  /**
+   * Restore persisted undo/redo stacks with lazy pixel loads. Never throws:
+   * absent/disabled/corrupt history means empty stacks; texture changes
+   * discard the stacks with a toast instead of corrupting undo.
+   */
+  private async restoreHistoryFromProject(
+    project: GnumarusProjectMeta,
+    dir: GnumarusDirectoryHandle,
+    textures: Array<{ id: string; width: number; height: number; buffer: Uint8ClampedArray }>,
+  ): Promise<void> {
+    if (this.engine === null) {
+      return;
+    }
+    const manifest = project.history;
+    if (!this.saveHistoryWithProject || manifest === undefined) {
+      this.engine.setHistoryFileReader(null);
+      return;
+    }
+    const maxSteps = clampHistorySteps(this.maxHistorySteps);
+    const maxBytes = clampHistoryTextureMB(this.maxHistoryTextureMB) * 1024 * 1024;
+    if (maxSteps <= 0 || maxBytes <= 0) {
+      this.engine.clearHistory();
+      return;
+    }
+    // Hash check: persisted history assumes exact pixels.
+    const currentHashes = new Map<string, string>();
+    for (const texture of textures) {
+      try {
+        currentHashes.set(texture.id, hashImageBytes(texture.buffer, texture.width, texture.height));
+      } catch {
+        currentHashes.set(texture.id, "");
+      }
+    }
+    const savedHashes = new Map<string, string>();
+    for (const entry of manifest.textures) {
+      savedHashes.set(entry.id, entry.hash);
+    }
+    let hashesMatch = savedHashes.size === currentHashes.size;
+    if (hashesMatch) {
+      for (const [id, hash] of currentHashes) {
+        if (savedHashes.get(id) !== hash) {
+          hashesMatch = false;
+          break;
+        }
+      }
+    }
+    if (!hashesMatch) {
+      this.engine.clearHistory();
+      const reason = "texture changed";
+      this.statusMessage = tr("status.historyDiscarded", { reason });
+      this.showToast(tr("status.historyDiscarded", { reason }));
+      return;
+    }
+    // Apply both caps from the newest entry backwards (undo then redo share one budget).
+    const keptUndoMeta: typeof manifest.undo = [];
+    const keptRedoMeta: typeof manifest.redo = [];
+    let steps = 0;
+    let bytes = 0;
+    for (let index = manifest.undo.length - 1; index >= 0; index -= 1) {
+      const meta = manifest.undo[index];
+      if (meta === undefined) {
+        break;
+      }
+      const entryBytes = this.historyManifestEntryBytes(meta);
+      if (steps + 1 > maxSteps || bytes + entryBytes > maxBytes) {
+        break;
+      }
+      steps += 1;
+      bytes += entryBytes;
+      keptUndoMeta.unshift(meta);
+    }
+    for (let index = manifest.redo.length - 1; index >= 0; index -= 1) {
+      const meta = manifest.redo[index];
+      if (meta === undefined) {
+        break;
+      }
+      const entryBytes = this.historyManifestEntryBytes(meta);
+      if (steps + 1 > maxSteps || bytes + entryBytes > maxBytes) {
+        break;
+      }
+      steps += 1;
+      bytes += entryBytes;
+      keptRedoMeta.unshift(meta);
+    }
+    if (keptUndoMeta.length === 0 && keptRedoMeta.length === 0) {
+      this.engine.clearHistory();
+      return;
+    }
+    const undoEntries: GnumarusHistoryEntry[] = [];
+    const redoEntries: GnumarusHistoryEntry[] = [];
+    const loads = new Map<GnumarusHistoryEntry, import("../history/GnumarusHistoryPersist").GnumarusMaterializedLoad[]>();
+    try {
+      for (const meta of keptUndoMeta) {
+        const materialized = materializeHistoryEntry(meta);
+        undoEntries.push(materialized.entry);
+        if (materialized.loads.length > 0) {
+          loads.set(materialized.entry, materialized.loads);
+        }
+      }
+      for (const meta of keptRedoMeta) {
+        const materialized = materializeHistoryEntry(meta);
+        redoEntries.push(materialized.entry);
+        if (materialized.loads.length > 0) {
+          loads.set(materialized.entry, materialized.loads);
+        }
+      }
+    } catch {
+      this.engine.clearHistory();
+      const reason = "corrupt manifest";
+      this.statusMessage = tr("status.historyDiscarded", { reason });
+      this.showToast(tr("status.historyDiscarded", { reason }));
+      return;
+    }
+    const reader = async (path: string): Promise<Uint8Array | null> => {
+      try {
+        const parts = path.split("/").filter((part) => part.length > 0);
+        const fileName = parts.pop();
+        if (fileName === undefined) {
+          return null;
+        }
+        let current: GnumarusDirectoryHandle = dir;
+        for (const part of parts) {
+          current = await current.getDirectoryHandle(part, { create: false });
+        }
+        const handle = await current.getFileHandle(fileName, { create: false });
+        const file = await handle.getFile();
+        return new Uint8Array(await file.arrayBuffer());
+      } catch {
+        return null;
+      }
+    };
+    this.engine.setRestoredHistory(undoEntries, redoEntries, loads, reader);
+    if (undoEntries.length > 0 || redoEntries.length > 0) {
+      const count = undoEntries.length + redoEntries.length;
+      this.statusMessage = tr("status.historyRestored", { count });
+    }
+  }
+
   private async decodeStoredTextureBytes(
     dir: GnumarusDirectoryHandle,
     file: string,
@@ -23916,6 +24269,7 @@ export class GnumarusShell extends LitElement {
       if (project.exportDialog !== undefined) {
         this.applyExportDialogSnapshot(project.exportDialog);
       }
+      await this.restoreHistoryFromProject(project, dir, textures);
       this.refreshLayers();
       this.directoryHandle = dir;
       this.embeddedProjectName = embeddedName;
@@ -24936,6 +25290,33 @@ export class GnumarusShell extends LitElement {
         ...(Object.keys(entry.options).length === 0 ? {} : { options: { ...entry.options } }),
       })),
     };
+    if (this.saveHistoryWithProject && this.engine !== null) {
+      const stacks = this.engine.historyEntriesForSave();
+      if (stacks.undo.length > 0 || stacks.redo.length > 0) {
+        const maxSteps = clampHistorySteps(this.maxHistorySteps);
+        const maxBytes = clampHistoryTextureMB(this.maxHistoryTextureMB) * 1024 * 1024;
+        const kept = selectHistoryToSave(stacks.undo, stacks.redo, maxSteps, maxBytes);
+        if (kept.undo.length > 0 || kept.redo.length > 0) {
+          const historyFiles = new Map<string, Uint8Array>();
+          const undoMetas = kept.undo.map((entry, index) => serializeHistoryEntry(entry, "u", index, historyFiles));
+          const redoMetas = kept.redo.map((entry, index) => serializeHistoryEntry(entry, "r", index, historyFiles));
+          for (const [path, bytes] of historyFiles) {
+            blobs.set(path, new Blob([bytes as Uint8Array<ArrayBuffer>], { type: "application/octet-stream" }));
+          }
+          const textureHashes = exported.textures.map((texture) => ({
+            id: texture.id,
+            hash: hashImageBytes(texture.buffer, texture.width, texture.height),
+          }));
+          const manifest: GnumarusHistoryManifest = {
+            version: 1,
+            undo: undoMetas,
+            redo: redoMetas,
+            textures: textureHashes,
+          };
+          meta.history = manifest;
+        }
+      }
+    }
     const jsonText = serializeProject(meta);
     if (this.storageProjectFile === "json") {
       blobs.set(GNUMARUS_PROJECT_FILE, new Blob([jsonText], { type: "application/json" }));

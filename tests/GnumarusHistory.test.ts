@@ -23,13 +23,13 @@ function layerOf4(buffer: Uint8ClampedArray): GnumarusHistoryLayer {
 }
 
 describe("GnumarusHistory", () => {
-  it("computes null diff for identical buffers", () => {
+  it("computes null diff for identical buffers", async () => {
     const a = createPixelBuffer(8, 8);
     const b = createPixelBuffer(8, 8);
     expect(computeImageDiff(a, b, 8, 8)).toBeNull();
   });
 
-  it("computes a tight bounding-box diff", () => {
+  it("computes a tight bounding-box diff", async () => {
     const before = createPixelBuffer(8, 8);
     const after = createPixelBuffer(8, 8);
     setPixel(after, 8, 8, 2, 3, BLACK);
@@ -39,7 +39,7 @@ describe("GnumarusHistory", () => {
     expect({ x: diff?.x, y: diff?.y, w: diff?.w, h: diff?.h }).toEqual({ x: 2, y: 3, w: 4, h: 4 });
   });
 
-  it("undoes and redoes a stroke", () => {
+  it("undoes and redoes a stroke", async () => {
     const buffer = createPixelBuffer(8, 8);
     const stroke = createPixelBuffer(8, 8);
     setPixel(stroke, 8, 8, 1, 1, BLACK);
@@ -56,20 +56,20 @@ describe("GnumarusHistory", () => {
     history.push({ type: "stroke", layerId: "layer0", diff });
     expect(history.canUndo()).toBe(true);
 
-    expect(history.undo(() => layerOf(buffer), () => {})).toBe(true);
+    expect(await history.undo(() => layerOf(buffer), async () => {})).toBe(true);
     expect(computeImageDiff(buffer, createPixelBuffer(8, 8), 8, 8)).toBeNull();
     expect(history.canUndo()).toBe(false);
     expect(history.canRedo()).toBe(true);
 
-    expect(history.redo(() => layerOf(buffer), () => {})).toBe(true);
+    expect(await history.redo(() => layerOf(buffer), async () => {})).toBe(true);
     expect(computeImageDiff(buffer, stroke, 8, 8)).toBeNull();
     expect(history.canUndo()).toBe(true);
     expect(history.canRedo()).toBe(false);
 
-    expect(history.redo(() => layerOf(buffer), () => {})).toBe(false);
+    expect(await history.redo(() => layerOf(buffer), async () => {})).toBe(false);
   });
 
-  it("skips entries whose layer no longer exists", () => {
+  it("skips entries whose layer no longer exists", async () => {
     const history = new GnumarusHistory();
     const buffer = createPixelBuffer(8, 8);
     const stroke = createPixelBuffer(8, 8);
@@ -79,11 +79,11 @@ describe("GnumarusHistory", () => {
       throw new Error("expected a diff");
     }
     history.push({ type: "stroke", layerId: "gone", diff });
-    expect(history.undo(() => null, () => {})).toBe(false);
+    expect(await history.undo(() => null, async () => {})).toBe(false);
     expect(history.canUndo()).toBe(false);
   });
 
-  it("drops redo when a new action is pushed", () => {
+  it("drops redo when a new action is pushed", async () => {
     const history = new GnumarusHistory();
     const empty = createPixelBuffer(4, 4);
     const first = createPixelBuffer(4, 4);
@@ -98,13 +98,13 @@ describe("GnumarusHistory", () => {
       throw new Error("expected diffs");
     }
     history.push({ type: "stroke", layerId: "layer0", diff: diffA });
-    history.undo(() => layerOf4(buffer), () => {});
+    await history.undo(() => layerOf4(buffer), async () => {});
     buffer.set(first);
     history.push({ type: "stroke", layerId: "layer0", diff: diffB });
     expect(history.canRedo()).toBe(false);
   });
 
-  it("caps the undo depth", () => {
+  it("caps the undo depth", async () => {
     const history = new GnumarusHistory(3);
     const base = createPixelBuffer(4, 4);
     for (let i = 0; i < 5; i += 1) {
@@ -117,13 +117,13 @@ describe("GnumarusHistory", () => {
       history.push({ type: "stroke", layerId: "layer0", diff });
     }
     const buffer = createPixelBuffer(4, 4);
-    expect(history.undo(() => layerOf4(buffer), () => {})).toBe(true);
-    expect(history.undo(() => layerOf4(buffer), () => {})).toBe(true);
-    expect(history.undo(() => layerOf4(buffer), () => {})).toBe(true);
-    expect(history.undo(() => layerOf4(buffer), () => {})).toBe(false);
+    expect(await history.undo(() => layerOf4(buffer), async () => {})).toBe(true);
+    expect(await history.undo(() => layerOf4(buffer), async () => {})).toBe(true);
+    expect(await history.undo(() => layerOf4(buffer), async () => {})).toBe(true);
+    expect(await history.undo(() => layerOf4(buffer), async () => {})).toBe(false);
   });
 
-  it("applies diff sides directly", () => {
+  it("applies diff sides directly", async () => {
     const before = createPixelBuffer(4, 4);
     const after = createPixelBuffer(4, 4);
     setPixel(after, 4, 4, 1, 1, BLACK);
@@ -138,7 +138,7 @@ describe("GnumarusHistory", () => {
     expect(computeImageDiff(buffer, before, 4, 4)).toBeNull();
   });
 
-  it("undoes and redoes a fit with content transforms", () => {
+  it("undoes and redoes a fit with content transforms", async () => {
     const history = new GnumarusHistory();
     let texture = { width: 4, height: 4, buffer: createPixelBuffer(4, 4) };
     setPixel(texture.buffer, 4, 4, 2, 1, BLACK);
@@ -185,15 +185,15 @@ describe("GnumarusHistory", () => {
       }
       return true;
     };
-    expect(history.undo(() => null, () => {}, undefined, applyFit)).toBe(true);
+    expect(await history.undo(() => null, async () => {}, undefined, applyFit)).toBe(true);
     expect(texture).toMatchObject({ width: 4, height: 4 });
     expect(transforms.get("content1")).toMatchObject({ x: 0 });
-    expect(history.redo(() => null, () => {}, undefined, applyFit)).toBe(true);
+    expect(await history.redo(() => null, async () => {}, undefined, applyFit)).toBe(true);
     expect(texture).toMatchObject({ width: 1, height: 1 });
     expect(transforms.get("content1")).toMatchObject({ x: 0.5 });
   });
 
-  it("undoes and redoes a merge", () => {
+  it("undoes and redoes a merge", async () => {
     const layers = new Map<string, Uint8ClampedArray>();
     layers.set("lower", createPixelBuffer(4, 4));
     const upperBuffer = createPixelBuffer(4, 4);
@@ -242,13 +242,13 @@ describe("GnumarusHistory", () => {
     layers.get("lower")?.set(upperBuffer);
     layers.delete("upper");
 
-    expect(history.undo(find, (snapshot) => layers.set(snapshot.id, snapshot.buffer))).toBe(true);
+    expect(await history.undo(find, (snapshot) => layers.set(snapshot.id, snapshot.buffer))).toBe(true);
     expect(layers.has("upper")).toBe(true);
     expect(computeImageDiff(layers.get("lower") ?? createPixelBuffer(4, 4), createPixelBuffer(4, 4), 4, 4)).toBeNull();
 
     expect(history.canRedo()).toBe(true);
     expect(
-      history.redo(find, (id) => {
+      await history.redo(find, (id) => {
         layers.delete(id);
       }),
     ).toBe(true);
@@ -256,7 +256,7 @@ describe("GnumarusHistory", () => {
     expect(computeImageDiff(layers.get("lower") ?? createPixelBuffer(4, 4), upperBuffer, 4, 4)).toBeNull();
   });
 
-  it("undoes and redoes a keep-layer merge by re-associating the cell", () => {
+  it("undoes and redoes a keep-layer merge by re-associating the cell", async () => {
     const lower = createPixelBuffer(4, 4);
     const cells = new Map<string, string>();
     const history = new GnumarusHistory();
@@ -313,17 +313,17 @@ describe("GnumarusHistory", () => {
     lower.set(target);
     cells.delete("upper\n2");
 
-    expect(history.undo(find, () => {}, undefined, undefined, associate)).toBe(true);
+    expect(await history.undo(find, async () => {}, undefined, undefined, associate)).toBe(true);
     expect(computeImageDiff(lower, createPixelBuffer(4, 4), 4, 4)).toBeNull();
     expect(cells.get("upper\n2")).toBe("content9");
 
     expect(history.canRedo()).toBe(true);
-    expect(history.redo(find, () => {}, undefined, undefined, dissociate)).toBe(true);
+    expect(await history.redo(find, async () => {}, undefined, undefined, dissociate)).toBe(true);
     expect(computeImageDiff(lower, target, 4, 4)).toBeNull();
     expect(cells.has("upper\n2")).toBe(false);
   });
 
-  it("undoes and redoes a relink merge with associated cell and texture link", () => {
+  it("undoes and redoes a relink merge with associated cell and texture link", async () => {
     const lower = createPixelBuffer(4, 4);
     const cells = new Map<string, string>();
     const textures = new Map<string, string | null>([
@@ -385,19 +385,19 @@ describe("GnumarusHistory", () => {
     cells.set("lower\n1", "content9");
     textures.set("contentLower", "texUpper");
 
-    expect(history.undo(find, () => {}, undefined, undefined, associate, dissociate, setTexture)).toBe(true);
+    expect(await history.undo(find, async () => {}, undefined, undefined, associate, dissociate, setTexture)).toBe(true);
     expect(cells.get("upper\n1")).toBe("content9");
     expect(cells.has("lower\n1")).toBe(false);
     expect(textures.get("contentLower")).toBeNull();
 
     expect(history.canRedo()).toBe(true);
-    expect(history.redo(find, () => {}, undefined, undefined, dissociate, associate, setTexture)).toBe(true);
+    expect(await history.redo(find, async () => {}, undefined, undefined, dissociate, associate, setTexture)).toBe(true);
     expect(cells.has("upper\n1")).toBe(false);
     expect(cells.get("lower\n1")).toBe("content9");
     expect(textures.get("contentLower")).toBe("texUpper");
   });
 
-  it("tracks depths and reports evictions", () => {
+  it("tracks depths and reports evictions", async () => {
     const history = new GnumarusHistory(2);
     expect(history.undoDepth()).toBe(0);
     expect(history.redoDepth()).toBe(0);
@@ -414,7 +414,7 @@ describe("GnumarusHistory", () => {
     expect(history.undoDepth()).toBe(2);
   });
 
-  it("undoes a fit batch in reverse and redoes it in order", () => {
+  it("undoes a fit batch in reverse and redoes it in order", async () => {
     const fitRecord = (textureId: string): GnumarusFitRecord => ({
       textureId,
       beforeWidth: 4,
@@ -434,15 +434,15 @@ describe("GnumarusHistory", () => {
     const findLayer = (): null => null;
     const noop = (): void => {};
     history.push({ type: "fitBatch", fits: [fitRecord("texA"), fitRecord("texB")] });
-    expect(history.undo(findLayer, noop, undefined, applyFit)).toBe(true);
+    expect(await history.undo(findLayer, noop, undefined, applyFit)).toBe(true);
     expect(calls).toEqual(["texB:4x4", "texA:4x4"]);
-    expect(history.redo(findLayer, noop, undefined, applyFit)).toBe(true);
+    expect(await history.redo(findLayer, noop, undefined, applyFit)).toBe(true);
     expect(calls).toEqual(["texB:4x4", "texA:4x4", "texA:1x1", "texB:1x1"]);
     expect(history.canUndo()).toBe(true);
     expect(history.canRedo()).toBe(false);
   });
 
-  it("skips a fit batch when no texture applies", () => {
+  it("skips a fit batch when no texture applies", async () => {
     const history = new GnumarusHistory();
     const fit = {
       textureId: "gone",
@@ -455,11 +455,11 @@ describe("GnumarusHistory", () => {
       transforms: [],
     };
     history.push({ type: "fitBatch", fits: [fit] });
-    expect(history.undo(() => null, () => {}, undefined, () => false)).toBe(false);
+    expect(await history.undo(() => null, async () => {}, undefined, () => false)).toBe(false);
     expect(history.canUndo()).toBe(false);
   });
 
-  it("undoes a reload batch in reverse and redoes it in order", () => {
+  it("undoes a reload batch in reverse and redoes it in order", async () => {
     const reload = (textureId: string): { textureId: string; width: number; height: number; beforeBuffer: Uint8ClampedArray; afterBuffer: Uint8ClampedArray } => ({
       textureId,
       width: 4,
@@ -476,15 +476,15 @@ describe("GnumarusHistory", () => {
     const findLayer = (): null => null;
     const noop = (): void => {};
     history.push({ type: "reloadBatch", reloads: [reload("texA"), reload("texB")] });
-    expect(history.undo(findLayer, noop, undefined, applyFit)).toBe(true);
+    expect(await history.undo(findLayer, noop, undefined, applyFit)).toBe(true);
     expect(calls).toEqual(["texB:4x4", "texA:4x4"]);
-    expect(history.redo(findLayer, noop, undefined, applyFit)).toBe(true);
+    expect(await history.redo(findLayer, noop, undefined, applyFit)).toBe(true);
     expect(calls).toEqual(["texB:4x4", "texA:4x4", "texA:4x4", "texB:4x4"]);
     expect(history.canUndo()).toBe(true);
     expect(history.canRedo()).toBe(false);
   });
 
-  it("skips a reload batch when no texture applies", () => {
+  it("skips a reload batch when no texture applies", async () => {
     const history = new GnumarusHistory();
     history.push({
       type: "reloadBatch",
@@ -492,11 +492,11 @@ describe("GnumarusHistory", () => {
         { textureId: "gone", width: 4, height: 4, beforeBuffer: createPixelBuffer(4, 4), afterBuffer: createPixelBuffer(4, 4) },
       ],
     });
-    expect(history.undo(() => null, () => {}, undefined, () => false)).toBe(false);
+    expect(await history.undo(() => null, async () => {}, undefined, () => false)).toBe(false);
     expect(history.canUndo()).toBe(false);
   });
 
-  it("undoes and redoes a layer creation", () => {
+  it("undoes and redoes a layer creation", async () => {
     const history = new GnumarusHistory();
     const layers = new Set<string>(["layer0"]);
     const snapshot: GnumarusAddedLayerSnapshot = {
@@ -533,21 +533,21 @@ describe("GnumarusHistory", () => {
       return true;
     };
     const undoArgs = undefined;
-    expect(history.undo(() => null, () => {}, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, applyAddedLayer, undefined)).toBe(true);
+    expect(await history.undo(() => null, async () => {}, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, applyAddedLayer, undefined)).toBe(true);
     expect(layers.has("layer1")).toBe(false);
     expect(calls).toEqual(["layer1:remove"]);
-    expect(history.redo(() => null, () => {}, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, applyAddedLayer, undefined)).toBe(true);
+    expect(await history.redo(() => null, async () => {}, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, applyAddedLayer, undefined)).toBe(true);
     expect(layers.has("layer1")).toBe(true);
     expect(calls).toEqual(["layer1:remove", "layer1:reinsert"]);
     // Redo refuses when the id is already taken.
     history.push({ type: "addLayer", addLayer: snapshot });
-    expect(history.undo(() => null, () => {}, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, applyAddedLayer, undefined)).toBe(true);
+    expect(await history.undo(() => null, async () => {}, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, applyAddedLayer, undefined)).toBe(true);
     expect(layers.has("layer1")).toBe(false);
     layers.add("layer1");
-    expect(history.redo(() => null, () => {}, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, applyAddedLayer, undefined)).toBe(false);
+    expect(await history.redo(() => null, async () => {}, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, applyAddedLayer, undefined)).toBe(false);
   });
 
-  it("skips undoing a layer creation when the layer is gone", () => {
+  it("skips undoing a layer creation when the layer is gone", async () => {
     const history = new GnumarusHistory();
     history.push({
       type: "addLayer",
@@ -567,11 +567,11 @@ describe("GnumarusHistory", () => {
         prevActiveLayerId: null,
       },
     });
-    expect(history.undo(() => null, () => {}, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, () => false, undefined)).toBe(false);
+    expect(await history.undo(() => null, async () => {}, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, () => false, undefined)).toBe(false);
     expect(history.canUndo()).toBe(false);
   });
 
-  it("undoes and redoes a frame creation", () => {
+  it("undoes and redoes a frame creation", async () => {
     const history = new GnumarusHistory();
     let frames = 3;
     const snapshot = { frame: 1, name: "F2", frameCount: 3, prevFrame: 0 };
@@ -587,24 +587,24 @@ describe("GnumarusHistory", () => {
       return true;
     };
     const undoArgs = undefined;
-    expect(history.undo(() => null, () => {}, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, applyAddedFrame)).toBe(true);
+    expect(await history.undo(() => null, async () => {}, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, applyAddedFrame)).toBe(true);
     expect(frames).toBe(2);
     expect(calls).toEqual(["1:remove"]);
-    expect(history.redo(() => null, () => {}, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, applyAddedFrame)).toBe(true);
+    expect(await history.redo(() => null, async () => {}, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, undoArgs, applyAddedFrame)).toBe(true);
     expect(frames).toBe(3);
     expect(calls).toEqual(["1:remove", "1:reinsert"]);
   });
 
-  it("skips undoing a frame creation after structural drift", () => {
+  it("skips undoing a frame creation after structural drift", async () => {
     const history = new GnumarusHistory();
     history.push({ type: "addFrame", addFrame: { frame: 1, name: "F2", frameCount: 3, prevFrame: 0 } });
     // Engine-level validation rejects stale indices, surfaced here as false.
     const applyAddedFrame = (): boolean => false;
-    expect(history.undo(() => null, () => {}, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, applyAddedFrame)).toBe(false);
+    expect(await history.undo(() => null, async () => {}, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, applyAddedFrame)).toBe(false);
     expect(history.canUndo()).toBe(false);
   });
 
-  it("undoes and redoes a cell materialization", () => {
+  it("undoes and redoes a cell materialization", async () => {
     const history = new GnumarusHistory();
     const snapshot: GnumarusAddedContentSnapshot = {
       contentId: "c1",
@@ -625,16 +625,16 @@ describe("GnumarusHistory", () => {
     };
     const none = undefined;
     expect(
-      history.undo(() => null, () => {}, none, none, none, none, none, none, none, none, none, none, none, none, applyAddedContent),
+      await history.undo(() => null, async () => {}, none, none, none, none, none, none, none, none, none, none, none, none, applyAddedContent),
     ).toBe(true);
     expect(calls).toEqual(["c1:remove"]);
     expect(
-      history.redo(() => null, () => {}, none, none, none, none, none, none, none, none, none, none, none, none, applyAddedContent),
+      await history.redo(() => null, async () => {}, none, none, none, none, none, none, none, none, none, none, none, none, applyAddedContent),
     ).toBe(true);
     expect(calls).toEqual(["c1:remove", "c1:recreate"]);
   });
 
-  it("skips a cell materialization without an applier", () => {
+  it("skips a cell materialization without an applier", async () => {
     const history = new GnumarusHistory();
     history.push({
       type: "addContent",
@@ -650,7 +650,7 @@ describe("GnumarusHistory", () => {
         createdContent: true,
       },
     });
-    expect(history.undo(() => null, () => {})).toBe(false);
+    expect(await history.undo(() => null, async () => {})).toBe(false);
     expect(history.canUndo()).toBe(false);
   });
 });

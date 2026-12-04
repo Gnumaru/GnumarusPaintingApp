@@ -301,6 +301,16 @@ export class GnumarusHistory {
     return evicted;
   }
 
+  /** Replace both stacks (project load); trims to the runtime cap. */
+  replaceStacks(undo: GnumarusHistoryEntry[], redo: GnumarusHistoryEntry[]): void {
+    this.undoStack.length = 0;
+    this.redoStack.length = 0;
+    const undoKept = undo.slice(Math.max(0, undo.length - this.maxEntries));
+    const redoKept = redo.slice(Math.max(0, redo.length - this.maxEntries));
+    this.undoStack.push(...undoKept);
+    this.redoStack.push(...redoKept);
+  }
+
   /** Number of undoable entries (lets owners track entry lifecycles). */
   undoDepth(): number {
     return this.undoStack.length;
@@ -329,7 +339,7 @@ export class GnumarusHistory {
     return this.redoStack.length > 0;
   }
 
-  undo(
+  async undo(
     findLayer: (layerId: string) => GnumarusHistoryLayer | null,
     restoreLayer: (snapshot: GnumarusMergedLayerSnapshot) => void,
     applyResize?: (layerId: string, width: number, height: number, buffer: Uint8ClampedArray) => boolean,
@@ -351,9 +361,13 @@ export class GnumarusHistory {
     applyAddedLayer?: (snapshot: GnumarusAddedLayerSnapshot, remove: boolean) => boolean,
     applyAddedFrame?: (snapshot: GnumarusAddedFrameSnapshot, remove: boolean) => boolean,
     applyAddedContent?: (snapshot: GnumarusAddedContentSnapshot, remove: boolean) => boolean,
-  ): boolean {
+    ensureLoaded?: (entry: GnumarusHistoryEntry) => Promise<boolean>,
+  ): Promise<boolean> {
     for (;;) {
       const entry = this.undoStack.pop();
+      if (entry !== undefined && ensureLoaded !== undefined && !(await ensureLoaded(entry))) {
+        continue;
+      }
       if (entry === undefined) {
         return false;
       }
@@ -557,7 +571,7 @@ export class GnumarusHistory {
     }
   }
 
-  redo(
+  async redo(
     findLayer: (layerId: string) => GnumarusHistoryLayer | null,
     removeLayer: (layerId: string) => void,
     applyResize?: (layerId: string, width: number, height: number, buffer: Uint8ClampedArray) => boolean,
@@ -579,9 +593,13 @@ export class GnumarusHistory {
     applyAddedLayer?: (snapshot: GnumarusAddedLayerSnapshot, remove: boolean) => boolean,
     applyAddedFrame?: (snapshot: GnumarusAddedFrameSnapshot, remove: boolean) => boolean,
     applyAddedContent?: (snapshot: GnumarusAddedContentSnapshot, remove: boolean) => boolean,
-  ): boolean {
+    ensureLoaded?: (entry: GnumarusHistoryEntry) => Promise<boolean>,
+  ): Promise<boolean> {
     for (;;) {
       const entry = this.redoStack.pop();
+      if (entry !== undefined && ensureLoaded !== undefined && !(await ensureLoaded(entry))) {
+        continue;
+      }
       if (entry === undefined) {
         return false;
       }

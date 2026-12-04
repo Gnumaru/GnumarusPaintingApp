@@ -383,6 +383,7 @@ import {
   type GnumarusRegionSnapshot,
   type GnumarusReloadRecord,
 } from "../history/GnumarusHistory";
+import type { GnumarusMaterializedLoad } from "../history/GnumarusHistoryPersist";
 
 export interface GnumarusEngineStats {
   width: number;
@@ -1639,6 +1640,10 @@ export class GnumarusCanvasEngine {
   private readonly history = new GnumarusHistory(100);
   /** True while history.undo()/redo() applies entries (materialization then records nothing). */
   private applyingHistory = false;
+  /** Lazy history payloads: entry -> remaining file loads (absent = fully in RAM). */
+  private historyPendingLoads = new Map<GnumarusHistoryEntry, GnumarusMaterializedLoad[]>();
+  /** Reads one persisted history file (project dir); null = no lazy source. */
+  private historyFileReader: ((path: string) => Promise<Uint8Array | null>) | null = null;
   /** Cell content/texture materialized by the latest edit, flushed into history with its own entry. */
   private pendingContentCreation: GnumarusAddedContentSnapshot | null = null;
   private lastPixel: { x: number; y: number } | null = null;
@@ -11510,7 +11515,7 @@ export class GnumarusCanvasEngine {
     this.currentFrame = 0;
     this.frameNames = [defaultFrameName(0)];
     this.frameNameCounter = 2;
-    this.history.clear();
+    this.clearHistory();
     this.dropFloating();
     this.strokeBase = null;
     this.strokeLayerId = null;
@@ -11909,7 +11914,7 @@ export class GnumarusCanvasEngine {
     if (home !== undefined) {
       this.activeLayerId = home.id;
     }
-    this.history.clear();
+    this.clearHistory();
     this.dropFloating();
     this.strokeBase = null;
     this.strokeLayerId = null;
@@ -12016,7 +12021,7 @@ export class GnumarusCanvasEngine {
     this.currentFrame = 0;
     this.frameNames = [defaultFrameName(0)];
     this.frameNameCounter = 2;
-    this.history.clear();
+    this.clearHistory();
     this.dropFloating();
     this.strokeBase = null;
     this.strokeLayerId = null;
@@ -14423,6 +14428,8 @@ export class GnumarusCanvasEngine {
       evicted += this.history.push({ type: "addContent", addContent: pending });
     }
     evicted += this.history.push(entry);
+    // Fresh entries are fully in RAM; prune loader state for evicted ones.
+    this.pruneHistoryLoaders();
     if (this.floating !== null) {
       this.floating.cutDepth = Math.max(0, this.floating.cutDepth - evicted);
     }
@@ -20554,14 +20561,101 @@ export class GnumarusCanvasEngine {
     return this.history.redoEntries();
   }
 
-  undo(): boolean {
+  /** Whether one history entry still needs lazy file loads. */
+  isHistoryEntryPending(entry: GnumarusHistoryEntry): boolean {
+    const pending = this.historyPendingLoads.get(entry);
+    return pending !== undefined && pending.length > 0;
+  }
+
+  /** Drop all undo/redo state including lazy loaders (Clear button, new/load). */
+  clearHistory(): void {
+    this.history.clear();
+    this.historyPendingLoads.clear();
+    this.historyFileReader = null;
+  }
+
+  /** Entries for the project saver (oldest-first copies). */
+  historyEntriesForSave(): { undo: GnumarusHistoryEntry[]; redo: GnumarusHistoryEntry[] } {
+    return { undo: this.history.undoEntries(), redo: this.history.redoEntries() };
+  }
+
+  /** Install stacks restored from a project plus their lazy loaders. */
+  setRestoredHistory(
+    undo: GnumarusHistoryEntry[],
+    redo: GnumarusHistoryEntry[],
+    loads: Map<GnumarusHistoryEntry, GnumarusMaterializedLoad[]>,
+    reader: ((path: string) => Promise<Uint8Array | null>) | null,
+  ): void {
+    this.history.replaceStacks(undo, redo);
+    this.historyPendingLoads.clear();
+    for (const [entry, entryLoads] of loads) {
+      if (entryLoads.length > 0) {
+        this.historyPendingLoads.set(entry, [...entryLoads]);
+      }
+    }
+    // Drop loader state for entries trimmed by the runtime cap.
+    const live = new Set<GnumarusHistoryEntry>([...this.history.undoEntries(), ...this.history.redoEntries()]);
+    for (const entry of [...this.historyPendingLoads.keys()]) {
+      if (!live.has(entry)) {
+        this.historyPendingLoads.delete(entry);
+      }
+    }
+    this.historyFileReader = reader;
+  }
+
+  /** Set (or clear) the lazy history file reader without touching stacks. */
+  setHistoryFileReader(reader: ((path: string) => Promise<Uint8Array | null>) | null): void {
+    this.historyFileReader = reader;
+  }
+
+  /** Load one restored entry's pixel payloads on first use; false = drop it. */
+  private async ensureHistoryEntryLoaded(entry: GnumarusHistoryEntry): Promise<boolean> {
+    const pending = this.historyPendingLoads.get(entry);
+    if (pending === undefined || pending.length === 0) {
+      this.historyPendingLoads.delete(entry);
+      return true;
+    }
+    if (this.historyFileReader === null) {
+      this.historyPendingLoads.delete(entry);
+      return false;
+    }
+    try {
+      for (const load of pending) {
+        const bytes = await this.historyFileReader(load.path);
+        if (bytes === null || bytes.length !== load.expectedBytes) {
+          this.historyPendingLoads.delete(entry);
+          return false;
+        }
+        load.assign(bytes);
+      }
+    } catch {
+      this.historyPendingLoads.delete(entry);
+      return false;
+    }
+    this.historyPendingLoads.delete(entry);
+    return true;
+  }
+
+  private pruneHistoryLoaders(): void {
+    if (this.historyPendingLoads.size === 0) {
+      return;
+    }
+    const live = new Set<GnumarusHistoryEntry>([...this.history.undoEntries(), ...this.history.redoEntries()]);
+    for (const entry of [...this.historyPendingLoads.keys()]) {
+      if (!live.has(entry)) {
+        this.historyPendingLoads.delete(entry);
+      }
+    }
+  }
+
+  async undo(): Promise<boolean> {
     if (this.denyEditsLocked()) {
       return false;
     }
     this.applyingHistory = true;
     let applied = false;
     try {
-      applied = this.history.undo(
+      applied = await this.history.undo(
         (layerId) => this.historyLayerFor(layerId),
         (snapshot) => this.insertLayerSnapshot(snapshot),
         (layerId, width, height, buffer) => this.applyLayerResize(layerId, width, height, buffer),
@@ -20578,6 +20672,7 @@ export class GnumarusCanvasEngine {
         (snapshot, remove) => this.applyAddedLayer(snapshot, remove),
         (snapshot, remove) => this.applyAddedFrame(snapshot, remove),
         (snapshot, remove) => this.applyAddedContent(snapshot, remove),
+        (entry) => this.ensureHistoryEntryLoaded(entry),
       );
     } finally {
       this.applyingHistory = false;
@@ -20597,14 +20692,14 @@ export class GnumarusCanvasEngine {
     return true;
   }
 
-  redo(): boolean {
+  async redo(): Promise<boolean> {
     if (this.denyEditsLocked()) {
       return false;
     }
     this.applyingHistory = true;
     let applied = false;
     try {
-      applied = this.history.redo(
+      applied = await this.history.redo(
         (layerId) => this.historyLayerFor(layerId),
         (layerId) => {
           this.removeLayerFull(layerId);
@@ -20623,6 +20718,7 @@ export class GnumarusCanvasEngine {
         (snapshot, remove) => this.applyAddedLayer(snapshot, remove),
         (snapshot, remove) => this.applyAddedFrame(snapshot, remove),
         (snapshot, remove) => this.applyAddedContent(snapshot, remove),
+        (entry) => this.ensureHistoryEntryLoaded(entry),
       );
     } finally {
       this.applyingHistory = false;
@@ -23684,7 +23780,7 @@ export class GnumarusCanvasEngine {
         if (this.denyEditsLocked()) {
           return;
         }
-        this.undo();
+        void this.undo();
         return;
       }
       if (!inTextField && this.matchesShortcut("edit-redo", event)) {
@@ -23692,7 +23788,7 @@ export class GnumarusCanvasEngine {
         if (this.denyEditsLocked()) {
           return;
         }
-        this.redo();
+        void this.redo();
         return;
       }
       if (!inField && this.matchesShortcut("view-zoom-in", event)) {
