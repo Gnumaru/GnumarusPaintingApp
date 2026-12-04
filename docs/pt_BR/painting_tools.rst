@@ -57,11 +57,14 @@ textura ao infinito enquanto pinta.
 Linha, curva, formas, balde
 ---------------------------
 
-**Linha** (segmentos de dois cliques) e **curva** (extremidades
+**Linha** (segmentos encadeados) e **curva** (extremidades
 arrastadas mais dois controles Bézier) pintam com o preset ativo do
 pincel — tamanho, ponta, texturas, dinâmicas, cola e simetria valem;
-a pressão final vem do clique que confirma. As barras delas mostram
-as mesmas opções de pincel (menos o estabilizador); as
+a pressão final vem do clique que confirma. Cada clique da linha
+pinta o segmento anterior e já arma o próximo; ``Enter`` ou ``Esc``
+encerra o encadeamento (segmentos pintados já confirmaram seus
+próprios desfazer, então encerrar nunca descarta tinta). As barras
+delas mostram as mesmas opções de pincel (menos o estabilizador); as
 formas de **retângulo/elipse/polígono/gradiente** e o **balde**
 (opção de mesclagem) completam a gaveta.
 

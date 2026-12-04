@@ -17754,7 +17754,7 @@ export class GnumarusCanvasEngine {
    * return 0 without drawing. Otherwise paints the segment with the active
    * brush preset and returns true when pixels changed.
    */
-  commitLineTo(x: number, y: number, pressure: number): boolean {
+  commitLineTo(x: number, y: number, pressure: number, clientX: number, clientY: number): boolean {
     if (this.denyEditsLocked()) {
       return false;
     }
@@ -17784,7 +17784,9 @@ export class GnumarusCanvasEngine {
     this.beginCommittedBrushStroke(tex, pressure);
     this.paintBrushStrokePath(tex, layer.lockedChannels, [{ x: ax, y: ay }, { x, y }]);
     const painted = this.finishCommittedBrushStroke(tex);
-    this.lineAnchor = null;
+    // Chained polyline: the end point arms the next segment. The anchor
+    // keeps its screen position for the rubber preview.
+    this.lineAnchor = { x, y, clientX, clientY };
     if (!painted) {
       this.syncAllLayerRenders();
       this.refreshLayerStacking();
@@ -22140,7 +22142,10 @@ export class GnumarusCanvasEngine {
         return;
       }
       if (this.tool === "line") {
-        // Two clicks define a segment: first arms the start, second draws.
+        // Chained polyline: the first click arms the start, every next
+        // click paints the previous segment and arms a new one. Esc or
+        // Return ends the chain (each segment already committed its own
+        // undo entry, so ending never discards paint).
         const layer = this.activeLayer();
         if (layer === null) {
           return;
@@ -22165,7 +22170,7 @@ export class GnumarusCanvasEngine {
           this.updatePreviews();
           return;
         }
-        this.commitLineTo(pixel.x, pixel.y, this.pointerStrokePressure(event));
+        this.commitLineTo(pixel.x, pixel.y, this.pointerStrokePressure(event), event.clientX, event.clientY);
         return;
       }
       if (this.tool === "curve") {
@@ -23329,6 +23334,17 @@ export class GnumarusCanvasEngine {
             return;
           }
           this.commitPolyLasso(event);
+          return;
+        }
+        if (
+          this.matchesShortcut("edit-confirm", event) &&
+          this.tool === "line" &&
+          this.lineAnchor !== null
+        ) {
+          // End the chained polyline (painted segments already committed
+          // their own undo entries, so ending never discards paint).
+          this.lineAnchor = null;
+          this.updatePreviews();
           return;
         }
         if (this.tool === "tilebrush") {

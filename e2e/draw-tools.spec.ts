@@ -143,6 +143,90 @@ test("line tool paints with soft tips and textured presets @recent", async ({ pa
   expect(empty).toBeGreaterThan(0);
 });
 
+test("line tool chains segments until Enter or Escape @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await page.evaluate(() => {
+    const root = window as unknown as {
+      __gnumarus?: {
+        engine?: {
+          loadProject(
+            width: number,
+            height: number,
+            inputs: Array<{
+              id: string;
+              name: string;
+              visible: boolean;
+              opacity: number;
+              width: number;
+              height: number;
+              buffer: Uint8ClampedArray;
+              transform: { x: number; y: number; rotation: number; flipX: boolean; flipY: boolean; scaleX: number; scaleY: number; skewX: number; skewY: number; rotationX: number; rotationY: number };
+            }>,
+          ): void;
+        };
+      };
+    };
+    root.__gnumarus?.engine?.loadProject(64, 64, [
+      {
+        id: "tiny",
+        name: "Tiny",
+        visible: true,
+        opacity: 1,
+        width: 8,
+        height: 8,
+        buffer: new Uint8ClampedArray(8 * 8 * 4),
+        transform: { x: 0, y: 0, rotation: 0, flipX: false, flipY: false, scaleX: 1, scaleY: 1, skewX: 0, skewY: 0, rotationX: 0, rotationY: 0 },
+      },
+    ]);
+  });
+  await setBrushColor(page, "#ff0000");
+  await selectTool(page, 'Line');
+  await page.locator('gnumarus-shell [aria-label="Line options"] select#brushPreset').selectOption("Pixel Hard");
+  await page.locator("gnumarus-shell input#brushSize").fill("1");
+  const canvas = page.locator("gnumarus-shell canvas");
+  const box = await canvas.boundingBox();
+  if (box === null) {
+    throw new Error("canvas has no bounding box");
+  }
+  const clickAt = async (lx: number, ly: number): Promise<void> => {
+    const state = await getViewState(page);
+    const target = layerPixelToScreen(
+      lx,
+      ly,
+      { left: box.x, top: box.y, width: box.width, height: box.height },
+      8,
+      8,
+      { zoom: state.zoom, panX: 0, panY: 0, rotation: state.rotation, flipX: false, flipY: false },
+      { x: 0, y: 0, rotation: 0, flipX: false, flipY: false, scaleX: 1, scaleY: 1, skewX: 0, skewY: 0, rotationX: 0, rotationY: 0 },
+    );
+    await page.mouse.click(target.x, target.y);
+  };
+  // First click only arms; the next two clicks paint a chained corner.
+  await clickAt(1, 1);
+  expect(await readPixel(page, 1, 1)).toEqual({ r: 0, g: 0, b: 0, a: 0 });
+  await clickAt(6, 1);
+  expect(await readPixel(page, 3, 1)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
+  await clickAt(6, 6);
+  expect(await readPixel(page, 6, 3)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
+  // Enter ends the chain keeping the paint; the next click only arms.
+  await page.keyboard.press("Enter");
+  await clickAt(1, 6);
+  expect(await readPixel(page, 1, 6)).toEqual({ r: 0, g: 0, b: 0, a: 0 });
+  expect(await readPixel(page, 6, 3)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
+  await clickAt(4, 6);
+  expect(await readPixel(page, 2, 6)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
+  // Escape ends the chain too, without touching committed paint.
+  await page.keyboard.press("Escape");
+  await clickAt(0, 7);
+  expect(await readPixel(page, 0, 7)).toEqual({ r: 0, g: 0, b: 0, a: 0 });
+  expect(await readPixel(page, 2, 6)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
+  // Undo removes the last committed segment first.
+  await page.keyboard.press("Control+z");
+  expect(await readPixel(page, 2, 6)).toEqual({ r: 0, g: 0, b: 0, a: 0 });
+  expect(await readPixel(page, 6, 3)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
+});
+
 test("brush and line previews follow the mouse", async ({ page }) => {
   await page.goto("/");
   await page.waitForSelector("gnumarus-shell canvas");
