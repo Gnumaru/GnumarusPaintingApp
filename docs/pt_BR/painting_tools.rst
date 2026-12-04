@@ -79,7 +79,7 @@ ativa ao vivo. ``Esc`` cancela o traço ou gesto em curso.
 Assistentes
 -----------
 
-**Assistentes** (gaveta própria na barra) são guias no espaço do canvas
+**Assistentes** (botão avulso na barra, ``◭``) são guias no espaço do canvas
 para as quais o pincel gruda: régua (segmento), régua paralela (reta
 infinita), ponto de fuga (clique para plantar, trava o traço no raio
 desde o início), elipse (ponto mais próximo da curva), régua infinita

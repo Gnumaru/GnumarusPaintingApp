@@ -39,10 +39,10 @@ Left toolbar
 
 Drawer buttons group related tools — paint (brush, line, curve),
 shapes, retouch, selection (incl. regions), destructive, transform,
-3D models, view and assistants (own drawer) — front tool paints,
+3D models and view — front tool paints,
 right-click opens the flyout. Standalone buttons (no drawer): bucket
 (``F``), eyedropper (hold ``Ctrl`` anywhere for a temporary one),
-text and tile brush (no shortcuts). Below them sit the
+text, tile brush and assistants (no shortcuts). Below them sit the
 foreground/background wells (click to edit, ``X`` swaps) and the brush
 color picker, whose side panel docks the same brush settings as the
 options bar.

@@ -644,7 +644,6 @@ export const GNUMARUS_TOOL_DRAWERS: GnumarusToolDrawerDef[] = [
   { id: "shape", tools: ["rectangle", "ellipseShape", "polygon", "gradient"] },
   { id: "retouch", tools: ["shading", "blur", "clone", "recolor", "jumble"] },
   { id: "selection", tools: ["rectselect", "ellipse", "lasso", "polylasso", "colorselect", "regions"] },
-  { id: "assistants", tools: ["assistants"] },
   { id: "destructive", tools: ["destransform", "destransform3d", "crop", "growcrop"] },
   { id: "transform", tools: ["transform", "transform3d"] },
   { id: "model", tools: ["modeltransform", "flycam"] },
@@ -4445,12 +4444,23 @@ export class GnumarusShell extends LitElement {
           >
             <span class="tool-icon" aria-hidden="true">▦</span>
           </button>
+          <button
+            class=${this.tool === "assistants" ? "active" : ""}
+            title=${tr("tool.assistantsHint")}
+            aria-label=${tr("tool.assistants")}
+            data-testid="tool-assistants"
+            @click=${(): void => {
+              this.tool = "assistants";
+              this.engine?.setTool("assistants");
+            }}
+          >
+            <span class="tool-icon" aria-hidden="true">◭</span>
+          </button>
           ${this.renderToolDrawer("shape")}
           ${this.renderToolDrawer("retouch")}
           ${this.renderToolDrawer("model")}
 
           ${this.renderToolDrawer("selection")}
-          ${this.renderToolDrawer("assistants")}
           ${this.renderToolDrawer("destructive")}
           ${this.renderToolDrawer("transform")}
           <gnumarus-color-picker
@@ -7279,7 +7289,7 @@ export class GnumarusShell extends LitElement {
   /** Drawer helpers: the front tool doubles as the drawer button. */
   /** Tools without a drawer, in toolbar order (menu items before the drawer submenus). */
   private standaloneTools(): GnumarusCanvasTool[] {
-    return ["bucket", "eyedropper", "text", "tilebrush"];
+    return ["bucket", "eyedropper", "text", "tilebrush", "assistants"];
   }
 
   /** Every tool reachable from the Tools menu, standalone first, then drawer order. */

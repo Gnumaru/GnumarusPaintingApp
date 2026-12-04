@@ -77,7 +77,7 @@ live. ``Esc`` cancels the in-progress stroke or gesture.
 Assistants
 ----------
 
-**Assistants** (own toolbar drawer) are canvas-space guides that brush
+**Assistants** (standalone toolbar button, ``◭``) are canvas-space guides that brush
 strokes snap to: ruler (clamped segment), parallel-ruler (infinite
 line), vanishing-point (click to plant, locks strokes to the ray from
 the stroke start), ellipse (nearest curve point), infinite-ruler
