@@ -284,6 +284,57 @@ export function cellTransformsEqual(a: GnumarusLayerTransform, b: GnumarusLayerT
   );
 }
 
+/** One changed aspect of a cell transform, in fixed display order. */
+export type GnumarusCellTransformKind =
+  | "move"
+  | "rotation"
+  | "flipX"
+  | "flipY"
+  | "scale"
+  | "skewX"
+  | "skewY"
+  | "rotationX"
+  | "rotationY";
+
+/**
+ * Which aspects changed between two cell transforms (fixed order: move,
+ * rotation, flip x/y, scale, skew x/y, rotation x/y). Empty when identical.
+ */
+export function cellTransformKinds(
+  before: GnumarusLayerTransform,
+  after: GnumarusLayerTransform,
+): GnumarusCellTransformKind[] {
+  const kinds: GnumarusCellTransformKind[] = [];
+  if (before.x !== after.x || before.y !== after.y) {
+    kinds.push("move");
+  }
+  if (before.rotation !== after.rotation) {
+    kinds.push("rotation");
+  }
+  if (before.flipX !== after.flipX) {
+    kinds.push("flipX");
+  }
+  if (before.flipY !== after.flipY) {
+    kinds.push("flipY");
+  }
+  if (before.scaleX !== after.scaleX || before.scaleY !== after.scaleY) {
+    kinds.push("scale");
+  }
+  if (before.skewX !== after.skewX) {
+    kinds.push("skewX");
+  }
+  if (before.skewY !== after.skewY) {
+    kinds.push("skewY");
+  }
+  if (before.rotationX !== after.rotationX) {
+    kinds.push("rotationX");
+  }
+  if (before.rotationY !== after.rotationY) {
+    kinds.push("rotationY");
+  }
+  return kinds;
+}
+
 export type GnumarusHistoryEntry =
   | { type: "stroke"; layerId: string; diff: GnumarusImageDiff }
   | { type: "merge"; merge: GnumarusMergeRecord }

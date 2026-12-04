@@ -129,6 +129,7 @@ import {
   type GnumarusToolOptions,
 } from "../project/GnumarusProjectFormat";
 import type { GnumarusHistoryEntry } from "../history/GnumarusHistory";
+import { cellTransformKinds } from "../history/GnumarusHistory";
 import {
   materializeHistoryEntry,
   selectHistoryToSave,
@@ -12406,8 +12407,15 @@ export class GnumarusShell extends LitElement {
         return tr("history.addFrame", { name: entry.addFrame.name });
       case "addContent":
         return tr("history.addContent");
-      case "cell-transform":
-        return tr("history.cellTransform");
+      case "cell-transform": {
+        const kinds = cellTransformKinds(entry.transform.before, entry.transform.after).map(
+          (kind) => tr(`history.cellTransformKind.${kind}` as GnumarusMessageKey),
+        );
+        if (kinds.length === 0) {
+          return tr("history.cellTransform");
+        }
+        return tr("history.cellTransformKinds", { kinds: kinds.join(", ") });
+      }
     }
   }
 

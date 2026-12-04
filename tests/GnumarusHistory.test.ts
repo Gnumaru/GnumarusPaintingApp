@@ -3,6 +3,7 @@ import { createPixelBuffer, setPixel } from "../src/canvas/GnumarusPixelBuffer";
 import { IDENTITY_LAYER_TRANSFORM } from "../src/canvas/GnumarusViewportMath";
 import {
   applyImageDiff,
+  cellTransformKinds,
   computeImageDiff,
   GnumarusHistory,
   type GnumarusAddedContentSnapshot,
@@ -702,5 +703,24 @@ describe("GnumarusHistory", () => {
     expect(
       await history.undo(() => null, async () => {}, none, none, none, none, none, none, none, none, none, none, none, none, none, none, () => false),
     ).toBe(false);
+  });
+
+  it("describes which cell transform aspects changed", () => {
+    const t0 = { ...IDENTITY_LAYER_TRANSFORM };
+    expect(cellTransformKinds(t0, t0)).toEqual([]);
+    expect(cellTransformKinds(t0, { ...t0, x: 2 })).toEqual(["move"]);
+    expect(cellTransformKinds(t0, { ...t0, y: 3 })).toEqual(["move"]);
+    expect(cellTransformKinds(t0, { ...t0, rotation: 0.5 })).toEqual(["rotation"]);
+    expect(cellTransformKinds(t0, { ...t0, flipX: true })).toEqual(["flipX"]);
+    expect(cellTransformKinds(t0, { ...t0, flipY: true })).toEqual(["flipY"]);
+    expect(cellTransformKinds(t0, { ...t0, scaleX: 2 })).toEqual(["scale"]);
+    expect(cellTransformKinds(t0, { ...t0, scaleY: 2, scaleX: 2 })).toEqual(["scale"]);
+    expect(cellTransformKinds(t0, { ...t0, skewX: 0.5 })).toEqual(["skewX"]);
+    expect(cellTransformKinds(t0, { ...t0, skewY: 0.5 })).toEqual(["skewY"]);
+    expect(cellTransformKinds(t0, { ...t0, rotationX: 0.5 })).toEqual(["rotationX"]);
+    expect(cellTransformKinds(t0, { ...t0, rotationY: 0.5 })).toEqual(["rotationY"]);
+    expect(
+      cellTransformKinds(t0, { ...t0, x: 1, rotation: 0.5, flipX: true, scaleX: 2, skewY: 0.1, rotationY: 0.2 }),
+    ).toEqual(["move", "rotation", "flipX", "scale", "skewY", "rotationY"]);
   });
 });
