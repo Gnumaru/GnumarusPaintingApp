@@ -15,6 +15,7 @@ import type {
   GnumarusAssistantRecord,
   GnumarusCellTransformRecord,
   GnumarusFitRecord,
+  GnumarusFloatingTransformRecord,
   GnumarusHistoryEntry,
   GnumarusImageDiff,
   GnumarusMergeRecord,
@@ -115,7 +116,8 @@ export type GnumarusHistoryEntryMeta =
   | { type: "addLayer"; addLayer: GnumarusAddedLayerSnapshot }
   | { type: "addFrame"; addFrame: GnumarusAddedFrameSnapshot }
   | { type: "addContent"; addContent: GnumarusAddedContentSnapshot }
-  | { type: "cell-transform"; transform: GnumarusCellTransformRecord };
+  | { type: "cell-transform"; transform: GnumarusCellTransformRecord }
+  | { type: "floating-transform"; transform: GnumarusFloatingTransformRecord };
 
 export interface GnumarusHistoryTextureHash {
   id: string;
@@ -384,6 +386,19 @@ export async function serializeHistoryEntry(
           after: { ...entry.transform.after },
         },
       };
+    case "floating-transform":
+      return {
+        type: "floating-transform",
+        transform: {
+          layerId: entry.transform.layerId,
+          frame: entry.transform.frame,
+          ...(typeof entry.transform.layerName === "string" && entry.transform.layerName.length > 0
+            ? { layerName: entry.transform.layerName }
+            : {}),
+          before: { ...entry.transform.before },
+          after: { ...entry.transform.after },
+        },
+      };
   }
 }
 
@@ -540,6 +555,35 @@ function isCellTransformMeta(value: unknown): value is GnumarusCellTransformReco
   );
 }
 
+function isFloatingPlacement(value: unknown): value is GnumarusFloatingTransformRecord["before"] {
+  if (!isRecord(value)) {
+    return false;
+  }
+  const numbers = ["cx", "cy", "rotation", "scaleX", "scaleY", "skewX", "skewY", "rotationX", "rotationY"] as const;
+  for (const key of numbers) {
+    if (typeof value[key] !== "number" || !Number.isFinite(value[key] as number)) {
+      return false;
+    }
+  }
+  return typeof value["flipX"] === "boolean" && typeof value["flipY"] === "boolean";
+}
+
+function isFloatingTransformMeta(value: unknown): value is GnumarusFloatingTransformRecord {
+  if (!isRecord(value)) {
+    return false;
+  }
+  if (typeof value["layerId"] !== "string" || (value["layerId"] as string).length === 0) {
+    return false;
+  }
+  if (!Number.isInteger(value["frame"]) || (value["frame"] as number) < 0) {
+    return false;
+  }
+  if (value["layerName"] !== undefined && typeof value["layerName"] !== "string") {
+    return false;
+  }
+  return isFloatingPlacement(value["before"]) && isFloatingPlacement(value["after"]);
+}
+
 const KNOWN_ENTRY_TYPES = new Set([
   "stroke",
   "merge",
@@ -556,6 +600,7 @@ const KNOWN_ENTRY_TYPES = new Set([
   "addFrame",
   "addContent",
   "cell-transform",
+  "floating-transform",
 ]);
 
 function isEntryMeta(value: unknown): value is GnumarusHistoryEntryMeta {
@@ -583,6 +628,8 @@ function isEntryMeta(value: unknown): value is GnumarusHistoryEntryMeta {
       return Array.isArray(value["reloads"]) && (value["reloads"] as unknown[]).every(isReloadMeta);
     case "cell-transform":
       return isCellTransformMeta(value["transform"]);
+    case "floating-transform":
+      return isFloatingTransformMeta(value["transform"]);
     case "text":
     case "tilemap":
     case "model3d-view":
@@ -861,6 +908,22 @@ export function materializeHistoryEntry(
           type: "cell-transform",
           transform: {
             contentId: meta.transform.contentId,
+            before: { ...meta.transform.before },
+            after: { ...meta.transform.after },
+          },
+        },
+        loads,
+      };
+    case "floating-transform":
+      return {
+        entry: {
+          type: "floating-transform",
+          transform: {
+            layerId: meta.transform.layerId,
+            frame: meta.transform.frame,
+            ...(typeof meta.transform.layerName === "string" && meta.transform.layerName.length > 0
+              ? { layerName: meta.transform.layerName }
+              : {}),
             before: { ...meta.transform.before },
             after: { ...meta.transform.after },
           },

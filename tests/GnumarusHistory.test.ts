@@ -6,12 +6,15 @@ import {
   applyImageDiff,
   cellTransformKinds,
   computeImageDiff,
+  floatingPlacementsEqual,
+  floatingTransformKinds,
   GnumarusHistory,
   historyEntryLabelDetail,
   type GnumarusAddedContentSnapshot,
   type GnumarusAddedFrameSnapshot,
   type GnumarusAddedLayerSnapshot,
   type GnumarusFitRecord,
+  type GnumarusFloatingPlacement,
   type GnumarusHistoryEntry,
   type GnumarusHistoryNameLookup,
   type GnumarusHistoryLayer,
@@ -957,5 +960,109 @@ describe("historyEntryLabelDetail", () => {
       key: "history.cellTransformKinds",
       params: { kinds: "[move]" },
     });
+  });
+});
+
+describe("GnumarusFloatingTransform", () => {
+  const placement0 = (): GnumarusFloatingPlacement => ({
+    cx: 0,
+    cy: 0,
+    rotation: 0,
+    flipX: false,
+    flipY: false,
+    scaleX: 1,
+    scaleY: 1,
+    skewX: 0,
+    skewY: 0,
+    rotationX: 0,
+    rotationY: 0,
+  });
+
+  function testLookup(): GnumarusHistoryNameLookup {
+    const none = (_id: string): string | null => null;
+    return {
+      layerNameForTexture: none,
+      layerName: none,
+      contentLayerName: none,
+      contentName: none,
+      textName: none,
+      tilemapName: none,
+      modelName: none,
+      cellTransformKindName: (kind) => `[${kind}]`,
+    };
+  }
+
+  it("describes which floating placement aspects changed", () => {
+    const p0 = placement0();
+    expect(floatingTransformKinds(p0, p0)).toEqual([]);
+    expect(floatingPlacementsEqual(p0, p0)).toBe(true);
+    expect(floatingPlacementsEqual(p0, { ...p0, cx: 2 })).toBe(false);
+    expect(floatingTransformKinds(p0, { ...p0, cx: 2, cy: 1 })).toEqual(["move"]);
+    expect(floatingTransformKinds(p0, { ...p0, rotation: 0.5, rotationX: 0.2, flipY: true, scaleY: 2, skewX: 0.1 })).toEqual([
+      "rotation",
+      "flipY",
+      "scale",
+      "skewX",
+      "rotationX",
+    ]);
+  });
+
+  it("pushes floating transforms per call and skips no-ops", () => {
+    const history = new GnumarusHistory();
+    const p0 = placement0();
+    expect(history.pushFloatingTransform("layer0", 0, p0, p0)).toBeNull();
+    expect(history.undoDepth()).toBe(0);
+    expect(history.pushFloatingTransform("layer0", 0, p0, { ...p0, cx: 5 })).not.toBeNull();
+    expect(history.undoDepth()).toBe(1);
+    expect(history.pushFloatingTransform("layer0", 0, { ...p0, cx: 5 }, { ...p0, cx: 9 })).not.toBeNull();
+    expect(history.undoDepth()).toBe(2);
+  });
+
+  it("undoes and redoes a floating transform, skipping a missing floating", async () => {
+    const history = new GnumarusHistory();
+    const p0 = placement0();
+    const moved = { ...p0, cx: 4, cy: 2 };
+    let current: GnumarusFloatingPlacement | null = { ...p0 };
+    const apply = (layerId: string, frame: number, transform: GnumarusFloatingPlacement): boolean => {
+      if (current === null || layerId !== "layer0" || frame !== 0) {
+        return false;
+      }
+      current = { ...transform };
+      return true;
+    };
+    const none = undefined;
+    history.pushFloatingTransform("layer0", 0, p0, moved);
+    current = { ...moved };
+    expect(
+      await history.undo(() => null, async () => {}, none, none, none, none, none, none, none, none, none, none, none, none, none, none, none, apply),
+    ).toBe(true);
+    expect(current).toEqual(p0);
+    expect(
+      await history.redo(() => null, async () => {}, none, none, none, none, none, none, none, none, none, none, none, none, none, none, none, apply),
+    ).toBe(true);
+    expect(current).toEqual(moved);
+    current = null;
+    history.pushFloatingTransform("layer0", 0, p0, moved);
+    expect(
+      await history.undo(() => null, async () => {}, none, none, none, none, none, none, none, none, none, none, none, none, none, none, none, apply),
+    ).toBe(false);
+  });
+
+  it("names floating-transform targets with kinds", () => {
+    const t0 = placement0();
+    const lookup = testLookup();
+    const moved = { ...t0, cx: 4 };
+    expect(
+      historyEntryLabelDetail({ type: "floating-transform", transform: { layerId: "layer0", frame: 0, layerName: "L1", before: t0, after: moved } }, lookup),
+    ).toEqual({ key: "history.floatingTransformTarget", params: { name: "L1", kinds: "[move]" } });
+    expect(
+      historyEntryLabelDetail({ type: "floating-transform", transform: { layerId: "gone", frame: 0, before: t0, after: moved } }, testLookup()),
+    ).toEqual({ key: "history.floatingTransformKinds", params: { kinds: "[move]" } });
+    expect(
+      historyEntryLabelDetail({ type: "floating-transform", transform: { layerId: "layer0", frame: 0, layerName: "L1", before: t0, after: t0 } }, lookup),
+    ).toEqual({ key: "history.floatingTransformOn", params: { name: "L1" } });
+    expect(
+      historyEntryLabelDetail({ type: "floating-transform", transform: { layerId: "gone", frame: 0, before: t0, after: t0 } }, testLookup()),
+    ).toEqual({ key: "history.floatingTransform", params: {} });
   });
 });

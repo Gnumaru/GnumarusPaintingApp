@@ -267,6 +267,31 @@ export interface GnumarusCellTransformRecord {
   after: GnumarusLayerTransform;
 }
 
+/** Floating selection placement (the transformable part of GnumarusFloatingSelection). */
+export interface GnumarusFloatingPlacement {
+  cx: number;
+  cy: number;
+  rotation: number;
+  scaleX: number;
+  scaleY: number;
+  skewX: number;
+  skewY: number;
+  rotationX: number;
+  rotationY: number;
+  flipX: boolean;
+  flipY: boolean;
+}
+
+/** One destructive selection transform change (2D tool and 3D rotation tool share it). */
+export interface GnumarusFloatingTransformRecord {
+  layerId: string;
+  frame: number;
+  /** Home layer name at push time (labels keep naming it after merges/deletes). */
+  layerName?: string;
+  before: GnumarusFloatingPlacement;
+  after: GnumarusFloatingPlacement;
+}
+
 /** Exact equality for cell transforms (all fields compared verbatim). */
 export function cellTransformsEqual(a: GnumarusLayerTransform, b: GnumarusLayerTransform): boolean {
   return (
@@ -333,6 +358,61 @@ export function cellTransformKinds(
     kinds.push("rotationY");
   }
   return kinds;
+}
+
+/**
+ * Which aspects changed between two floating placements (same fixed order
+ * as cell transforms). Empty when identical.
+ */
+export function floatingTransformKinds(
+  before: GnumarusFloatingPlacement,
+  after: GnumarusFloatingPlacement,
+): GnumarusCellTransformKind[] {
+  return cellTransformKinds(
+    {
+      x: before.cx,
+      y: before.cy,
+      rotation: before.rotation,
+      flipX: before.flipX,
+      flipY: before.flipY,
+      scaleX: before.scaleX,
+      scaleY: before.scaleY,
+      skewX: before.skewX,
+      skewY: before.skewY,
+      rotationX: before.rotationX,
+      rotationY: before.rotationY,
+    },
+    {
+      x: after.cx,
+      y: after.cy,
+      rotation: after.rotation,
+      flipX: after.flipX,
+      flipY: after.flipY,
+      scaleX: after.scaleX,
+      scaleY: after.scaleY,
+      skewX: after.skewX,
+      skewY: after.skewY,
+      rotationX: after.rotationX,
+      rotationY: after.rotationY,
+    },
+  );
+}
+
+/** Equality for floating placements (all fields compared verbatim). */
+export function floatingPlacementsEqual(a: GnumarusFloatingPlacement, b: GnumarusFloatingPlacement): boolean {
+  return (
+    a.cx === b.cx &&
+    a.cy === b.cy &&
+    a.rotation === b.rotation &&
+    a.flipX === b.flipX &&
+    a.flipY === b.flipY &&
+    a.scaleX === b.scaleX &&
+    a.scaleY === b.scaleY &&
+    a.skewX === b.skewX &&
+    a.skewY === b.skewY &&
+    a.rotationX === b.rotationX &&
+    a.rotationY === b.rotationY
+  );
 }
 
 /**
@@ -519,6 +599,25 @@ export function historyEntryLabelDetail(
       }
       return { key: "history.cellTransform", params: {} };
     }
+    case "floating-transform": {
+      const kinds = floatingTransformKinds(entry.transform.before, entry.transform.after).map((kind) =>
+        lookup.cellTransformKindName(kind),
+      );
+      const stored = typeof entry.transform.layerName === "string" && entry.transform.layerName.length > 0
+        ? entry.transform.layerName
+        : null;
+      const name = stored ?? lookup.layerName(entry.transform.layerId);
+      if (name !== null && kinds.length > 0) {
+        return { key: "history.floatingTransformTarget", params: { name, kinds: joinedNames(kinds) } };
+      }
+      if (kinds.length > 0) {
+        return { key: "history.floatingTransformKinds", params: { kinds: joinedNames(kinds) } };
+      }
+      if (name !== null) {
+        return { key: "history.floatingTransformOn", params: { name } };
+      }
+      return { key: "history.floatingTransform", params: {} };
+    }
   }
 }
 
@@ -537,7 +636,8 @@ export type GnumarusHistoryEntry =
   | { type: "addLayer"; addLayer: GnumarusAddedLayerSnapshot }
   | { type: "addFrame"; addFrame: GnumarusAddedFrameSnapshot }
   | { type: "addContent"; addContent: GnumarusAddedContentSnapshot }
-  | { type: "cell-transform"; transform: GnumarusCellTransformRecord };
+  | { type: "cell-transform"; transform: GnumarusCellTransformRecord }
+  | { type: "floating-transform"; transform: GnumarusFloatingTransformRecord };
 
 export interface GnumarusHistoryLayer {
   buffer: Uint8ClampedArray;
@@ -588,6 +688,33 @@ export class GnumarusHistory {
       return null;
     }
     return this.push({ type: "cell-transform", transform: { contentId, before: { ...before }, after: { ...after } } });
+  }
+
+  /**
+   * Push a destructive selection transform (one entry per call; callers
+   * coalesce drags into a single session entry themselves). Returns null
+   * when nothing changed (no push, redo kept); otherwise the evicted count.
+   */
+  pushFloatingTransform(
+    layerId: string,
+    frame: number,
+    before: GnumarusFloatingPlacement,
+    after: GnumarusFloatingPlacement,
+    layerName?: string,
+  ): number | null {
+    if (floatingPlacementsEqual(before, after)) {
+      return null;
+    }
+    return this.push({
+      type: "floating-transform",
+      transform: {
+        layerId,
+        frame,
+        ...(typeof layerName === "string" && layerName.length > 0 ? { layerName } : {}),
+        before: { ...before },
+        after: { ...after },
+      },
+    });
   }
 
   /** Number of undoable entries (lets owners track entry lifecycles). */
@@ -642,6 +769,7 @@ export class GnumarusHistory {
     applyAddedContent?: (snapshot: GnumarusAddedContentSnapshot, remove: boolean) => boolean,
     ensureLoaded?: (entry: GnumarusHistoryEntry) => Promise<boolean>,
     applyCellTransform?: (contentId: string, transform: GnumarusLayerTransform) => boolean,
+    applyFloatingTransform?: (layerId: string, frame: number, transform: GnumarusFloatingPlacement) => boolean,
   ): Promise<boolean> {
     for (;;) {
       const entry = this.undoStack.pop();
@@ -814,6 +942,16 @@ export class GnumarusHistory {
         this.redoStack.push(entry);
         return true;
       }
+      if (entry.type === "floating-transform") {
+        if (
+          applyFloatingTransform === undefined ||
+          !applyFloatingTransform(entry.transform.layerId, entry.transform.frame, { ...entry.transform.before })
+        ) {
+          continue;
+        }
+        this.redoStack.push(entry);
+        return true;
+      }
       const needsAssociate = !entry.merge.removedLayer;
       if (needsAssociate && associateCell === undefined) {
         continue;
@@ -882,6 +1020,7 @@ export class GnumarusHistory {
     applyAddedContent?: (snapshot: GnumarusAddedContentSnapshot, remove: boolean) => boolean,
     ensureLoaded?: (entry: GnumarusHistoryEntry) => Promise<boolean>,
     applyCellTransform?: (contentId: string, transform: GnumarusLayerTransform) => boolean,
+    applyFloatingTransform?: (layerId: string, frame: number, transform: GnumarusFloatingPlacement) => boolean,
   ): Promise<boolean> {
     for (;;) {
       const entry = this.redoStack.pop();
@@ -1041,6 +1180,16 @@ export class GnumarusHistory {
       }
       if (entry.type === "cell-transform") {
         if (applyCellTransform === undefined || !applyCellTransform(entry.transform.contentId, { ...entry.transform.after })) {
+          continue;
+        }
+        this.undoStack.push(entry);
+        return true;
+      }
+      if (entry.type === "floating-transform") {
+        if (
+          applyFloatingTransform === undefined ||
+          !applyFloatingTransform(entry.transform.layerId, entry.transform.frame, { ...entry.transform.after })
+        ) {
           continue;
         }
         this.undoStack.push(entry);

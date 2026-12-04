@@ -145,6 +145,40 @@ describe("history persistence", () => {
     expect(materialized.entry.transform.after).toEqual(after);
   });
 
+  it("round-trips a floating transform inline without files", async () => {
+    const { encode, decode } = await jxlCodec();
+    const before = { cx: 10, cy: 20, rotation: 0, flipX: false, flipY: false, scaleX: 1, scaleY: 1, skewX: 0, skewY: 0, rotationX: 0, rotationY: 0 };
+    const after = { ...before, cx: 18, rotationY: 0.4 };
+    const entry = { type: "floating-transform" as const, transform: { layerId: "layer0", frame: 0, layerName: "L1", before, after } };
+    const files = new Map<string, Uint8Array>();
+    const meta = await serializeHistoryEntry(entry, "u", 0, files, encode);
+    expect(meta.type).toBe("floating-transform");
+    expect(files.size).toBe(0);
+    if (meta.type !== "floating-transform") {
+      throw new Error("expected floating-transform meta");
+    }
+    expect(meta.transform.layerName).toBe("L1");
+    const materialized = materializeHistoryEntry(meta, decode);
+    expect(materialized.loads.length).toBe(0);
+    if (materialized.entry.type !== "floating-transform") {
+      throw new Error("expected floating-transform entry");
+    }
+    expect(materialized.entry.transform.after).toEqual(after);
+    expect(materialized.entry.transform.layerName).toBe("L1");
+    // Missing layer name stays tolerable (falls back to the plain label).
+    const noName = JSON.parse(JSON.stringify({ version: 1, undo: [meta], redo: [], textures: [] })) as {
+      undo: Array<{ type: string; transform: Record<string, unknown> }>;
+    };
+    delete noName.undo[0]?.transform?.["layerName"];
+    expect(parseHistoryManifest(noName)?.undo.length).toBe(1);
+    // Wrong-typed fields reject the whole manifest (never a corrupt open).
+    const bad = JSON.parse(JSON.stringify({ version: 1, undo: [meta], redo: [], textures: [] })) as {
+      undo: Array<{ type: string; transform: Record<string, unknown> }>;
+    };
+    (bad.undo[0]?.transform as Record<string, unknown>)["frame"] = -1;
+    expect(parseHistoryManifest(bad)).toBeNull();
+  });
+
   it("loads legacy raw .bin payloads without decoding", async () => {
     const { decode } = await jxlCodec();
     const entry = strokeEntry(4, 6);

@@ -52,7 +52,9 @@ Transformando seleções
 -----------------------
 
 Com conteúdo flutuante, arraste âncoras para mover, redimensionar,
-girar, inclinar e espelhar; a alça central redefine. O mesmo gizmo
-move as ferramentas não destrutivas de célula (mais variante de
-rotação 3D), e segurar ``Alt`` proporcionaliza. **Cortar para o
+girar, inclinar e espelhar; a alça central redefine. Cada arrasto é um
+passo desfazível (``Ctrl+Z``/``Ctrl+Y``, "Transformar seleção (…tipos…)"
+com os aspectos alterados em Exibir > Histórico de desfazer), como nas
+ferramentas não destrutivas de célula (mais variante de rotação 3D),
+e segurar ``Alt`` proporcionaliza. **Cortar para o
 canvas** apara a textura nos limites.

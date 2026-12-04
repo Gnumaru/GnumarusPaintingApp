@@ -372,12 +372,14 @@ import {
 import {
   cellTransformsEqual,
   computeImageDiff,
+  floatingPlacementsEqual,
   GnumarusHistory,
   type GnumarusAddedContentSnapshot,
   type GnumarusAddedFrameSnapshot,
   type GnumarusAddedLayerSnapshot,
   type GnumarusAssistantSnapshot,
   type GnumarusFitRecord,
+  type GnumarusFloatingPlacement,
   type GnumarusHistoryEntry,
   type GnumarusMergedLayerSnapshot,
   type GnumarusRegionChange,
@@ -1748,6 +1750,15 @@ export class GnumarusCanvasEngine {
     frame: number;
     contentId: string | null;
     before: GnumarusLayerTransform | null;
+  } | null = null;
+  /**
+   * Open destructive selection transform session (one drag = one undo
+   * step). The `before` placement is captured at begin time; the floating
+   * object identity is pinned so a replaced floating discards the session.
+   */
+  private floatingTransformHistorySession: {
+    floating: GnumarusFloatingSelection;
+    before: GnumarusFloatingPlacement;
   } | null = null;
   /** Active 3D trackball drag (screen-space sphere around the gizmo center). */
   private trackballDrag: {
@@ -14699,6 +14710,130 @@ export class GnumarusCanvasEngine {
     this.pushCellTransformHistory(session.contentId, session.before, after);
   }
 
+  /** Placement snapshot of one floating selection (history before/after). */
+  private static floatingPlacementOf(floating: GnumarusFloatingSelection): GnumarusFloatingPlacement {
+    return {
+      cx: floating.cx,
+      cy: floating.cy,
+      rotation: floating.rotation,
+      scaleX: floating.scaleX,
+      scaleY: floating.scaleY,
+      skewX: floating.skewX,
+      skewY: floating.skewY,
+      rotationX: floating.rotationX,
+      rotationY: floating.rotationY,
+      flipX: floating.flipX,
+      flipY: floating.flipY,
+    };
+  }
+
+  /** Start one floating-transform history session (a drag ends as a single undo step). */
+  private beginFloatingTransformHistorySession(): void {
+    if (this.applyingHistory) {
+      return;
+    }
+    const floating = this.floating;
+    if (floating === null || !floating.active) {
+      return;
+    }
+    this.floatingTransformHistorySession = {
+      floating,
+      before: GnumarusCanvasEngine.floatingPlacementOf(floating),
+    };
+  }
+
+  /** End the open floating-transform session, pushing one entry when anything changed. */
+  private endFloatingTransformHistorySession(): void {
+    const session = this.floatingTransformHistorySession;
+    this.floatingTransformHistorySession = null;
+    if (session === null || this.applyingHistory) {
+      return;
+    }
+    if (this.floating !== session.floating || !session.floating.active) {
+      return;
+    }
+    const after = GnumarusCanvasEngine.floatingPlacementOf(session.floating);
+    if (floatingPlacementsEqual(session.before, after)) {
+      return;
+    }
+    this.pushFloatingTransformHistory(session.floating.layerId, session.floating.frame, session.before, after);
+  }
+
+  /**
+   * Push a floating-transform history entry, keeping floating-selection
+   * bookkeeping coherent like any other entry (pending creation
+   * underneath, eviction shifts cutDepth, redo cleared).
+   */
+  private pushFloatingTransformHistory(
+    layerId: string,
+    frame: number,
+    before: GnumarusFloatingPlacement,
+    after: GnumarusFloatingPlacement,
+  ): void {
+    if (this.applyingHistory) {
+      return;
+    }
+    if (floatingPlacementsEqual(before, after)) {
+      return;
+    }
+    this.pixelsVersion += 1;
+    const pending = this.pendingContentCreation;
+    this.pendingContentCreation = null;
+    let evicted = 0;
+    if (pending !== null) {
+      evicted += this.history.push({ type: "addContent", addContent: pending });
+    }
+    const layerName = this.getLayerName(layerId) ?? this.activeLayer()?.name ?? undefined;
+    const result = this.history.pushFloatingTransform(layerId, frame, before, after, layerName);
+    if (result === null) {
+      return;
+    }
+    evicted += result;
+    this.pruneHistoryLoaders();
+    if (this.floating !== null) {
+      this.floating.cutDepth = Math.max(0, this.floating.cutDepth - evicted);
+    }
+    if (this.floating !== null && !this.floating.active) {
+      this.floating = null;
+      this.syncFloatingPlane();
+      this.updatePreviews();
+    }
+  }
+
+  /** Apply one persisted floating transform (undo/redo); false without a matching active floating. */
+  private applyFloatingTransformForHistory(
+    layerId: string,
+    frame: number,
+    transform: GnumarusFloatingPlacement,
+  ): boolean {
+    const floating = this.floating;
+    if (floating === null || !floating.active || floating.layerId !== layerId || floating.frame !== frame) {
+      return false;
+    }
+    floating.cx = transform.cx;
+    floating.cy = transform.cy;
+    floating.rotation = transform.rotation;
+    floating.scaleX = transform.scaleX;
+    floating.scaleY = transform.scaleY;
+    floating.skewX = transform.skewX;
+    floating.skewY = transform.skewY;
+    floating.rotationX = transform.rotationX;
+    floating.rotationY = transform.rotationY;
+    floating.flipX = transform.flipX;
+    floating.flipY = transform.flipY;
+    this.afterFloatingChange();
+    return true;
+  }
+
+  /** Test hook: active floating placement, or null when no selection is active. */
+  getFloatingPlacement(): GnumarusFloatingPlacement | null {
+    const floating = this.floating;
+    if (floating === null || !floating.active) {
+      return null;
+    }
+    return GnumarusCanvasEngine.floatingPlacementOf(floating);
+  }
+
   /** Whether a floating selection is currently active (committable, movable). */
   hasFloatingSelection(): boolean {
     return this.floating !== null && this.floating.active;
@@ -15186,9 +15321,11 @@ export class GnumarusCanvasEngine {
     if (floating === null || !floating.active) {
       return false;
     }
+    const before = GnumarusCanvasEngine.floatingPlacementOf(floating);
     floating.rotation = 0;
     floating.rotationX = 0;
     floating.rotationY = 0;
+    this.pushFloatingTransformHistory(floating.layerId, floating.frame, before, GnumarusCanvasEngine.floatingPlacementOf(floating));
     this.syncFloatingPlane();
     this.render();
     this.updatePreviews();
@@ -15197,7 +15334,7 @@ export class GnumarusCanvasEngine {
 
   /**
    * Reset the floating transform to the as-cut snapshot (position included).
-   * Ephemeral like moves: no history entry, commit captures the result.
+   * One undoable history step (no-op when already at the snapshot).
    */
   resetFloatingTransform(): boolean {
     if (this.denyEditsLocked()) {
@@ -15207,6 +15344,7 @@ export class GnumarusCanvasEngine {
     if (floating === null || !floating.active) {
       return false;
     }
+    const before = GnumarusCanvasEngine.floatingPlacementOf(floating);
     floating.cx = floating.initial.cx;
     floating.cy = floating.initial.cy;
     floating.rotation = floating.initial.rotation;
@@ -15216,6 +15354,7 @@ export class GnumarusCanvasEngine {
     floating.skewY = floating.initial.skewY;
     floating.flipX = floating.initial.flipX;
     floating.flipY = floating.initial.flipY;
+    this.pushFloatingTransformHistory(floating.layerId, floating.frame, before, GnumarusCanvasEngine.floatingPlacementOf(floating));
     this.syncFloatingPlane();
     this.render();
     this.updatePreviews();
@@ -15509,6 +15648,7 @@ export class GnumarusCanvasEngine {
         centerX: center.x,
         centerY: center.y,
       };
+      this.beginFloatingTransformHistorySession();
       return true;
     }
     const placement = this.floatingPlacement(floating);
@@ -15577,6 +15717,7 @@ export class GnumarusCanvasEngine {
         dirY: dirY / dirLength,
         extent: perpLength,
       };
+      this.beginFloatingTransformHistorySession();
       return true;
     }
     const opposite: Record<string, { bx: number; by: number; axis: "both" | "x" | "y" }> = {
@@ -15606,6 +15747,7 @@ export class GnumarusCanvasEngine {
       axis: info.axis,
       placement: { ...this.floatingPlacement(floating) },
     };
+    this.beginFloatingTransformHistorySession();
     return true;
   }
 
@@ -16275,6 +16417,9 @@ export class GnumarusCanvasEngine {
       if (target === "layer") {
         this.beginTransformHistorySession();
       }
+      if (target === "floating") {
+        this.beginFloatingTransformHistorySession();
+      }
       return true;
     }
     const startX = this.rot3DStartAngle(target, frame.layerId, "x");
@@ -16293,6 +16438,9 @@ export class GnumarusCanvasEngine {
     };
     if (target === "layer") {
       this.beginTransformHistorySession();
+    }
+    if (target === "floating") {
+      this.beginFloatingTransformHistorySession();
     }
     return true;
   }
@@ -16405,6 +16553,8 @@ export class GnumarusCanvasEngine {
     if (this.denyEditsLocked()) {
       return false;
     }
+    // Flush any open transform gesture first so it stays its own undo step.
+    this.endFloatingTransformHistorySession();
     const floating = this.floating;
     if (floating === null || !floating.active) {
       return false;
@@ -20744,6 +20894,7 @@ export class GnumarusCanvasEngine {
     this.lassoPath = null;
     this.polyLassoPath = null;
     this.endTransformHistorySession();
+    this.endFloatingTransformHistorySession();
     this.clearTransformGestures();
     this.resetBrushPixelPerfect();
     this.updatePreviews();
@@ -20839,6 +20990,7 @@ export class GnumarusCanvasEngine {
   /** Drop all undo/redo state including lazy loaders (Clear button, new/load). */
   clearHistory(): void {
     this.transformHistorySession = null;
+    this.floatingTransformHistorySession = null;
     this.history.clear();
     this.historyPendingLoads.clear();
     this.historyFileReader = null;
@@ -20857,6 +21009,7 @@ export class GnumarusCanvasEngine {
     reader: ((path: string) => Promise<Uint8Array | null>) | null,
   ): void {
     this.transformHistorySession = null;
+    this.floatingTransformHistorySession = null;
     this.history.replaceStacks(undo, redo);
     this.historyPendingLoads.clear();
     for (const [entry, entryLoads] of loads) {
@@ -20945,6 +21098,7 @@ export class GnumarusCanvasEngine {
         (snapshot, remove) => this.applyAddedContent(snapshot, remove),
         (entry) => this.ensureHistoryEntryLoaded(entry),
         (contentId, transform) => this.applyCellTransformForHistory(contentId, transform),
+        (layerId, frame, transform) => this.applyFloatingTransformForHistory(layerId, frame, transform),
       );
     } finally {
       this.applyingHistory = false;
@@ -20992,6 +21146,7 @@ export class GnumarusCanvasEngine {
         (snapshot, remove) => this.applyAddedContent(snapshot, remove),
         (entry) => this.ensureHistoryEntryLoaded(entry),
         (contentId, transform) => this.applyCellTransformForHistory(contentId, transform),
+        (layerId, frame, transform) => this.applyFloatingTransformForHistory(layerId, frame, transform),
       );
     } finally {
       this.applyingHistory = false;
@@ -22655,6 +22810,7 @@ export class GnumarusCanvasEngine {
                   return;
                 }
                 this.moveDrag = { grabDX: cursor.x - floating.cx, grabDY: cursor.y - floating.cy };
+                this.beginFloatingTransformHistorySession();
                 this.lastMouseClient = { x: event.clientX, y: event.clientY };
                 canvas.setPointerCapture(event.pointerId);
                 this.updatePreviews();
@@ -22689,6 +22845,7 @@ export class GnumarusCanvasEngine {
           return;
         }
         this.moveDrag = { grabDX: cursor.x - current.cx, grabDY: cursor.y - current.cy };
+        this.beginFloatingTransformHistorySession();
         this.lastMouseClient = { x: event.clientX, y: event.clientY };
         canvas.setPointerCapture(event.pointerId);
         this.updatePreviews();
@@ -22873,6 +23030,9 @@ export class GnumarusCanvasEngine {
           if (tap.target === "layer") {
             this.beginTransformHistorySession();
           }
+          if (tap.target === "floating") {
+            this.beginFloatingTransformHistorySession();
+          }
           this.updateRot3DGesture(event.clientX, event.clientY);
         }
         return;
@@ -23041,6 +23201,7 @@ export class GnumarusCanvasEngine {
           // Dragged: the tap becomes a move starting from the down point.
           this.moveDrag = { grabDX: this.centerTap.grabDX, grabDY: this.centerTap.grabDY };
           this.centerTap = null;
+          this.beginFloatingTransformHistorySession();
         } else {
           return;
         }
@@ -23256,6 +23417,7 @@ export class GnumarusCanvasEngine {
         this.strokeMask = null;
       }
       this.endTransformHistorySession();
+      this.endFloatingTransformHistorySession();
       this.drawing = false;
       this.panning = false;
       this.rotating = false;
@@ -23426,11 +23588,13 @@ export class GnumarusCanvasEngine {
         if (event.button === 0) {
           const floating = this.floating;
           if (floating !== null && floating.active) {
+            const before = GnumarusCanvasEngine.floatingPlacementOf(floating);
             if (axis === "x") {
               floating.flipX = !floating.flipX;
             } else {
               floating.flipY = !floating.flipY;
             }
+            this.pushFloatingTransformHistory(floating.layerId, floating.frame, before, GnumarusCanvasEngine.floatingPlacementOf(floating));
             this.afterFloatingChange();
           }
         }

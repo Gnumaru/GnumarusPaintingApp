@@ -52,7 +52,9 @@ Transforming selections
 -----------------------
 
 With content floating, drag anchors to move, resize, rotate, skew and
-flip; the center handle resets the transform. The same gizmo drives
-the non-destructive cell transform tools (plus a 3D rotation variant),
+flip; the center handle resets the transform. Every drag is one
+undoable step (``Ctrl+Z``/``Ctrl+Y``, "Transform selection (…kinds…)"
+with the changed aspects in View > Undo history), just like the
+non-destructive cell transform tools (plus a 3D rotation variant),
 and proportional resize comes from holding ``Alt`` on any handle.
 **Crop to canvas** trims the home texture to the canvas bounds.
