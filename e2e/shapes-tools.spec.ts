@@ -170,6 +170,7 @@ test("blur tool softens a hard dot @recent", async ({ page }) => {
   await mouseDot(page, box.width / 2, box.height / 2);
   await page.keyboard.press("i");
   await expect(page.locator("gnumarus-shell")).toContainText("blur");
+  await page.locator('gnumarus-shell [data-testid="tool-options"] #brushSize').fill("8");
   await mouseDot(page, box.width / 2, box.height / 2);
   const center = await readPixel(page, 32, 32);
   expect(center === null || center.a < 255).toBe(true);

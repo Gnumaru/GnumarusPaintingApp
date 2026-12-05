@@ -8886,8 +8886,22 @@ export class GnumarusShell extends LitElement {
         </div>
       `;
     }
+    if (this.tool === "blur") {
+      return html`
+        <div class="tool-options" data-testid=${sfx === "" ? "tool-options" : "tool-options-window"} aria-label=${tr("options.suffix", { tool: this.toolDisplayName(this.tool) })} ?hidden=${this.uiHidden}>
+          <label title=${tr("opt.blurModeHint")}
+            >${tr("opt.blurMode")}
+            <select id="blurMode${sfx}" .value=${this.blurMode} @change=${(): void => this.applyBlurModeFromDialog(sfx)}>
+              <option value="blur">${tr("opt.blurBlur")}</option>
+              <option value="sharpen">${tr("opt.blurSharpen")}</option>
+            </select>
+          </label>
+          ${this.renderBrushPresetRow(sfx)}
+          ${this.renderBrushTipOptions(sfx, true, false)}
+        </div>
+      `;
+    }
     if (
-      this.tool === "blur" ||
       this.tool === "clone" ||
       this.tool === "recolor" ||
       this.tool === "jumble"
@@ -19322,7 +19336,7 @@ export class GnumarusShell extends LitElement {
     `;
   }
 
-  /** Retouch tool options: shared dab size plus per-tool mode controls (shading has its own brush UI). */
+  /** Retouch tool options: shared dab size plus per-tool mode controls (shading/blur have their own brush UI). */
   private renderRetouchOptions(sfx: "" | "Window" = "") {
     return html`
       <div class="tool-options" data-testid=${sfx === "" ? "tool-options" : "tool-options-window"} aria-label=${tr("options.suffix", { tool: this.toolDisplayName(this.tool) })} ?hidden=${this.uiHidden}>
@@ -19338,17 +19352,6 @@ export class GnumarusShell extends LitElement {
             @input=${(): void => this.applyRetouchSizeFromDialog(sfx)}
           />
         </label>
-        ${this.tool === "blur"
-          ? html`
-              <label title=${tr("opt.blurModeHint")}
-                >${tr("opt.blurMode")}
-                <select id="blurMode${sfx}" .value=${this.blurMode} @change=${(): void => this.applyBlurModeFromDialog(sfx)}>
-                  <option value="blur">${tr("opt.blurBlur")}</option>
-                  <option value="sharpen">${tr("opt.blurSharpen")}</option>
-                </select>
-              </label>
-            `
-          : html``}
         ${this.tool === "recolor"
           ? html`
               <label title=${tr("opt.recolorToleranceHint")}

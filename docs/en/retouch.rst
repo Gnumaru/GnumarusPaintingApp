@@ -2,12 +2,12 @@ Retouch tools
 ==============
 
 The retouch drawer paints corrections straight onto the active cell:
-blur/clone/recolor/jumble share one dab size, shading uses the brush
+clone/recolor/jumble share one dab size, shading and blur use the brush
 size; every stroke paints with left-drag, commits a
 single undoable history entry, and ``Esc`` cancels the stroke
-restoring the snapshot. Blur/clone/recolor/jumble read clip at texture edges
-(no wrap-around); shading respects wrap/symmetry/selection like the brush.
-All honor per-channel locks.
+restoring the snapshot. Clone/recolor/jumble read clip at texture edges
+(no wrap-around); shading and blur respect wrap/symmetry/selection like
+the brush. All honor per-channel locks.
 
 * **Shading** (``S``): paint to lighten toward warm white (hue drifts to
   yellow 60), darken toward cool black (hue drifts to blue 240) or shift
@@ -17,7 +17,11 @@ All honor per-channel locks.
   Accumulate option on (default) overlapping dabs compound,
   off repaints once from the stroke-start snapshot.
 * **Blur** (``I``): paint to blur or sharpen, fully
-  transparency-aware.
+  transparency-aware. Blur paints with the full brush engine
+  (preset, size, tip incl. soft, spacing, pressure, stabilizer;
+  blend ignored, selection-brush captures fall back to the tip). With the
+  Accumulate option on (default) overlapping dabs compound,
+  off repaints once from the stroke-start snapshot.
 * **Clone** (``A``): ``Alt``-click sets the source (an on-canvas
   marker shows it), then paint stamps the source pixels aligned under
   the dab. The stamp samples the pre-stroke pixels, so strokes never
