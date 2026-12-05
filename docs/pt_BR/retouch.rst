@@ -2,12 +2,11 @@ Ferramentas de retoque
 =========================
 
 A gaveta de retoque pinta correções direto na célula ativa:
-misturar compartilha um tamanho de pincel com o caminho legado, sombreamento,
-desfoque, clone e recolorir usam o tamanho do pincel; cada traço pinta com o botão
-esquerdo, confirma uma única entrada desfazível de histórico, e ``Esc``
-cancela o traço restaurando o instantâneo. Misturar lê recorte nas bordas da textura
-(sem repetição); sombreamento, desfoque, clone e recolorir respeitam
-repetição/simetria/seleção como o pincel. Todos respeitam travas por canal.
+sombreamento, desfoque, clone, recolorir e misturar usam o tamanho do pincel;
+cada traço pinta com o botão esquerdo, confirma uma única entrada desfazível
+de histórico, e ``Esc`` cancela o traço restaurando o instantâneo. Todos os
+cinco respeitam repetição/simetria/seleção como o pincel. Todos respeitam
+travas por canal.
 
 * **Sombreamento** (``S``): pinta para clarear em direção a um branco
   quente (matiz deriva para o amarelo 60), escurecer em direção a um
@@ -37,5 +36,8 @@ repetição/simetria/seleção como o pincel. Todos respeitam travas por canal.
   completo do pincel (preset, tamanho, ponta incl. suave, espaçamento,
   pressão, estabilizador; mistura e acumular ignorados, captura de pincel
   de seleção cai para a ponta) e só toca pixels dentro da tolerância.
-* **Misturar** (sem atalho): desloca pixels aleatoriamente sob o
-  pincel.
+* **Misturar** (sem atalho): desloca pixels aleatoriamente sob o pincel.
+  O misturar pinta com o motor completo do pincel (preset, tamanho, ponta incl.
+  suave, espaçamento, pressão, estabilizador; mistura e acumular ignorados,
+  captura de pincel de seleção cai para a ponta) e embaralha os pixels
+  atuais no lugar.

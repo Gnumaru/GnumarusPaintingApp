@@ -8930,10 +8930,14 @@ export class GnumarusShell extends LitElement {
         </div>
       `;
     }
-    if (
-      this.tool === "jumble"
-    ) {
-      return this.renderRetouchOptions(sfx);
+    if (this.tool === "jumble") {
+      return html`
+        <div class="tool-options" data-testid=${sfx === "" ? "tool-options" : "tool-options-window"} aria-label=${tr("options.suffix", { tool: this.toolDisplayName(this.tool) })} ?hidden=${this.uiHidden}>
+          <span class="tool-options-empty">${tr("opt.jumbleHint")}</span>
+          ${this.renderBrushPresetRow(sfx)}
+          ${this.renderBrushTipOptions(sfx, true, false, false)}
+        </div>
+      `;
     }
     if (this.tool === "crop") {
       return html`
@@ -15776,19 +15780,6 @@ export class GnumarusShell extends LitElement {
     this.refreshLayers();
   }
 
-  private currentDialogRetouchSize(scope = ""): number {
-    const input = this.shadowRoot?.getElementById(`retouchSize${scope}`) as HTMLInputElement | null;
-    const parsed = Number(input?.value ?? "8");
-    return clampBrushSizeFloat(Number.isFinite(parsed) ? parsed : 8);
-  }
-
-  private applyRetouchSizeFromDialog(scope = ""): void {
-    const size = this.currentDialogRetouchSize(scope);
-    this.retouchSize = size;
-    this.engine?.setRetouchSize(size);
-    this.statusMessage = tr("status.brushSize", { value: size });
-  }
-
   private applyShadeModeFromDialog(scope = ""): void {
     const select = this.shadowRoot?.getElementById(`shadeMode${scope}`) as HTMLSelectElement | null;
     const raw = select?.value ?? "lighten";
@@ -19359,27 +19350,6 @@ export class GnumarusShell extends LitElement {
               </button>
             `}
         <span class="tool-options-empty">${tr("opt.flycamHint")}</span>
-      </div>
-    `;
-  }
-
-  /** Retouch tool options: shared dab size (only jumble still uses it; shading/blur/clone/recolor have their own brush UI). */
-  private renderRetouchOptions(sfx: "" | "Window" = "") {
-    return html`
-      <div class="tool-options" data-testid=${sfx === "" ? "tool-options" : "tool-options-window"} aria-label=${tr("options.suffix", { tool: this.toolDisplayName(this.tool) })} ?hidden=${this.uiHidden}>
-        <label title=${tr("opt.retouchSizeHint")}
-          >${tr("opt.retouchSize")}
-          <input
-            type="number"
-            id="retouchSize${sfx}"
-            min="0.1"
-            max="64"
-            step="0.1"
-            .value=${String(this.retouchSize)}
-            @input=${(): void => this.applyRetouchSizeFromDialog(sfx)}
-          />
-        </label>
-        ${this.tool === "jumble" ? html`<span class="tool-options-empty">${tr("opt.jumbleHint")}</span>` : html``}
       </div>
     `;
   }

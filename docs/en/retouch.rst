@@ -2,12 +2,11 @@ Retouch tools
 ==============
 
 The retouch drawer paints corrections straight onto the active cell:
-jumble shares one dab size with the legacy path, shading, blur, clone
-and recolor use the brush size; every stroke paints with left-drag,
-commits a single undoable history entry, and ``Esc`` cancels the stroke
-restoring the snapshot. Jumble reads clip at texture edges
-(no wrap-around); shading, blur, clone and recolor respect
-wrap/symmetry/selection like the brush. All honor per-channel locks.
+shading, blur, clone, recolor and jumble all use the brush size;
+every stroke paints with left-drag, commits a single undoable history
+entry, and ``Esc`` cancels the stroke restoring the snapshot. All five
+respect wrap/symmetry/selection like the brush. All honor per-channel
+locks.
 
 * **Shading** (``S``): paint to lighten toward warm white (hue drifts to
   yellow 60), darken toward cool black (hue drifts to blue 240) or shift
@@ -36,3 +35,7 @@ wrap/symmetry/selection like the brush. All honor per-channel locks.
   the tip) and only touches pixels inside the tolerance, so it never
   smears.
 * **Jumble** (no shortcut): randomly displaces pixels under the dab.
+  Jumble paints with the full brush engine (preset, size, tip incl. soft,
+  spacing, pressure, stabilizer; blend and accumulate ignored,
+  selection-brush captures fall back to the tip) and shuffles the live
+  pixels in place.

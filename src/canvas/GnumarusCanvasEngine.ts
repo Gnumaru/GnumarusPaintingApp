@@ -52,7 +52,7 @@ import {
   parseShadeMode,
   recolorTowardPaint,
   shadePixelColor,
-  sharpenAround,
+  swapJumblePixels,
   type GnumarusBlurMode,
   type GnumarusShadeMode,
 } from "../retouch/GnumarusRetouch";
@@ -984,8 +984,8 @@ export const GRID_FRAGMENT_SHADER = [
   "}",
 ].join("\n");
 
-export type GnumarusSizedTool = "brush" | "line" | "curve" | "shading" | "blur" | "clone" | "recolor";
-export type GnumarusToolSizeKind = "brush" | "line" | "curve" | "shading" | "blur" | "clone" | "recolor";
+export type GnumarusSizedTool = "brush" | "line" | "curve" | "shading" | "blur" | "clone" | "recolor" | "jumble";
+export type GnumarusToolSizeKind = "brush" | "line" | "curve" | "shading" | "blur" | "clone" | "recolor" | "jumble";
 
 export interface GnumarusEngineOptions {
   onStats: (stats: GnumarusEngineStats) => void;
@@ -1519,10 +1519,6 @@ export class GnumarusCanvasEngine {
   private blurMode: GnumarusBlurMode = "blur";
   /** Recolor similarity threshold 0..100 (0 = exact match). */
   private recolorTolerance = 30;
-  /** In-progress retouch stroke (base snapshot for the undo diff). */
-  private retouchStroke: { base: Uint8ClampedArray; mask: Uint8Array | null; layerId: string; textureId: string; carry: number } | null = null;
-  /** Last retouch dab position (integer cell pixels), or null. */
-  private retouchLast: { x: number; y: number } | null = null;
   /** Clone source anchor (layer + cell pixel), kept until reselected. */
   private cloneSource: { layerId: string; x: number; y: number } | null = null;
   /** Onion skinning: ghost neighbor frames over the canvas. */
@@ -11119,14 +11115,14 @@ export class GnumarusCanvasEngine {
    * Snap a texture-space stroke point to visible snapping assistants.
    * Texture -> project (active layer transform) -> guide snap (12px
    * screen threshold) -> texture. Identity when the magnet is off, the
-   * tool is not a paint tool (brush, line, curve, shading, blur, clone or recolor), or nothing is in range.
+   * tool is not a paint tool (brush, line, curve, shading, blur, clone, recolor or jumble), or nothing is in range.
    */
   private snapPaintPoint(
     tex: { width: number; height: number },
     x: number,
     y: number,
   ): { x: number; y: number } {
-    if (!this.magnetEnabled || (this.tool !== "brush" && this.tool !== "line" && this.tool !== "curve" && this.tool !== "shading" && this.tool !== "blur" && this.tool !== "clone" && this.tool !== "recolor")) {
+    if (!this.magnetEnabled || (this.tool !== "brush" && this.tool !== "line" && this.tool !== "curve" && this.tool !== "shading" && this.tool !== "blur" && this.tool !== "clone" && this.tool !== "recolor" && this.tool !== "jumble")) {
       return { x, y };
     }
     const layer = this.activeLayer();
@@ -13172,6 +13168,8 @@ export class GnumarusCanvasEngine {
           this.stampClonePixelTip(tex, layer.lockedChannels, Math.round(at.x), Math.round(at.y), this.pressureBrushSize(), airbrushGate);
         } else if (this.isRetouchRecolor()) {
           this.stampRecolorPixelTip(tex, layer.lockedChannels, Math.round(at.x), Math.round(at.y), this.pressureBrushSize(), airbrushGate);
+        } else if (this.isRetouchJumble()) {
+          this.stampJumblePixelTip(tex, layer.lockedChannels, Math.round(at.x), Math.round(at.y), this.pressureBrushSize(), airbrushGate);
         } else if (this.tool === "brush" && this.brushSource === "selection" && this.selectionBrush !== null) {
           this.stampSelectionDab(tex, layer.lockedChannels, Math.round(at.x), Math.round(at.y), airbrushGate);
         } else {
@@ -13194,6 +13192,8 @@ export class GnumarusCanvasEngine {
               this.stampClonePixelTip(tex, layer.lockedChannels, mirror.x0, mirror.y0, this.pressureBrushSize(), airbrushGate);
             } else if (this.isRetouchRecolor()) {
               this.stampRecolorPixelTip(tex, layer.lockedChannels, mirror.x0, mirror.y0, this.pressureBrushSize(), airbrushGate);
+            } else if (this.isRetouchJumble()) {
+              this.stampJumblePixelTip(tex, layer.lockedChannels, mirror.x0, mirror.y0, this.pressureBrushSize(), airbrushGate);
             } else if (this.tool === "brush" && this.brushSource === "selection" && this.selectionBrush !== null) {
               this.stampSelectionDab(tex, layer.lockedChannels, mirror.x0, mirror.y0, airbrushGate);
             } else {
@@ -13214,6 +13214,8 @@ export class GnumarusCanvasEngine {
           this.stampCloneDabAt(tex, layer.lockedChannels, at.x, at.y, airbrushAngle, undefined, airbrushGate);
         } else if (this.isRetouchRecolor()) {
           this.stampRecolorDabAt(tex, layer.lockedChannels, at.x, at.y, airbrushAngle, undefined, airbrushGate);
+        } else if (this.isRetouchJumble()) {
+          this.stampJumbleDabAt(tex, layer.lockedChannels, at.x, at.y, airbrushAngle, undefined, airbrushGate);
         } else {
           this.stampPaintDabAt(tex, layer.lockedChannels, at.x, at.y, airbrushAngle, undefined, airbrushGate);
         }
@@ -13228,6 +13230,8 @@ export class GnumarusCanvasEngine {
               this.stampCloneDabAt(tex, layer.lockedChannels, mirrored.x, mirrored.y, Math.PI - airbrushAngle, undefined, airbrushGate);
             } else if (this.isRetouchRecolor()) {
               this.stampRecolorDabAt(tex, layer.lockedChannels, mirrored.x, mirrored.y, Math.PI - airbrushAngle, undefined, airbrushGate);
+            } else if (this.isRetouchJumble()) {
+              this.stampJumbleDabAt(tex, layer.lockedChannels, mirrored.x, mirrored.y, Math.PI - airbrushAngle, undefined, airbrushGate);
             } else {
               this.stampPaintDabAt(tex, layer.lockedChannels, mirrored.x, mirrored.y, Math.PI - airbrushAngle, undefined, airbrushGate);
             }
@@ -13242,6 +13246,8 @@ export class GnumarusCanvasEngine {
               this.stampCloneDabAt(tex, layer.lockedChannels, mirrored.x, mirrored.y, -airbrushAngle, undefined, airbrushGate);
             } else if (this.isRetouchRecolor()) {
               this.stampRecolorDabAt(tex, layer.lockedChannels, mirrored.x, mirrored.y, -airbrushAngle, undefined, airbrushGate);
+            } else if (this.isRetouchJumble()) {
+              this.stampJumbleDabAt(tex, layer.lockedChannels, mirrored.x, mirrored.y, -airbrushAngle, undefined, airbrushGate);
             } else {
               this.stampPaintDabAt(tex, layer.lockedChannels, mirrored.x, mirrored.y, -airbrushAngle, undefined, airbrushGate);
             }
@@ -13256,6 +13262,8 @@ export class GnumarusCanvasEngine {
               this.stampCloneDabAt(tex, layer.lockedChannels, mirrored.x, mirrored.y, Math.PI + airbrushAngle, undefined, airbrushGate);
             } else if (this.isRetouchRecolor()) {
               this.stampRecolorDabAt(tex, layer.lockedChannels, mirrored.x, mirrored.y, Math.PI + airbrushAngle, undefined, airbrushGate);
+            } else if (this.isRetouchJumble()) {
+              this.stampJumbleDabAt(tex, layer.lockedChannels, mirrored.x, mirrored.y, Math.PI + airbrushAngle, undefined, airbrushGate);
             } else {
               this.stampPaintDabAt(tex, layer.lockedChannels, mirrored.x, mirrored.y, Math.PI + airbrushAngle, undefined, airbrushGate);
             }
@@ -13494,7 +13502,7 @@ export class GnumarusCanvasEngine {
   }
 
   private isStabilizing(): boolean {
-    return (this.tool === "brush" || this.tool === "shading" || this.tool === "blur" || this.tool === "clone" || this.tool === "recolor") && this.stabilizerMode !== "none";
+    return (this.tool === "brush" || this.tool === "shading" || this.tool === "blur" || this.tool === "clone" || this.tool === "recolor" || this.tool === "jumble") && this.stabilizerMode !== "none";
   }
 
   /** Retouch shading now paints with the brush engine (full brush options). */
@@ -13515,6 +13523,11 @@ export class GnumarusCanvasEngine {
   /** Retouch recolor now paints with the brush engine (full brush options). */
   private isRetouchRecolor(): boolean {
     return this.tool === "recolor";
+  }
+
+  /** Retouch jumble now paints with the brush engine (full brush options). */
+  private isRetouchJumble(): boolean {
+    return this.tool === "jumble";
   }
 
   private stabilizerStep(
@@ -14549,6 +14562,10 @@ export class GnumarusCanvasEngine {
     }
     if (this.isRetouchRecolor()) {
       this.paintRecolorBrushRun(tex, locked, x0, y0, x1, y1, gate);
+      return;
+    }
+    if (this.isRetouchJumble()) {
+      this.paintJumbleBrushRun(tex, locked, x0, y0, x1, y1, gate);
       return;
     }
     const shade = this.shadeModeActive();
@@ -18191,6 +18208,30 @@ export class GnumarusCanvasEngine {
       }
       return;
     }
+    if (this.isRetouchJumble()) {
+      if (this.brushPixelPerfectActive()) {
+        this.paintBrushLine(tex, locked, qx0, qy0, qx1, qy1);
+        return;
+      }
+      if (this.brushTipKind !== "pixel") {
+        this.paintJumbleSegment(tex, locked, from.x, from.y, to.x, to.y);
+        return;
+      }
+      const jumbleEnds = [
+        { x0: qx0, y0: qy0, x1: qx1, y1: qy1 },
+        ...(this.symmetryMode === "off"
+          ? []
+          : mirrorSegmentEndsOnAxis(qx0, qy0, qx1, qy1, this.symmetryCenter.x, this.symmetryCenter.y, this.symmetryMode)),
+      ];
+      for (const end of jumbleEnds) {
+        if (this.brushAntialias && this.brushShape !== "line" && !(this.brushShape === "square" && this.brushAngle !== 0)) {
+          this.drawJumbleLineSegmentAA(tex, locked, end.x0, end.y0, end.x1, end.y1, size, gate);
+        } else {
+          this.drawJumbleLineSegmentAliased(tex, locked, end.x0, end.y0, end.x1, end.y1, size, gate);
+        }
+      }
+      return;
+    }
     if (this.brushPixelPerfectActive()) {
       this.paintBrushLine(tex, locked, qx0, qy0, qx1, qy1);
       return;
@@ -18774,136 +18815,6 @@ export class GnumarusCanvasEngine {
       style.gate = this.selectionPaintGate(tex);
       paintGradient(tex, style, ax, ay, bx, by);
     });
-  }
-
-  /** Read one pixel from a buffer (transparent black outside). */
-  private readBufferPixel(
-    buffer: Uint8ClampedArray,
-    width: number,
-    height: number,
-    x: number,
-    y: number,
-  ): { r: number; g: number; b: number; a: number } {
-    if (x < 0 || y < 0 || x >= width || y >= height) {
-      return { r: 0, g: 0, b: 0, a: 0 };
-    }
-    const i = (y * width + x) * 4;
-    return {
-      r: buffer[i] as number,
-      g: buffer[i + 1] as number,
-      b: buffer[i + 2] as number,
-      a: buffer[i + 3] as number,
-    };
-  }
-
-  /**
-   * Apply one retouch dab centered on (px, py). Reads neighbors from the
-   * live texture (except clone, which samples the pre-stroke base so the
-   * stroke cannot smear itself); writes honor channel locks and always
-   * clip to the texture (no wrap-around for retouch tools).
-   */
-  private applyRetouchDab(
-    tex: GnumarusPaintTarget,
-    locked: GnumarusChannelLock,
-    base: Uint8ClampedArray,
-    px: number,
-    py: number,
-    gate: GnumarusPixelWriteGate | undefined = undefined,
-  ): void {
-    const radius = Math.max(0, Math.floor(this.retouchSize / 2));
-    const tool = this.tool;
-    for (let oy = -radius; oy <= radius; oy += 1) {
-      for (let ox = -radius; ox <= radius; ox += 1) {
-        const x = px + ox;
-        const y = py + oy;
-        if (x < 0 || y < 0 || x >= tex.width || y >= tex.height) {
-          continue;
-        }
-        if (tool === "shading") {
-          const current = this.readBufferPixel(tex.buffer, tex.width, tex.height, x, y);
-          const out = shadePixelColor(current, this.color, this.shadeMode, this.shadeAmount);
-          setPixel(tex.buffer, tex.width, tex.height, x, y, out, locked, "copy", undefined, gate);
-        } else if (tool === "blur") {
-          const current = this.readBufferPixel(tex.buffer, tex.width, tex.height, x, y);
-          const averaged = blurAverageColor(tex.buffer, tex.width, tex.height, x, y, 1);
-          if (averaged === null) {
-            continue;
-          }
-          const out =
-            this.blurMode === "sharpen" ? sharpenAround(current, averaged, 0.5) : averaged;
-          setPixel(tex.buffer, tex.width, tex.height, x, y, out, locked, "copy", undefined, gate);
-        } else if (tool === "clone") {
-          if (this.cloneSource === null || this.retouchStart === null) {
-            continue;
-          }
-          const sx = this.cloneSource.x + (px - this.retouchStart.x) + ox;
-          const sy = this.cloneSource.y + (py - this.retouchStart.y) + oy;
-          if (sx < 0 || sy < 0 || sx >= tex.width || sy >= tex.height) {
-            continue;
-          }
-          const sampled = this.readBufferPixel(base, tex.width, tex.height, sx, sy);
-          setPixel(tex.buffer, tex.width, tex.height, x, y, sampled, locked, "copy", undefined, gate);
-        } else if (tool === "recolor") {
-          const current = this.readBufferPixel(tex.buffer, tex.width, tex.height, x, y);
-          const out = recolorTowardPaint(current, this.color, this.recolorTolerance / 100);
-          if (out === null) {
-            continue;
-          }
-          setPixel(tex.buffer, tex.width, tex.height, x, y, out, locked, "copy", undefined, gate);
-        } else {
-          const offset = jumbleOffset(radius, Math.random(), Math.random());
-          const sx = x + offset.dx;
-          const sy = y + offset.dy;
-          if (sx < 0 || sy < 0 || sx >= tex.width || sy >= tex.height) {
-            continue;
-          }
-          // Jumble swaps pixel pairs: skip swaps touching the outside of
-          // the selection so shuffling never leaks content across its edge.
-          if (gate !== undefined && (!gate.allow(x, y) || !gate.allow(sx, sy))) {
-            continue;
-          }
-          const here = (y * tex.width + x) * 4;
-          const there = (sy * tex.width + sx) * 4;
-          const channels: Array<"r" | "g" | "b" | "a"> = ["r", "g", "b", "a"];
-          for (const channel of channels) {
-            if (locked[channel] === true) {
-              continue;
-            }
-            const offsetOf = channel === "r" ? 0 : channel === "g" ? 1 : channel === "b" ? 2 : 3;
-            const stash = tex.buffer[here + offsetOf] as number;
-            tex.buffer[here + offsetOf] = tex.buffer[there + offsetOf] as number;
-            tex.buffer[there + offsetOf] = stash;
-          }
-        }
-      }
-    }
-  }
-
-  /**
-   * Stamp one shading dab: hard square of the retouch size, compounding
-   * onto the live buffer (accumulate mode). Same per-pixel math as the
-   * legacy retouch path, driven by the shared spaced-dab walk instead.
-   */
-  private stampRetouchShadeDab(
-    tex: GnumarusPaintTarget,
-    locked: GnumarusChannelLock,
-    px: number,
-    py: number,
-    gate: GnumarusPixelWriteGate | undefined,
-  ): void {
-    const radius = Math.max(0, Math.floor(this.retouchSize / 2));
-    for (let oy = -radius; oy <= radius; oy += 1) {
-      for (let ox = -radius; ox <= radius; ox += 1) {
-        const x = px + ox;
-        const y = py + oy;
-        if (x < 0 || y < 0 || x >= tex.width || y >= tex.height) {
-          continue;
-        }
-        const current = this.readBufferPixel(tex.buffer, tex.width, tex.height, x, y);
-        const out = shadePixelColor(current, this.color, this.shadeMode, this.shadeAmount);
-        setPixel(tex.buffer, tex.width, tex.height, x, y, out, locked, "copy", undefined, gate);
-      }
-    }
   }
 
   /**
@@ -21215,14 +21126,434 @@ export class GnumarusCanvasEngine {
   }
 
   /**
-   * Paint one retouch-shading segment through the shared stroke engine:
-   * spaced dabs (`strokeDabPositions`, like the brush line path) with the
-   * retouch square tip. Accumulate mode compounds dabs onto the live
-   * buffer (legacy behavior, minus redundant over-painting); with
-   * accumulate off, dabs build the union mask and repaint from the
-   * stroke-start snapshot, so overlaps apply exactly once.
+   * Pressure gain for retouch jumble (opacity response only). Mirrors the
+   * other retouch gains: foreground alpha is ignored, only the pressure
+   * curve scales the per-pixel swap distance.
    */
-  private paintRetouchShadeSegment(
+  private jumblePressureGain(): number {
+    if (this.pressureResponse !== "opacity" && this.pressureResponse !== "size+opacity") {
+      return 1;
+    }
+    return evalPressureCurve(this.pressureAlphaCurve, this.strokePressure);
+  }
+
+  /** Apply one jumble swap to a live pixel, honoring channel locks and gates. */
+  private applyJumbleToLive(
+    tex: GnumarusPaintTarget,
+    locked: GnumarusChannelLock,
+    x: number,
+    y: number,
+    radius: number,
+    gate: GnumarusPixelWriteGate | undefined,
+  ): void {
+    if (!(radius > 0)) {
+      return;
+    }
+    const offset = jumbleOffset(radius, Math.random(), Math.random());
+    const sx = x + offset.dx;
+    const sy = y + offset.dy;
+    if (gate !== undefined && (!gate.allow(x, y) || !gate.allow(sx, sy))) {
+      return;
+    }
+    let gx = x;
+    let gy = y;
+    let gsx = sx;
+    let gsy = sy;
+    if (this.wrapMode !== "off") {
+      const wrappedDest = wrapLayerPixel(x, y, tex.width, tex.height, this.wrapMode);
+      if (wrappedDest === null) {
+        return;
+      }
+      gx = wrappedDest.x;
+      gy = wrappedDest.y;
+      const wrappedSource = wrapLayerPixel(sx, sy, tex.width, tex.height, this.wrapMode);
+      if (wrappedSource === null) {
+        return;
+      }
+      gsx = wrappedSource.x;
+      gsy = wrappedSource.y;
+    } else if (
+      x < 0 || y < 0 || x >= tex.width || y >= tex.height ||
+      sx < 0 || sy < 0 || sx >= tex.width || sy >= tex.height
+    ) {
+      return;
+    }
+    swapJumblePixels(tex.buffer, tex.width, tex.height, gx, gy, gsx, gsy, locked);
+  }
+
+  /**
+   * Direct soft/image dab for jumble strokes: per-pixel tip coverage
+   * (falloff, image mask, grain, dual, angle) times flow/fuzzy/speed times
+   * pressure gain scales the swap distance, so soft edges shuffle less.
+   * Mirrors paintCloneSoftDab.
+   */
+  private paintJumbleSoftDab(
+    tex: GnumarusPaintTarget,
+    locked: GnumarusChannelLock,
+    centerX: number,
+    centerY: number,
+    diameter: number,
+    alpha: number,
+    jitter: GnumarusPaintDabJitter,
+    dual: GnumarusPaintDualTip | null,
+    tipAngle: number,
+    gate: GnumarusPixelWriteGate | undefined,
+  ): void {
+    if (!(diameter > 0) || !(alpha > 0)) {
+      return;
+    }
+    if (this.brushTipKind === "pixel") {
+      return;
+    }
+    if (this.brushTipKind === "image" && this.paintTipImage === null) {
+      return;
+    }
+    const pressureGain = this.jumblePressureGain();
+    if (!(pressureGain > 0)) {
+      return;
+    }
+    const tip = this.brushTipKind;
+    const hardness = this.brushHardness;
+    const tipImage = this.paintTipImage;
+    const radius = diameter / 2;
+    const radiusInv = radius > 1e-9 ? 1 / radius : 0;
+    const reach = Math.ceil(radius) + 1;
+    const minX = Math.floor(centerX - reach);
+    const maxX = Math.ceil(centerX + reach);
+    const minY = Math.floor(centerY - reach);
+    const maxY = Math.ceil(centerY + reach);
+    const useImage = tip === "image";
+    const hasGrain = clampPaintGrainStrength(jitter.grainStrength) > 0;
+    const hasDual = dual !== undefined && dual !== null;
+    const hasAngle = Math.abs(tipAngle) > 1e-9;
+    const cosA = hasAngle ? Math.cos(tipAngle) : 1;
+    const sinA = hasAngle ? Math.sin(tipAngle) : 0;
+    const hardClamped = Math.min(1, Math.max(0, hardness));
+    const isHardDisk = !useImage && hardClamped >= 1 - 1e-9;
+    const lut = useImage || isHardDisk ? null : softCoverageLut(hardness);
+    const fringe = isHardDisk ? 0 : 0.5;
+    const fallRadius = radius + fringe;
+    const fallInv = fallRadius > 1e-9 ? 1 / fallRadius : 0;
+    const dabGain = softDabGain(diameter);
+    const dualScale = hasDual && dual !== null ? Math.min(4, Math.max(0.25, dual.scale)) : 1;
+    const dualStrength = hasDual && dual !== null ? Math.min(1, Math.max(0, dual.strength)) : 0;
+    const dualTip = hasDual && dual !== null ? dual.tip : null;
+    for (let y = minY; y <= maxY; y += 1) {
+      for (let x = minX; x <= maxX; x += 1) {
+        const u = (x + 0.5 - centerX) * radiusInv;
+        const v = (y + 0.5 - centerY) * radiusInv;
+        const su = (x + 0.5 - centerX) * fallInv;
+        const sv = (y + 0.5 - centerY) * fallInv;
+        const sq = su * su + sv * sv;
+        let coverage: number;
+        if (sq < 1) {
+          if (isHardDisk) {
+            coverage = 1;
+          } else if (lut !== null) {
+            coverage = softLutCoverage(lut, Math.sqrt(sq));
+          } else {
+            coverage = softTipCoverage(su, sv, hardness);
+          }
+        } else {
+          const rim = 1 + 0.25 * fallInv;
+          if (Math.abs(su) >= rim || Math.abs(sv) >= rim) {
+            continue;
+          }
+          coverage = softRimCoverage(su, sv, 0.25 * fallInv, hardness, lut);
+        }
+        coverage *= dabGain;
+        if (!(coverage > 0)) {
+          continue;
+        }
+        let lu = u;
+        let lv = v;
+        if (hasAngle) {
+          lu = u * cosA + v * sinA;
+          lv = v * cosA - u * sinA;
+        }
+        if (useImage && tipImage !== null) {
+          coverage *= samplePaintTipAlpha(tipImage, lu, lv);
+          if (!(coverage > 0)) {
+            continue;
+          }
+        }
+        if (hasGrain) {
+          coverage *= paintGrainFactor(jitter, x, y);
+          if (!(coverage > 0)) {
+            continue;
+          }
+        }
+        if (hasDual && dualTip !== null) {
+          const sampled = samplePaintTipAlpha(dualTip, lu / dualScale, lv / dualScale);
+          coverage *= 1 - dualStrength * (1 - sampled);
+          if (!(coverage > 0)) {
+            continue;
+          }
+        }
+        const swapRadius = radius * Math.min(1, coverage * alpha * pressureGain);
+        this.applyJumbleToLive(tex, locked, x, y, swapRadius, gate);
+      }
+    }
+  }
+
+  /**
+   * Stamp one jumble dab with brush dynamics. Jumble shuffles live pixels,
+   * so both accumulate settings paint direct; no union mask is built.
+   */
+  private stampJumbleDabAt(
+    tex: GnumarusPaintTarget,
+    locked: GnumarusChannelLock,
+    x: number,
+    y: number,
+    angle: number,
+    batch?: { dirty: GnumarusDabDirtyRect | null },
+    gate: GnumarusPixelWriteGate | undefined = undefined,
+  ): void {
+    void batch;
+    const size = this.pressureBrushSize();
+    const tipAngle = this.tipAngleMode === "direction" ? angle : 0;
+    const flowGain = paintSpeedFlowGain(this.strokeVelocity, this.speedFadeAmount);
+    const jitter: GnumarusPaintDabJitter = {
+      fuzzy: this.paintFuzzy,
+      seed: this.paintSeed,
+      dabIndex: this.strokeDabIndex,
+      grainStrength: this.paintGrainStrength,
+      grainScale: this.paintGrainScale,
+      grainSeed: this.paintSeed,
+    };
+    const offset = paintDabFuzzyOffset(jitter, size);
+    const dabSize = paintDabFuzzySize(jitter, size);
+    const dabAlpha = this.brushFlow * paintDabFuzzyAlpha(jitter) * flowGain;
+    if (!pixelSprayAllow(this.paintSeed, this.strokeSalt + this.strokeDabIndex, 0, 0, this.pixelSprayDensity)) {
+      this.strokeDabIndex += 1;
+      return;
+    }
+    const dual: GnumarusPaintDualTip | null =
+      this.paintDualTip === null
+        ? null
+        : { tip: this.paintDualTip, scale: this.paintDualScale, strength: this.paintDualStrength };
+    this.paintJumbleSoftDab(tex, locked, x + offset.x, y + offset.y, dabSize, dabAlpha, jitter, dual, tipAngle, gate);
+    this.strokeDabIndex += 1;
+  }
+
+  /**
+   * Paint one jumble segment with spaced dabs (soft/image tips). Mirrors
+   * paintCloneSegment, including symmetry. Always direct (no batching).
+   */
+  private paintJumbleSegment(
+    tex: GnumarusPaintTarget,
+    locked: GnumarusChannelLock,
+    x0: number,
+    y0: number,
+    x1: number,
+    y1: number,
+  ): void {
+    const size = this.pressureBrushSize();
+    const firstSegment = this.strokePaintStart;
+    const { positions, carryOut } = strokeDabPositions(
+      x0, y0, x1, y1, size, this.brushSpacing, this.strokeDabCarry, this.strokePaintStart,
+    );
+    this.strokeDabCarry = carryOut;
+    this.strokePaintStart = false;
+    if (positions.length > 0) {
+      const first = positions[0];
+      const last = positions[positions.length - 1];
+      if (first !== undefined && last !== undefined) {
+        const dx = last.x - first.x;
+        const dy = last.y - first.y;
+        if (dx * dx + dy * dy > 1e-12) {
+          const segAngle = Math.atan2(dy, dx);
+          this.strokeDabAngle = firstSegment ? segAngle : blendDabAngle(this.strokeDabAngle, segAngle, 0.5);
+        }
+      }
+    }
+    const baseAngle = this.strokeDabAngle;
+    const gate = this.selectionPaintGate(tex);
+    const stampOne = (px: number, py: number, angle: number): void => {
+      this.stampJumbleDabAt(tex, locked, px, py, angle, undefined, gate);
+    };
+    for (const dab of positions) {
+      stampOne(dab.x, dab.y, baseAngle);
+      if (this.symmetryMode !== "off") {
+        if (this.symmetryMode === "mirror-x" || this.symmetryMode === "both") {
+          const mirrored = this.mirrorDabPoint(dab.x, dab.y, true, false);
+          stampOne(mirrored.x, mirrored.y, Math.PI - baseAngle);
+        }
+        if (this.symmetryMode === "mirror-y" || this.symmetryMode === "both") {
+          const mirrored = this.mirrorDabPoint(dab.x, dab.y, false, true);
+          stampOne(mirrored.x, mirrored.y, -baseAngle);
+        }
+        if (this.symmetryMode === "both") {
+          const mirrored = this.mirrorDabPoint(dab.x, dab.y, true, true);
+          stampOne(mirrored.x, mirrored.y, Math.PI + baseAngle);
+        }
+      }
+    }
+  }
+
+  /** Stamp one aliased pixel-tip footprint with jumble (always direct). */
+  private stampJumblePixelTip(
+    tex: GnumarusPaintTarget,
+    locked: GnumarusChannelLock,
+    centerX: number,
+    centerY: number,
+    size: number,
+    gate: GnumarusPixelWriteGate | undefined,
+  ): void {
+    const pressureGain = this.jumblePressureGain();
+    if (!(pressureGain > 0)) {
+      return;
+    }
+    const radius = Math.max(0, size / 2) * Math.min(1, pressureGain);
+    if (!(radius > 0)) {
+      return;
+    }
+    const tip = Math.max(1, Math.round(size));
+    const angle = clampBrushAngle(this.brushAngle);
+    if (this.brushShape === "line" || (this.brushShape !== "circle" && angle !== 0)) {
+      const cx = Math.round(centerX);
+      const cy = Math.round(centerY);
+      for (const [dx, dy] of rotatedStampOffsets(tip, this.brushShape, angle)) {
+        this.applyJumbleToLive(tex, locked, cx + dx, cy + dy, radius, gate);
+      }
+      return;
+    }
+    const anchor = Math.floor((tip - 1) / 2);
+    const left = Math.round(centerX) - anchor;
+    const top = Math.round(centerY) - anchor;
+    if (this.brushShape === "square") {
+      for (let dy = 0; dy < tip; dy += 1) {
+        for (let dx = 0; dx < tip; dx += 1) {
+          this.applyJumbleToLive(tex, locked, left + dx, top + dy, radius, gate);
+        }
+      }
+      return;
+    }
+    const centerG = (tip - 1) / 2;
+    const thresholdG = Math.max(0, (tip * tip) / 4 - 0.5);
+    for (let dy = 0; dy < tip; dy += 1) {
+      for (let dx = 0; dx < tip; dx += 1) {
+        const distSquared = (dx - centerG) * (dx - centerG) + (dy - centerG) * (dy - centerG);
+        if (distSquared <= thresholdG + 1e-9) {
+          this.applyJumbleToLive(tex, locked, left + dx, top + dy, radius, gate);
+        }
+      }
+    }
+  }
+
+  /**
+   * Direct AA line for jumble pixel-tip strokes. Mirrors the AA branch of
+   * drawLineSegment, scaling the swap distance by per-pixel coverage and
+   * pressure gain.
+   */
+  private drawJumbleLineSegmentAA(
+    tex: GnumarusPaintTarget,
+    locked: GnumarusChannelLock,
+    x0: number,
+    y0: number,
+    x1: number,
+    y1: number,
+    size: number,
+    gate: GnumarusPixelWriteGate | undefined,
+  ): void {
+    const pressureGain = this.jumblePressureGain();
+    if (!(pressureGain > 0)) {
+      return;
+    }
+    const half = size / 2;
+    const pad = half + 1;
+    const minX = this.wrapMode === "off" ? Math.max(0, Math.floor(Math.min(x0, x1) - pad)) : Math.floor(Math.min(x0, x1) - pad);
+    const maxX = this.wrapMode === "off" ? Math.min(tex.width - 1, Math.ceil(Math.max(x0, x1) + pad)) : Math.ceil(Math.max(x0, x1) + pad);
+    const minY = this.wrapMode === "off" ? Math.max(0, Math.floor(Math.min(y0, y1) - pad)) : Math.floor(Math.min(y0, y1) - pad);
+    const maxY = this.wrapMode === "off" ? Math.min(tex.height - 1, Math.ceil(Math.max(y0, y1) + pad)) : Math.ceil(Math.max(y0, y1) + pad);
+    for (let y = minY; y <= maxY; y += 1) {
+      for (let x = minX; x <= maxX; x += 1) {
+        const coverage = aaSegmentCoverageAt(x, y, x0, y0, x1, y1, half, this.brushShape);
+        if (!(coverage > 0)) {
+          continue;
+        }
+        const radius = half * Math.min(1, Math.min(1, Math.max(0, coverage)) * pressureGain);
+        this.applyJumbleToLive(tex, locked, x, y, radius, gate);
+      }
+    }
+  }
+
+  /**
+   * Direct aliased line for jumble pixel-tip strokes. Mirrors
+   * drawBrushLine/drawPixelLine with jumble stamps (tip footprint respected,
+   * distance-spaced for large tips).
+   */
+  private drawJumbleLineSegmentAliased(
+    tex: GnumarusPaintTarget,
+    locked: GnumarusChannelLock,
+    x0: number,
+    y0: number,
+    x1: number,
+    y1: number,
+    size: number,
+    gate: GnumarusPixelWriteGate | undefined,
+  ): void {
+    const tip = Math.max(1, Math.round(size));
+    if (tip <= 1) {
+      let x = x0;
+      let y = y0;
+      const dx = Math.abs(x1 - x0);
+      const dy = Math.abs(y1 - y0);
+      const sx = x0 < x1 ? 1 : -1;
+      const sy = y0 < y1 ? 1 : -1;
+      let err = dx - dy;
+      for (;;) {
+        this.applyJumbleToLive(tex, locked, x, y, Math.max(0, size / 2) * Math.min(1, this.jumblePressureGain()), gate);
+        if (x === x1 && y === y1) {
+          break;
+        }
+        const e2 = 2 * err;
+        if (e2 > -dy) {
+          err -= dy;
+          x += sx;
+        }
+        if (e2 < dx) {
+          err += dx;
+          y += sy;
+        }
+      }
+      return;
+    }
+    const dx = Math.abs(x1 - x0);
+    const dy = Math.abs(y1 - y0);
+    const sx = x0 < x1 ? 1 : -1;
+    const sy = y0 < y1 ? 1 : -1;
+    let err = dx - dy;
+    let x = x0;
+    let y = y0;
+    const step = Math.max(1, Math.floor(tip * 0.15));
+    let sinceStamp = step;
+    for (;;) {
+      if (sinceStamp >= step) {
+        this.stampJumblePixelTip(tex, locked, x, y, tip, gate);
+        sinceStamp = 0;
+      }
+      if (x === x1 && y === y1) {
+        break;
+      }
+      const e2 = 2 * err;
+      if (e2 > -dy) {
+        err -= dy;
+        x += sx;
+      }
+      if (e2 < dx) {
+        err += dx;
+        y += sy;
+      }
+      sinceStamp += 1;
+    }
+  }
+
+  /**
+   * Paint one pixel-tip jumble run. Jumble shuffles live pixels, so both
+   * accumulate settings paint direct.
+   */
+  private paintJumbleBrushLineSingle(
     tex: GnumarusPaintTarget,
     locked: GnumarusChannelLock,
     x0: number,
@@ -21230,179 +21561,63 @@ export class GnumarusCanvasEngine {
     x1: number,
     y1: number,
     gate: GnumarusPixelWriteGate | undefined,
-    emitStart: boolean,
   ): void {
-    const stroke = this.retouchStroke;
-    if (stroke === null) {
+    const size = this.pressureBrushSize();
+    if (this.brushAntialias && this.brushShape !== "line" && !(this.brushShape === "square" && this.brushAngle !== 0)) {
+      this.drawJumbleLineSegmentAA(tex, locked, x0, y0, x1, y1, size, gate);
       return;
     }
-    const { positions, carryOut } = strokeDabPositions(
-      x0, y0, x1, y1, this.retouchSize, DEFAULT_BRUSH_SPACING, stroke.carry, emitStart,
-    );
-    stroke.carry = carryOut;
-    if (positions.length === 0) {
-      return;
-    }
-    if (this.accumulate) {
-      for (const dab of positions) {
-        this.stampRetouchShadeDab(tex, locked, Math.round(dab.x), Math.round(dab.y), gate);
-      }
-      return;
-    }
-    if (stroke.mask === null) {
-      stroke.mask = new Uint8Array(tex.width * tex.height);
-    }
-    const mask = stroke.mask;
-    const radius = Math.max(0, Math.floor(this.retouchSize / 2));
-    for (const dab of positions) {
-      const px = Math.round(dab.x);
-      const py = Math.round(dab.y);
-      for (let oy = -radius; oy <= radius; oy += 1) {
-        for (let ox = -radius; ox <= radius; ox += 1) {
-          const x = px + ox;
-          const y = py + oy;
-          if (x < 0 || y < 0 || x >= tex.width || y >= tex.height) {
-            continue;
-          }
-          if (gate === undefined || gate.allow(x, y)) {
-            mask[y * tex.width + x] = 255;
-          }
-        }
-      }
-    }
-    let dirty: GnumarusDabDirtyRect | null = null;
-    for (const dab of positions) {
-      const reach = radius + 1;
-      const box: GnumarusDabDirtyRect = {
-        left: Math.floor(dab.x - reach),
-        top: Math.floor(dab.y - reach),
-        right: Math.ceil(dab.x + reach) + 1,
-        bottom: Math.ceil(dab.y + reach) + 1,
-      };
-      dirty = dirty === null ? box : {
-        left: Math.min(dirty.left, box.left),
-        top: Math.min(dirty.top, box.top),
-        right: Math.max(dirty.right, box.right),
-        bottom: Math.max(dirty.bottom, box.bottom),
-      };
-    }
-    this.repaintRetouchShadeFromMask(tex, stroke.base, mask, locked, dirty);
+    this.drawJumbleLineSegmentAliased(tex, locked, x0, y0, x1, y1, size, gate);
   }
 
   /**
-   * Begin a retouch stroke on the active cell (snapshot for the undo diff).
-   * Returns false when the cell cannot take paint.
+   * Full brush run for retouch jumble (called from the brush line path):
+   * pixel-perfect filtering, soft/image spaced dabs, or pixel-tip lines.
+   * Selection-brush captures are ignored (tip path), blend is ignored.
    */
-  private startRetouchStroke(x: number, y: number): boolean {
-    const layer = this.activeLayer();
-    if (layer === null) {
-      return false;
+  private paintJumbleBrushRun(
+    tex: GnumarusPaintTarget,
+    locked: GnumarusChannelLock,
+    x0: number,
+    y0: number,
+    x1: number,
+    y1: number,
+    gate: GnumarusPixelWriteGate | undefined,
+  ): void {
+    if (this.brushPixelPerfectActive()) {
+      const stroke = this.brushPixelPerfectStroke;
+      if (this.strokeBase === null) {
+        return;
+      }
+      {
+        walkBresenhamLinePixels(x0, y0, x1, y1, (x: number, y: number): void => {
+          if (!stroke.add(x, y)) {
+            return;
+          }
+          for (const removed of stroke.drainRemoved()) {
+            if (removed.x >= 0 && removed.y >= 0 && removed.x < tex.width && removed.y < tex.height) {
+              const at = (removed.y * tex.width + removed.x) * 4;
+              const sb = this.strokeBase;
+              if (sb !== null) {
+                tex.buffer[at] = sb[at]!;
+                tex.buffer[at + 1] = sb[at + 1]!;
+                tex.buffer[at + 2] = sb[at + 2]!;
+                tex.buffer[at + 3] = sb[at + 3]!;
+              }
+            }
+          }
+          this.applyJumbleToLive(tex, locked, x, y, Math.max(0, this.pressureBrushSize() / 2) * Math.min(1, this.jumblePressureGain()), gate);
+        });
+        return;
+      }
     }
-    if (this.denyEditIfLayerNotEditable(layer.id)) {
-      return false;
-    }
-    const ensured = this.ensureCellContent(layer.id, this.currentFrame);
-    if (ensured === null) {
-      return false;
-    }
-    const tex = ensured.texture;
-    this.retouchStroke = { base: tex.buffer.slice(), mask: null, layerId: layer.id, textureId: tex.id, carry: 0 };
-    this.retouchLast = { x, y };
-    this.retouchStart = { x, y };
-    if (this.tool === "shading") {
-      this.paintRetouchShadeSegment(tex, layer.lockedChannels, x, y, x, y, this.selectionPaintGate(tex), true);
-    } else {
-      this.applyRetouchDab(tex, layer.lockedChannels, tex.buffer.slice(), x, y, this.selectionPaintGate(tex));
-    }
-    this.syncAllLayerRenders();
-    this.refreshLayerStacking();
-    this.render();
-    this.updatePreviews();
-    return true;
-  }
-
-  /** Walk one retouch segment, dabbing along the way. */
-  private moveRetouchStroke(x: number, y: number): void {
-    const stroke = this.retouchStroke;
-    const last = this.retouchLast;
-    if (stroke === null || last === null) {
+    if (this.brushTipKind !== "pixel") {
+      this.paintJumbleSegment(tex, locked, x0, y0, x1, y1);
       return;
     }
-    const layer = this.findLayer(stroke.layerId);
-    const tex = this.textures.get(stroke.textureId);
-    if (layer === undefined || layer === null || tex === undefined) {
-      return;
-    }
-    const locked = layer.lockedChannels;
-    const base = stroke.base;
-    const gate = this.selectionPaintGate(tex);
-    if (this.tool === "shading") {
-      this.paintRetouchShadeSegment(tex, locked, last.x, last.y, x, y, gate, false);
-    } else {
-      walkBresenhamLinePixels(last.x, last.y, x, y, (px: number, py: number): void => {
-        this.applyRetouchDab(tex, locked, base, px, py, gate);
-      });
-    }
-    this.retouchLast = { x, y };
-    this.syncAllLayerRenders();
-    this.refreshLayerStacking();
-    this.render();
-    this.updatePreviews();
+    this.paintJumbleBrushLineSingle(tex, locked, x0, y0, x1, y1, gate);
   }
 
-  /** Finish a retouch stroke with a single undoable history entry. */
-  private commitRetouchStroke(): boolean {
-    const stroke = this.retouchStroke;
-    if (stroke === null) {
-      return false;
-    }
-    const tex = this.textures.get(stroke.textureId);
-    this.retouchStroke = null;
-    this.retouchLast = null;
-    this.retouchStart = null;
-    if (tex === undefined) {
-      return false;
-    }
-    const diff = computeImageDiff(stroke.base, tex.buffer, tex.width, tex.height);
-    if (diff === null) {
-      this.syncAllLayerRenders();
-      this.refreshLayerStacking();
-      this.render();
-      this.updatePreviews();
-      this.emitStats();
-      return false;
-    }
-    this.history.push({ type: "stroke", layerId: tex.id, diff });
-    this.syncAllLayerRenders();
-    this.markTextureViewsDirty(tex.id);
-    this.refreshLayerStacking();
-    this.render();
-    this.onPixelsChanged();
-    this.onLayersChanged?.();
-    this.emitStats();
-    this.updatePreviews();
-    return true;
-  }
-
-  /** Discard a retouch stroke, restoring the pre-stroke pixels. */
-  private cancelRetouchStroke(): boolean {
-    const stroke = this.retouchStroke;
-    if (stroke === null) {
-      return false;
-    }
-    const tex = this.textures.get(stroke.textureId);
-    this.retouchStroke = null;
-    this.retouchLast = null;
-    this.retouchStart = null;
-    if (tex !== undefined) {
-      tex.buffer.set(stroke.base);
-      this.syncAllLayerRenders();
-      this.refreshLayerStacking();
-      this.render();
-      this.updatePreviews();
-    }
-    return true;
-  }
 
   /**
    * Draw the armed cubic Bezier through (x, y) as the end control point.
@@ -22650,7 +22865,7 @@ export class GnumarusCanvasEngine {
     }
     const mouse = this.lastMouseClient;
     const showTip =
-      (this.tool === "brush" || this.tool === "line" || this.tool === "curve" || this.tool === "shading" || this.tool === "blur" || this.tool === "clone" || this.tool === "recolor") && mouse !== null;
+      (this.tool === "brush" || this.tool === "line" || this.tool === "curve" || this.tool === "shading" || this.tool === "blur" || this.tool === "clone" || this.tool === "recolor" || this.tool === "jumble") && mouse !== null;
     if (!showTip || mouse === null) {
       this.previewTip.style.display = "none";
       this.eraserBadge.style.display = "none";
@@ -22661,7 +22876,7 @@ export class GnumarusCanvasEngine {
       // A captured brush stamps its whole bbox: outline it instead of the
       // geometric tip (pattern modes keep the geometric preview below).
       const stampBox =
-        (this.tool === "brush" || this.tool === "line" || this.tool === "curve" || this.tool === "shading" || this.tool === "blur" || this.tool === "clone" || this.tool === "recolor") &&
+        (this.tool === "brush" || this.tool === "line" || this.tool === "curve" || this.tool === "shading" || this.tool === "blur" || this.tool === "clone" || this.tool === "recolor" || this.tool === "jumble") &&
         this.brushSource === "selection" &&
         this.selectionBrushMode === "stamp"
           ? this.getSelectionBrushSize()
@@ -22685,7 +22900,7 @@ export class GnumarusCanvasEngine {
         this.previewTip.style.borderRadius = tipShape === "circle" ? "50%" : "0";
         // The line tip previews as a rotated bar (positive angles clockwise,
         // matching the stamp); a rotated square shows its own rotation.
-        const paintTool = this.tool === "brush" || this.tool === "line" || this.tool === "curve" || this.tool === "shading" || this.tool === "blur" || this.tool === "clone" || this.tool === "recolor";
+        const paintTool = this.tool === "brush" || this.tool === "line" || this.tool === "curve" || this.tool === "shading" || this.tool === "blur" || this.tool === "clone" || this.tool === "recolor" || this.tool === "jumble";
         if (paintTool && tipShape === "line") {
           this.previewTip.style.height = "2px";
           this.previewTip.style.top = `${mouse.y - rect.top - 1}px`;
@@ -22697,7 +22912,7 @@ export class GnumarusCanvasEngine {
         }
       }
     }
-    this.eraserBadge.style.display = this.blendMode === "eraser" && this.tool !== "shading" && this.tool !== "blur" && this.tool !== "clone" && this.tool !== "recolor" ? "block" : "none";
+    this.eraserBadge.style.display = this.blendMode === "eraser" && this.tool !== "shading" && this.tool !== "blur" && this.tool !== "clone" && this.tool !== "recolor" && this.tool !== "jumble" ? "block" : "none";
     this.syncRegionOverlay();
     this.syncAssistantsOverlay();
     this.updateTilePreview(mouse);
@@ -23690,10 +23905,6 @@ export class GnumarusCanvasEngine {
     } else {
       this.initGrowBox();
     }
-    if (this.retouchStroke !== null) {
-      this.cancelRetouchStroke();
-    }
-    this.retouchLast = null;
     this.retouchStart = null;
     this.lassoPath = null;
     this.polyLassoPath = null;
@@ -24911,7 +25122,7 @@ export class GnumarusCanvasEngine {
       }
       if (
         event.button === 0 &&
-        (this.tool === "brush" || this.tool === "line" || this.tool === "curve" || this.tool === "shading" || this.tool === "blur" || this.tool === "clone" || this.tool === "recolor") &&
+        (this.tool === "brush" || this.tool === "line" || this.tool === "curve" || this.tool === "shading" || this.tool === "blur" || this.tool === "clone" || this.tool === "recolor" || this.tool === "jumble") &&
         this.gestureModifiersSatisfied("view-live-resize", event)
       ) {
         // Shift+Left-drag resizes the active paint tool's brush size from
@@ -24919,7 +25130,7 @@ export class GnumarusCanvasEngine {
         // tried here but the canvas lives in shadow DOM: the lock lands on
         // the host element, starving canvas listeners and breaking pointer
         // capture. Absolute positioning stays.)
-        // Line, curve, shading, blur, clone and recolor paint with the brush engine, so they resize the
+        // Line, curve, shading, blur, clone, recolor and jumble paint with the brush engine, so they resize the
         // brush size just like the brush tool.
         const startSize = this.brushSize;
         this.sizeDrag = { tool: this.tool, startClientX: event.clientX, startSize };
@@ -25296,23 +25507,6 @@ export class GnumarusCanvasEngine {
         this.lastMouseClient = { x: event.clientX, y: event.clientY };
         this.updatePreviews();
         this.onLayersChanged?.();
-        return;
-      }
-      if (
-        this.tool === "jumble"
-      ) {
-        // Left-drag paints a retouch stroke.
-        // Shading, blur, clone and recolor now paint with the brush engine (same freehand path as brush).
-        if (event.button !== 0) {
-          return;
-        }
-        const pixel = this.toImagePixel(event.clientX, event.clientY);
-        if (pixel === null) {
-          return;
-        }
-        this.lastMouseClient = { x: event.clientX, y: event.clientY };
-        canvas.setPointerCapture(event.pointerId);
-        this.startRetouchStroke(pixel.x, pixel.y);
         return;
       }
       if (this.tool === "crop") {
@@ -25794,7 +25988,7 @@ export class GnumarusCanvasEngine {
       }
       const usePaintMapping =
         this.wrapMode !== "off" &&
-        (this.tool === "brush" || this.tool === "line" || this.tool === "curve" || this.tool === "bucket" || this.tool === "shading" || this.tool === "blur" || this.tool === "clone" || this.tool === "recolor");
+        (this.tool === "brush" || this.tool === "line" || this.tool === "curve" || this.tool === "bucket" || this.tool === "shading" || this.tool === "blur" || this.tool === "clone" || this.tool === "recolor" || this.tool === "jumble");
       const pixel = usePaintMapping
         ? this.toPaintPixel(event.clientX, event.clientY)
         : this.toImagePixel(event.clientX, event.clientY);
@@ -26072,14 +26266,6 @@ export class GnumarusCanvasEngine {
         }
         return;
       }
-      if (this.retouchStroke !== null) {
-        const pixel = this.toImagePixel(event.clientX, event.clientY);
-        if (pixel !== null) {
-          this.lastMouseClient = { x: event.clientX, y: event.clientY };
-          this.moveRetouchStroke(pixel.x, pixel.y);
-        }
-        return;
-      }
       if (this.cropDrag !== null) {
         const target = this.clientToLayerImageFloat(event.clientX, event.clientY);
         if (target !== null) {
@@ -26255,10 +26441,6 @@ export class GnumarusCanvasEngine {
     canvas.addEventListener("pointerup", (event: PointerEvent) => {
       if (this.tileDrag !== null && event.button === this.tileDrag.button) {
         this.commitTileStroke();
-        return;
-      }
-      if (this.retouchStroke !== null && event.button === 0) {
-        this.commitRetouchStroke();
         return;
       }
       if (this.cropDrag !== null && event.button === 0) {
@@ -26909,11 +27091,6 @@ export class GnumarusCanvasEngine {
         ) {
           this.shapeDrag = null;
           this.shapePolygon = null;
-          this.updatePreviews();
-          return;
-        }
-        if (this.matchesShortcut("edit-cancel", event) && this.retouchStroke !== null) {
-          this.cancelRetouchStroke();
           this.updatePreviews();
           return;
         }

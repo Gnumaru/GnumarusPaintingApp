@@ -5,7 +5,7 @@
  * `{ r, g, b, a }` records like the rest of the paint pipeline.
  */
 import { hslToRgb01, rgb01ToHsl } from "../color/GnumarusColorModels";
-import type { GnumarusRgba } from "../canvas/GnumarusPixelBuffer";
+import type { GnumarusChannelLock, GnumarusRgba } from "../canvas/GnumarusPixelBuffer";
 
 export type GnumarusShadeMode = "lighten" | "darken" | "hue";
 export type GnumarusBlurMode = "blur" | "sharpen";
@@ -254,4 +254,50 @@ export function jumbleOffset(radius: number, first: number, second: number): { d
   const angle = first * Math.PI * 2;
   const distance = Math.sqrt(second) * r;
   return { dx: Math.round(Math.cos(angle) * distance), dy: Math.round(Math.sin(angle) * distance) };
+}
+
+/**
+ * Swap two in-bounds pixels honoring channel locks. Out-of-range
+ * coordinates are a no-op returning false (the engine clips those).
+ */
+export function swapJumblePixels(
+  buffer: Uint8ClampedArray,
+  width: number,
+  height: number,
+  x: number,
+  y: number,
+  sx: number,
+  sy: number,
+  locked: GnumarusChannelLock | undefined,
+): boolean {
+  if (!Number.isInteger(x) || !Number.isInteger(y) || !Number.isInteger(sx) || !Number.isInteger(sy)) {
+    return false;
+  }
+  if (x < 0 || y < 0 || x >= width || y >= height || sx < 0 || sy < 0 || sx >= width || sy >= height) {
+    return false;
+  }
+  if (x === sx && y === sy) {
+    return true;
+  }
+  const here = (y * width + x) * 4;
+  const there = (sy * width + sx) * 4;
+  const channels = [0, 1, 2, 3] as const;
+  for (const offset of channels) {
+    if (offset === 0 && locked?.r === true) {
+      continue;
+    }
+    if (offset === 1 && locked?.g === true) {
+      continue;
+    }
+    if (offset === 2 && locked?.b === true) {
+      continue;
+    }
+    if (offset === 3 && locked?.a === true) {
+      continue;
+    }
+    const stash = buffer[here + offset] as number;
+    buffer[here + offset] = buffer[there + offset] as number;
+    buffer[there + offset] = stash;
+  }
+  return true;
 }

@@ -9,6 +9,7 @@ import {
   recolorTowardPaint,
   shadePixelColor,
   sharpenAround,
+  swapJumblePixels,
 } from "../src/retouch/GnumarusRetouch";
 
 describe("GnumarusRetouch", () => {
@@ -119,5 +120,18 @@ describe("GnumarusRetouch", () => {
     expect(Math.hypot(offset.dx, offset.dy)).toBeLessThanOrEqual(5 + 1);
     expect(jumbleOffset(0, 0.5, 0.5).dx + 0).toBe(0);
     expect(jumbleOffset(0, 0.5, 0.5).dy).toBe(0);
+  });
+
+  it("swaps jumble pixels honoring locks and bounds", () => {
+    const buffer = new Uint8ClampedArray([10, 20, 30, 255, 40, 50, 60, 255]);
+    expect(swapJumblePixels(buffer, 2, 1, 0, 0, 1, 0, undefined)).toBe(true);
+    expect(Array.from(buffer)).toEqual([40, 50, 60, 255, 10, 20, 30, 255]);
+    // Self swap is a no-op success; out-of-range is a no-op failure.
+    expect(swapJumblePixels(buffer, 2, 1, 0, 0, 0, 0, undefined)).toBe(true);
+    expect(swapJumblePixels(buffer, 2, 1, 0, 0, 9, 9, undefined)).toBe(false);
+    // Locked channels keep their values on both sides.
+    const locked = new Uint8ClampedArray([1, 2, 3, 255, 4, 5, 6, 255]);
+    expect(swapJumblePixels(locked, 2, 1, 0, 0, 1, 0, { r: true, g: false, b: false, a: false })).toBe(true);
+    expect(Array.from(locked)).toEqual([1, 5, 6, 255, 4, 2, 3, 255]);
   });
 });

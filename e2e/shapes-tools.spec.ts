@@ -265,6 +265,8 @@ test("jumble tool displaces pixels @recent", async ({ page }) => {
   await page.goto("/");
   await page.waitForSelector("gnumarus-shell canvas");
   await loadBlankProject(page, 64);
+  await page.locator('gnumarus-shell [aria-label="Brush options"] select#brushPreset').selectOption("Pixel Hard");
+  await page.locator('gnumarus-shell [aria-label="Brush options"] input#brushSize').fill("2");
   await setBrushColor(page, "#ff0000");
   const box = await canvasBox(page);
   const cx = box.width / 2;
@@ -288,6 +290,8 @@ test("jumble tool displaces pixels @recent", async ({ page }) => {
   });
   await selectTool(page, "Jumble");
   await expect(page.locator("gnumarus-shell")).toContainText("jumble");
+  await page.locator('gnumarus-shell [data-testid="tool-options"] #brushPreset').selectOption("Pixel Hard");
+  await page.locator('gnumarus-shell [data-testid="tool-options"] #brushSize').fill("8");
   await page.mouse.move(box.x + cx - 4, box.y + cy);
   await page.mouse.down();
   await page.mouse.move(box.x + cx + 4, box.y + cy, { steps: 4 });
