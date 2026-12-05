@@ -1768,7 +1768,7 @@ export function drawCubicBezier(
 }
 
 /** Anti-aliased coverage of a dot centered at (cx, cy) with the given half-width. */
-function aaDotCoverageAt(
+export function aaDotCoverageAt(
   x: number,
   y: number,
   cx: number,
@@ -1786,7 +1786,7 @@ function aaDotCoverageAt(
 }
 
 /** Anti-aliased coverage of a thick segment (round caps for circles, butt caps for squares). */
-function aaSegmentCoverageAt(
+export function aaSegmentCoverageAt(
   x: number,
   y: number,
   x0: number,

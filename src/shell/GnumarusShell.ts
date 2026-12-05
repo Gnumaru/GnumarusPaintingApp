@@ -8250,11 +8250,12 @@ export class GnumarusShell extends LitElement {
 
   /** Brush size, tip, dynamics, pressure, AA, pixel-perfect, stabilizer, blend, accumulate. */
   /**
-   * Brush tip rows shared by the brush, line and curve tools (all three
+   * Brush tip rows shared by the brush, line, curve and shading tools (all
    * paint with the active brush preset). Line/curve pass stabilizer=false:
-   * constrained paths are not stabilized.
+   * constrained paths are not stabilized. Shading passes showBlend=false:
+   * the blend mode is ignored (shade always composites copy-like).
    */
-  private renderBrushTipOptions(sfx: "" | "Panel" | "Window", stabilizer = true) {
+  private renderBrushTipOptions(sfx: "" | "Panel" | "Window", stabilizer = true, showBlend = true) {
     return html`
               <label title=${tr("opt.brushSizeHint")}
                 >${tr("opt.brushSize")}
@@ -8602,7 +8603,7 @@ export class GnumarusShell extends LitElement {
                 />
                 ${tr("opt.pixelPerfect")}
               </label>
-              ${stabilizer ? this.renderStabilizerOption(sfx) : ""} ${this.renderBlendModeOption(sfx)} ${this.renderAccumulateOption(sfx)}
+              ${stabilizer ? this.renderStabilizerOption(sfx) : ""} ${showBlend ? this.renderBlendModeOption(sfx) : ""} ${this.renderAccumulateOption(sfx)}
     `;
   }
 
@@ -8857,8 +8858,35 @@ export class GnumarusShell extends LitElement {
     ) {
       return this.renderShapeOptions(sfx);
     }
+    if (this.tool === "shading") {
+      return html`
+        <div class="tool-options" data-testid=${sfx === "" ? "tool-options" : "tool-options-window"} aria-label=${tr("options.suffix", { tool: this.toolDisplayName(this.tool) })} ?hidden=${this.uiHidden}>
+          ${this.renderBrushPresetRow(sfx)}
+          ${this.renderBrushTipOptions(sfx, true, false)}
+          <label title=${tr("opt.shadeModeHint")}
+            >${tr("opt.shadeMode")}
+            <select id="shadeMode${sfx}" .value=${this.shadeMode} @change=${(): void => this.applyShadeModeFromDialog(sfx)}>
+              <option value="lighten">${tr("opt.shadeLighten")}</option>
+              <option value="darken">${tr("opt.shadeDarken")}</option>
+              <option value="hue">${tr("opt.shadeHue")}</option>
+            </select>
+          </label>
+          <label title=${tr("opt.shadeAmountHint")}
+            >${tr("opt.shadeAmount")}
+            <input
+              type="number"
+              id="shadeAmount${sfx}"
+              min="1"
+              max="100"
+              step="1"
+              .value=${String(Math.round(this.shadeAmount * 100))}
+              @input=${(): void => this.applyShadeAmountFromDialog(sfx)}
+            />
+          </label>
+        </div>
+      `;
+    }
     if (
-      this.tool === "shading" ||
       this.tool === "blur" ||
       this.tool === "clone" ||
       this.tool === "recolor" ||
@@ -19294,7 +19322,7 @@ export class GnumarusShell extends LitElement {
     `;
   }
 
-  /** Retouch tool options: shared dab size plus per-tool mode controls. */
+  /** Retouch tool options: shared dab size plus per-tool mode controls (shading has its own brush UI). */
   private renderRetouchOptions(sfx: "" | "Window" = "") {
     return html`
       <div class="tool-options" data-testid=${sfx === "" ? "tool-options" : "tool-options-window"} aria-label=${tr("options.suffix", { tool: this.toolDisplayName(this.tool) })} ?hidden=${this.uiHidden}>
@@ -19310,31 +19338,6 @@ export class GnumarusShell extends LitElement {
             @input=${(): void => this.applyRetouchSizeFromDialog(sfx)}
           />
         </label>
-        ${this.tool === "shading"
-          ? html`
-              <label title=${tr("opt.shadeModeHint")}
-                >${tr("opt.shadeMode")}
-                <select id="shadeMode${sfx}" .value=${this.shadeMode} @change=${(): void => this.applyShadeModeFromDialog(sfx)}>
-                  <option value="lighten">${tr("opt.shadeLighten")}</option>
-                  <option value="darken">${tr("opt.shadeDarken")}</option>
-                  <option value="hue">${tr("opt.shadeHue")}</option>
-                </select>
-              </label>
-              <label title=${tr("opt.shadeAmountHint")}
-                >${tr("opt.shadeAmount")}
-                <input
-                  type="number"
-                  id="shadeAmount${sfx}"
-                  min="1"
-                  max="100"
-                  step="1"
-                  .value=${String(Math.round(this.shadeAmount * 100))}
-                  @input=${(): void => this.applyShadeAmountFromDialog(sfx)}
-                />
-              </label>
-              ${this.renderAccumulateOption(sfx)}
-            `
-          : html``}
         ${this.tool === "blur"
           ? html`
               <label title=${tr("opt.blurModeHint")}

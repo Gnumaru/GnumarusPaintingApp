@@ -90,6 +90,8 @@ import {
   stampSegmentCoverage,
   applyShadeMask,
   blendPixelCoverage,
+  aaSegmentCoverageAt,
+  rotatedStampOffsets,
   type GnumarusBlendMode,
   type GnumarusBrushShape,
   type GnumarusBrushSource,
@@ -140,6 +142,7 @@ import {
   paintDabFuzzyAlpha,
   paintDabFuzzyOffset,
   paintDabFuzzySize,
+  paintGrainFactor,
   paintSoftDab,
   paintSpeedFlowGain,
   paintTiltSizeGain,
@@ -149,7 +152,13 @@ import {
   parseTipAngleMode,
   mirrorSegmentEndsOnAxis,
   pixelSprayAllow,
+  samplePaintTipAlpha,
   smoothStrokeVelocity,
+  softCoverageLut,
+  softDabGain,
+  softLutCoverage,
+  softRimCoverage,
+  softTipCoverage,
   stampPaintDabCoverage,
   strokeDabPositions,
   strokeSpeedNorm,
@@ -973,8 +982,8 @@ export const GRID_FRAGMENT_SHADER = [
   "}",
 ].join("\n");
 
-export type GnumarusSizedTool = "brush" | "line" | "curve";
-export type GnumarusToolSizeKind = "brush" | "line" | "curve";
+export type GnumarusSizedTool = "brush" | "line" | "curve" | "shading";
+export type GnumarusToolSizeKind = "brush" | "line" | "curve" | "shading";
 
 export interface GnumarusEngineOptions {
   onStats: (stats: GnumarusEngineStats) => void;
@@ -11108,14 +11117,14 @@ export class GnumarusCanvasEngine {
    * Snap a texture-space stroke point to visible snapping assistants.
    * Texture -> project (active layer transform) -> guide snap (12px
    * screen threshold) -> texture. Identity when the magnet is off, the
-   * tool is not a paint tool (brush, line or curve), or nothing is in range.
+   * tool is not a paint tool (brush, line, curve or shading), or nothing is in range.
    */
   private snapPaintPoint(
     tex: { width: number; height: number },
     x: number,
     y: number,
   ): { x: number; y: number } {
-    if (!this.magnetEnabled || (this.tool !== "brush" && this.tool !== "line" && this.tool !== "curve")) {
+    if (!this.magnetEnabled || (this.tool !== "brush" && this.tool !== "line" && this.tool !== "curve" && this.tool !== "shading")) {
       return { x, y };
     }
     const layer = this.activeLayer();
@@ -13153,7 +13162,9 @@ export class GnumarusCanvasEngine {
     const airbrushGate = this.selectionPaintGate(tex);
     for (let i = 0; i < count; i += 1) {
       if (this.brushTipKind === "pixel") {
-        if (this.tool === "brush" && this.brushSource === "selection" && this.selectionBrush !== null) {
+        if (this.isRetouchShade()) {
+          this.stampShadePixelTip(tex, layer.lockedChannels, Math.round(at.x), Math.round(at.y), this.pressureBrushSize(), airbrushGate);
+        } else if (this.tool === "brush" && this.brushSource === "selection" && this.selectionBrush !== null) {
           this.stampSelectionDab(tex, layer.lockedChannels, Math.round(at.x), Math.round(at.y), airbrushGate);
         } else {
           drawBrushStamp(
@@ -13167,7 +13178,9 @@ export class GnumarusCanvasEngine {
             Math.round(at.x), Math.round(at.y), Math.round(at.x), Math.round(at.y),
             this.symmetryCenter.x, this.symmetryCenter.y, this.symmetryMode,
           )) {
-            if (this.tool === "brush" && this.brushSource === "selection" && this.selectionBrush !== null) {
+            if (this.isRetouchShade()) {
+              this.stampShadePixelTip(tex, layer.lockedChannels, mirror.x0, mirror.y0, this.pressureBrushSize(), airbrushGate);
+            } else if (this.tool === "brush" && this.brushSource === "selection" && this.selectionBrush !== null) {
               this.stampSelectionDab(tex, layer.lockedChannels, mirror.x0, mirror.y0, airbrushGate);
             } else {
               drawBrushStamp(
@@ -13179,19 +13192,35 @@ export class GnumarusCanvasEngine {
           }
         }
       } else {
-        this.stampPaintDabAt(tex, layer.lockedChannels, at.x, at.y, airbrushAngle, undefined, airbrushGate);
+        if (this.isRetouchShade()) {
+          this.stampShadeDabAt(tex, layer.lockedChannels, at.x, at.y, airbrushAngle, undefined, airbrushGate);
+        } else {
+          this.stampPaintDabAt(tex, layer.lockedChannels, at.x, at.y, airbrushAngle, undefined, airbrushGate);
+        }
         if (this.symmetryMode !== "off") {
           if (this.symmetryMode === "mirror-x" || this.symmetryMode === "both") {
             const mirrored = this.mirrorDabPoint(at.x, at.y, true, false);
-            this.stampPaintDabAt(tex, layer.lockedChannels, mirrored.x, mirrored.y, Math.PI - airbrushAngle, undefined, airbrushGate);
+            if (this.isRetouchShade()) {
+              this.stampShadeDabAt(tex, layer.lockedChannels, mirrored.x, mirrored.y, Math.PI - airbrushAngle, undefined, airbrushGate);
+            } else {
+              this.stampPaintDabAt(tex, layer.lockedChannels, mirrored.x, mirrored.y, Math.PI - airbrushAngle, undefined, airbrushGate);
+            }
           }
           if (this.symmetryMode === "mirror-y" || this.symmetryMode === "both") {
             const mirrored = this.mirrorDabPoint(at.x, at.y, false, true);
-            this.stampPaintDabAt(tex, layer.lockedChannels, mirrored.x, mirrored.y, -airbrushAngle, undefined, airbrushGate);
+            if (this.isRetouchShade()) {
+              this.stampShadeDabAt(tex, layer.lockedChannels, mirrored.x, mirrored.y, -airbrushAngle, undefined, airbrushGate);
+            } else {
+              this.stampPaintDabAt(tex, layer.lockedChannels, mirrored.x, mirrored.y, -airbrushAngle, undefined, airbrushGate);
+            }
           }
           if (this.symmetryMode === "both") {
             const mirrored = this.mirrorDabPoint(at.x, at.y, true, true);
-            this.stampPaintDabAt(tex, layer.lockedChannels, mirrored.x, mirrored.y, Math.PI + airbrushAngle, undefined, airbrushGate);
+            if (this.isRetouchShade()) {
+              this.stampShadeDabAt(tex, layer.lockedChannels, mirrored.x, mirrored.y, Math.PI + airbrushAngle, undefined, airbrushGate);
+            } else {
+              this.stampPaintDabAt(tex, layer.lockedChannels, mirrored.x, mirrored.y, Math.PI + airbrushAngle, undefined, airbrushGate);
+            }
           }
         }
       }
@@ -13427,7 +13456,12 @@ export class GnumarusCanvasEngine {
   }
 
   private isStabilizing(): boolean {
-    return this.tool === "brush" && this.stabilizerMode !== "none";
+    return (this.tool === "brush" || this.tool === "shading") && this.stabilizerMode !== "none";
+  }
+
+  /** Retouch shading now paints with the brush engine (full brush options). */
+  private isRetouchShade(): boolean {
+    return this.tool === "shading";
   }
 
   private stabilizerStep(
@@ -14446,6 +14480,10 @@ export class GnumarusCanvasEngine {
     const paint = ditherPaintColor(this.color, color, this.brushDither);
     if ((this.tool === "brush" || this.tool === "line" || this.tool === "curve") && this.brushSource === "selection" && this.selectionBrush !== null) {
       this.paintSelectionStroke(tex, locked, x0, y0, x1, y1, gate);
+      return;
+    }
+    if (this.isRetouchShade()) {
+      this.paintShadeBrushRun(tex, locked, x0, y0, x1, y1, gate);
       return;
     }
     const shade = this.shadeModeActive();
@@ -17932,6 +17970,60 @@ export class GnumarusCanvasEngine {
       }
       return;
     }
+    if (this.isRetouchShade()) {
+      if (this.brushPixelPerfectActive()) {
+        this.paintBrushLine(tex, locked, qx0, qy0, qx1, qy1);
+        return;
+      }
+      if (this.brushTipKind !== "pixel") {
+        this.paintShadeSegment(tex, locked, from.x, from.y, to.x, to.y);
+        return;
+      }
+      const shadeEnds = [
+        { x0: qx0, y0: qy0, x1: qx1, y1: qy1 },
+        ...(this.symmetryMode === "off"
+          ? []
+          : mirrorSegmentEndsOnAxis(qx0, qy0, qx1, qy1, this.symmetryCenter.x, this.symmetryCenter.y, this.symmetryMode)),
+      ];
+      if (!this.accumulate && this.strokeBase !== null && this.strokeMask !== null) {
+        let dirty: GnumarusDabDirtyRect | null = null;
+        const reach = this.dabReach(size);
+        for (const end of shadeEnds) {
+          stampSegmentCoverage(
+            this.strokeMask,
+            tex.width,
+            tex.height,
+            end.x0,
+            end.y0,
+            end.x1,
+            end.y1,
+            size,
+            this.brushShape,
+            this.brushAntialias,
+            this.wrapMode,
+            this.maxBrushSize,
+            gate,
+            this.brushAngle,
+          );
+          dirty = this.unionDabDirty(
+            this.unionDabDirty(dirty, end.x0, end.y0, reach),
+            end.x1,
+            end.y1,
+            reach,
+          );
+        }
+        this.repaintRetouchShadeFromMask(tex, this.strokeBase, this.strokeMask, locked, dirty);
+        return;
+      }
+      for (const end of shadeEnds) {
+        if (this.brushAntialias && this.brushShape !== "line" && !(this.brushShape === "square" && this.brushAngle !== 0)) {
+          this.drawShadeLineSegmentAA(tex, locked, end.x0, end.y0, end.x1, end.y1, size, gate);
+        } else {
+          this.drawShadeLineSegmentAliased(tex, locked, end.x0, end.y0, end.x1, end.y1, size, gate);
+        }
+      }
+      return;
+    }
     if (this.brushPixelPerfectActive()) {
       this.paintBrushLine(tex, locked, qx0, qy0, qx1, qy1);
       return;
@@ -18648,10 +18740,23 @@ export class GnumarusCanvasEngine {
   }
 
   /**
+   * Pressure gain for retouch shading (opacity response only): foreground
+   * alpha is ignored (shading preserves alpha), so only the pressure curve
+   * scales the strength. Keeps backward compat (default full pressure = 1).
+   */
+  private shadePressureGain(): number {
+    if (this.pressureResponse !== "opacity" && this.pressureResponse !== "size+opacity") {
+      return 1;
+    }
+    return evalPressureCurve(this.pressureAlphaCurve, this.strokePressure);
+  }
+
+  /**
    * Repaint the dirty region from the stroke-start snapshot, applying the
-   * shade blend per masked pixel (non-accumulating strokes). Mirrors
-   * repaintShadeFromMask, reading the base snapshot so overlapping dabs
-   * within one stroke apply exactly once.
+   * shade blend per masked pixel (non-accumulating strokes). The mask holds
+   * fractional coverage (tip falloff * flow * fuzzy * speed), so the shade
+   * amount is scaled by mask/255 * pressure gain: single dabs match the
+   * accumulate path, overlaps apply once (max-union).
    */
   private repaintRetouchShadeFromMask(
     tex: GnumarusPaintTarget,
@@ -18660,6 +18765,7 @@ export class GnumarusCanvasEngine {
     locked: GnumarusChannelLock,
     dirty: GnumarusDabDirtyRect | null,
   ): void {
+    const pressureGain = this.shadePressureGain();
     let x0 = 0;
     let y0 = 0;
     let x1 = tex.width - 1;
@@ -18681,7 +18787,12 @@ export class GnumarusCanvasEngine {
         tex.buffer[baseAt + 1] = base[baseAt + 1]!;
         tex.buffer[baseAt + 2] = base[baseAt + 2]!;
         tex.buffer[baseAt + 3] = base[baseAt + 3]!;
-        if (mask[at] === 0) {
+        const m = mask[at] ?? 0;
+        if (m <= 0) {
+          continue;
+        }
+        const effective = this.shadeAmount * (m / 255) * pressureGain;
+        if (!(effective > 0)) {
           continue;
         }
         const current: GnumarusRgba = {
@@ -18690,10 +18801,573 @@ export class GnumarusCanvasEngine {
           b: base[baseAt + 2]!,
           a: base[baseAt + 3]!,
         };
-        const out = shadePixelColor(current, this.color, this.shadeMode, this.shadeAmount);
+        const out = shadePixelColor(current, this.color, this.shadeMode, effective);
         setPixel(tex.buffer, tex.width, tex.height, x, y, out, locked, "copy", undefined, undefined);
       }
     }
+  }
+
+  /** Apply one shade step to a live pixel, honoring channel locks (alpha kept). */
+  private applyShadeToLive(
+    tex: GnumarusPaintTarget,
+    locked: GnumarusChannelLock,
+    x: number,
+    y: number,
+    effective: number,
+    gate: GnumarusPixelWriteGate | undefined,
+  ): void {
+    if (!(effective > 0)) {
+      return;
+    }
+    if (gate !== undefined && !gate.allow(x, y)) {
+      return;
+    }
+    let gx = x;
+    let gy = y;
+    if (this.wrapMode !== "off") {
+      const wrapped = wrapLayerPixel(x, y, tex.width, tex.height, this.wrapMode);
+      if (wrapped === null) {
+        return;
+      }
+      gx = wrapped.x;
+      gy = wrapped.y;
+    } else if (x < 0 || y < 0 || x >= tex.width || y >= tex.height) {
+      return;
+    }
+    const at = (gy * tex.width + gx) * 4;
+    const current: GnumarusRgba = {
+      r: tex.buffer[at]!,
+      g: tex.buffer[at + 1]!,
+      b: tex.buffer[at + 2]!,
+      a: tex.buffer[at + 3]!,
+    };
+    const out = shadePixelColor(current, this.color, this.shadeMode, effective);
+    if (locked === undefined) {
+      tex.buffer[at] = out.r;
+      tex.buffer[at + 1] = out.g;
+      tex.buffer[at + 2] = out.b;
+      return;
+    }
+    if (locked.r !== true) {
+      tex.buffer[at] = out.r;
+    }
+    if (locked.g !== true) {
+      tex.buffer[at + 1] = out.g;
+    }
+    if (locked.b !== true) {
+      tex.buffer[at + 2] = out.b;
+    }
+  }
+
+  /**
+   * Direct soft/image dab for accumulating shading strokes: per-pixel tip
+   * coverage (falloff, image mask, grain, dual, angle) times flow/fuzzy/speed
+   * times pressure gain scales the shade amount (hue-space, so hue mode
+   * interpolates hue rather than lerping RGB). Mirrors paintSoftDab.
+   */
+  private paintShadeSoftDab(
+    tex: GnumarusPaintTarget,
+    locked: GnumarusChannelLock,
+    centerX: number,
+    centerY: number,
+    diameter: number,
+    alpha: number,
+    jitter: GnumarusPaintDabJitter,
+    dual: GnumarusPaintDualTip | null,
+    tipAngle: number,
+    gate: GnumarusPixelWriteGate | undefined,
+  ): void {
+    if (!(diameter > 0) || !(alpha > 0)) {
+      return;
+    }
+    if (this.brushTipKind === "pixel") {
+      return;
+    }
+    if (this.brushTipKind === "image" && this.paintTipImage === null) {
+      return;
+    }
+    const pressureGain = this.shadePressureGain();
+    if (!(pressureGain > 0)) {
+      return;
+    }
+    const tip = this.brushTipKind;
+    const hardness = this.brushHardness;
+    const tipImage = this.paintTipImage;
+    const radius = diameter / 2;
+    const radiusInv = radius > 1e-9 ? 1 / radius : 0;
+    const reach = Math.ceil(radius) + 1;
+    const minX = Math.floor(centerX - reach);
+    const maxX = Math.ceil(centerX + reach);
+    const minY = Math.floor(centerY - reach);
+    const maxY = Math.ceil(centerY + reach);
+    const useImage = tip === "image";
+    const hasGrain = clampPaintGrainStrength(jitter.grainStrength) > 0;
+    const hasDual = dual !== undefined && dual !== null;
+    const hasAngle = Math.abs(tipAngle) > 1e-9;
+    const cosA = hasAngle ? Math.cos(tipAngle) : 1;
+    const sinA = hasAngle ? Math.sin(tipAngle) : 0;
+    const hardClamped = Math.min(1, Math.max(0, hardness));
+    const isHardDisk = !useImage && hardClamped >= 1 - 1e-9;
+    const lut = useImage || isHardDisk ? null : softCoverageLut(hardness);
+    const fringe = isHardDisk ? 0 : 0.5;
+    const fallRadius = radius + fringe;
+    const fallInv = fallRadius > 1e-9 ? 1 / fallRadius : 0;
+    const dabGain = softDabGain(diameter);
+    const dualScale = hasDual && dual !== null ? Math.min(4, Math.max(0.25, dual.scale)) : 1;
+    const dualStrength = hasDual && dual !== null ? Math.min(1, Math.max(0, dual.strength)) : 0;
+    const dualTip = hasDual && dual !== null ? dual.tip : null;
+    for (let y = minY; y <= maxY; y += 1) {
+      for (let x = minX; x <= maxX; x += 1) {
+        const u = (x + 0.5 - centerX) * radiusInv;
+        const v = (y + 0.5 - centerY) * radiusInv;
+        const su = (x + 0.5 - centerX) * fallInv;
+        const sv = (y + 0.5 - centerY) * fallInv;
+        const sq = su * su + sv * sv;
+        let coverage: number;
+        if (sq < 1) {
+          if (isHardDisk) {
+            coverage = 1;
+          } else if (lut !== null) {
+            coverage = softLutCoverage(lut, Math.sqrt(sq));
+          } else {
+            coverage = softTipCoverage(su, sv, hardness);
+          }
+        } else {
+          const rim = 1 + 0.25 * fallInv;
+          if (Math.abs(su) >= rim || Math.abs(sv) >= rim) {
+            continue;
+          }
+          coverage = softRimCoverage(su, sv, 0.25 * fallInv, hardness, lut);
+        }
+        coverage *= dabGain;
+        if (!(coverage > 0)) {
+          continue;
+        }
+        let lu = u;
+        let lv = v;
+        if (hasAngle) {
+          lu = u * cosA + v * sinA;
+          lv = v * cosA - u * sinA;
+        }
+        if (useImage && tipImage !== null) {
+          coverage *= samplePaintTipAlpha(tipImage, lu, lv);
+          if (!(coverage > 0)) {
+            continue;
+          }
+        }
+        if (hasGrain) {
+          coverage *= paintGrainFactor(jitter, x, y);
+          if (!(coverage > 0)) {
+            continue;
+          }
+        }
+        if (hasDual && dualTip !== null) {
+          const sampled = samplePaintTipAlpha(dualTip, lu / dualScale, lv / dualScale);
+          coverage *= 1 - dualStrength * (1 - sampled);
+          if (!(coverage > 0)) {
+            continue;
+          }
+        }
+        const effective = this.shadeAmount * coverage * alpha * pressureGain;
+        this.applyShadeToLive(tex, locked, x, y, effective, gate);
+      }
+    }
+  }
+
+  /**
+   * Stamp one shading dab with brush dynamics (fuzzy jitter, flow, speed
+   * fade, grain, dual, rotation). Non-accumulating strokes build the union
+   * mask and repaint once per segment; accumulating strokes paint direct.
+   */
+  private stampShadeDabAt(
+    tex: GnumarusPaintTarget,
+    locked: GnumarusChannelLock,
+    x: number,
+    y: number,
+    angle: number,
+    batch?: { dirty: GnumarusDabDirtyRect | null },
+    gate: GnumarusPixelWriteGate | undefined = undefined,
+  ): void {
+    const size = this.pressureBrushSize();
+    const tipAngle = this.tipAngleMode === "direction" ? angle : 0;
+    const flowGain = paintSpeedFlowGain(this.strokeVelocity, this.speedFadeAmount);
+    const jitter: GnumarusPaintDabJitter = {
+      fuzzy: this.paintFuzzy,
+      seed: this.paintSeed,
+      dabIndex: this.strokeDabIndex,
+      grainStrength: this.paintGrainStrength,
+      grainScale: this.paintGrainScale,
+      grainSeed: this.paintSeed,
+    };
+    const offset = paintDabFuzzyOffset(jitter, size);
+    const dabSize = paintDabFuzzySize(jitter, size);
+    const dabAlpha = this.brushFlow * paintDabFuzzyAlpha(jitter) * flowGain;
+    if (!pixelSprayAllow(this.paintSeed, this.strokeSalt + this.strokeDabIndex, 0, 0, this.pixelSprayDensity)) {
+      this.strokeDabIndex += 1;
+      return;
+    }
+    const dual: GnumarusPaintDualTip | null =
+      this.paintDualTip === null
+        ? null
+        : { tip: this.paintDualTip, scale: this.paintDualScale, strength: this.paintDualStrength };
+    if (!this.accumulate && this.strokeBase !== null && this.strokeMask !== null) {
+      stampPaintDabCoverage(
+        this.strokeMask, tex.width, tex.height, x + offset.x, y + offset.y, dabSize,
+        this.brushTipKind, this.brushHardness, this.paintTipImage, dabAlpha, jitter, dual, tipAngle,
+        this.wrapMode, gate,
+      );
+      if (batch !== undefined) {
+        batch.dirty = this.unionDabDirty(batch.dirty, x + offset.x, y + offset.y, dabSize / 2);
+      } else {
+        const dirty = this.unionDabDirty(null, x + offset.x, y + offset.y, dabSize / 2);
+        this.repaintRetouchShadeFromMask(tex, this.strokeBase, this.strokeMask, locked, dirty);
+      }
+    } else {
+      this.paintShadeSoftDab(tex, locked, x + offset.x, y + offset.y, dabSize, dabAlpha, jitter, dual, tipAngle, gate);
+    }
+    this.strokeDabIndex += 1;
+  }
+
+  /**
+   * Paint one shading segment with spaced dabs (soft/image tips). Mirrors
+   * paintPaintSegment, including symmetry and batching.
+   */
+  private paintShadeSegment(
+    tex: GnumarusPaintTarget,
+    locked: GnumarusChannelLock,
+    x0: number,
+    y0: number,
+    x1: number,
+    y1: number,
+  ): void {
+    const size = this.pressureBrushSize();
+    const firstSegment = this.strokePaintStart;
+    const { positions, carryOut } = strokeDabPositions(
+      x0, y0, x1, y1, size, this.brushSpacing, this.strokeDabCarry, this.strokePaintStart,
+    );
+    this.strokeDabCarry = carryOut;
+    this.strokePaintStart = false;
+    if (positions.length > 0) {
+      const first = positions[0];
+      const last = positions[positions.length - 1];
+      if (first !== undefined && last !== undefined) {
+        const dx = last.x - first.x;
+        const dy = last.y - first.y;
+        if (dx * dx + dy * dy > 1e-12) {
+          const segAngle = Math.atan2(dy, dx);
+          this.strokeDabAngle = firstSegment ? segAngle : blendDabAngle(this.strokeDabAngle, segAngle, 0.5);
+        }
+      }
+    }
+    const baseAngle = this.strokeDabAngle;
+    const batching = !this.accumulate && this.strokeBase !== null && this.strokeMask !== null;
+    const gate = this.selectionPaintGate(tex);
+    const batch: { dirty: GnumarusDabDirtyRect | null } = { dirty: null };
+    const stampOne = (px: number, py: number, angle: number): void => {
+      if (batching) {
+        this.stampShadeDabAt(tex, locked, px, py, angle, batch, gate);
+      } else {
+        this.stampShadeDabAt(tex, locked, px, py, angle, undefined, gate);
+      }
+    };
+    for (const dab of positions) {
+      stampOne(dab.x, dab.y, baseAngle);
+      if (this.symmetryMode !== "off") {
+        if (this.symmetryMode === "mirror-x" || this.symmetryMode === "both") {
+          const mirrored = this.mirrorDabPoint(dab.x, dab.y, true, false);
+          stampOne(mirrored.x, mirrored.y, Math.PI - baseAngle);
+        }
+        if (this.symmetryMode === "mirror-y" || this.symmetryMode === "both") {
+          const mirrored = this.mirrorDabPoint(dab.x, dab.y, false, true);
+          stampOne(mirrored.x, mirrored.y, -baseAngle);
+        }
+        if (this.symmetryMode === "both") {
+          const mirrored = this.mirrorDabPoint(dab.x, dab.y, true, true);
+          stampOne(mirrored.x, mirrored.y, Math.PI + baseAngle);
+        }
+      }
+    }
+    if (batching && batch.dirty !== null && this.strokeBase !== null && this.strokeMask !== null) {
+      this.repaintRetouchShadeFromMask(tex, this.strokeBase, this.strokeMask, locked, batch.dirty);
+    }
+  }
+
+  /** Stamp one aliased pixel-tip footprint with shading (accumulate path). */
+  private stampShadePixelTip(
+    tex: GnumarusPaintTarget,
+    locked: GnumarusChannelLock,
+    centerX: number,
+    centerY: number,
+    size: number,
+    gate: GnumarusPixelWriteGate | undefined,
+  ): void {
+    const pressureGain = this.shadePressureGain();
+    if (!(pressureGain > 0)) {
+      return;
+    }
+    const effective = this.shadeAmount * pressureGain;
+    if (!(effective > 0)) {
+      return;
+    }
+    const tip = Math.max(1, Math.round(size));
+    const angle = clampBrushAngle(this.brushAngle);
+    if (this.brushShape === "line" || (this.brushShape !== "circle" && angle !== 0)) {
+      const cx = Math.round(centerX);
+      const cy = Math.round(centerY);
+      for (const [dx, dy] of rotatedStampOffsets(tip, this.brushShape, angle)) {
+        this.applyShadeToLive(tex, locked, cx + dx, cy + dy, effective, gate);
+      }
+      return;
+    }
+    const anchor = Math.floor((tip - 1) / 2);
+    const left = Math.round(centerX) - anchor;
+    const top = Math.round(centerY) - anchor;
+    if (this.brushShape === "square") {
+      for (let dy = 0; dy < tip; dy += 1) {
+        for (let dx = 0; dx < tip; dx += 1) {
+          this.applyShadeToLive(tex, locked, left + dx, top + dy, effective, gate);
+        }
+      }
+      return;
+    }
+    const centerG = (tip - 1) / 2;
+    const thresholdG = Math.max(0, (tip * tip) / 4 - 0.5);
+    for (let dy = 0; dy < tip; dy += 1) {
+      for (let dx = 0; dx < tip; dx += 1) {
+        const distSquared = (dx - centerG) * (dx - centerG) + (dy - centerG) * (dy - centerG);
+        if (distSquared <= thresholdG + 1e-9) {
+          this.applyShadeToLive(tex, locked, left + dx, top + dy, effective, gate);
+        }
+      }
+    }
+  }
+
+  /**
+   * Direct AA line for accumulating pixel-tip shading strokes. Mirrors the
+   * AA branch of drawLineSegment, scaling the shade amount by per-pixel
+   * coverage and pressure gain.
+   */
+  private drawShadeLineSegmentAA(
+    tex: GnumarusPaintTarget,
+    locked: GnumarusChannelLock,
+    x0: number,
+    y0: number,
+    x1: number,
+    y1: number,
+    size: number,
+    gate: GnumarusPixelWriteGate | undefined,
+  ): void {
+    const pressureGain = this.shadePressureGain();
+    if (!(pressureGain > 0)) {
+      return;
+    }
+    const half = size / 2;
+    const pad = half + 1;
+    const minX = this.wrapMode === "off" ? Math.max(0, Math.floor(Math.min(x0, x1) - pad)) : Math.floor(Math.min(x0, x1) - pad);
+    const maxX = this.wrapMode === "off" ? Math.min(tex.width - 1, Math.ceil(Math.max(x0, x1) + pad)) : Math.ceil(Math.max(x0, x1) + pad);
+    const minY = this.wrapMode === "off" ? Math.max(0, Math.floor(Math.min(y0, y1) - pad)) : Math.floor(Math.min(y0, y1) - pad);
+    const maxY = this.wrapMode === "off" ? Math.min(tex.height - 1, Math.ceil(Math.max(y0, y1) + pad)) : Math.ceil(Math.max(y0, y1) + pad);
+    for (let y = minY; y <= maxY; y += 1) {
+      for (let x = minX; x <= maxX; x += 1) {
+        const coverage = aaSegmentCoverageAt(x, y, x0, y0, x1, y1, half, this.brushShape);
+        if (!(coverage > 0)) {
+          continue;
+        }
+        const effective = this.shadeAmount * Math.min(1, Math.max(0, coverage)) * pressureGain;
+        this.applyShadeToLive(tex, locked, x, y, effective, gate);
+      }
+    }
+  }
+
+  /**
+   * Direct aliased line for accumulating pixel-tip shading strokes. Mirrors
+   * drawBrushLine/drawPixelLine with shade stamps (tip footprint respected,
+   * distance-spaced for large tips).
+   */
+  private drawShadeLineSegmentAliased(
+    tex: GnumarusPaintTarget,
+    locked: GnumarusChannelLock,
+    x0: number,
+    y0: number,
+    x1: number,
+    y1: number,
+    size: number,
+    gate: GnumarusPixelWriteGate | undefined,
+  ): void {
+    const tip = Math.max(1, Math.round(size));
+    if (tip <= 1) {
+      let x = x0;
+      let y = y0;
+      const dx = Math.abs(x1 - x0);
+      const dy = Math.abs(y1 - y0);
+      const sx = x0 < x1 ? 1 : -1;
+      const sy = y0 < y1 ? 1 : -1;
+      let err = dx - dy;
+      for (;;) {
+        this.applyShadeToLive(tex, locked, x, y, this.shadeAmount * this.shadePressureGain(), gate);
+        if (x === x1 && y === y1) {
+          break;
+        }
+        const e2 = 2 * err;
+        if (e2 > -dy) {
+          err -= dy;
+          x += sx;
+        }
+        if (e2 < dx) {
+          err += dx;
+          y += sy;
+        }
+      }
+      return;
+    }
+    const dx = Math.abs(x1 - x0);
+    const dy = Math.abs(y1 - y0);
+    const sx = x0 < x1 ? 1 : -1;
+    const sy = y0 < y1 ? 1 : -1;
+    let err = dx - dy;
+    let x = x0;
+    let y = y0;
+    const step = Math.max(1, Math.floor(tip * 0.15));
+    let sinceStamp = step;
+    for (;;) {
+      if (sinceStamp >= step) {
+        this.stampShadePixelTip(tex, locked, x, y, tip, gate);
+        sinceStamp = 0;
+      }
+      if (x === x1 && y === y1) {
+        break;
+      }
+      const e2 = 2 * err;
+      if (e2 > -dy) {
+        err -= dy;
+        x += sx;
+      }
+      if (e2 < dx) {
+        err += dx;
+        y += sy;
+      }
+      sinceStamp += 1;
+    }
+  }
+
+  /**
+   * Paint one pixel-tip shading run (union vs accumulate). Union stamps the
+   * brush footprint into the stroke mask and repaints once; accumulate
+   * paints direct (AA-aware).
+   */
+  private paintShadeBrushLineSingle(
+    tex: GnumarusPaintTarget,
+    locked: GnumarusChannelLock,
+    x0: number,
+    y0: number,
+    x1: number,
+    y1: number,
+    gate: GnumarusPixelWriteGate | undefined,
+  ): void {
+    const size = this.pressureBrushSize();
+    if (!this.accumulate && this.strokeBase !== null && this.strokeMask !== null) {
+      stampSegmentCoverage(
+        this.strokeMask,
+        tex.width,
+        tex.height,
+        x0,
+        y0,
+        x1,
+        y1,
+        size,
+        this.brushShape,
+        this.brushAntialias,
+        this.wrapMode,
+        this.maxBrushSize,
+        gate,
+        this.brushAngle,
+      );
+      const reach = this.dabReach(size);
+      const dirty: GnumarusDabDirtyRect = {
+        left: Math.floor(Math.min(x0, x1) - reach),
+        top: Math.floor(Math.min(y0, y1) - reach),
+        right: Math.ceil(Math.max(x0, x1) + reach) + 1,
+        bottom: Math.ceil(Math.max(y0, y1) + reach) + 1,
+      };
+      this.repaintRetouchShadeFromMask(tex, this.strokeBase, this.strokeMask, locked, dirty);
+      return;
+    }
+    if (this.brushAntialias && this.brushShape !== "line" && !(this.brushShape === "square" && this.brushAngle !== 0)) {
+      this.drawShadeLineSegmentAA(tex, locked, x0, y0, x1, y1, size, gate);
+      return;
+    }
+    this.drawShadeLineSegmentAliased(tex, locked, x0, y0, x1, y1, size, gate);
+  }
+
+  /**
+   * Full brush run for retouch shading (called from the brush line path):
+   * pixel-perfect filtering, soft/image spaced dabs, or pixel-tip lines.
+   * Selection-brush captures are ignored (tip path), blend is ignored.
+   */
+  private paintShadeBrushRun(
+    tex: GnumarusPaintTarget,
+    locked: GnumarusChannelLock,
+    x0: number,
+    y0: number,
+    x1: number,
+    y1: number,
+    gate: GnumarusPixelWriteGate | undefined,
+  ): void {
+    if (this.brushPixelPerfectActive()) {
+      const stroke = this.brushPixelPerfectStroke;
+      const base = this.strokeBase;
+      const mask = this.strokeMask;
+      if (!this.accumulate && base !== null && mask !== null) {
+        walkBresenhamLinePixels(x0, y0, x1, y1, (x: number, y: number): void => {
+          if (!stroke.add(x, y)) {
+            return;
+          }
+          for (const removed of stroke.drainRemoved()) {
+            if (removed.x >= 0 && removed.y >= 0 && removed.x < tex.width && removed.y < tex.height) {
+              mask[removed.y * tex.width + removed.x] = 0;
+            }
+          }
+          if (x < 0 || y < 0 || x >= tex.width || y >= tex.height) {
+            return;
+          }
+          if (gate === undefined || gate.allow(x, y)) {
+            mask[y * tex.width + x] = 255;
+          }
+        });
+        const dirty: GnumarusDabDirtyRect = {
+          left: Math.min(x0, x1) - 1,
+          top: Math.min(y0, y1) - 1,
+          right: Math.max(x0, x1) + 2,
+          bottom: Math.max(y0, y1) + 2,
+        };
+        this.repaintRetouchShadeFromMask(tex, base, mask, locked, dirty);
+        return;
+      }
+      if (this.accumulate && base !== null) {
+        const pressureGain = this.shadePressureGain();
+        walkBresenhamLinePixels(x0, y0, x1, y1, (x: number, y: number): void => {
+          if (!stroke.add(x, y)) {
+            return;
+          }
+          for (const removed of stroke.drainRemoved()) {
+            if (removed.x >= 0 && removed.y >= 0 && removed.x < tex.width && removed.y < tex.height) {
+              const at = (removed.y * tex.width + removed.x) * 4;
+              tex.buffer[at] = base[at]!;
+              tex.buffer[at + 1] = base[at + 1]!;
+              tex.buffer[at + 2] = base[at + 2]!;
+              tex.buffer[at + 3] = base[at + 3]!;
+            }
+          }
+          this.applyShadeToLive(tex, locked, x, y, this.shadeAmount * pressureGain, gate);
+        });
+        return;
+      }
+    }
+    if (this.brushTipKind !== "pixel") {
+      this.paintShadeSegment(tex, locked, x0, y0, x1, y1);
+      return;
+    }
+    this.paintShadeBrushLineSingle(tex, locked, x0, y0, x1, y1, gate);
   }
 
   /**
@@ -20132,7 +20806,7 @@ export class GnumarusCanvasEngine {
     }
     const mouse = this.lastMouseClient;
     const showTip =
-      (this.tool === "brush" || this.tool === "line" || this.tool === "curve") && mouse !== null;
+      (this.tool === "brush" || this.tool === "line" || this.tool === "curve" || this.tool === "shading") && mouse !== null;
     if (!showTip || mouse === null) {
       this.previewTip.style.display = "none";
       this.eraserBadge.style.display = "none";
@@ -20143,7 +20817,7 @@ export class GnumarusCanvasEngine {
       // A captured brush stamps its whole bbox: outline it instead of the
       // geometric tip (pattern modes keep the geometric preview below).
       const stampBox =
-        (this.tool === "brush" || this.tool === "line" || this.tool === "curve") &&
+        (this.tool === "brush" || this.tool === "line" || this.tool === "curve" || this.tool === "shading") &&
         this.brushSource === "selection" &&
         this.selectionBrushMode === "stamp"
           ? this.getSelectionBrushSize()
@@ -20167,7 +20841,7 @@ export class GnumarusCanvasEngine {
         this.previewTip.style.borderRadius = tipShape === "circle" ? "50%" : "0";
         // The line tip previews as a rotated bar (positive angles clockwise,
         // matching the stamp); a rotated square shows its own rotation.
-        const paintTool = this.tool === "brush" || this.tool === "line" || this.tool === "curve";
+        const paintTool = this.tool === "brush" || this.tool === "line" || this.tool === "curve" || this.tool === "shading";
         if (paintTool && tipShape === "line") {
           this.previewTip.style.height = "2px";
           this.previewTip.style.top = `${mouse.y - rect.top - 1}px`;
@@ -20179,7 +20853,7 @@ export class GnumarusCanvasEngine {
         }
       }
     }
-    this.eraserBadge.style.display = this.blendMode === "eraser" ? "block" : "none";
+    this.eraserBadge.style.display = this.blendMode === "eraser" && this.tool !== "shading" ? "block" : "none";
     this.syncRegionOverlay();
     this.syncAssistantsOverlay();
     this.updateTilePreview(mouse);
@@ -22393,7 +23067,7 @@ export class GnumarusCanvasEngine {
       }
       if (
         event.button === 0 &&
-        (this.tool === "brush" || this.tool === "line" || this.tool === "curve") &&
+        (this.tool === "brush" || this.tool === "line" || this.tool === "curve" || this.tool === "shading") &&
         this.gestureModifiersSatisfied("view-live-resize", event)
       ) {
         // Shift+Left-drag resizes the active paint tool's brush size from
@@ -22401,7 +23075,7 @@ export class GnumarusCanvasEngine {
         // tried here but the canvas lives in shadow DOM: the lock lands on
         // the host element, starving canvas listeners and breaking pointer
         // capture. Absolute positioning stays.)
-        // Line and curve paint with the brush engine, so they resize the
+        // Line, curve and shading paint with the brush engine, so they resize the
         // brush size just like the brush tool.
         const startSize = this.brushSize;
         this.sizeDrag = { tool: this.tool, startClientX: event.clientX, startSize };
@@ -22762,13 +23436,13 @@ export class GnumarusCanvasEngine {
         return;
       }
       if (
-        this.tool === "shading" ||
         this.tool === "blur" ||
         this.tool === "clone" ||
         this.tool === "recolor" ||
         this.tool === "jumble"
       ) {
         // Left-drag paints a retouch stroke; Alt+click sets the clone source.
+        // Shading now paints with the brush engine (same freehand path as brush).
         const layer = this.activeLayer();
         if (layer === null) {
           return;
@@ -23272,7 +23946,7 @@ export class GnumarusCanvasEngine {
       }
       const usePaintMapping =
         this.wrapMode !== "off" &&
-        (this.tool === "brush" || this.tool === "line" || this.tool === "curve" || this.tool === "bucket");
+        (this.tool === "brush" || this.tool === "line" || this.tool === "curve" || this.tool === "bucket" || this.tool === "shading");
       const pixel = usePaintMapping
         ? this.toPaintPixel(event.clientX, event.clientY)
         : this.toImagePixel(event.clientX, event.clientY);

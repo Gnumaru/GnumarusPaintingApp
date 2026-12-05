@@ -1,15 +1,20 @@
 Ferramentas de retoque
 =========================
 
-A gaveta de retoque pinta correções direto na célula ativa: cada
-traço compartilha um tamanho de pincel, pinta com o botão esquerdo,
-confirma uma única entrada desfazível de histórico, e ``Esc`` cancela
-o traço restaurando o instantâneo. O retoque lê recorte nas bordas da
-textura (sem repetição) e respeita travas por canal.
+A gaveta de retoque pinta correções direto na célula ativa:
+desfoque/clone/recolorir/misturar compartilham um tamanho de pincel,
+sombreamento usa o tamanho do pincel; cada traço pinta com o botão
+esquerdo, confirma uma única entrada desfazível de histórico, e ``Esc``
+cancela o traço restaurando o instantâneo. Desfoque/clone/recolorir/
+misturar leem recorte nas bordas da textura (sem repetição);
+sombreamento respeita repetição/simetria/seleção como o pincel.
+Todos respeitam travas por canal.
 
 * **Sombreamento** (``S``): pinta para clarear, escurecer ou mudar o
-  matiz pelo valor configurado. Os traços usam o motor espaçado de
-  dabs compartilhado; com a opção Acumular ligada (padrão), dabs
+  matiz pelo valor configurado. O sombreamento pinta com o motor
+  completo do pincel (preset, tamanho, ponta incl. suave, espaçamento,
+  pressão, estabilizador; mistura ignorada, captura de pincel de seleção
+  cai para a ponta). Com a opção Acumular ligada (padrão), dabs
   sobrepostos acumulam, desligada repinta uma vez a partir do
   instantâneo do início do traço.
 * **Desfoque** (``I``): pinta para desfocar ou nitidar, com

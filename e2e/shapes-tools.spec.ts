@@ -152,6 +152,7 @@ test("shading tool lightens pixels and undoes @recent", async ({ page }) => {
   expect(await readPixel(page, 32, 32)).toEqual({ r: 128, g: 128, b: 128, a: 255 });
   await page.keyboard.press("s");
   await expect(page.locator("gnumarus-shell")).toContainText("shading");
+  await page.locator('gnumarus-shell [data-testid="tool-options"] #brushPreset').selectOption("Pixel Hard");
   await page.locator("gnumarus-shell input#shadeAmount").fill("100");
   await mouseDot(page, box.width / 2, box.height / 2);
   expect(await readPixel(page, 32, 32)).toEqual({ r: 255, g: 255, b: 255, a: 255 });
