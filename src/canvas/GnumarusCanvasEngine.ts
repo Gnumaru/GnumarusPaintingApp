@@ -45,6 +45,7 @@ import {
 } from "../shapes/GnumarusShapes";
 import {
   blendBlurPixel,
+  blendRecolorPixel,
   blurAverageColor,
   jumbleOffset,
   parseBlurMode,
@@ -983,8 +984,8 @@ export const GRID_FRAGMENT_SHADER = [
   "}",
 ].join("\n");
 
-export type GnumarusSizedTool = "brush" | "line" | "curve" | "shading" | "blur" | "clone";
-export type GnumarusToolSizeKind = "brush" | "line" | "curve" | "shading" | "blur" | "clone";
+export type GnumarusSizedTool = "brush" | "line" | "curve" | "shading" | "blur" | "clone" | "recolor";
+export type GnumarusToolSizeKind = "brush" | "line" | "curve" | "shading" | "blur" | "clone" | "recolor";
 
 export interface GnumarusEngineOptions {
   onStats: (stats: GnumarusEngineStats) => void;
@@ -11118,14 +11119,14 @@ export class GnumarusCanvasEngine {
    * Snap a texture-space stroke point to visible snapping assistants.
    * Texture -> project (active layer transform) -> guide snap (12px
    * screen threshold) -> texture. Identity when the magnet is off, the
-   * tool is not a paint tool (brush, line, curve, shading, blur or clone), or nothing is in range.
+   * tool is not a paint tool (brush, line, curve, shading, blur, clone or recolor), or nothing is in range.
    */
   private snapPaintPoint(
     tex: { width: number; height: number },
     x: number,
     y: number,
   ): { x: number; y: number } {
-    if (!this.magnetEnabled || (this.tool !== "brush" && this.tool !== "line" && this.tool !== "curve" && this.tool !== "shading" && this.tool !== "blur" && this.tool !== "clone")) {
+    if (!this.magnetEnabled || (this.tool !== "brush" && this.tool !== "line" && this.tool !== "curve" && this.tool !== "shading" && this.tool !== "blur" && this.tool !== "clone" && this.tool !== "recolor")) {
       return { x, y };
     }
     const layer = this.activeLayer();
@@ -13169,6 +13170,8 @@ export class GnumarusCanvasEngine {
           this.stampBlurPixelTip(tex, layer.lockedChannels, Math.round(at.x), Math.round(at.y), this.pressureBrushSize(), airbrushGate);
         } else if (this.isRetouchClone()) {
           this.stampClonePixelTip(tex, layer.lockedChannels, Math.round(at.x), Math.round(at.y), this.pressureBrushSize(), airbrushGate);
+        } else if (this.isRetouchRecolor()) {
+          this.stampRecolorPixelTip(tex, layer.lockedChannels, Math.round(at.x), Math.round(at.y), this.pressureBrushSize(), airbrushGate);
         } else if (this.tool === "brush" && this.brushSource === "selection" && this.selectionBrush !== null) {
           this.stampSelectionDab(tex, layer.lockedChannels, Math.round(at.x), Math.round(at.y), airbrushGate);
         } else {
@@ -13189,6 +13192,8 @@ export class GnumarusCanvasEngine {
               this.stampBlurPixelTip(tex, layer.lockedChannels, mirror.x0, mirror.y0, this.pressureBrushSize(), airbrushGate);
             } else if (this.isRetouchClone()) {
               this.stampClonePixelTip(tex, layer.lockedChannels, mirror.x0, mirror.y0, this.pressureBrushSize(), airbrushGate);
+            } else if (this.isRetouchRecolor()) {
+              this.stampRecolorPixelTip(tex, layer.lockedChannels, mirror.x0, mirror.y0, this.pressureBrushSize(), airbrushGate);
             } else if (this.tool === "brush" && this.brushSource === "selection" && this.selectionBrush !== null) {
               this.stampSelectionDab(tex, layer.lockedChannels, mirror.x0, mirror.y0, airbrushGate);
             } else {
@@ -13207,6 +13212,8 @@ export class GnumarusCanvasEngine {
           this.stampBlurDabAt(tex, layer.lockedChannels, at.x, at.y, airbrushAngle, undefined, airbrushGate);
         } else if (this.isRetouchClone()) {
           this.stampCloneDabAt(tex, layer.lockedChannels, at.x, at.y, airbrushAngle, undefined, airbrushGate);
+        } else if (this.isRetouchRecolor()) {
+          this.stampRecolorDabAt(tex, layer.lockedChannels, at.x, at.y, airbrushAngle, undefined, airbrushGate);
         } else {
           this.stampPaintDabAt(tex, layer.lockedChannels, at.x, at.y, airbrushAngle, undefined, airbrushGate);
         }
@@ -13219,6 +13226,8 @@ export class GnumarusCanvasEngine {
               this.stampBlurDabAt(tex, layer.lockedChannels, mirrored.x, mirrored.y, Math.PI - airbrushAngle, undefined, airbrushGate);
             } else if (this.isRetouchClone()) {
               this.stampCloneDabAt(tex, layer.lockedChannels, mirrored.x, mirrored.y, Math.PI - airbrushAngle, undefined, airbrushGate);
+            } else if (this.isRetouchRecolor()) {
+              this.stampRecolorDabAt(tex, layer.lockedChannels, mirrored.x, mirrored.y, Math.PI - airbrushAngle, undefined, airbrushGate);
             } else {
               this.stampPaintDabAt(tex, layer.lockedChannels, mirrored.x, mirrored.y, Math.PI - airbrushAngle, undefined, airbrushGate);
             }
@@ -13231,6 +13240,8 @@ export class GnumarusCanvasEngine {
               this.stampBlurDabAt(tex, layer.lockedChannels, mirrored.x, mirrored.y, -airbrushAngle, undefined, airbrushGate);
             } else if (this.isRetouchClone()) {
               this.stampCloneDabAt(tex, layer.lockedChannels, mirrored.x, mirrored.y, -airbrushAngle, undefined, airbrushGate);
+            } else if (this.isRetouchRecolor()) {
+              this.stampRecolorDabAt(tex, layer.lockedChannels, mirrored.x, mirrored.y, -airbrushAngle, undefined, airbrushGate);
             } else {
               this.stampPaintDabAt(tex, layer.lockedChannels, mirrored.x, mirrored.y, -airbrushAngle, undefined, airbrushGate);
             }
@@ -13243,6 +13254,8 @@ export class GnumarusCanvasEngine {
               this.stampBlurDabAt(tex, layer.lockedChannels, mirrored.x, mirrored.y, Math.PI + airbrushAngle, undefined, airbrushGate);
             } else if (this.isRetouchClone()) {
               this.stampCloneDabAt(tex, layer.lockedChannels, mirrored.x, mirrored.y, Math.PI + airbrushAngle, undefined, airbrushGate);
+            } else if (this.isRetouchRecolor()) {
+              this.stampRecolorDabAt(tex, layer.lockedChannels, mirrored.x, mirrored.y, Math.PI + airbrushAngle, undefined, airbrushGate);
             } else {
               this.stampPaintDabAt(tex, layer.lockedChannels, mirrored.x, mirrored.y, Math.PI + airbrushAngle, undefined, airbrushGate);
             }
@@ -13481,7 +13494,7 @@ export class GnumarusCanvasEngine {
   }
 
   private isStabilizing(): boolean {
-    return (this.tool === "brush" || this.tool === "shading" || this.tool === "blur" || this.tool === "clone") && this.stabilizerMode !== "none";
+    return (this.tool === "brush" || this.tool === "shading" || this.tool === "blur" || this.tool === "clone" || this.tool === "recolor") && this.stabilizerMode !== "none";
   }
 
   /** Retouch shading now paints with the brush engine (full brush options). */
@@ -13497,6 +13510,11 @@ export class GnumarusCanvasEngine {
   /** Retouch clone now paints with the brush engine (full brush options). */
   private isRetouchClone(): boolean {
     return this.tool === "clone";
+  }
+
+  /** Retouch recolor now paints with the brush engine (full brush options). */
+  private isRetouchRecolor(): boolean {
+    return this.tool === "recolor";
   }
 
   private stabilizerStep(
@@ -14527,6 +14545,10 @@ export class GnumarusCanvasEngine {
     }
     if (this.isRetouchClone()) {
       this.paintCloneBrushRun(tex, locked, x0, y0, x1, y1, gate);
+      return;
+    }
+    if (this.isRetouchRecolor()) {
+      this.paintRecolorBrushRun(tex, locked, x0, y0, x1, y1, gate);
       return;
     }
     const shade = this.shadeModeActive();
@@ -18145,6 +18167,30 @@ export class GnumarusCanvasEngine {
       }
       return;
     }
+    if (this.isRetouchRecolor()) {
+      if (this.brushPixelPerfectActive()) {
+        this.paintBrushLine(tex, locked, qx0, qy0, qx1, qy1);
+        return;
+      }
+      if (this.brushTipKind !== "pixel") {
+        this.paintRecolorSegment(tex, locked, from.x, from.y, to.x, to.y);
+        return;
+      }
+      const recolorEnds = [
+        { x0: qx0, y0: qy0, x1: qx1, y1: qy1 },
+        ...(this.symmetryMode === "off"
+          ? []
+          : mirrorSegmentEndsOnAxis(qx0, qy0, qx1, qy1, this.symmetryCenter.x, this.symmetryCenter.y, this.symmetryMode)),
+      ];
+      for (const end of recolorEnds) {
+        if (this.brushAntialias && this.brushShape !== "line" && !(this.brushShape === "square" && this.brushAngle !== 0)) {
+          this.drawRecolorLineSegmentAA(tex, locked, end.x0, end.y0, end.x1, end.y1, size, gate);
+        } else {
+          this.drawRecolorLineSegmentAliased(tex, locked, end.x0, end.y0, end.x1, end.y1, size, gate);
+        }
+      }
+      return;
+    }
     if (this.brushPixelPerfectActive()) {
       this.paintBrushLine(tex, locked, qx0, qy0, qx1, qy1);
       return;
@@ -20661,6 +20707,514 @@ export class GnumarusCanvasEngine {
   }
 
   /**
+   * Pressure gain for retouch recolor (opacity response only). Mirrors the
+   * shading/blur/clone gains: foreground alpha is scaled by the stroke
+   * pressure curve, so soft edges feather.
+   */
+  private recolorPressureGain(): number {
+    if (this.pressureResponse !== "opacity" && this.pressureResponse !== "size+opacity") {
+      return 1;
+    }
+    return evalPressureCurve(this.pressureAlphaCurve, this.strokePressure);
+  }
+
+  /** Apply one recolor step to a live pixel, honoring channel locks (alpha kept). */
+  private applyRecolorToLive(
+    tex: GnumarusPaintTarget,
+    locked: GnumarusChannelLock,
+    x: number,
+    y: number,
+    factor: number,
+    gate: GnumarusPixelWriteGate | undefined,
+  ): void {
+    if (!(factor > 0)) {
+      return;
+    }
+    if (gate !== undefined && !gate.allow(x, y)) {
+      return;
+    }
+    let gx = x;
+    let gy = y;
+    if (this.wrapMode !== "off") {
+      const wrapped = wrapLayerPixel(x, y, tex.width, tex.height, this.wrapMode);
+      if (wrapped === null) {
+        return;
+      }
+      gx = wrapped.x;
+      gy = wrapped.y;
+    } else if (x < 0 || y < 0 || x >= tex.width || y >= tex.height) {
+      return;
+    }
+    const at = (gy * tex.width + gx) * 4;
+    const current: GnumarusRgba = {
+      r: tex.buffer[at] as number,
+      g: tex.buffer[at + 1] as number,
+      b: tex.buffer[at + 2] as number,
+      a: tex.buffer[at + 3] as number,
+    };
+    const full = recolorTowardPaint(current, this.color, this.recolorTolerance / 100);
+    if (full === null) {
+      return;
+    }
+    const out = blendRecolorPixel(current, full, Math.min(1, factor));
+    if (locked === undefined) {
+      tex.buffer[at] = out.r;
+      tex.buffer[at + 1] = out.g;
+      tex.buffer[at + 2] = out.b;
+      return;
+    }
+    if (locked.r !== true) {
+      tex.buffer[at] = out.r;
+    }
+    if (locked.g !== true) {
+      tex.buffer[at + 1] = out.g;
+    }
+    if (locked.b !== true) {
+      tex.buffer[at + 2] = out.b;
+    }
+  }
+
+  /**
+   * Direct soft/image dab for recolor strokes: per-pixel tip coverage
+   * (falloff, image mask, grain, dual, angle) times flow/fuzzy/speed times
+   * pressure gain scales the lerp toward the recolored target. Pixels outside
+   * the tolerance never paint. Mirrors paintCloneSoftDab.
+   */
+  private paintRecolorSoftDab(
+    tex: GnumarusPaintTarget,
+    locked: GnumarusChannelLock,
+    centerX: number,
+    centerY: number,
+    diameter: number,
+    alpha: number,
+    jitter: GnumarusPaintDabJitter,
+    dual: GnumarusPaintDualTip | null,
+    tipAngle: number,
+    gate: GnumarusPixelWriteGate | undefined,
+  ): void {
+    if (!(diameter > 0) || !(alpha > 0)) {
+      return;
+    }
+    if (this.brushTipKind === "pixel") {
+      return;
+    }
+    if (this.brushTipKind === "image" && this.paintTipImage === null) {
+      return;
+    }
+    const pressureGain = this.recolorPressureGain();
+    if (!(pressureGain > 0)) {
+      return;
+    }
+    const tip = this.brushTipKind;
+    const hardness = this.brushHardness;
+    const tipImage = this.paintTipImage;
+    const radius = diameter / 2;
+    const radiusInv = radius > 1e-9 ? 1 / radius : 0;
+    const reach = Math.ceil(radius) + 1;
+    const minX = Math.floor(centerX - reach);
+    const maxX = Math.ceil(centerX + reach);
+    const minY = Math.floor(centerY - reach);
+    const maxY = Math.ceil(centerY + reach);
+    const useImage = tip === "image";
+    const hasGrain = clampPaintGrainStrength(jitter.grainStrength) > 0;
+    const hasDual = dual !== undefined && dual !== null;
+    const hasAngle = Math.abs(tipAngle) > 1e-9;
+    const cosA = hasAngle ? Math.cos(tipAngle) : 1;
+    const sinA = hasAngle ? Math.sin(tipAngle) : 0;
+    const hardClamped = Math.min(1, Math.max(0, hardness));
+    const isHardDisk = !useImage && hardClamped >= 1 - 1e-9;
+    const lut = useImage || isHardDisk ? null : softCoverageLut(hardness);
+    const fringe = isHardDisk ? 0 : 0.5;
+    const fallRadius = radius + fringe;
+    const fallInv = fallRadius > 1e-9 ? 1 / fallRadius : 0;
+    const dabGain = softDabGain(diameter);
+    const dualScale = hasDual && dual !== null ? Math.min(4, Math.max(0.25, dual.scale)) : 1;
+    const dualStrength = hasDual && dual !== null ? Math.min(1, Math.max(0, dual.strength)) : 0;
+    const dualTip = hasDual && dual !== null ? dual.tip : null;
+    for (let y = minY; y <= maxY; y += 1) {
+      for (let x = minX; x <= maxX; x += 1) {
+        const u = (x + 0.5 - centerX) * radiusInv;
+        const v = (y + 0.5 - centerY) * radiusInv;
+        const su = (x + 0.5 - centerX) * fallInv;
+        const sv = (y + 0.5 - centerY) * fallInv;
+        const sq = su * su + sv * sv;
+        let coverage: number;
+        if (sq < 1) {
+          if (isHardDisk) {
+            coverage = 1;
+          } else if (lut !== null) {
+            coverage = softLutCoverage(lut, Math.sqrt(sq));
+          } else {
+            coverage = softTipCoverage(su, sv, hardness);
+          }
+        } else {
+          const rim = 1 + 0.25 * fallInv;
+          if (Math.abs(su) >= rim || Math.abs(sv) >= rim) {
+            continue;
+          }
+          coverage = softRimCoverage(su, sv, 0.25 * fallInv, hardness, lut);
+        }
+        coverage *= dabGain;
+        if (!(coverage > 0)) {
+          continue;
+        }
+        let lu = u;
+        let lv = v;
+        if (hasAngle) {
+          lu = u * cosA + v * sinA;
+          lv = v * cosA - u * sinA;
+        }
+        if (useImage && tipImage !== null) {
+          coverage *= samplePaintTipAlpha(tipImage, lu, lv);
+          if (!(coverage > 0)) {
+            continue;
+          }
+        }
+        if (hasGrain) {
+          coverage *= paintGrainFactor(jitter, x, y);
+          if (!(coverage > 0)) {
+            continue;
+          }
+        }
+        if (hasDual && dualTip !== null) {
+          const sampled = samplePaintTipAlpha(dualTip, lu / dualScale, lv / dualScale);
+          coverage *= 1 - dualStrength * (1 - sampled);
+          if (!(coverage > 0)) {
+            continue;
+          }
+        }
+        const factor = Math.min(1, coverage * alpha * pressureGain);
+        this.applyRecolorToLive(tex, locked, x, y, factor, gate);
+      }
+    }
+  }
+
+  /**
+   * Stamp one recolor dab with brush dynamics. Recolor is idempotent
+   * (repainting the target hue changes nothing), so both accumulate settings
+   * paint direct; no union mask is built.
+   */
+  private stampRecolorDabAt(
+    tex: GnumarusPaintTarget,
+    locked: GnumarusChannelLock,
+    x: number,
+    y: number,
+    angle: number,
+    batch?: { dirty: GnumarusDabDirtyRect | null },
+    gate: GnumarusPixelWriteGate | undefined = undefined,
+  ): void {
+    void batch;
+    const size = this.pressureBrushSize();
+    const tipAngle = this.tipAngleMode === "direction" ? angle : 0;
+    const flowGain = paintSpeedFlowGain(this.strokeVelocity, this.speedFadeAmount);
+    const jitter: GnumarusPaintDabJitter = {
+      fuzzy: this.paintFuzzy,
+      seed: this.paintSeed,
+      dabIndex: this.strokeDabIndex,
+      grainStrength: this.paintGrainStrength,
+      grainScale: this.paintGrainScale,
+      grainSeed: this.paintSeed,
+    };
+    const offset = paintDabFuzzyOffset(jitter, size);
+    const dabSize = paintDabFuzzySize(jitter, size);
+    const dabAlpha = this.brushFlow * paintDabFuzzyAlpha(jitter) * flowGain;
+    if (!pixelSprayAllow(this.paintSeed, this.strokeSalt + this.strokeDabIndex, 0, 0, this.pixelSprayDensity)) {
+      this.strokeDabIndex += 1;
+      return;
+    }
+    const dual: GnumarusPaintDualTip | null =
+      this.paintDualTip === null
+        ? null
+        : { tip: this.paintDualTip, scale: this.paintDualScale, strength: this.paintDualStrength };
+    this.paintRecolorSoftDab(tex, locked, x + offset.x, y + offset.y, dabSize, dabAlpha, jitter, dual, tipAngle, gate);
+    this.strokeDabIndex += 1;
+  }
+
+  /**
+   * Paint one recolor segment with spaced dabs (soft/image tips). Mirrors
+   * paintCloneSegment, including symmetry. Always direct (no batching).
+   */
+  private paintRecolorSegment(
+    tex: GnumarusPaintTarget,
+    locked: GnumarusChannelLock,
+    x0: number,
+    y0: number,
+    x1: number,
+    y1: number,
+  ): void {
+    const size = this.pressureBrushSize();
+    const firstSegment = this.strokePaintStart;
+    const { positions, carryOut } = strokeDabPositions(
+      x0, y0, x1, y1, size, this.brushSpacing, this.strokeDabCarry, this.strokePaintStart,
+    );
+    this.strokeDabCarry = carryOut;
+    this.strokePaintStart = false;
+    if (positions.length > 0) {
+      const first = positions[0];
+      const last = positions[positions.length - 1];
+      if (first !== undefined && last !== undefined) {
+        const dx = last.x - first.x;
+        const dy = last.y - first.y;
+        if (dx * dx + dy * dy > 1e-12) {
+          const segAngle = Math.atan2(dy, dx);
+          this.strokeDabAngle = firstSegment ? segAngle : blendDabAngle(this.strokeDabAngle, segAngle, 0.5);
+        }
+      }
+    }
+    const baseAngle = this.strokeDabAngle;
+    const gate = this.selectionPaintGate(tex);
+    const stampOne = (px: number, py: number, angle: number): void => {
+      this.stampRecolorDabAt(tex, locked, px, py, angle, undefined, gate);
+    };
+    for (const dab of positions) {
+      stampOne(dab.x, dab.y, baseAngle);
+      if (this.symmetryMode !== "off") {
+        if (this.symmetryMode === "mirror-x" || this.symmetryMode === "both") {
+          const mirrored = this.mirrorDabPoint(dab.x, dab.y, true, false);
+          stampOne(mirrored.x, mirrored.y, Math.PI - baseAngle);
+        }
+        if (this.symmetryMode === "mirror-y" || this.symmetryMode === "both") {
+          const mirrored = this.mirrorDabPoint(dab.x, dab.y, false, true);
+          stampOne(mirrored.x, mirrored.y, -baseAngle);
+        }
+        if (this.symmetryMode === "both") {
+          const mirrored = this.mirrorDabPoint(dab.x, dab.y, true, true);
+          stampOne(mirrored.x, mirrored.y, Math.PI + baseAngle);
+        }
+      }
+    }
+  }
+
+  /** Stamp one aliased pixel-tip footprint with recolor (always direct). */
+  private stampRecolorPixelTip(
+    tex: GnumarusPaintTarget,
+    locked: GnumarusChannelLock,
+    centerX: number,
+    centerY: number,
+    size: number,
+    gate: GnumarusPixelWriteGate | undefined,
+  ): void {
+    const pressureGain = this.recolorPressureGain();
+    if (!(pressureGain > 0)) {
+      return;
+    }
+    const factor = Math.min(1, pressureGain);
+    if (!(factor > 0)) {
+      return;
+    }
+    const tip = Math.max(1, Math.round(size));
+    const angle = clampBrushAngle(this.brushAngle);
+    if (this.brushShape === "line" || (this.brushShape !== "circle" && angle !== 0)) {
+      const cx = Math.round(centerX);
+      const cy = Math.round(centerY);
+      for (const [dx, dy] of rotatedStampOffsets(tip, this.brushShape, angle)) {
+        this.applyRecolorToLive(tex, locked, cx + dx, cy + dy, factor, gate);
+      }
+      return;
+    }
+    const anchor = Math.floor((tip - 1) / 2);
+    const left = Math.round(centerX) - anchor;
+    const top = Math.round(centerY) - anchor;
+    if (this.brushShape === "square") {
+      for (let dy = 0; dy < tip; dy += 1) {
+        for (let dx = 0; dx < tip; dx += 1) {
+          this.applyRecolorToLive(tex, locked, left + dx, top + dy, factor, gate);
+        }
+      }
+      return;
+    }
+    const centerG = (tip - 1) / 2;
+    const thresholdG = Math.max(0, (tip * tip) / 4 - 0.5);
+    for (let dy = 0; dy < tip; dy += 1) {
+      for (let dx = 0; dx < tip; dx += 1) {
+        const distSquared = (dx - centerG) * (dx - centerG) + (dy - centerG) * (dy - centerG);
+        if (distSquared <= thresholdG + 1e-9) {
+          this.applyRecolorToLive(tex, locked, left + dx, top + dy, factor, gate);
+        }
+      }
+    }
+  }
+
+  /**
+   * Direct AA line for recolor pixel-tip strokes. Mirrors the AA branch of
+   * drawLineSegment, scaling the lerp factor by per-pixel coverage and
+   * pressure gain. Tolerance gating happens per pixel inside the apply.
+   */
+  private drawRecolorLineSegmentAA(
+    tex: GnumarusPaintTarget,
+    locked: GnumarusChannelLock,
+    x0: number,
+    y0: number,
+    x1: number,
+    y1: number,
+    size: number,
+    gate: GnumarusPixelWriteGate | undefined,
+  ): void {
+    const pressureGain = this.recolorPressureGain();
+    if (!(pressureGain > 0)) {
+      return;
+    }
+    const half = size / 2;
+    const pad = half + 1;
+    const minX = this.wrapMode === "off" ? Math.max(0, Math.floor(Math.min(x0, x1) - pad)) : Math.floor(Math.min(x0, x1) - pad);
+    const maxX = this.wrapMode === "off" ? Math.min(tex.width - 1, Math.ceil(Math.max(x0, x1) + pad)) : Math.ceil(Math.max(x0, x1) + pad);
+    const minY = this.wrapMode === "off" ? Math.max(0, Math.floor(Math.min(y0, y1) - pad)) : Math.floor(Math.min(y0, y1) - pad);
+    const maxY = this.wrapMode === "off" ? Math.min(tex.height - 1, Math.ceil(Math.max(y0, y1) + pad)) : Math.ceil(Math.max(y0, y1) + pad);
+    for (let y = minY; y <= maxY; y += 1) {
+      for (let x = minX; x <= maxX; x += 1) {
+        const coverage = aaSegmentCoverageAt(x, y, x0, y0, x1, y1, half, this.brushShape);
+        if (!(coverage > 0)) {
+          continue;
+        }
+        const factor = Math.min(1, Math.min(1, Math.max(0, coverage)) * pressureGain);
+        this.applyRecolorToLive(tex, locked, x, y, factor, gate);
+      }
+    }
+  }
+
+  /**
+   * Direct aliased line for recolor pixel-tip strokes. Mirrors
+   * drawBrushLine/drawPixelLine with recolor stamps (tip footprint respected,
+   * distance-spaced for large tips).
+   */
+  private drawRecolorLineSegmentAliased(
+    tex: GnumarusPaintTarget,
+    locked: GnumarusChannelLock,
+    x0: number,
+    y0: number,
+    x1: number,
+    y1: number,
+    size: number,
+    gate: GnumarusPixelWriteGate | undefined,
+  ): void {
+    const tip = Math.max(1, Math.round(size));
+    if (tip <= 1) {
+      let x = x0;
+      let y = y0;
+      const dx = Math.abs(x1 - x0);
+      const dy = Math.abs(y1 - y0);
+      const sx = x0 < x1 ? 1 : -1;
+      const sy = y0 < y1 ? 1 : -1;
+      let err = dx - dy;
+      for (;;) {
+        this.applyRecolorToLive(tex, locked, x, y, Math.min(1, this.recolorPressureGain()), gate);
+        if (x === x1 && y === y1) {
+          break;
+        }
+        const e2 = 2 * err;
+        if (e2 > -dy) {
+          err -= dy;
+          x += sx;
+        }
+        if (e2 < dx) {
+          err += dx;
+          y += sy;
+        }
+      }
+      return;
+    }
+    const dx = Math.abs(x1 - x0);
+    const dy = Math.abs(y1 - y0);
+    const sx = x0 < x1 ? 1 : -1;
+    const sy = y0 < y1 ? 1 : -1;
+    let err = dx - dy;
+    let x = x0;
+    let y = y0;
+    const step = Math.max(1, Math.floor(tip * 0.15));
+    let sinceStamp = step;
+    for (;;) {
+      if (sinceStamp >= step) {
+        this.stampRecolorPixelTip(tex, locked, x, y, tip, gate);
+        sinceStamp = 0;
+      }
+      if (x === x1 && y === y1) {
+        break;
+      }
+      const e2 = 2 * err;
+      if (e2 > -dy) {
+        err -= dy;
+        x += sx;
+      }
+      if (e2 < dx) {
+        err += dx;
+        y += sy;
+      }
+      sinceStamp += 1;
+    }
+  }
+
+  /**
+   * Paint one pixel-tip recolor run. Recolor is idempotent (repainting the
+   * target hue changes nothing), so both accumulate settings paint direct.
+   */
+  private paintRecolorBrushLineSingle(
+    tex: GnumarusPaintTarget,
+    locked: GnumarusChannelLock,
+    x0: number,
+    y0: number,
+    x1: number,
+    y1: number,
+    gate: GnumarusPixelWriteGate | undefined,
+  ): void {
+    const size = this.pressureBrushSize();
+    if (this.brushAntialias && this.brushShape !== "line" && !(this.brushShape === "square" && this.brushAngle !== 0)) {
+      this.drawRecolorLineSegmentAA(tex, locked, x0, y0, x1, y1, size, gate);
+      return;
+    }
+    this.drawRecolorLineSegmentAliased(tex, locked, x0, y0, x1, y1, size, gate);
+  }
+
+  /**
+   * Full brush run for retouch recolor (called from the brush line path):
+   * pixel-perfect filtering, soft/image spaced dabs, or pixel-tip lines.
+   * Selection-brush captures are ignored (tip path), blend is ignored, and
+   * out-of-tolerance pixels never paint.
+   */
+  private paintRecolorBrushRun(
+    tex: GnumarusPaintTarget,
+    locked: GnumarusChannelLock,
+    x0: number,
+    y0: number,
+    x1: number,
+    y1: number,
+    gate: GnumarusPixelWriteGate | undefined,
+  ): void {
+    if (this.brushPixelPerfectActive()) {
+      const stroke = this.brushPixelPerfectStroke;
+      if (this.strokeBase === null) {
+        return;
+      }
+      {
+        const pressureGain = this.recolorPressureGain();
+        walkBresenhamLinePixels(x0, y0, x1, y1, (x: number, y: number): void => {
+          if (!stroke.add(x, y)) {
+            return;
+          }
+          for (const removed of stroke.drainRemoved()) {
+            if (removed.x >= 0 && removed.y >= 0 && removed.x < tex.width && removed.y < tex.height) {
+              const at = (removed.y * tex.width + removed.x) * 4;
+              const sb = this.strokeBase;
+              if (sb !== null) {
+                tex.buffer[at] = sb[at]!;
+                tex.buffer[at + 1] = sb[at + 1]!;
+                tex.buffer[at + 2] = sb[at + 2]!;
+                tex.buffer[at + 3] = sb[at + 3]!;
+              }
+            }
+          }
+          this.applyRecolorToLive(tex, locked, x, y, Math.min(1, pressureGain), gate);
+        });
+        return;
+      }
+    }
+    if (this.brushTipKind !== "pixel") {
+      this.paintRecolorSegment(tex, locked, x0, y0, x1, y1);
+      return;
+    }
+    this.paintRecolorBrushLineSingle(tex, locked, x0, y0, x1, y1, gate);
+  }
+
+  /**
    * Paint one retouch-shading segment through the shared stroke engine:
    * spaced dabs (`strokeDabPositions`, like the brush line path) with the
    * retouch square tip. Accumulate mode compounds dabs onto the live
@@ -22096,7 +22650,7 @@ export class GnumarusCanvasEngine {
     }
     const mouse = this.lastMouseClient;
     const showTip =
-      (this.tool === "brush" || this.tool === "line" || this.tool === "curve" || this.tool === "shading" || this.tool === "blur" || this.tool === "clone") && mouse !== null;
+      (this.tool === "brush" || this.tool === "line" || this.tool === "curve" || this.tool === "shading" || this.tool === "blur" || this.tool === "clone" || this.tool === "recolor") && mouse !== null;
     if (!showTip || mouse === null) {
       this.previewTip.style.display = "none";
       this.eraserBadge.style.display = "none";
@@ -22107,7 +22661,7 @@ export class GnumarusCanvasEngine {
       // A captured brush stamps its whole bbox: outline it instead of the
       // geometric tip (pattern modes keep the geometric preview below).
       const stampBox =
-        (this.tool === "brush" || this.tool === "line" || this.tool === "curve" || this.tool === "shading" || this.tool === "blur" || this.tool === "clone") &&
+        (this.tool === "brush" || this.tool === "line" || this.tool === "curve" || this.tool === "shading" || this.tool === "blur" || this.tool === "clone" || this.tool === "recolor") &&
         this.brushSource === "selection" &&
         this.selectionBrushMode === "stamp"
           ? this.getSelectionBrushSize()
@@ -22131,7 +22685,7 @@ export class GnumarusCanvasEngine {
         this.previewTip.style.borderRadius = tipShape === "circle" ? "50%" : "0";
         // The line tip previews as a rotated bar (positive angles clockwise,
         // matching the stamp); a rotated square shows its own rotation.
-        const paintTool = this.tool === "brush" || this.tool === "line" || this.tool === "curve" || this.tool === "shading" || this.tool === "blur" || this.tool === "clone";
+        const paintTool = this.tool === "brush" || this.tool === "line" || this.tool === "curve" || this.tool === "shading" || this.tool === "blur" || this.tool === "clone" || this.tool === "recolor";
         if (paintTool && tipShape === "line") {
           this.previewTip.style.height = "2px";
           this.previewTip.style.top = `${mouse.y - rect.top - 1}px`;
@@ -22143,7 +22697,7 @@ export class GnumarusCanvasEngine {
         }
       }
     }
-    this.eraserBadge.style.display = this.blendMode === "eraser" && this.tool !== "shading" && this.tool !== "blur" && this.tool !== "clone" ? "block" : "none";
+    this.eraserBadge.style.display = this.blendMode === "eraser" && this.tool !== "shading" && this.tool !== "blur" && this.tool !== "clone" && this.tool !== "recolor" ? "block" : "none";
     this.syncRegionOverlay();
     this.syncAssistantsOverlay();
     this.updateTilePreview(mouse);
@@ -24357,7 +24911,7 @@ export class GnumarusCanvasEngine {
       }
       if (
         event.button === 0 &&
-        (this.tool === "brush" || this.tool === "line" || this.tool === "curve" || this.tool === "shading" || this.tool === "blur" || this.tool === "clone") &&
+        (this.tool === "brush" || this.tool === "line" || this.tool === "curve" || this.tool === "shading" || this.tool === "blur" || this.tool === "clone" || this.tool === "recolor") &&
         this.gestureModifiersSatisfied("view-live-resize", event)
       ) {
         // Shift+Left-drag resizes the active paint tool's brush size from
@@ -24365,7 +24919,7 @@ export class GnumarusCanvasEngine {
         // tried here but the canvas lives in shadow DOM: the lock lands on
         // the host element, starving canvas listeners and breaking pointer
         // capture. Absolute positioning stays.)
-        // Line, curve, shading, blur and clone paint with the brush engine, so they resize the
+        // Line, curve, shading, blur, clone and recolor paint with the brush engine, so they resize the
         // brush size just like the brush tool.
         const startSize = this.brushSize;
         this.sizeDrag = { tool: this.tool, startClientX: event.clientX, startSize };
@@ -24745,11 +25299,10 @@ export class GnumarusCanvasEngine {
         return;
       }
       if (
-        this.tool === "recolor" ||
         this.tool === "jumble"
       ) {
         // Left-drag paints a retouch stroke.
-        // Shading, blur and clone now paint with the brush engine (same freehand path as brush).
+        // Shading, blur, clone and recolor now paint with the brush engine (same freehand path as brush).
         if (event.button !== 0) {
           return;
         }
@@ -25241,7 +25794,7 @@ export class GnumarusCanvasEngine {
       }
       const usePaintMapping =
         this.wrapMode !== "off" &&
-        (this.tool === "brush" || this.tool === "line" || this.tool === "curve" || this.tool === "bucket" || this.tool === "shading" || this.tool === "blur" || this.tool === "clone");
+        (this.tool === "brush" || this.tool === "line" || this.tool === "curve" || this.tool === "bucket" || this.tool === "shading" || this.tool === "blur" || this.tool === "clone" || this.tool === "recolor");
       const pixel = usePaintMapping
         ? this.toPaintPixel(event.clientX, event.clientY)
         : this.toImagePixel(event.clientX, event.clientY);

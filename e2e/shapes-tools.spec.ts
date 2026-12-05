@@ -244,12 +244,16 @@ test("recolor tool shifts similar hues toward the paint color @recent", async ({
   await page.goto("/");
   await page.waitForSelector("gnumarus-shell canvas");
   await loadBlankProject(page, 64);
+  await page.locator('gnumarus-shell [aria-label="Brush options"] select#brushPreset').selectOption("Pixel Hard");
+  await page.locator('gnumarus-shell [aria-label="Brush options"] input#brushSize').fill("8");
   await setBrushColor(page, "#0000ff");
   const box = await canvasBox(page);
   await mouseDot(page, box.width / 2, box.height / 2);
   await setBrushColor(page, "#ff0000");
   await page.keyboard.press("q");
   await expect(page.locator("gnumarus-shell")).toContainText("recolor");
+  await page.locator('gnumarus-shell [data-testid="tool-options"] #brushPreset').selectOption("Pixel Hard");
+  await page.locator('gnumarus-shell [data-testid="tool-options"] #brushSize').fill("8");
   await page.locator("gnumarus-shell input#recolorTolerance").fill("100");
   await mouseDot(page, box.width / 2, box.height / 2);
   expect(await readPixel(page, 32, 32)).toEqual({ r: 255, g: 0, b: 0, a: 255 });

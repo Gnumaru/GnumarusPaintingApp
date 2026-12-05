@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   blendBlurPixel,
+  blendRecolorPixel,
   blurAverageColor,
   jumbleOffset,
   parseBlurMode,
@@ -91,6 +92,15 @@ describe("GnumarusRetouch", () => {
     const halfSharp = blendBlurPixel(original, averaged, "sharpen", 0.5);
     expect(halfSharp.r).toBeGreaterThan(original.r);
     expect(halfSharp.r).toBeLessThan(sharpenAround(original, averaged, 0.5).r);
+  });
+
+  it("blends recolor by factor, keeping alpha", () => {
+    const original = { r: 20, g: 20, b: 230, a: 255 };
+    const target = { r: 200, g: 30, b: 40, a: 255 };
+    expect(blendRecolorPixel(original, target, 0)).toEqual(original);
+    expect(blendRecolorPixel(original, target, 1)).toEqual(target);
+    const half = blendRecolorPixel(original, target, 0.5);
+    expect(half).toEqual({ r: 110, g: 25, b: 135, a: 255 });
   });
 
   it("recolors only within tolerance, keeping luminosity", () => {

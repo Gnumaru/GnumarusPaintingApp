@@ -8910,8 +8910,27 @@ export class GnumarusShell extends LitElement {
         </div>
       `;
     }
+    if (this.tool === "recolor") {
+      return html`
+        <div class="tool-options" data-testid=${sfx === "" ? "tool-options" : "tool-options-window"} aria-label=${tr("options.suffix", { tool: this.toolDisplayName(this.tool) })} ?hidden=${this.uiHidden}>
+          <label title=${tr("opt.recolorToleranceHint")}
+            >${tr("opt.recolorTolerance")}
+            <input
+              type="number"
+              id="recolorTolerance${sfx}"
+              min="0"
+              max="100"
+              step="1"
+              .value=${String(this.recolorTolerance)}
+              @input=${(): void => this.applyRecolorToleranceFromDialog(sfx)}
+            />
+          </label>
+          ${this.renderBrushPresetRow(sfx)}
+          ${this.renderBrushTipOptions(sfx, true, false, false)}
+        </div>
+      `;
+    }
     if (
-      this.tool === "recolor" ||
       this.tool === "jumble"
     ) {
       return this.renderRetouchOptions(sfx);
@@ -19344,7 +19363,7 @@ export class GnumarusShell extends LitElement {
     `;
   }
 
-  /** Retouch tool options: shared dab size plus per-tool mode controls (shading/blur/clone have their own brush UI). */
+  /** Retouch tool options: shared dab size (only jumble still uses it; shading/blur/clone/recolor have their own brush UI). */
   private renderRetouchOptions(sfx: "" | "Window" = "") {
     return html`
       <div class="tool-options" data-testid=${sfx === "" ? "tool-options" : "tool-options-window"} aria-label=${tr("options.suffix", { tool: this.toolDisplayName(this.tool) })} ?hidden=${this.uiHidden}>
@@ -19360,22 +19379,6 @@ export class GnumarusShell extends LitElement {
             @input=${(): void => this.applyRetouchSizeFromDialog(sfx)}
           />
         </label>
-        ${this.tool === "recolor"
-          ? html`
-              <label title=${tr("opt.recolorToleranceHint")}
-                >${tr("opt.recolorTolerance")}
-                <input
-                  type="number"
-                  id="recolorTolerance${sfx}"
-                  min="0"
-                  max="100"
-                  step="1"
-                  .value=${String(this.recolorTolerance)}
-                  @input=${(): void => this.applyRecolorToleranceFromDialog(sfx)}
-                />
-              </label>
-            `
-          : html``}
         ${this.tool === "jumble" ? html`<span class="tool-options-empty">${tr("opt.jumbleHint")}</span>` : html``}
       </div>
     `;

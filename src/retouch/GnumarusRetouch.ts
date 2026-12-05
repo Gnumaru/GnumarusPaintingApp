@@ -226,6 +226,28 @@ export function recolorTowardPaint(
   };
 }
 
+/**
+ * Blend one pixel toward its recolored target by `factor` (0..1), keeping
+ * alpha. Lets soft brush edges feather instead of stamping hard discs.
+ */
+export function blendRecolorPixel(
+  original: GnumarusRgba,
+  target: GnumarusRgba,
+  factor: number,
+): GnumarusRgba {
+  const t = Number.isFinite(factor) ? Math.min(1, Math.max(0, factor)) : 0;
+  if (!(t > 0)) {
+    return { r: original.r | 0, g: original.g | 0, b: original.b | 0, a: original.a | 0 };
+  }
+  const mix = (from: number, to: number): number => clampByte(from + (to - from) * t);
+  return {
+    r: mix(original.r, target.r),
+    g: mix(original.g, target.g),
+    b: mix(original.b, target.b),
+    a: original.a | 0,
+  };
+}
+
 /** Random in-disc offset for the jumble dab (unit randoms keep it testable). */
 export function jumbleOffset(radius: number, first: number, second: number): { dx: number; dy: number } {
   const r = Math.max(0, radius);

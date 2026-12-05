@@ -100,7 +100,7 @@ test("every tool stacks its options vertically in the window, rows stay in the b
     }, id);
   // Delegated option groups (shapes, retouch, tile brush) used to lose the
   // window testid and fall back to the horizontal bar layout.
-  for (const action of ["tool-rectangle", "tool-shading", "tool-blur", "tool-clone", "tool-tilebrush"]) {
+  for (const action of ["tool-rectangle", "tool-shading", "tool-blur", "tool-clone", "tool-recolor", "tool-tilebrush"]) {
     expect(await runAction(action)).toBe(true);
     await page.locator('gnumarus-shell [data-testid="tool-options-button"]').click();
     const win = page.locator('gnumarus-shell [data-testid="tool-options-window"]');
