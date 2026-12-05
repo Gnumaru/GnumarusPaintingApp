@@ -25,8 +25,9 @@ Tool options bar
 
 Directly below the menu bar, it follows the active tool: the brush
 shows brush size, shape, tip kind, dynamics, stabilizer and blend mode;
-line and curve show the same brush rows (minus the stabilizer),
-bucket and the other tools show their own settings. Tools
+line, curve and shape outlines show the same brush rows (minus the
+stabilizer; shapes add a fill toggle), bucket and the other tools show
+their own settings. Tools
 with nothing to configure say so explicitly. The leftmost **Tool
 options** button opens the same settings in a draggable floating
 window, stacked vertically; edits apply live to the bar. The general

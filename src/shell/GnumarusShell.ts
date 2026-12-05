@@ -15751,32 +15751,11 @@ export class GnumarusShell extends LitElement {
 
 
 
-  private currentDialogShapeWidth(scope = ""): number {
-    const input = this.shadowRoot?.getElementById(`shapeWidth${scope}`) as HTMLInputElement | null;
-    const parsed = Number(input?.value ?? "1");
-    return clampBrushSizeFloat(Number.isFinite(parsed) ? parsed : 1);
-  }
-
-  private applyShapeWidthFromDialog(scope = ""): void {
-    const size = this.currentDialogShapeWidth(scope);
-    this.shapeWidth = size;
-    this.engine?.setShapeWidth(size);
-    this.statusMessage = tr("status.brushSize", { value: size });
-  }
-
   private applyShapeFilledFromDialog(scope = ""): void {
     const input = this.shadowRoot?.getElementById(`shapeFilled${scope}`) as HTMLInputElement | null;
     const filled = input?.checked === true;
     this.shapeFilled = filled;
     this.engine?.setShapeFilled(filled);
-    this.refreshLayers();
-  }
-
-  private applyShapeAntialiasFromDialog(scope = ""): void {
-    const input = this.shadowRoot?.getElementById(`shapeAntialias${scope}`) as HTMLInputElement | null;
-    const enabled = input?.checked === true;
-    this.shapeAntialias = enabled;
-    this.engine?.setShapeAntialias(enabled);
     this.refreshLayers();
   }
 
@@ -19354,61 +19333,46 @@ export class GnumarusShell extends LitElement {
     `;
   }
 
-  /** Shape + gradient tool options: shared width/fill/AA for shapes, mode/dither for gradients. */
+  /** Shape + gradient tool options: brush rows + fill toggle for shapes, mode/dither for gradients. */
   private renderShapeOptions(sfx: "" | "Window" = "") {
+    if (this.tool === "gradient") {
+      return html`
+        <div class="tool-options" data-testid=${sfx === "" ? "tool-options" : "tool-options-window"} aria-label=${tr("options.suffix", { tool: this.toolDisplayName(this.tool) })} ?hidden=${this.uiHidden}>
+          <label title=${tr("opt.gradientModeHint")}
+            >${tr("opt.gradientMode")}
+            <select id="gradientMode${sfx}" .value=${this.gradientMode} @change=${(): void => this.applyGradientModeFromDialog(sfx)}>
+              <option value="linear">${tr("opt.gradientLinear")}</option>
+              <option value="radial">${tr("opt.gradientRadial")}</option>
+            </select>
+          </label>
+          <label title=${tr("opt.gradientDitherHint")}
+            ><input
+              type="checkbox"
+              id="gradientDither${sfx}"
+              .checked=${this.gradientDither}
+              @change=${(): void => this.applyGradientDitherFromDialog(sfx)}
+            />
+            ${tr("opt.gradientDither")}
+          </label>
+        </div>
+      `;
+    }
+    // Rectangle, ellipse and polygon outlines paint with the active brush
+    // preset (like line/curve): same brush rows minus the stabilizer, plus
+    // the fill toggle. Filled shapes keep the solid fill.
     return html`
       <div class="tool-options" data-testid=${sfx === "" ? "tool-options" : "tool-options-window"} aria-label=${tr("options.suffix", { tool: this.toolDisplayName(this.tool) })} ?hidden=${this.uiHidden}>
-        ${this.tool === "gradient"
-          ? html`
-              <label title=${tr("opt.gradientModeHint")}
-                >${tr("opt.gradientMode")}
-                <select id="gradientMode${sfx}" .value=${this.gradientMode} @change=${(): void => this.applyGradientModeFromDialog(sfx)}>
-                  <option value="linear">${tr("opt.gradientLinear")}</option>
-                  <option value="radial">${tr("opt.gradientRadial")}</option>
-                </select>
-              </label>
-              <label title=${tr("opt.gradientDitherHint")}
-                ><input
-                  type="checkbox"
-                  id="gradientDither${sfx}"
-                  .checked=${this.gradientDither}
-                  @change=${(): void => this.applyGradientDitherFromDialog(sfx)}
-                />
-                ${tr("opt.gradientDither")}
-              </label>
-            `
-          : html`
-              <label title=${tr("opt.shapeWidthHint")}
-                >${tr("opt.shapeWidth")}
-                <input
-                  type="number"
-                  id="shapeWidth${sfx}"
-                  min="0.1"
-                  max="64"
-                  step="0.1"
-                  .value=${String(this.shapeWidth)}
-                  @input=${(): void => this.applyShapeWidthFromDialog(sfx)}
-                />
-              </label>
-              <label title=${tr("opt.shapeFillHint")}
-                ><input
-                  type="checkbox"
-                  id="shapeFilled${sfx}"
-                  .checked=${this.shapeFilled}
-                  @change=${(): void => this.applyShapeFilledFromDialog(sfx)}
-                />
-                ${tr("opt.shapeFill")}
-              </label>
-              <label title=${tr("opt.shapeAntialiasHint")}
-                ><input
-                  type="checkbox"
-                  id="shapeAntialias${sfx}"
-                  .checked=${this.shapeAntialias}
-                  @change=${(): void => this.applyShapeAntialiasFromDialog(sfx)}
-                />
-                ${tr("opt.shapeAntialias")}
-              </label>
-            `}
+        <label title=${tr("opt.shapeFillHint")}
+          ><input
+            type="checkbox"
+            id="shapeFilled${sfx}"
+            .checked=${this.shapeFilled}
+            @change=${(): void => this.applyShapeFilledFromDialog(sfx)}
+          />
+          ${tr("opt.shapeFill")}
+        </label>
+        ${this.renderBrushPresetRow(sfx)}
+        ${this.renderBrushTipOptions(sfx, false)}
       </div>
     `;
   }

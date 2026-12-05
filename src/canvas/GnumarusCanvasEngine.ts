@@ -36,11 +36,9 @@ import {
 import {
   bayerThreshold,
   paintEllipseFilled,
-  paintEllipseOutline,
   paintGradient,
   paintPolygon,
   paintRectFilled,
-  paintRectOutline,
   type GnumarusShapeStyle,
 } from "../shapes/GnumarusShapes";
 import {
@@ -984,8 +982,8 @@ export const GRID_FRAGMENT_SHADER = [
   "}",
 ].join("\n");
 
-export type GnumarusSizedTool = "brush" | "line" | "curve" | "shading" | "blur" | "clone" | "recolor" | "jumble";
-export type GnumarusToolSizeKind = "brush" | "line" | "curve" | "shading" | "blur" | "clone" | "recolor" | "jumble";
+export type GnumarusSizedTool = "brush" | "line" | "curve" | "shading" | "blur" | "clone" | "recolor" | "jumble" | "rectangle" | "ellipseShape" | "polygon";
+export type GnumarusToolSizeKind = "brush" | "line" | "curve" | "shading" | "blur" | "clone" | "recolor" | "jumble" | "rectangle" | "ellipseShape" | "polygon";
 
 export interface GnumarusEngineOptions {
   onStats: (stats: GnumarusEngineStats) => void;
@@ -11115,14 +11113,14 @@ export class GnumarusCanvasEngine {
    * Snap a texture-space stroke point to visible snapping assistants.
    * Texture -> project (active layer transform) -> guide snap (12px
    * screen threshold) -> texture. Identity when the magnet is off, the
-   * tool is not a paint tool (brush, line, curve, shading, blur, clone, recolor or jumble), or nothing is in range.
+   * tool is not a paint tool (brush, line, curve, shading, blur, clone, recolor, jumble or shapes), or nothing is in range.
    */
   private snapPaintPoint(
     tex: { width: number; height: number },
     x: number,
     y: number,
   ): { x: number; y: number } {
-    if (!this.magnetEnabled || (this.tool !== "brush" && this.tool !== "line" && this.tool !== "curve" && this.tool !== "shading" && this.tool !== "blur" && this.tool !== "clone" && this.tool !== "recolor" && this.tool !== "jumble")) {
+    if (!this.magnetEnabled || (this.tool !== "brush" && this.tool !== "line" && this.tool !== "curve" && this.tool !== "shading" && this.tool !== "blur" && this.tool !== "clone" && this.tool !== "recolor" && this.tool !== "jumble" && this.tool !== "rectangle" && this.tool !== "ellipseShape" && this.tool !== "polygon")) {
       return { x, y };
     }
     const layer = this.activeLayer();
@@ -18737,6 +18735,110 @@ export class GnumarusCanvasEngine {
     return true;
   }
 
+  /**
+   * Flatten an axis-aligned ellipse into a dense closed polyline for
+   * brush-dab painting. Approximates the ellipse with four cubic Beziers
+   * (kappa) flattened by flattenCubicForBrush, so dab spacing matches the
+   * curve tool. The last point repeats the first (closed loop).
+   */
+  private flattenEllipseForBrush(
+    cx: number,
+    cy: number,
+    rx: number,
+    ry: number,
+  ): Array<{ x: number; y: number }> {
+    const kappa = 0.5522847498;
+    const beziers: Array<[{ x: number; y: number }, { x: number; y: number }, { x: number; y: number }, { x: number; y: number }]> = [
+      [
+        { x: cx + rx, y: cy },
+        { x: cx + rx, y: cy + ry * kappa },
+        { x: cx + rx * kappa, y: cy + ry },
+        { x: cx, y: cy + ry },
+      ],
+      [
+        { x: cx, y: cy + ry },
+        { x: cx - rx * kappa, y: cy + ry },
+        { x: cx - rx, y: cy + ry * kappa },
+        { x: cx - rx, y: cy },
+      ],
+      [
+        { x: cx - rx, y: cy },
+        { x: cx - rx, y: cy - ry * kappa },
+        { x: cx - rx * kappa, y: cy - ry },
+        { x: cx, y: cy - ry },
+      ],
+      [
+        { x: cx, y: cy - ry },
+        { x: cx + rx * kappa, y: cy - ry },
+        { x: cx + rx, y: cy - ry * kappa },
+        { x: cx + rx, y: cy },
+      ],
+    ];
+    const points: Array<{ x: number; y: number }> = [];
+    for (const [p0, c1, c2, p3] of beziers) {
+      const chord = this.flattenCubicForBrush(p0, c1, c2, p3);
+      for (let index = 0; index < chord.length; index += 1) {
+        const point = chord[index];
+        if (point === undefined) {
+          continue;
+        }
+        if (index === 0 && points.length > 0) {
+          continue;
+        }
+        points.push({ x: point.x, y: point.y });
+      }
+    }
+    return points;
+  }
+
+  /**
+   * Commit one outline path with the active brush preset (like line/curve
+   * commits): single undo entry, full pressure, symmetry mirrors included.
+   * Callers pass the closed loop in layer pixels; filled shapes keep the
+   * solid-fill commit path instead.
+   */
+  private commitBrushOutlinePath(points: Array<{ x: number; y: number }>): boolean {
+    if (this.denyEditsLocked()) {
+      return false;
+    }
+    const layer = this.activeLayer();
+    if (layer === null) {
+      return false;
+    }
+    if (this.denyEditIfLayerNotEditable(layer.id)) {
+      return false;
+    }
+    const ensured = this.ensureCellContent(layer.id, this.currentFrame);
+    if (ensured === null) {
+      return false;
+    }
+    const tex = ensured.texture;
+    // Quantize like the curve commit (floored when not anti-aliased) so the
+    // integer-only stroke walkers receive valid endpoints.
+    const quantize = (value: number): number => (this.brushAntialias ? value : Math.floor(value));
+    const path = points.map((point) => ({ x: quantize(point.x), y: quantize(point.y) }));
+    this.beginCommittedBrushStroke(tex, 1);
+    this.paintBrushStrokePath(tex, layer.lockedChannels, path);
+    const painted = this.finishCommittedBrushStroke(tex);
+    if (!painted) {
+      this.syncAllLayerRenders();
+      this.refreshLayerStacking();
+      this.render();
+      this.updatePreviews();
+      this.emitStats();
+      return false;
+    }
+    this.syncAllLayerRenders();
+    this.markTextureViewsDirty(tex.id);
+    this.refreshLayerStacking();
+    this.render();
+    this.onPixelsChanged();
+    this.onLayersChanged?.();
+    this.emitStats();
+    this.updatePreviews();
+    return true;
+  }
+
   /** Commit a rectangle (outline or filled) from a drag box. */
   commitShapeRect(x0: number, y0: number, x1: number, y1: number): boolean {
     if (this.denyEditsLocked()) {
@@ -18754,10 +18856,14 @@ export class GnumarusCanvasEngine {
         paintRectFilled(tex, style, x0, y0, x1, y1);
       });
     }
-    return this.commitShapePaint((tex) => {
-      style.gate = this.selectionPaintGate(tex);
-      paintRectOutline(tex, style, x0, y0, x1, y1);
-    });
+    // Outline paints with the active brush preset, like line/curve.
+    return this.commitBrushOutlinePath([
+      { x: x0, y: y0 },
+      { x: x1, y: y0 },
+      { x: x1, y: y1 },
+      { x: x0, y: y1 },
+      { x: x0, y: y0 },
+    ]);
   }
 
   /** Commit an ellipse (outline or filled) from a drag box. */
@@ -18777,10 +18883,12 @@ export class GnumarusCanvasEngine {
         paintEllipseFilled(tex, style, x0, y0, x1, y1);
       });
     }
-    return this.commitShapePaint((tex) => {
-      style.gate = this.selectionPaintGate(tex);
-      paintEllipseOutline(tex, style, x0, y0, x1, y1);
-    });
+    // Outline paints with the active brush preset, like line/curve.
+    const cx = (x0 + x1) / 2;
+    const cy = (y0 + y1) / 2;
+    return this.commitBrushOutlinePath(
+      this.flattenEllipseForBrush(cx, cy, Math.abs(x1 - x0) / 2, Math.abs(y1 - y0) / 2),
+    );
   }
 
   /** Commit a polygon (closed outline, plus even-odd fill when enabled). */
@@ -18794,10 +18902,18 @@ export class GnumarusCanvasEngine {
     }
     const locked = layer.lockedChannels;
     const style = this.shapeStyleFor(this.shapeWidth, "square", this.shapeAntialias, locked, this.shapeFilled);
-    return this.commitShapePaint((tex) => {
-      style.gate = this.selectionPaintGate(tex);
-      paintPolygon(tex, style, points);
-    });
+    if (this.shapeFilled) {
+      return this.commitShapePaint((tex) => {
+        style.gate = this.selectionPaintGate(tex);
+        paintPolygon(tex, style, points);
+      });
+    }
+    // Outline paints with the active brush preset, like line/curve.
+    const first = points[0];
+    if (first === undefined) {
+      return false;
+    }
+    return this.commitBrushOutlinePath([...points, { x: first.x, y: first.y }]);
   }
 
   /** Commit a paint-to-transparent gradient over a drag axis. */
@@ -22674,23 +22790,64 @@ export class GnumarusCanvasEngine {
           `${drag.tool}|${quantize(drag.x0)}|${quantize(drag.y0)}|${quantize(drag.x1)}|${quantize(drag.y1)}` +
           `|${this.shapeStyleKey(style)}`;
         if (drag.tool === "rectangle") {
-          paint = (tex) => {
-            style.gate = this.selectionPaintGate(tex);
-            if (this.shapeFilled) {
+          if (this.shapeFilled) {
+            paint = (tex) => {
+              style.gate = this.selectionPaintGate(tex);
               paintRectFilled(tex, style, drag.x0, drag.y0, drag.x1, drag.y1);
-            } else {
-              paintRectOutline(tex, style, drag.x0, drag.y0, drag.x1, drag.y1);
-            }
-          };
+            };
+          } else {
+            // Outline previews with the brush engine, exactly like the commit.
+            const brushKey = this.brushStrokePreviewKey();
+            // Quantize like the commit path (floored when not anti-aliased).
+            const brushQuantize = (value: number): number => (this.brushAntialias ? value : Math.floor(value));
+            key =
+              `rect-brush|${quantize(drag.x0)}|${quantize(drag.y0)}|${quantize(drag.x1)}|${quantize(drag.y1)}` +
+              `|${brushKey}`;
+            const loop = [
+              { x: drag.x0, y: drag.y0 },
+              { x: drag.x1, y: drag.y0 },
+              { x: drag.x1, y: drag.y1 },
+              { x: drag.x0, y: drag.y1 },
+              { x: drag.x0, y: drag.y0 },
+            ];
+            paint = (tex, zeros) => {
+              this.paintPreviewBrushStroke(
+                tex,
+                zeros,
+                layer.lockedChannels,
+                loop.map((point) => ({ x: brushQuantize(point.x), y: brushQuantize(point.y) })),
+              );
+            };
+          }
         } else if (drag.tool === "ellipseShape") {
-          paint = (tex) => {
-            style.gate = this.selectionPaintGate(tex);
-            if (this.shapeFilled) {
+          if (this.shapeFilled) {
+            paint = (tex) => {
+              style.gate = this.selectionPaintGate(tex);
               paintEllipseFilled(tex, style, drag.x0, drag.y0, drag.x1, drag.y1);
-            } else {
-              paintEllipseOutline(tex, style, drag.x0, drag.y0, drag.x1, drag.y1);
-            }
-          };
+            };
+          } else {
+            // Outline previews with the brush engine, exactly like the commit.
+            const brushKey = this.brushStrokePreviewKey();
+            // Quantize like the commit path (floored when not anti-aliased).
+            const brushQuantize = (value: number): number => (this.brushAntialias ? value : Math.floor(value));
+            key =
+              `ellipse-brush|${quantize(drag.x0)}|${quantize(drag.y0)}|${quantize(drag.x1)}|${quantize(drag.y1)}` +
+              `|${brushKey}`;
+            const loop = this.flattenEllipseForBrush(
+              (drag.x0 + drag.x1) / 2,
+              (drag.y0 + drag.y1) / 2,
+              Math.abs(drag.x1 - drag.x0) / 2,
+              Math.abs(drag.y1 - drag.y0) / 2,
+            );
+            paint = (tex, zeros) => {
+              this.paintPreviewBrushStroke(
+                tex,
+                zeros,
+                layer.lockedChannels,
+                loop.map((point) => ({ x: brushQuantize(point.x), y: brushQuantize(point.y) })),
+              );
+            };
+          }
         } else {
           paint = (tex) => {
             style.gate = this.selectionPaintGate(tex);
@@ -22700,14 +22857,32 @@ export class GnumarusCanvasEngine {
       } else if (this.tool === "polygon" && this.shapePolygon !== null && this.shapePolygon.length > 0) {
         const cursor = this.clientToLayerImageFloat(mouse.x, mouse.y);
         if (cursor !== null) {
-          const points = [...this.shapePolygon, { x: cursor.x, y: cursor.y }];
-          const style = this.shapeStyleFor(this.shapeWidth, "square", this.shapeAntialias, layer.lockedChannels, this.shapeFilled);
-          key = `polygon|${points.map((point) => `${quantize(point.x)},${quantize(point.y)}`).join(";")}|${this.shapeStyleKey(style)}`;
-          const frozen = points.map((point) => ({ x: point.x, y: point.y }));
-          paint = (tex) => {
-            style.gate = this.selectionPaintGate(tex);
-            paintPolygon(tex, style, frozen);
-          };
+          if (this.shapeFilled) {
+            const points = [...this.shapePolygon, { x: cursor.x, y: cursor.y }];
+            const style = this.shapeStyleFor(this.shapeWidth, "square", this.shapeAntialias, layer.lockedChannels, this.shapeFilled);
+            key = `polygon|${points.map((point) => `${quantize(point.x)},${quantize(point.y)}`).join(";")}|${this.shapeStyleKey(style)}`;
+            const frozen = points.map((point) => ({ x: point.x, y: point.y }));
+            paint = (tex) => {
+              style.gate = this.selectionPaintGate(tex);
+              paintPolygon(tex, style, frozen);
+            };
+          } else {
+            // Outline previews with the brush engine, exactly like the commit.
+            const brushKey = this.brushStrokePreviewKey();
+            // Quantize like the commit path (floored when not anti-aliased).
+            const brushQuantize = (value: number): number => (this.brushAntialias ? value : Math.floor(value));
+            const first = this.shapePolygon[0];
+            const loop = [...this.shapePolygon, { x: cursor.x, y: cursor.y }, ...(first === undefined ? [] : [{ x: first.x, y: first.y }])];
+            key = `polygon-brush|${loop.map((point) => `${quantize(point.x)},${quantize(point.y)}`).join(";")}|${brushKey}`;
+            paint = (tex, zeros) => {
+              this.paintPreviewBrushStroke(
+                tex,
+                zeros,
+                layer.lockedChannels,
+                loop.map((point) => ({ x: brushQuantize(point.x), y: brushQuantize(point.y) })),
+              );
+            };
+          }
         }
       } else if (this.tool === "curve") {
         const brushKey = this.brushStrokePreviewKey();
@@ -22865,7 +23040,7 @@ export class GnumarusCanvasEngine {
     }
     const mouse = this.lastMouseClient;
     const showTip =
-      (this.tool === "brush" || this.tool === "line" || this.tool === "curve" || this.tool === "shading" || this.tool === "blur" || this.tool === "clone" || this.tool === "recolor" || this.tool === "jumble") && mouse !== null;
+      (this.tool === "brush" || this.tool === "line" || this.tool === "curve" || this.tool === "shading" || this.tool === "blur" || this.tool === "clone" || this.tool === "recolor" || this.tool === "jumble" || this.tool === "rectangle" || this.tool === "ellipseShape" || this.tool === "polygon") && mouse !== null;
     if (!showTip || mouse === null) {
       this.previewTip.style.display = "none";
       this.eraserBadge.style.display = "none";
@@ -22876,7 +23051,7 @@ export class GnumarusCanvasEngine {
       // A captured brush stamps its whole bbox: outline it instead of the
       // geometric tip (pattern modes keep the geometric preview below).
       const stampBox =
-        (this.tool === "brush" || this.tool === "line" || this.tool === "curve" || this.tool === "shading" || this.tool === "blur" || this.tool === "clone" || this.tool === "recolor" || this.tool === "jumble") &&
+        (this.tool === "brush" || this.tool === "line" || this.tool === "curve" || this.tool === "shading" || this.tool === "blur" || this.tool === "clone" || this.tool === "recolor" || this.tool === "jumble" || this.tool === "rectangle" || this.tool === "ellipseShape" || this.tool === "polygon") &&
         this.brushSource === "selection" &&
         this.selectionBrushMode === "stamp"
           ? this.getSelectionBrushSize()
@@ -22900,7 +23075,7 @@ export class GnumarusCanvasEngine {
         this.previewTip.style.borderRadius = tipShape === "circle" ? "50%" : "0";
         // The line tip previews as a rotated bar (positive angles clockwise,
         // matching the stamp); a rotated square shows its own rotation.
-        const paintTool = this.tool === "brush" || this.tool === "line" || this.tool === "curve" || this.tool === "shading" || this.tool === "blur" || this.tool === "clone" || this.tool === "recolor" || this.tool === "jumble";
+        const paintTool = this.tool === "brush" || this.tool === "line" || this.tool === "curve" || this.tool === "shading" || this.tool === "blur" || this.tool === "clone" || this.tool === "recolor" || this.tool === "jumble" || this.tool === "rectangle" || this.tool === "ellipseShape" || this.tool === "polygon";
         if (paintTool && tipShape === "line") {
           this.previewTip.style.height = "2px";
           this.previewTip.style.top = `${mouse.y - rect.top - 1}px`;
@@ -25122,7 +25297,7 @@ export class GnumarusCanvasEngine {
       }
       if (
         event.button === 0 &&
-        (this.tool === "brush" || this.tool === "line" || this.tool === "curve" || this.tool === "shading" || this.tool === "blur" || this.tool === "clone" || this.tool === "recolor" || this.tool === "jumble") &&
+        (this.tool === "brush" || this.tool === "line" || this.tool === "curve" || this.tool === "shading" || this.tool === "blur" || this.tool === "clone" || this.tool === "recolor" || this.tool === "jumble" || this.tool === "rectangle" || this.tool === "ellipseShape" || this.tool === "polygon") &&
         this.gestureModifiersSatisfied("view-live-resize", event)
       ) {
         // Shift+Left-drag resizes the active paint tool's brush size from
@@ -25130,7 +25305,7 @@ export class GnumarusCanvasEngine {
         // tried here but the canvas lives in shadow DOM: the lock lands on
         // the host element, starving canvas listeners and breaking pointer
         // capture. Absolute positioning stays.)
-        // Line, curve, shading, blur, clone, recolor and jumble paint with the brush engine, so they resize the
+        // Line, curve, shading, blur, clone, recolor, jumble and shapes paint with the brush engine, so they resize the
         // brush size just like the brush tool.
         const startSize = this.brushSize;
         this.sizeDrag = { tool: this.tool, startClientX: event.clientX, startSize };

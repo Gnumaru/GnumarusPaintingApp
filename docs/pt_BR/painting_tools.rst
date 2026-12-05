@@ -64,8 +64,11 @@ a pressão final vem do clique que confirma. Cada clique da linha
 pinta o segmento anterior e já arma o próximo; ``Enter`` ou ``Esc``
 encerra o encadeamento (segmentos pintados já confirmaram seus
 próprios desfazer, então encerrar nunca descarta tinta). As barras
-delas mostram as mesmas opções de pincel (menos o estabilizador); as
-formas de **retângulo/elipse/polígono/gradiente** e o **balde**
+delas mostram as mesmas opções de pincel (menos o estabilizador).
+Os contornos de **retângulo/elipse/polígono** também pintam com o
+preset ativo do pincel (mesmas linhas menos o estabilizador, mais um
+interruptor de preenchimento; formas preenchidas mantêm o
+preenchimento sólido). As formas de **gradiente** e o **balde**
 (mesclagem e fechar vãos, que emenda vãos na borda em vez de vazar por
 eles) completam a gaveta.
 

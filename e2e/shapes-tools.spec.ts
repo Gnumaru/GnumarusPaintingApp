@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { canvasBox, canvasCenter, dragCanvas, loadBlankProject, mouseDot, paintCenter, paintedPixelCount, penDot, readPixel, selectTool, setBrushColor, stubPenPointerCapture, textureDims } from "./e2e-helpers";
+import { canvasBox, canvasCenter, dragCanvas, layerScreenTarget, loadBlankProject, mouseDot, paintCenter, paintedPixelCount, penDot, readPixel, selectTool, setBrushColor, stubPenPointerCapture, textureDims } from "./e2e-helpers";
 
 test("brush size range paints max without pressure response @recent", async ({ page }) => {
   await page.goto("/");
@@ -58,6 +58,8 @@ test("rectangle tool paints an outline and undoes @recent", async ({ page }) => 
   await page.waitForSelector("gnumarus-shell canvas");
   await page.keyboard.press("d");
   await expect(page.locator("gnumarus-shell")).toContainText("rectangle");
+  await page.locator('gnumarus-shell [data-testid="tool-options"] #brushPreset').selectOption("Pixel Hard");
+  await page.locator('gnumarus-shell [data-testid="tool-options"] #brushSize').fill("2");
   const box = await canvasBox(page);
   const cx = box.width / 2;
   const cy = box.height / 2;
@@ -90,6 +92,8 @@ test("ellipse tool paints an outline and undoes @recent", async ({ page }) => {
   await page.waitForSelector("gnumarus-shell canvas");
   await page.keyboard.press("h");
   await expect(page.locator("gnumarus-shell")).toContainText("ellipse");
+  await page.locator('gnumarus-shell [data-testid="tool-options"] #brushPreset').selectOption("Pixel Hard");
+  await page.locator('gnumarus-shell [data-testid="tool-options"] #brushSize').fill("2");
   const box = await canvasBox(page);
   const cx = box.width / 2;
   const cy = box.height / 2;
@@ -104,6 +108,8 @@ test("polygon tool commits on Enter and cancels on Escape @recent", async ({ pag
   await page.waitForSelector("gnumarus-shell canvas");
   await page.keyboard.press("j");
   await expect(page.locator("gnumarus-shell")).toContainText("polygon");
+  await page.locator('gnumarus-shell [data-testid="tool-options"] #brushPreset').selectOption("Pixel Hard");
+  await page.locator('gnumarus-shell [data-testid="tool-options"] #brushSize').fill("2");
   const box = await canvasBox(page);
   const cx = box.x + box.width / 2;
   const cy = box.y + box.height / 2;
@@ -357,4 +363,110 @@ test("crop tool refuses an empty cell @recent", async ({ page }) => {
   await dragCanvas(page, box.width / 4, box.height / 4, (box.width * 3) / 4, (box.height * 3) / 4);
   await expect(page.locator("gnumarus-shell")).toContainText("no texture");
   expect(await textureDims(page)).toEqual({ width: -1, height: -1 });
+});
+
+test("rectangle outline follows the brush size @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  await page.keyboard.press("d");
+  const box = page.locator('gnumarus-shell [data-testid="tool-options"]');
+  await box.locator("#brushPreset").selectOption("Pixel Hard");
+  // Wide brush: 3px inside the top edge is fully painted.
+  await box.locator("#brushSize").fill("8");
+  const a = await layerScreenTarget(page, 20, 20);
+  const b = await layerScreenTarget(page, 44, 32);
+  await page.mouse.move(a.x, a.y);
+  await page.mouse.down();
+  await page.mouse.move(b.x, b.y, { steps: 8 });
+  await page.mouse.up();
+  expect(await readPixel(page, 32, 20)).toEqual({ r: 0, g: 0, b: 0, a: 255 });
+  expect(await readPixel(page, 32, 23)).toEqual({ r: 0, g: 0, b: 0, a: 255 });
+  await page.keyboard.press("Control+z");
+  expect(await paintedPixelCount(page)).toBe(0);
+  // Narrow brush: the same near-edge pixel stays empty, the edge paints.
+  await box.locator("#brushSize").fill("1");
+  await page.mouse.move(a.x, a.y);
+  await page.mouse.down();
+  await page.mouse.move(b.x, b.y, { steps: 8 });
+  await page.mouse.up();
+  expect(await readPixel(page, 32, 20)).toEqual({ r: 0, g: 0, b: 0, a: 255 });
+  expect(await readPixel(page, 32, 23)).toEqual({ r: 0, g: 0, b: 0, a: 0 });
+  await page.keyboard.press("Control+z");
+  expect(await paintedPixelCount(page)).toBe(0);
+});
+
+test("rectangle outline feathers with a soft tip @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  await page.keyboard.press("d");
+  const box = page.locator('gnumarus-shell [data-testid="tool-options"]');
+  await box.locator("#brushPreset").selectOption("Soft Round");
+  await box.locator("#brushSize").fill("16");
+  const a = await layerScreenTarget(page, 20, 20);
+  const b = await layerScreenTarget(page, 44, 32);
+  await page.mouse.move(a.x, a.y);
+  await page.mouse.down();
+  await page.mouse.move(b.x, b.y, { steps: 8 });
+  await page.mouse.up();
+  // Soft falloff leaves partially covered pixels in the band fringe.
+  let feathered = 0;
+  for (let y = 12; y <= 18; y += 1) {
+    for (let x = 22; x <= 42; x += 1) {
+      const pixel = await readPixel(page, x, y);
+      if (pixel !== null && pixel.a > 0 && pixel.a < 255) {
+        feathered += 1;
+      }
+    }
+  }
+  expect(feathered).toBeGreaterThan(0);
+  await page.keyboard.press("Control+z");
+  // Pixel Hard stays binary in the same box.
+  await box.locator("#brushPreset").selectOption("Pixel Hard");
+  await box.locator("#brushSize").fill("8");
+  await page.mouse.move(a.x, a.y);
+  await page.mouse.down();
+  await page.mouse.move(b.x, b.y, { steps: 8 });
+  await page.mouse.up();
+  for (let y = 12; y <= 18; y += 1) {
+    for (let x = 22; x <= 42; x += 1) {
+      const pixel = await readPixel(page, x, y);
+      if (pixel !== null) {
+        expect(pixel.a === 0 || pixel.a === 255).toBe(true);
+      }
+    }
+  }
+  await page.keyboard.press("Control+z");
+  expect(await paintedPixelCount(page)).toBe(0);
+});
+
+test("shape options mirror the brush without width @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  await page.keyboard.press("d");
+  const box = page.locator('gnumarus-shell [data-testid="tool-options"]');
+  // Fill toggle first, then the brush rows; no width/AA inputs, no stabilizer.
+  await expect(box.locator("#shapeFilled")).toBeVisible();
+  await expect(box.locator("#brushPreset")).toBeVisible();
+  await expect(box.locator("#brushSize")).toBeVisible();
+  await expect(box.locator("#brushTipKind")).toBeVisible();
+  await expect(box.locator("#shapeWidth")).toHaveCount(0);
+  await expect(box.locator("#shapeAntialias")).toHaveCount(0);
+  await expect(box.locator("#stabilizerMode")).toHaveCount(0);
+  // Blend still applies to shapes, so it stays.
+  await expect(box.locator("#blendMode")).toBeVisible();
+  const order = await box.evaluate((el) => {
+    const ids: string[] = [];
+    el.querySelectorAll("select, input").forEach((node) => {
+      const id = (node as HTMLElement).id;
+      if (id === "shapeFilled" || id === "brushPreset" || id === "brushSize") {
+        ids.push(id);
+      }
+    });
+    return ids;
+  });
+  expect(order.indexOf("shapeFilled")).toBeLessThan(order.indexOf("brushPreset"));
+  expect(order.indexOf("shapeFilled")).toBeLessThan(order.indexOf("brushSize"));
 });
