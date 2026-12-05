@@ -8255,7 +8255,7 @@ export class GnumarusShell extends LitElement {
    * constrained paths are not stabilized. Shading passes showBlend=false:
    * the blend mode is ignored (shade always composites copy-like).
    */
-  private renderBrushTipOptions(sfx: "" | "Panel" | "Window", stabilizer = true, showBlend = true) {
+  private renderBrushTipOptions(sfx: "" | "Panel" | "Window", stabilizer = true, showBlend = true, showAccumulate = true) {
     return html`
               <label title=${tr("opt.brushSizeHint")}
                 >${tr("opt.brushSize")}
@@ -8603,7 +8603,7 @@ export class GnumarusShell extends LitElement {
                 />
                 ${tr("opt.pixelPerfect")}
               </label>
-              ${stabilizer ? this.renderStabilizerOption(sfx) : ""} ${showBlend ? this.renderBlendModeOption(sfx) : ""} ${this.renderAccumulateOption(sfx)}
+              ${stabilizer ? this.renderStabilizerOption(sfx) : ""} ${showBlend ? this.renderBlendModeOption(sfx) : ""} ${showAccumulate ? this.renderAccumulateOption(sfx) : ""}
     `;
   }
 
@@ -8901,8 +8901,16 @@ export class GnumarusShell extends LitElement {
         </div>
       `;
     }
+    if (this.tool === "clone") {
+      return html`
+        <div class="tool-options" data-testid=${sfx === "" ? "tool-options" : "tool-options-window"} aria-label=${tr("options.suffix", { tool: this.toolDisplayName(this.tool) })} ?hidden=${this.uiHidden}>
+          <span class="tool-options-empty">${tr("opt.cloneHint")}</span>
+          ${this.renderBrushPresetRow(sfx)}
+          ${this.renderBrushTipOptions(sfx, true, false, false)}
+        </div>
+      `;
+    }
     if (
-      this.tool === "clone" ||
       this.tool === "recolor" ||
       this.tool === "jumble"
     ) {
@@ -19336,7 +19344,7 @@ export class GnumarusShell extends LitElement {
     `;
   }
 
-  /** Retouch tool options: shared dab size plus per-tool mode controls (shading/blur have their own brush UI). */
+  /** Retouch tool options: shared dab size plus per-tool mode controls (shading/blur/clone have their own brush UI). */
   private renderRetouchOptions(sfx: "" | "Window" = "") {
     return html`
       <div class="tool-options" data-testid=${sfx === "" ? "tool-options" : "tool-options-window"} aria-label=${tr("options.suffix", { tool: this.toolDisplayName(this.tool) })} ?hidden=${this.uiHidden}>
@@ -19368,7 +19376,6 @@ export class GnumarusShell extends LitElement {
               </label>
             `
           : html``}
-        ${this.tool === "clone" ? html`<span class="tool-options-empty">${tr("opt.cloneHint")}</span>` : html``}
         ${this.tool === "jumble" ? html`<span class="tool-options-empty">${tr("opt.jumbleHint")}</span>` : html``}
       </div>
     `;

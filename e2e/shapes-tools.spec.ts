@@ -184,6 +184,8 @@ test("clone tool stamps from the alt-clicked source @recent", async ({ page }) =
   await page.waitForSelector("gnumarus-shell canvas");
   await loadBlankProject(page, 64);
   await setBrushColor(page, "#ff0000");
+  await page.locator('gnumarus-shell [aria-label="Brush options"] select#brushPreset').selectOption("Pixel Hard");
+  await page.locator('gnumarus-shell [aria-label="Brush options"] input#brushSize').fill("8");
   const box = await canvasBox(page);
   const cx = box.width / 2;
   const cy = box.height / 2;
@@ -212,6 +214,8 @@ test("clone tool stamps from the alt-clicked source @recent", async ({ page }) =
   });
   await page.keyboard.press("a");
   await expect(page.locator("gnumarus-shell")).toContainText("clone");
+  await page.locator('gnumarus-shell [data-testid="tool-options"] #brushPreset').selectOption("Pixel Hard");
+  await page.locator('gnumarus-shell [data-testid="tool-options"] #brushSize').fill("8");
   await page.keyboard.down("Alt");
   await page.mouse.click(box.x + cx - 10, box.y + cy);
   await page.keyboard.up("Alt");
