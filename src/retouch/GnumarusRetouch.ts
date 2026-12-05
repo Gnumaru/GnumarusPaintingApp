@@ -27,6 +27,9 @@ function clampByte(value: number): number {
 /**
  * Lighten toward white, darken toward black, or rotate the hue toward the
  * paint color. `amount` is 0..1 (0 leaves the pixel alone). Alpha is kept.
+ * Hue mode interpolates hue *and* saturation by strength (keeping base
+ * lightness), so soft brush edges feather smoothly instead of jumping to
+ * full saturation.
  */
 export function shadePixelColor(
   pixel: GnumarusRgba,
@@ -59,7 +62,11 @@ export function shadePixelColor(
   } else if (delta < -180) {
     delta += 360;
   }
-  const moved = hslToRgb01(from.h + delta * strength, target.s, from.l);
+  const moved = hslToRgb01(
+    from.h + delta * strength,
+    from.s + (target.s - from.s) * strength,
+    from.l,
+  );
   return {
     r: clampByte(moved.r * 255),
     g: clampByte(moved.g * 255),

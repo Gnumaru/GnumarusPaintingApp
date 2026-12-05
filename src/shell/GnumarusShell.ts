@@ -8861,8 +8861,6 @@ export class GnumarusShell extends LitElement {
     if (this.tool === "shading") {
       return html`
         <div class="tool-options" data-testid=${sfx === "" ? "tool-options" : "tool-options-window"} aria-label=${tr("options.suffix", { tool: this.toolDisplayName(this.tool) })} ?hidden=${this.uiHidden}>
-          ${this.renderBrushPresetRow(sfx)}
-          ${this.renderBrushTipOptions(sfx, true, false)}
           <label title=${tr("opt.shadeModeHint")}
             >${tr("opt.shadeMode")}
             <select id="shadeMode${sfx}" .value=${this.shadeMode} @change=${(): void => this.applyShadeModeFromDialog(sfx)}>
@@ -8883,6 +8881,8 @@ export class GnumarusShell extends LitElement {
               @input=${(): void => this.applyShadeAmountFromDialog(sfx)}
             />
           </label>
+          ${this.renderBrushPresetRow(sfx)}
+          ${this.renderBrushTipOptions(sfx, true, false)}
         </div>
       `;
     }

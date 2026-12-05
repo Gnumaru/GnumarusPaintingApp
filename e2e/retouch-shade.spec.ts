@@ -79,6 +79,7 @@ test("shading shares brush size and soft tip, ignoring blend @recent", async ({ 
   const box = page.locator('gnumarus-shell [data-testid="tool-options"]');
   // Brush rows are present, blend is hidden (ignored for shading).
   // Default preset is Soft Round, so spacing controls are visible.
+  // Shade-exclusive options come before the brush rows.
   await expect(box.locator("#brushPreset")).toBeVisible();
   await expect(box.locator("#brushSize")).toBeVisible();
   await expect(box.locator("#brushTipKind")).toBeVisible();
@@ -87,6 +88,18 @@ test("shading shares brush size and soft tip, ignoring blend @recent", async ({ 
   await expect(box.locator("#blendMode")).toHaveCount(0);
   await expect(box.locator("#shadeMode")).toBeVisible();
   await expect(box.locator("#shadeAmount")).toBeVisible();
+  const order = await box.evaluate((el) => {
+    const ids: string[] = [];
+    el.querySelectorAll("select, input").forEach((node) => {
+      const id = (node as HTMLElement).id;
+      if (id === "shadeMode" || id === "shadeAmount" || id === "brushPreset" || id === "brushSize") {
+        ids.push(id);
+      }
+    });
+    return ids;
+  });
+  expect(order.indexOf("shadeMode")).toBeLessThan(order.indexOf("brushPreset"));
+  expect(order.indexOf("shadeAmount")).toBeLessThan(order.indexOf("brushSize"));
   // Brush size drives the shading footprint: size 1 paints 1px, size 8 paints wide.
   await box.locator("#brushPreset").selectOption("Pixel Hard");
   await box.locator("#brushSize").fill("1");
@@ -111,6 +124,36 @@ test("shading shares brush size and soft tip, ignoring blend @recent", async ({ 
   await page.mouse.down();
   await page.mouse.up();
   expect(await readPixel(page, 32, 32)).toEqual({ r: 255, g: 255, b: 255, a: 255 });
+  await page.keyboard.press("Control+z");
+  expect(await readPixel(page, 32, 32)).toEqual({ r: 128, g: 128, b: 128, a: 255 });
+});
+
+test("shading hue feathers with soft tip and flow @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  await paintLayerRect(page, "#808080", 0, 0, 63, 63);
+  await selectTool(page, "Shading");
+  const box = page.locator('gnumarus-shell [data-testid="tool-options"]');
+  await box.locator("#brushPreset").selectOption("Airbrush");
+  await box.locator("#shadeMode").selectOption("hue");
+  await box.locator("#shadeAmount").fill("100");
+  const { setBrushColor } = await import("./e2e-helpers");
+  await setBrushColor(page, "#ff0000");
+  const center = await layerScreenTarget(page, 32, 32);
+  await page.mouse.move(center.x, center.y);
+  await page.mouse.down();
+  await page.mouse.up();
+  const middle = await readPixel(page, 32, 32);
+  const edge = await readPixel(page, 24, 32);
+  expect(middle).not.toBeNull();
+  expect(edge).not.toBeNull();
+  // Both pick up red, but the soft low-flow edge stays paler than the middle:
+  // saturation feathers instead of stamping a flat hard disc.
+  const satOf = (c: { r: number; g: number; b: number }): number => Math.max(c.r, c.g, c.b) - Math.min(c.r, c.g, c.b);
+  expect(satOf(middle!)).toBeGreaterThan(0);
+  expect(satOf(edge!)).toBeGreaterThan(0);
+  expect(satOf(edge!)).toBeLessThan(satOf(middle!));
   await page.keyboard.press("Control+z");
   expect(await readPixel(page, 32, 32)).toEqual({ r: 128, g: 128, b: 128, a: 255 });
 });

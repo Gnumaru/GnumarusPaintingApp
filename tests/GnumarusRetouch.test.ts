@@ -37,6 +37,17 @@ describe("GnumarusRetouch", () => {
     expect(shadePixelColor(blue, red, "hue", 0)).toEqual(blue);
   });
 
+  it("feathers hue saturation by strength", () => {
+    const gray = { r: 128, g: 128, b: 128, a: 255 };
+    const red = { r: 255, g: 0, b: 0, a: 255 };
+    const partial = shadePixelColor(gray, red, "hue", 0.25);
+    // Saturation interpolates: partial is pale, full is vivid.
+    const full = shadePixelColor(gray, red, "hue", 1);
+    const satOf = (c: { r: number; g: number; b: number }): number => Math.max(c.r, c.g, c.b) - Math.min(c.r, c.g, c.b);
+    expect(satOf(partial)).toBeGreaterThan(0);
+    expect(satOf(partial)).toBeLessThan(satOf(full));
+  });
+
   it("averages neighborhoods and sharpens away from the average", () => {
     const buffer = new Uint8ClampedArray([
       0, 0, 0, 255, 100, 100, 100, 255, 0, 0, 0, 255,
