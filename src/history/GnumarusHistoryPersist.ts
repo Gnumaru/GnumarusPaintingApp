@@ -12,6 +12,7 @@ import type {
   GnumarusAddedContentSnapshot,
   GnumarusAddedFrameSnapshot,
   GnumarusAddedLayerSnapshot,
+  GnumarusAddedTextSnapshot,
   GnumarusAssistantRecord,
   GnumarusCellTransformRecord,
   GnumarusFitRecord,
@@ -132,6 +133,7 @@ export type GnumarusHistoryEntryMeta =
   | { type: "addLayer"; addLayer: GnumarusAddedLayerSnapshot }
   | { type: "addFrame"; addFrame: GnumarusAddedFrameSnapshot }
   | { type: "addContent"; addContent: GnumarusAddedContentSnapshot }
+ | { type: "addText"; addText: GnumarusAddedTextSnapshot }
   | { type: "cell-transform"; transform: GnumarusCellTransformRecord }
   | { type: "floating-transform"; transform: GnumarusFloatingTransformRecord };
 
@@ -451,6 +453,8 @@ export async function serializeHistoryEntry(
       return { type: "addFrame", addFrame: entry.addFrame };
     case "addContent":
       return { type: "addContent", addContent: entry.addContent };
+    case "addText":
+      return { type: "addText", addText: entry.addText };
     case "cell-transform":
       return {
         type: "cell-transform",
@@ -658,6 +662,35 @@ function isFloatingTransformMeta(value: unknown): value is GnumarusFloatingTrans
   return isFloatingPlacement(value["before"]) && isFloatingPlacement(value["after"]);
 }
 
+function isAddedTextMeta(value: unknown): value is GnumarusAddedTextSnapshot {
+  if (!isRecord(value)) {
+    return false;
+  }
+  if (typeof value["textId"] !== "string" || (value["textId"] as string).length === 0) {
+    return false;
+  }
+  if (typeof value["textName"] !== "string") {
+    return false;
+  }
+  const document = value["document"];
+  if (!isRecord(document) || typeof document["html"] !== "string") {
+    return false;
+  }
+  if (value["contentId"] !== null && (typeof value["contentId"] !== "string" || (value["contentId"] as string).length === 0)) {
+    return false;
+  }
+  if (value["contentName"] !== null && typeof value["contentName"] !== "string") {
+    return false;
+  }
+  if (typeof value["createdContent"] !== "boolean") {
+    return false;
+  }
+  if (typeof value["layerId"] !== "string" || (value["layerId"] as string).length === 0) {
+    return false;
+  }
+  return Number.isInteger(value["frame"]) && (value["frame"] as number) >= 0;
+}
+
 const KNOWN_ENTRY_TYPES = new Set([
   "stroke",
   "merge",
@@ -673,6 +706,7 @@ const KNOWN_ENTRY_TYPES = new Set([
   "addLayer",
   "addFrame",
   "addContent",
+  "addText",
   "cell-transform",
   "floating-transform",
 ]);
@@ -753,6 +787,8 @@ function isEntryMeta(value: unknown): value is GnumarusHistoryEntryMeta {
       return isCellTransformMeta(value["transform"]);
     case "floating-transform":
       return isFloatingTransformMeta(value["transform"]);
+    case "addText":
+      return isAddedTextMeta(value["addText"]);
     case "text":
     case "tilemap":
     case "model3d-view":
@@ -1067,6 +1103,17 @@ export function materializeHistoryEntry(
       return { entry: { type: "addFrame", addFrame: meta.addFrame }, loads };
     case "addContent":
       return { entry: { type: "addContent", addContent: meta.addContent }, loads };
+    case "addText":
+      return {
+        entry: {
+          type: "addText",
+          addText: {
+            ...meta.addText,
+            document: { ...meta.addText.document },
+          },
+        },
+        loads,
+      };
     case "cell-transform":
       return {
         entry: {

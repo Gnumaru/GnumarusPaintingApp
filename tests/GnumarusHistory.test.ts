@@ -644,6 +644,56 @@ describe("GnumarusHistory", () => {
     expect(calls).toEqual(["c1:remove", "c1:recreate"]);
   });
 
+  it("undoes and redoes a text creation", async () => {
+    const history = new GnumarusHistory();
+    history.push({
+      type: "addText",
+      addText: {
+        textId: "t1",
+        textName: "Text 1",
+        document: { html: "<div>Text</div>" },
+        contentId: "c1",
+        contentName: "C1",
+        createdContent: true,
+        layerId: "layer0",
+        frame: 0,
+      },
+    });
+    const calls: string[] = [];
+    const applyAddedText = (snapshot: { textId: string }, remove: boolean): boolean => {
+      calls.push(`${snapshot.textId}:${remove ? "remove" : "recreate"}`);
+      return true;
+    };
+    const none = undefined;
+    expect(
+      await history.undo(() => null, async () => {}, none, none, none, none, none, none, none, none, none, none, none, none, none, none, none, none, none, applyAddedText),
+    ).toBe(true);
+    expect(calls).toEqual(["t1:remove"]);
+    expect(
+      await history.redo(() => null, async () => {}, none, none, none, none, none, none, none, none, none, none, none, none, none, none, none, none, none, applyAddedText),
+    ).toBe(true);
+    expect(calls).toEqual(["t1:remove", "t1:recreate"]);
+  });
+
+  it("skips a text creation without an applier", async () => {
+    const history = new GnumarusHistory();
+    history.push({
+      type: "addText",
+      addText: {
+        textId: "t1",
+        textName: "",
+        document: { html: "<div>Text</div>" },
+        contentId: null,
+        contentName: null,
+        createdContent: false,
+        layerId: "layer0",
+        frame: 0,
+      },
+    });
+    expect(await history.undo(() => null, async () => {})).toBe(false);
+    expect(history.canUndo()).toBe(false);
+  });
+
   it("skips a cell materialization without an applier", async () => {
     const history = new GnumarusHistory();
     history.push({
@@ -1018,6 +1068,18 @@ describe("historyEntryLabelDetail", () => {
         emptyLookup,
       ),
     ).toEqual({ key: "history.addContentTarget", params: { name: "C1" } });
+    expect(
+      historyEntryLabelDetail(
+        { type: "addText", addText: { textId: "t1", textName: "Text 1", document: { html: "<div>Hi</div>" }, contentId: "c1", contentName: "C1", createdContent: true, layerId: "layer0", frame: 0 } },
+        emptyLookup,
+      ),
+    ).toEqual({ key: "history.addTextTarget", params: { name: "Text 1" } });
+    expect(
+      historyEntryLabelDetail(
+        { type: "addText", addText: { textId: "t1", textName: "", document: { html: "<div>Hi</div>" }, contentId: null, contentName: null, createdContent: false, layerId: "layer0", frame: 0 } },
+        emptyLookup,
+      ),
+    ).toEqual({ key: "history.addText", params: {} });
     const t0 = { ...IDENTITY_LAYER_TRANSFORM };
     const lookup = testLookup({ contentLayers: { c1: "L1" }, contents: { c1: "C1" } });
     const moved = { ...t0, x: 4 };

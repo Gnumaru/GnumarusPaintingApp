@@ -387,6 +387,7 @@ import {
   type GnumarusAddedContentSnapshot,
   type GnumarusAddedFrameSnapshot,
   type GnumarusAddedLayerSnapshot,
+  type GnumarusAddedTextSnapshot,
   type GnumarusAssistantSnapshot,
   type GnumarusFitRecord,
   type GnumarusFloatingPlacement,
@@ -1656,6 +1657,12 @@ export class GnumarusCanvasEngine {
   private historyFileReader: ((path: string) => Promise<Uint8Array | null>) | null = null;
   /** Cell content/texture materialized by the latest edit, flushed into history with its own entry. */
   private pendingContentCreation: GnumarusAddedContentSnapshot | null = null;
+  /**
+   * Newborn text entries/contents awaiting their dialog commit, keyed by
+   * text id. The text tool's OK carries the creation underneath the edit
+   * (or alone, when the document is unchanged); cancel paths drop it.
+   */
+  private pendingTextCreations = new Map<string, GnumarusAddedTextSnapshot>();
   private lastPixel: { x: number; y: number } | null = null;
   private cursor: { x: number; y: number } | null = null;
   /** Floating selection cut out of a cell texture (null when none exists). */
@@ -4616,9 +4623,10 @@ export class GnumarusCanvasEngine {
     }
     const textId = this.createTextEntry(html);
     const contentId = this.nextContentId();
+    const contentName = `C${this.contentCounter - 1}`;
     this.contents.set(contentId, {
       id: contentId,
-      name: `C${this.contentCounter - 1}`,
+      name: contentName,
       textureId: null,
       textId,
       svgId: null,
@@ -4628,6 +4636,7 @@ export class GnumarusCanvasEngine {
       transform: { ...IDENTITY_LAYER_TRANSFORM },
     });
     this.cells.set(animationCellKey(layerId, frame), contentId);
+    this.recordTextCreation(textId, contentId, true, layerId, frame);
     this.syncAllLayerRenders();
     this.refreshLayerStacking();
     this.render();
@@ -4635,6 +4644,40 @@ export class GnumarusCanvasEngine {
     this.onLayersChanged?.();
     this.emitStats();
     return { contentId, textId };
+  }
+
+  /**
+   * Remember a newborn text entry (plus its cell content, if the call also
+   * materialized one) so the next commit for that text id carries the
+   * creation underneath the edit — or alone, when the document is unchanged.
+   */
+  private recordTextCreation(
+    textId: string,
+    contentId: string | null,
+    createdContent: boolean,
+    layerId: string,
+    frame: number,
+  ): void {
+    const entry = this.texts.get(textId);
+    if (entry === undefined) {
+      return;
+    }
+    const content = contentId === null ? undefined : this.contents.get(contentId);
+    this.pendingTextCreations.set(textId, {
+      textId,
+      textName: entry.name,
+      document: { ...entry.document },
+      contentId,
+      contentName: content === undefined ? null : content.name,
+      createdContent,
+      layerId,
+      frame,
+    });
+  }
+
+  /** Drop a pending text creation (cancel path): the content stays, without history. */
+  discardPendingTextCreation(textId: string): void {
+    this.pendingTextCreations.delete(textId);
   }
 
   /**
@@ -4697,6 +4740,7 @@ export class GnumarusCanvasEngine {
     if (content !== undefined && content.textureId === null) {
       const textId = this.createTextEntry();
       content.textId = textId;
+      this.recordTextCreation(textId, content.id, false, layerId, frame);
       this.syncAllLayerRenders();
       this.refreshLayerStacking();
       this.render();
@@ -4734,9 +4778,11 @@ export class GnumarusCanvasEngine {
   }
 
   /**
-   * Commit a text edit, pushing a single undoable history entry covering
-   * the change since the given pre-edit document. The live preview already
-   * applied the new text; this only records history.
+   * Commit a text edit, pushing undoable history entries: a pending text
+   * creation (if this session materialized the entry/content) goes first,
+   * then the document change itself. The live preview already applied the
+   * new text; this only records history. With no document change and no
+   * pending creation, nothing is pushed.
    */
   commitTextEdit(textId: string, beforeHtml: string): boolean {
     if (this.denyEditsLocked()) {
@@ -4750,11 +4796,23 @@ export class GnumarusCanvasEngine {
     if (entry === undefined) {
       return false;
     }
+    const creation = this.pendingTextCreations.get(textId);
+    if (creation !== undefined) {
+      this.pendingTextCreations.delete(textId);
+    }
     const before = sanitizeTextHtml(beforeHtml);
     if (before === entry.document.html) {
-      return false;
+      if (creation === undefined) {
+        return false;
+      }
+      this.pushHistory({ type: "addText", addText: creation });
+      this.emitStats();
+      return true;
     }
-    this.history.push({ type: "text", text: { textId, before: { html: before }, after: { html: entry.document.html } } });
+    if (creation !== undefined) {
+      this.pushHistory({ type: "addText", addText: creation });
+    }
+    this.pushHistory({ type: "text", text: { textId, before: { html: before }, after: { html: entry.document.html } } });
     this.emitStats();
     return true;
   }
@@ -8798,6 +8856,107 @@ export class GnumarusCanvasEngine {
     }
     this.cells.set(key, snapshot.contentId);
     this.syncAllLayerRenders();
+    return true;
+  }
+
+  /**
+   * Undo/redo helper for text creation: remove unlinks the cell (when it
+   * still points at the created content), unlinks a reused content and
+   * deletes now-unreferenced contents/entries; redo recreates the entry
+   * (same id and creation-time document) and content, then relinks.
+   */
+  private applyAddedText(snapshot: GnumarusAddedTextSnapshot, remove: boolean): boolean {
+    const key = animationCellKey(snapshot.layerId, snapshot.frame);
+    if (remove) {
+      if (this.findLayer(snapshot.layerId) === null) {
+        return false;
+      }
+      const content =
+        snapshot.contentId === null ? undefined : this.contents.get(snapshot.contentId);
+      if (content !== undefined && content.textId === snapshot.textId) {
+        content.textId = null;
+      }
+      if (snapshot.createdContent && snapshot.contentId !== null) {
+        if (this.cells.get(key) === snapshot.contentId) {
+          this.cells.delete(key);
+        }
+        let referenced = false;
+        for (const other of this.cells.values()) {
+          if (other === snapshot.contentId) {
+            referenced = true;
+            break;
+          }
+        }
+        if (!referenced) {
+          this.contents.delete(snapshot.contentId);
+        }
+      }
+      let textReferenced = false;
+      for (const other of this.contents.values()) {
+        if (other.textId === snapshot.textId) {
+          textReferenced = true;
+          break;
+        }
+      }
+      if (!textReferenced) {
+        this.texts.delete(snapshot.textId);
+        this.textRasters.delete(snapshot.textId);
+      }
+      this.syncAllLayerRenders();
+      this.refreshLayerStacking();
+      this.render();
+      return true;
+    }
+    if (this.findLayer(snapshot.layerId) === null) {
+      return false;
+    }
+    if (!Number.isInteger(snapshot.frame) || snapshot.frame < 0 || snapshot.frame >= this.frameCount) {
+      return false;
+    }
+    if (this.texts.has(snapshot.textId)) {
+      return false;
+    }
+    if (snapshot.createdContent) {
+      if (snapshot.contentId === null || this.contents.has(snapshot.contentId)) {
+        return false;
+      }
+    }
+    const existing = this.cells.get(key);
+    if (existing !== undefined && existing !== snapshot.contentId) {
+      return false;
+    }
+    this.texts.set(snapshot.textId, {
+      id: snapshot.textId,
+      name: snapshot.textName,
+      document: { html: snapshot.document.html },
+    });
+    if (snapshot.createdContent && snapshot.contentId !== null) {
+      this.contents.set(snapshot.contentId, {
+        id: snapshot.contentId,
+        name: snapshot.contentName ?? snapshot.contentId,
+        textureId: null,
+        textId: snapshot.textId,
+        svgId: null,
+        tilemapId: null,
+        model3dId: null,
+        flyCam: null,
+        transform: { ...IDENTITY_LAYER_TRANSFORM },
+      });
+    }
+    if (snapshot.contentId !== null) {
+      const content = this.contents.get(snapshot.contentId);
+      if (content === undefined) {
+        return false;
+      }
+      if (content.textId !== null && content.textId !== snapshot.textId) {
+        return false;
+      }
+      content.textId = snapshot.textId;
+      this.cells.set(key, snapshot.contentId);
+    }
+    this.syncAllLayerRenders();
+    this.refreshLayerStacking();
+    this.render();
     return true;
   }
 
@@ -24360,6 +24519,7 @@ export class GnumarusCanvasEngine {
         (contentId, transform) => this.applyCellTransformForHistory(contentId, transform),
         (layerId, frame, transform) => this.applyFloatingTransformForHistory(layerId, frame, transform),
         (snapshot) => this.restoreFloatingFromHistory(snapshot),
+        (snapshot, remove) => this.applyAddedText(snapshot, remove),
       );
     } finally {
       this.applyingHistory = false;
@@ -24409,6 +24569,7 @@ export class GnumarusCanvasEngine {
         (contentId, transform) => this.applyCellTransformForHistory(contentId, transform),
         (layerId, frame, transform) => this.applyFloatingTransformForHistory(layerId, frame, transform),
         (snapshot) => this.clearFloatingForHistory(snapshot),
+        (snapshot, remove) => this.applyAddedText(snapshot, remove),
       );
     } finally {
       this.applyingHistory = false;

@@ -145,6 +145,44 @@ describe("history persistence", () => {
     expect(materialized.entry.transform.after).toEqual(after);
   });
 
+  it("round-trips a text creation inline without files", async () => {
+    const { encode, decode } = await jxlCodec();
+    const entry = {
+      type: "addText" as const,
+      addText: {
+        textId: "t1",
+        textName: "Text 1",
+        document: { html: "<div>Hi</div>" },
+        contentId: "c1",
+        contentName: "C1",
+        createdContent: true,
+        layerId: "layer0",
+        frame: 0,
+      },
+    };
+    const files = new Map<string, Uint8Array>();
+    const meta = await serializeHistoryEntry(entry, "u", 0, files, encode);
+    expect(meta.type).toBe("addText");
+    expect(files.size).toBe(0);
+    if (meta.type !== "addText") {
+      throw new Error("expected addText meta");
+    }
+    const materialized = materializeHistoryEntry(meta, decode);
+    expect(materialized.loads.length).toBe(0);
+    if (materialized.entry.type !== "addText") {
+      throw new Error("expected addText entry");
+    }
+    expect(materialized.entry.addText).toEqual(entry.addText);
+    // Manifest round-trip keeps valid entries and rejects malformed ones.
+    const manifest = { version: 1, undo: [meta], redo: [], textures: [] };
+    expect(parseHistoryManifest(manifest)?.undo.length).toBe(1);
+    const bad = JSON.parse(JSON.stringify(manifest)) as {
+      undo: Array<{ addText: Record<string, unknown> }>;
+    };
+    delete bad.undo[0]?.addText["textId"];
+    expect(parseHistoryManifest(bad)).toBeNull();
+  });
+
   it("round-trips a floating transform inline without files", async () => {
     const { encode, decode } = await jxlCodec();
     const before = { cx: 10, cy: 20, rotation: 0, flipX: false, flipY: false, scaleX: 1, scaleY: 1, skewX: 0, skewY: 0, rotationX: 0, rotationY: 0 };

@@ -18796,6 +18796,11 @@ export class GnumarusShell extends LitElement {
     const editor = this.textEditor;
     // Clear state before closing so @close does not restore twice.
     this.textEditor = null;
+    if (editor !== null) {
+      // A cancelled session leaves nothing behind: drop any creation it
+      // materialized instead of carrying it into a later commit.
+      this.engine?.discardPendingTextCreation(editor.textId);
+    }
     this.savedTextRange = null;
     this.suppressSizeChangeOnce = false;
     this.textEditorTab = "edit";
@@ -18813,6 +18818,9 @@ export class GnumarusShell extends LitElement {
   private onTextEditorClosed(): void {
     const editor = this.textEditor;
     this.textEditor = null;
+    if (editor !== null) {
+      this.engine?.discardPendingTextCreation(editor.textId);
+    }
     this.savedTextRange = null;
     this.suppressSizeChangeOnce = false;
     this.textEditorTab = "edit";

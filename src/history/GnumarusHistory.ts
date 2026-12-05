@@ -260,6 +260,24 @@ export interface GnumarusAddedContentSnapshot {
   createdContent: boolean;
 }
 
+/**
+ * Snapshot of a freshly created rich-text entry (plus its cell content,
+ * when the text tool materialized one). Undo removes the linkage and any
+ * now-unreferenced content/entry; redo recreates both with the same ids.
+ */
+export interface GnumarusAddedTextSnapshot {
+  textId: string;
+  textName: string;
+  document: GnumarusTextDocument;
+  /** Content created alongside, or null when an existing content was reused. */
+  contentId: string | null;
+  contentName: string | null;
+  /** True when the content itself was created (false = reused existing content). */
+  createdContent: boolean;
+  layerId: string;
+  frame: number;
+}
+
 /** One non-destructive cell transform change (2D tool and 3D rotation tool share it). */
 export interface GnumarusCellTransformRecord {
   contentId: string;
@@ -628,6 +646,12 @@ export function historyEntryLabelDetail(
         ? { key: "history.addContentTarget", params: { name } }
         : { key: "history.addContent", params: {} };
     }
+    case "addText": {
+      const name = entry.addText.textName;
+      return typeof name === "string" && name.length > 0
+        ? { key: "history.addTextTarget", params: { name } }
+        : { key: "history.addText", params: {} };
+    }
     case "cell-transform": {
       const kinds = cellTransformKinds(entry.transform.before, entry.transform.after).map((kind) =>
         lookup.cellTransformKindName(kind),
@@ -691,6 +715,7 @@ export type GnumarusHistoryEntry =
   | { type: "addLayer"; addLayer: GnumarusAddedLayerSnapshot }
   | { type: "addFrame"; addFrame: GnumarusAddedFrameSnapshot }
   | { type: "addContent"; addContent: GnumarusAddedContentSnapshot }
+  | { type: "addText"; addText: GnumarusAddedTextSnapshot }
   | { type: "cell-transform"; transform: GnumarusCellTransformRecord }
   | { type: "floating-transform"; transform: GnumarusFloatingTransformRecord };
 
@@ -857,6 +882,7 @@ export class GnumarusHistory {
     applyCellTransform?: (contentId: string, transform: GnumarusLayerTransform) => boolean,
     applyFloatingTransform?: (layerId: string, frame: number, transform: GnumarusFloatingPlacement) => boolean,
     restoreFloating?: (snapshot: GnumarusFloatingSnapshot) => boolean,
+    applyAddedText?: (snapshot: GnumarusAddedTextSnapshot, remove: boolean) => boolean,
   ): Promise<boolean> {
     let preserved = false;
     for (;;) {
@@ -1029,6 +1055,13 @@ export class GnumarusHistory {
         this.redoStack.push(entry);
         return true;
       }
+      if (entry.type === "addText") {
+        if (applyAddedText === undefined || !applyAddedText(entry.addText, true)) {
+          continue;
+        }
+        this.redoStack.push(entry);
+        return true;
+      }
       if (entry.type === "cell-transform") {
         if (applyCellTransform === undefined) {
           continue;
@@ -1128,6 +1161,7 @@ export class GnumarusHistory {
     applyCellTransform?: (contentId: string, transform: GnumarusLayerTransform) => boolean,
     applyFloatingTransform?: (layerId: string, frame: number, transform: GnumarusFloatingPlacement) => boolean,
     clearFloating?: (snapshot: GnumarusFloatingSnapshot) => boolean,
+    applyAddedText?: (snapshot: GnumarusAddedTextSnapshot, remove: boolean) => boolean,
   ): Promise<boolean> {
     let preserved = false;
     for (;;) {
@@ -1287,6 +1321,13 @@ export class GnumarusHistory {
       }
       if (entry.type === "addContent") {
         if (applyAddedContent === undefined || !applyAddedContent(entry.addContent, false)) {
+          continue;
+        }
+        this.undoStack.push(entry);
+        return true;
+      }
+      if (entry.type === "addText") {
+        if (applyAddedText === undefined || !applyAddedText(entry.addText, false)) {
           continue;
         }
         this.undoStack.push(entry);
