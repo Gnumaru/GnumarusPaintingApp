@@ -25,8 +25,13 @@ function clampByte(value: number): number {
 }
 
 /**
- * Lighten toward white, darken toward black, or rotate the hue toward the
- * paint color. `amount` is 0..1 (0 leaves the pixel alone). Alpha is kept.
+ * Lighten toward a warm highlight (brightness toward white plus hue drift
+ * toward yellow 60), darken toward a cool shadow (brightness toward black
+ * plus hue drift toward blue 240), or rotate the hue toward the paint
+ * color. `amount` is 0..1 (0 leaves the pixel alone). Alpha is kept.
+ * Warm/cool drift keeps the brightened/darkened lightness, interpolates
+ * saturation toward full, and moves hue along the shortest arc (gray jumps
+ * straight to the target so it reads warm/cool immediately).
  * Hue mode interpolates hue *and* saturation by strength (keeping base
  * lightness), so soft brush edges feather smoothly instead of jumping to
  * full saturation.
@@ -38,19 +43,49 @@ export function shadePixelColor(
   amount: number,
 ): GnumarusRgba {
   const strength = Number.isFinite(amount) ? Math.min(1, Math.max(0, amount)) : 0;
-  if (mode === "lighten") {
+  if (mode === "lighten" || mode === "darken") {
+    const bright =
+      mode === "lighten"
+        ? {
+            r: pixel.r + (255 - pixel.r) * strength,
+            g: pixel.g + (255 - pixel.g) * strength,
+            b: pixel.b + (255 - pixel.b) * strength,
+          }
+        : {
+            r: pixel.r * (1 - strength),
+            g: pixel.g * (1 - strength),
+            b: pixel.b * (1 - strength),
+          };
+    if (!(strength > 0)) {
+      return { r: clampByte(bright.r), g: clampByte(bright.g), b: clampByte(bright.b), a: pixel.a };
+    }
+    const hsl = rgb01ToHsl(bright.r / 255, bright.g / 255, bright.b / 255);
+    const targetHue = mode === "lighten" ? 60 : 240;
+    // Achromatic bases have no hue: jump straight to the target so gray
+    // highlights read warm yellow and gray shadows read cool blue from the
+    // first dab instead of drifting through pink/green intermediates.
+    // Chromatic bases interpolate along the shortest arc for smooth morphs.
+    let hue2: number;
+    if (hsl.s < 1e-3) {
+      hue2 = targetHue;
+    } else {
+      let delta = targetHue - hsl.h;
+      if (delta > 180) {
+        delta -= 360;
+      } else if (delta < -180) {
+        delta += 360;
+      }
+      hue2 = hsl.h + delta * strength;
+    }
+    const moved = hslToRgb01(
+      hue2,
+      hsl.s + (1 - hsl.s) * strength,
+      hsl.l,
+    );
     return {
-      r: clampByte(pixel.r + (255 - pixel.r) * strength),
-      g: clampByte(pixel.g + (255 - pixel.g) * strength),
-      b: clampByte(pixel.b + (255 - pixel.b) * strength),
-      a: pixel.a,
-    };
-  }
-  if (mode === "darken") {
-    return {
-      r: clampByte(pixel.r * (1 - strength)),
-      g: clampByte(pixel.g * (1 - strength)),
-      b: clampByte(pixel.b * (1 - strength)),
+      r: clampByte(moved.r * 255),
+      g: clampByte(moved.g * 255),
+      b: clampByte(moved.b * 255),
       a: pixel.a,
     };
   }

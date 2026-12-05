@@ -29,6 +29,13 @@ describe("GnumarusRetouch", () => {
     expect(half.r).toBeLessThan(255);
   });
 
+  it("warms highlights toward yellow and cools shadows toward blue", () => {
+    const gray = { r: 128, g: 128, b: 128, a: 255 };
+    const paint = { r: 0, g: 0, b: 0, a: 255 };
+    expect(shadePixelColor(gray, paint, "lighten", 0.2)).toEqual({ r: 174, g: 174, b: 133, a: 255 });
+    expect(shadePixelColor(gray, paint, "darken", 0.2)).toEqual({ r: 82, g: 82, b: 123, a: 255 });
+  });
+
   it("rotates hue toward the paint color", () => {
     const blue = { r: 0, g: 0, b: 255, a: 255 };
     const red = { r: 255, g: 0, b: 0, a: 255 };

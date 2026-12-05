@@ -9,10 +9,11 @@ restoring the snapshot. Blur/clone/recolor/jumble read clip at texture edges
 (no wrap-around); shading respects wrap/symmetry/selection like the brush.
 All honor per-channel locks.
 
-* **Shading** (``S``): paint to lighten, darken or shift the hue by
-  the configured amount. Shading paints with the full brush engine
-  (preset, size, tip incl. soft, spacing, pressure, stabilizer; blend
-  ignored, selection-brush captures fall back to the tip). With the
+* **Shading** (``S``): paint to lighten toward warm white (hue drifts to
+  yellow 60), darken toward cool black (hue drifts to blue 240) or shift
+  the hue by the configured amount. Shading paints with the full brush
+  engine (preset, size, tip incl. soft, spacing, pressure, stabilizer;
+  blend ignored, selection-brush captures fall back to the tip). With the
   Accumulate option on (default) overlapping dabs compound,
   off repaints once from the stroke-start snapshot.
 * **Blur** (``I``): paint to blur or sharpen, fully

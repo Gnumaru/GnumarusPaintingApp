@@ -36,10 +36,11 @@ test("shading paints through the stroke engine and undoes in one step @recent", 
   await backAndForth(page);
   const painted = await readPixel(page, 32, 32);
   expect(painted).not.toBeNull();
-  // Gray 128 lightened twice at 0.2 must be well past a single application (153).
+  // Gray 128 lightened twice at 0.2 warms toward yellow (r == g > b) and
+  // must be well past a single neutral application (153).
   expect(painted!.r).toBeGreaterThan(160);
   expect(painted!.r).toBe(painted!.g);
-  expect(painted!.g).toBe(painted!.b);
+  expect(painted!.g).toBeGreaterThan(painted!.b);
   // One undo step removes the whole stroke.
   await page.keyboard.press("Control+z");
   expect(await readPixel(page, 32, 32)).toEqual({ r: 128, g: 128, b: 128, a: 255 });
@@ -57,15 +58,17 @@ test("shading without accumulate applies once per stroke @recent", async ({ page
   await box.getByRole("checkbox", { name: "Accumulate" }).uncheck();
   await backAndForth(page);
   // Union mask + repaint from the snapshot: overlapping dabs in one stroke
-  // apply exactly once (128 -> 128 + 127*0.2 = 153.4 -> 153).
+  // apply exactly once (128 lightened 0.2 warms to 174,174,133).
   const painted = await readPixel(page, 32, 32);
-  expect(painted).toEqual({ r: 153, g: 153, b: 153, a: 255 });
+  expect(painted).toEqual({ r: 174, g: 174, b: 133, a: 255 });
   // A second stroke compounds on the first (each stroke snapshots anew).
   await backAndForth(page);
   const twice = await readPixel(page, 32, 32);
-  expect(twice!.r).toBeGreaterThan(153);
+  expect(twice!.r).toBeGreaterThan(174);
+  expect(twice!.r).toBe(twice!.g);
+  expect(twice!.g).toBeGreaterThan(twice!.b);
   await page.keyboard.press("Control+z");
-  expect(await readPixel(page, 32, 32)).toEqual({ r: 153, g: 153, b: 153, a: 255 });
+  expect(await readPixel(page, 32, 32)).toEqual({ r: 174, g: 174, b: 133, a: 255 });
   await page.keyboard.press("Control+z");
   expect(await readPixel(page, 32, 32)).toEqual({ r: 128, g: 128, b: 128, a: 255 });
 });

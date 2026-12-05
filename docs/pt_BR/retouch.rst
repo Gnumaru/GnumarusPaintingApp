@@ -10,13 +10,15 @@ misturar leem recorte nas bordas da textura (sem repetição);
 sombreamento respeita repetição/simetria/seleção como o pincel.
 Todos respeitam travas por canal.
 
-* **Sombreamento** (``S``): pinta para clarear, escurecer ou mudar o
-  matiz pelo valor configurado. O sombreamento pinta com o motor
-  completo do pincel (preset, tamanho, ponta incl. suave, espaçamento,
-  pressão, estabilizador; mistura ignorada, captura de pincel de seleção
-  cai para a ponta). Com a opção Acumular ligada (padrão), dabs
-  sobrepostos acumulam, desligada repinta uma vez a partir do
-  instantâneo do início do traço.
+* **Sombreamento** (``S``): pinta para clarear em direção a um branco
+  quente (matiz deriva para o amarelo 60), escurecer em direção a um
+  preto frio (matiz deriva para o azul 240) ou mudar o matiz pelo valor
+  configurado. O sombreamento pinta com o motor completo do pincel
+  (preset, tamanho, ponta incl. suave, espaçamento, pressão,
+  estabilizador; mistura ignorada, captura de pincel de seleção cai para
+  a ponta). Com a opção Acumular ligada (padrão), dabs sobrepostos
+  acumulam, desligada repinta uma vez a partir do instantâneo do início
+  do traço.
 * **Desfoque** (``I``): pinta para desfocar ou nitidar, com
   transparência total.
 * **Clone** (``A``): ``Alt`` + clique define a origem (um marcador no
