@@ -245,7 +245,8 @@ export interface GnumarusShapeStyle {
 }
 
 /** Blend one row span with full coverage, honoring locks and blend mode. */
-function fillShapeRows(
+/** Fill precomputed shape rows (used by the filled-shape commits). */
+export function fillShapeRows(
   tex: GnumarusShapeTex,
   rows: GnumarusPixelRow[],
   style: GnumarusShapeStyle,

@@ -378,6 +378,7 @@ test("rectangle shape with Alt draws a perfect square @recent", async ({ page })
   await setBrushColor(page, "#ff0000");
   await page.keyboard.press("d");
   await page.locator("gnumarus-shell input#shapeFilled").click();
+  await page.locator('gnumarus-shell [data-testid="tool-options"] #brushPreset').selectOption("Pixel Hard");
   const a = await layerToScreen(page, 20, 20);
   const b = await layerToScreen(page, 35, 25);
   await page.keyboard.down("Alt");
@@ -397,6 +398,7 @@ test("ellipse shape with Alt draws a perfect circle @recent", async ({ page }) =
   await setBrushColor(page, "#ff0000");
   await page.keyboard.press("h");
   await page.locator("gnumarus-shell input#shapeFilled").click();
+  await page.locator('gnumarus-shell [data-testid="tool-options"] #brushPreset').selectOption("Pixel Hard");
   const a = await layerToScreen(page, 18, 18);
   const b = await layerToScreen(page, 46, 26);
   await page.keyboard.down("Alt");

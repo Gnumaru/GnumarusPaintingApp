@@ -35,9 +35,10 @@ import {
 } from "../content/GnumarusContentManager";
 import {
   bayerThreshold,
+  fillPolygonRows,
+  fillShapeRows,
   paintEllipseFilled,
   paintGradient,
-  paintPolygon,
   paintRectFilled,
   type GnumarusShapeStyle,
 } from "../shapes/GnumarusShapes";
@@ -18484,13 +18485,16 @@ export class GnumarusCanvasEngine {
    * brush engine into a scratch texture. Saves and restores every piece
    * of stroke state the pipeline mutates, so hover previews never leak
    * into real strokes. Pressure reads full (like the on-canvas tip
-   * preview, which always shows maximum size).
+   * preview, which always shows maximum size). Pass unionBase to repaint
+   * the union mask from a pre-painted snapshot instead of transparency
+   * (filled shapes paint their fill first, then the outline on top).
    */
   private paintPreviewBrushStroke(
     tex: GnumarusPaintTarget,
     zeros: Uint8ClampedArray,
     locked: GnumarusChannelLock,
     points: Array<{ x: number; y: number }>,
+    unionBase: Uint8ClampedArray | null = null,
   ): void {
     const savedBase = this.strokeBase;
     const savedMask = this.strokeMask;
@@ -18506,7 +18510,7 @@ export class GnumarusCanvasEngine {
     const savedRayLock = new Map(this.assistantRayLock);
     this.resetBrushPixelPerfect();
     try {
-      this.strokeBase = zeros;
+      this.strokeBase = unionBase ?? zeros;
       this.strokeMask = new Uint8Array(tex.width * tex.height);
       this.strokeDabCarry = 0;
       this.strokeDabIndex = 0;
@@ -18794,10 +18798,16 @@ export class GnumarusCanvasEngine {
   /**
    * Commit one outline path with the active brush preset (like line/curve
    * commits): single undo entry, full pressure, symmetry mirrors included.
-   * Callers pass the closed loop in layer pixels; filled shapes keep the
-   * solid-fill commit path instead.
+   * Callers pass the closed loop in layer pixels. With a fill painter, the
+   * solid fill goes down first and the brush outline paints on top of it;
+   * the union snapshot is rebased past the fill so non-accumulating
+   * outlines preserve (never erase) the fresh fill, and the final diff
+   * still covers both in one undo step.
    */
-  private commitBrushOutlinePath(points: Array<{ x: number; y: number }>): boolean {
+  private commitBrushOutlinePath(
+    points: Array<{ x: number; y: number }>,
+    paintFill: ((tex: GnumarusPaintTarget) => void) | null = null,
+  ): boolean {
     if (this.denyEditsLocked()) {
       return false;
     }
@@ -18817,10 +18827,19 @@ export class GnumarusCanvasEngine {
     // integer-only stroke walkers receive valid endpoints.
     const quantize = (value: number): number => (this.brushAntialias ? value : Math.floor(value));
     const path = points.map((point) => ({ x: quantize(point.x), y: quantize(point.y) }));
+    const base = tex.buffer.slice();
     this.beginCommittedBrushStroke(tex, 1);
+    if (paintFill !== null) {
+      paintFill(tex);
+      // Rebase the union snapshot on top of the fill: the outline union
+      // repaints from here, so it adds the outline over the fill instead
+      // of restoring the pre-fill pixels underneath it.
+      this.strokeBase = tex.buffer.slice();
+    }
     this.paintBrushStrokePath(tex, layer.lockedChannels, path);
-    const painted = this.finishCommittedBrushStroke(tex);
-    if (!painted) {
+    // Diff against the pre-fill snapshot so fill + outline undo together.
+    const pushed = this.finishCommittedBrushStrokeAgainst(tex, base);
+    if (!pushed) {
       this.syncAllLayerRenders();
       this.refreshLayerStacking();
       this.render();
@@ -18839,6 +18858,27 @@ export class GnumarusCanvasEngine {
     return true;
   }
 
+  /**
+   * Finish an atomic committed stroke against an explicit base snapshot
+   * (instead of the stroke-start snapshot): push one history entry when
+   * pixels changed and clear all stroke state. Used when the stroke painted
+   * atop a same-commit fill, so one undo removes both.
+   */
+  private finishCommittedBrushStrokeAgainst(tex: GnumarusTextureEntry, base: Uint8ClampedArray): boolean {
+    let pushed = false;
+    const diff = computeImageDiff(base, tex.buffer, tex.width, tex.height);
+    if (diff !== null) {
+      this.pushHistory({ type: "stroke", layerId: tex.id, diff });
+      pushed = true;
+    }
+    this.strokeBase = null;
+    this.strokeLayerId = null;
+    this.strokeMask = null;
+    this.strokeStartProject = null;
+    this.assistantRayLock.clear();
+    return pushed;
+  }
+
   /** Commit a rectangle (outline or filled) from a drag box. */
   commitShapeRect(x0: number, y0: number, x1: number, y1: number): boolean {
     if (this.denyEditsLocked()) {
@@ -18851,10 +18891,20 @@ export class GnumarusCanvasEngine {
     const locked = layer.lockedChannels;
     const style = this.shapeStyleFor(this.shapeWidth, "square", this.shapeAntialias, locked, this.shapeFilled);
     if (this.shapeFilled) {
-      return this.commitShapePaint((tex) => {
-        style.gate = this.selectionPaintGate(tex);
-        paintRectFilled(tex, style, x0, y0, x1, y1);
-      });
+      // Solid fill first, brush outline on top: one undo entry for both.
+      return this.commitBrushOutlinePath(
+        [
+          { x: x0, y: y0 },
+          { x: x1, y: y0 },
+          { x: x1, y: y1 },
+          { x: x0, y: y1 },
+          { x: x0, y: y0 },
+        ],
+        (tex) => {
+          style.gate = this.selectionPaintGate(tex);
+          paintRectFilled(tex, style, x0, y0, x1, y1);
+        },
+      );
     }
     // Outline paints with the active brush preset, like line/curve.
     return this.commitBrushOutlinePath([
@@ -18878,10 +18928,16 @@ export class GnumarusCanvasEngine {
     const locked = layer.lockedChannels;
     const style = this.shapeStyleFor(this.shapeWidth, "square", this.shapeAntialias, locked, this.shapeFilled);
     if (this.shapeFilled) {
-      return this.commitShapePaint((tex) => {
-        style.gate = this.selectionPaintGate(tex);
-        paintEllipseFilled(tex, style, x0, y0, x1, y1);
-      });
+      // Solid fill first, brush outline on top: one undo entry for both.
+      const cx = (x0 + x1) / 2;
+      const cy = (y0 + y1) / 2;
+      return this.commitBrushOutlinePath(
+        this.flattenEllipseForBrush(cx, cy, Math.abs(x1 - x0) / 2, Math.abs(y1 - y0) / 2),
+        (tex) => {
+          style.gate = this.selectionPaintGate(tex);
+          paintEllipseFilled(tex, style, x0, y0, x1, y1);
+        },
+      );
     }
     // Outline paints with the active brush preset, like line/curve.
     const cx = (x0 + x1) / 2;
@@ -18903,9 +18959,17 @@ export class GnumarusCanvasEngine {
     const locked = layer.lockedChannels;
     const style = this.shapeStyleFor(this.shapeWidth, "square", this.shapeAntialias, locked, this.shapeFilled);
     if (this.shapeFilled) {
-      return this.commitShapePaint((tex) => {
+      // Solid even-odd fill first, brush outline on top: one undo entry.
+      // Note: fillShapeRows only (not paintPolygon, which would also stamp
+      // the legacy outline over the fill).
+      const first = points[0];
+      if (first === undefined) {
+        return false;
+      }
+      const frozen = points.map((point) => ({ x: point.x, y: point.y }));
+      return this.commitBrushOutlinePath([...frozen, { x: first.x, y: first.y }], (tex) => {
         style.gate = this.selectionPaintGate(tex);
-        paintPolygon(tex, style, points);
+        fillShapeRows(tex, fillPolygonRows(frozen.map((point) => ({ x: Math.round(point.x), y: Math.round(point.y) }))), style);
       });
     }
     // Outline paints with the active brush preset, like line/curve.
@@ -22790,62 +22854,68 @@ export class GnumarusCanvasEngine {
           `${drag.tool}|${quantize(drag.x0)}|${quantize(drag.y0)}|${quantize(drag.x1)}|${quantize(drag.y1)}` +
           `|${this.shapeStyleKey(style)}`;
         if (drag.tool === "rectangle") {
+          // Quantize like the commit path (floored when not anti-aliased).
+          const brushQuantize = (value: number): number => (this.brushAntialias ? value : Math.floor(value));
+          const loop = [
+            { x: drag.x0, y: drag.y0 },
+            { x: drag.x1, y: drag.y0 },
+            { x: drag.x1, y: drag.y1 },
+            { x: drag.x0, y: drag.y1 },
+            { x: drag.x0, y: drag.y0 },
+          ];
+          const quantizedLoop = (): Array<{ x: number; y: number }> =>
+            loop.map((point) => ({ x: brushQuantize(point.x), y: brushQuantize(point.y) }));
           if (this.shapeFilled) {
-            paint = (tex) => {
+            // Solid fill first, brush outline on top: exactly like the commit.
+            const brushKey = this.brushStrokePreviewKey();
+            key =
+              `rect-filled-brush|${quantize(drag.x0)}|${quantize(drag.y0)}|${quantize(drag.x1)}|${quantize(drag.y1)}` +
+              `|${this.shapeStyleKey(style)}|${brushKey}`;
+            paint = (tex, zeros) => {
               style.gate = this.selectionPaintGate(tex);
               paintRectFilled(tex, style, drag.x0, drag.y0, drag.x1, drag.y1);
+              this.paintPreviewBrushStroke(tex, zeros, layer.lockedChannels, quantizedLoop(), tex.buffer.slice());
             };
           } else {
             // Outline previews with the brush engine, exactly like the commit.
             const brushKey = this.brushStrokePreviewKey();
-            // Quantize like the commit path (floored when not anti-aliased).
-            const brushQuantize = (value: number): number => (this.brushAntialias ? value : Math.floor(value));
             key =
               `rect-brush|${quantize(drag.x0)}|${quantize(drag.y0)}|${quantize(drag.x1)}|${quantize(drag.y1)}` +
               `|${brushKey}`;
-            const loop = [
-              { x: drag.x0, y: drag.y0 },
-              { x: drag.x1, y: drag.y0 },
-              { x: drag.x1, y: drag.y1 },
-              { x: drag.x0, y: drag.y1 },
-              { x: drag.x0, y: drag.y0 },
-            ];
             paint = (tex, zeros) => {
-              this.paintPreviewBrushStroke(
-                tex,
-                zeros,
-                layer.lockedChannels,
-                loop.map((point) => ({ x: brushQuantize(point.x), y: brushQuantize(point.y) })),
-              );
+              this.paintPreviewBrushStroke(tex, zeros, layer.lockedChannels, quantizedLoop());
             };
           }
         } else if (drag.tool === "ellipseShape") {
+          // Quantize like the commit path (floored when not anti-aliased).
+          const brushQuantize = (value: number): number => (this.brushAntialias ? value : Math.floor(value));
+          const loop = this.flattenEllipseForBrush(
+            (drag.x0 + drag.x1) / 2,
+            (drag.y0 + drag.y1) / 2,
+            Math.abs(drag.x1 - drag.x0) / 2,
+            Math.abs(drag.y1 - drag.y0) / 2,
+          );
+          const quantizedLoop = (): Array<{ x: number; y: number }> =>
+            loop.map((point) => ({ x: brushQuantize(point.x), y: brushQuantize(point.y) }));
           if (this.shapeFilled) {
-            paint = (tex) => {
+            // Solid fill first, brush outline on top: exactly like the commit.
+            const brushKey = this.brushStrokePreviewKey();
+            key =
+              `ellipse-filled-brush|${quantize(drag.x0)}|${quantize(drag.y0)}|${quantize(drag.x1)}|${quantize(drag.y1)}` +
+              `|${this.shapeStyleKey(style)}|${brushKey}`;
+            paint = (tex, zeros) => {
               style.gate = this.selectionPaintGate(tex);
               paintEllipseFilled(tex, style, drag.x0, drag.y0, drag.x1, drag.y1);
+              this.paintPreviewBrushStroke(tex, zeros, layer.lockedChannels, quantizedLoop(), tex.buffer.slice());
             };
           } else {
             // Outline previews with the brush engine, exactly like the commit.
             const brushKey = this.brushStrokePreviewKey();
-            // Quantize like the commit path (floored when not anti-aliased).
-            const brushQuantize = (value: number): number => (this.brushAntialias ? value : Math.floor(value));
             key =
               `ellipse-brush|${quantize(drag.x0)}|${quantize(drag.y0)}|${quantize(drag.x1)}|${quantize(drag.y1)}` +
               `|${brushKey}`;
-            const loop = this.flattenEllipseForBrush(
-              (drag.x0 + drag.x1) / 2,
-              (drag.y0 + drag.y1) / 2,
-              Math.abs(drag.x1 - drag.x0) / 2,
-              Math.abs(drag.y1 - drag.y0) / 2,
-            );
             paint = (tex, zeros) => {
-              this.paintPreviewBrushStroke(
-                tex,
-                zeros,
-                layer.lockedChannels,
-                loop.map((point) => ({ x: brushQuantize(point.x), y: brushQuantize(point.y) })),
-              );
+              this.paintPreviewBrushStroke(tex, zeros, layer.lockedChannels, quantizedLoop());
             };
           }
         } else {
@@ -22857,30 +22927,30 @@ export class GnumarusCanvasEngine {
       } else if (this.tool === "polygon" && this.shapePolygon !== null && this.shapePolygon.length > 0) {
         const cursor = this.clientToLayerImageFloat(mouse.x, mouse.y);
         if (cursor !== null) {
+          // Quantize like the commit path (floored when not anti-aliased).
+          const brushQuantize = (value: number): number => (this.brushAntialias ? value : Math.floor(value));
+          const first = this.shapePolygon[0];
+          const loop = [...this.shapePolygon, { x: cursor.x, y: cursor.y }, ...(first === undefined ? [] : [{ x: first.x, y: first.y }])];
+          const quantizedLoop = (): Array<{ x: number; y: number }> =>
+            loop.map((point) => ({ x: brushQuantize(point.x), y: brushQuantize(point.y) }));
           if (this.shapeFilled) {
+            // Solid fill first, brush outline on top: exactly like the commit.
             const points = [...this.shapePolygon, { x: cursor.x, y: cursor.y }];
             const style = this.shapeStyleFor(this.shapeWidth, "square", this.shapeAntialias, layer.lockedChannels, this.shapeFilled);
-            key = `polygon|${points.map((point) => `${quantize(point.x)},${quantize(point.y)}`).join(";")}|${this.shapeStyleKey(style)}`;
+            const brushKey = this.brushStrokePreviewKey();
+            key = `polygon-filled-brush|${loop.map((point) => `${quantize(point.x)},${quantize(point.y)}`).join(";")}|${this.shapeStyleKey(style)}|${brushKey}`;
             const frozen = points.map((point) => ({ x: point.x, y: point.y }));
-            paint = (tex) => {
+            paint = (tex, zeros) => {
               style.gate = this.selectionPaintGate(tex);
-              paintPolygon(tex, style, frozen);
+              fillShapeRows(tex, fillPolygonRows(frozen.map((point) => ({ x: Math.round(point.x), y: Math.round(point.y) }))), style);
+              this.paintPreviewBrushStroke(tex, zeros, layer.lockedChannels, quantizedLoop(), tex.buffer.slice());
             };
           } else {
             // Outline previews with the brush engine, exactly like the commit.
             const brushKey = this.brushStrokePreviewKey();
-            // Quantize like the commit path (floored when not anti-aliased).
-            const brushQuantize = (value: number): number => (this.brushAntialias ? value : Math.floor(value));
-            const first = this.shapePolygon[0];
-            const loop = [...this.shapePolygon, { x: cursor.x, y: cursor.y }, ...(first === undefined ? [] : [{ x: first.x, y: first.y }])];
             key = `polygon-brush|${loop.map((point) => `${quantize(point.x)},${quantize(point.y)}`).join(";")}|${brushKey}`;
             paint = (tex, zeros) => {
-              this.paintPreviewBrushStroke(
-                tex,
-                zeros,
-                layer.lockedChannels,
-                loop.map((point) => ({ x: brushQuantize(point.x), y: brushQuantize(point.y) })),
-              );
+              this.paintPreviewBrushStroke(tex, zeros, layer.lockedChannels, quantizedLoop());
             };
           }
         }

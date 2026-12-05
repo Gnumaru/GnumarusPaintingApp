@@ -64,8 +64,8 @@ chain (painted segments already committed their own undo entries, so
 ending never discards paint). Their bars show the same brush options
 as the brush tool (minus the stabilizer).
 **Rectangle/ellipse/polygon** outlines paint with the active brush
-preset too (same rows minus the stabilizer, plus a fill toggle; filled
-shapes keep the solid fill). **Gradient** shapes and the **bucket** fill
+preset too (same rows minus the stabilizer, plus a fill toggle;
+filled shapes add the solid fill under the brush outline). **Gradient** shapes and the **bucket** fill
 (blend option, plus Close gaps to bridge boundary gaps instead of
 leaking through them) complete the paint drawer.
 

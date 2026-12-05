@@ -470,3 +470,30 @@ test("shape options mirror the brush without width @recent", async ({ page }) =>
   expect(order.indexOf("shapeFilled")).toBeLessThan(order.indexOf("brushPreset"));
   expect(order.indexOf("shapeFilled")).toBeLessThan(order.indexOf("brushSize"));
 });
+
+test("filled rectangle paints the fill plus the brush outline @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  await page.keyboard.press("d");
+  const box = page.locator('gnumarus-shell [data-testid="tool-options"]');
+  await box.locator("#brushPreset").selectOption("Soft Round");
+  await box.locator("#brushSize").fill("16");
+  await box.locator("#shapeFilled").check();
+  const a = await layerScreenTarget(page, 20, 20);
+  const b = await layerScreenTarget(page, 44, 32);
+  await page.mouse.move(a.x, a.y);
+  await page.mouse.down();
+  await page.mouse.move(b.x, b.y, { steps: 8 });
+  await page.mouse.up();
+  // Interior is solidly filled.
+  expect(await readPixel(page, 32, 26)).toEqual({ r: 0, g: 0, b: 0, a: 255 });
+  // Soft brush outline feathers past the edge (fill alone would leave it empty).
+  const outside = await readPixel(page, 32, 14);
+  expect(outside).not.toBeNull();
+  expect(outside!.a).toBeGreaterThan(0);
+  expect(outside!.a).toBeLessThan(255);
+  // One undo step removes fill and outline together.
+  await page.keyboard.press("Control+z");
+  expect(await paintedPixelCount(page)).toBe(0);
+});
