@@ -8,7 +8,9 @@ restoring the snapshot. Retouch reads clip at texture edges
 (no wrap-around) and honors per-channel locks.
 
 * **Shading** (``S``): paint to lighten, darken or shift the hue by
-  the configured amount.
+  the configured amount. Strokes use the shared spaced-dab engine;
+  with the Accumulate option on (default) overlapping dabs compound,
+  off repaints once from the stroke-start snapshot.
 * **Blur** (``I``): paint to blur or sharpen, fully
   transparency-aware.
 * **Clone** (``A``): ``Alt``-click sets the source (an on-canvas

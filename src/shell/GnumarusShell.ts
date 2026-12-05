@@ -19332,6 +19332,7 @@ export class GnumarusShell extends LitElement {
                   @input=${(): void => this.applyShadeAmountFromDialog(sfx)}
                 />
               </label>
+              ${this.renderAccumulateOption(sfx)}
             `
           : html``}
         ${this.tool === "blur"

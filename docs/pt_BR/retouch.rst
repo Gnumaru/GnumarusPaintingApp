@@ -8,7 +8,10 @@ o traço restaurando o instantâneo. O retoque lê recorte nas bordas da
 textura (sem repetição) e respeita travas por canal.
 
 * **Sombreamento** (``S``): pinta para clarear, escurecer ou mudar o
-  matiz pelo valor configurado.
+  matiz pelo valor configurado. Os traços usam o motor espaçado de
+  dabs compartilhado; com a opção Acumular ligada (padrão), dabs
+  sobrepostos acumulam, desligada repinta uma vez a partir do
+  instantâneo do início do traço.
 * **Desfoque** (``I``): pinta para desfocar ou nitidar, com
   transparência total.
 * **Clone** (``A``): ``Alt`` + clique define a origem (um marcador no

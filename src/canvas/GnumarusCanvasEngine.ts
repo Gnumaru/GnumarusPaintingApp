@@ -1509,7 +1509,7 @@ export class GnumarusCanvasEngine {
   /** Recolor similarity threshold 0..100 (0 = exact match). */
   private recolorTolerance = 30;
   /** In-progress retouch stroke (base snapshot for the undo diff). */
-  private retouchStroke: { base: Uint8ClampedArray; layerId: string; textureId: string } | null = null;
+  private retouchStroke: { base: Uint8ClampedArray; mask: Uint8Array | null; layerId: string; textureId: string; carry: number } | null = null;
   /** Last retouch dab position (integer cell pixels), or null. */
   private retouchLast: { x: number; y: number } | null = null;
   /** Clone source anchor (layer + cell pixel), kept until reselected. */
@@ -18621,6 +18621,157 @@ export class GnumarusCanvasEngine {
   }
 
   /**
+   * Stamp one shading dab: hard square of the retouch size, compounding
+   * onto the live buffer (accumulate mode). Same per-pixel math as the
+   * legacy retouch path, driven by the shared spaced-dab walk instead.
+   */
+  private stampRetouchShadeDab(
+    tex: GnumarusPaintTarget,
+    locked: GnumarusChannelLock,
+    px: number,
+    py: number,
+    gate: GnumarusPixelWriteGate | undefined,
+  ): void {
+    const radius = Math.max(0, Math.floor(this.retouchSize / 2));
+    for (let oy = -radius; oy <= radius; oy += 1) {
+      for (let ox = -radius; ox <= radius; ox += 1) {
+        const x = px + ox;
+        const y = py + oy;
+        if (x < 0 || y < 0 || x >= tex.width || y >= tex.height) {
+          continue;
+        }
+        const current = this.readBufferPixel(tex.buffer, tex.width, tex.height, x, y);
+        const out = shadePixelColor(current, this.color, this.shadeMode, this.shadeAmount);
+        setPixel(tex.buffer, tex.width, tex.height, x, y, out, locked, "copy", undefined, gate);
+      }
+    }
+  }
+
+  /**
+   * Repaint the dirty region from the stroke-start snapshot, applying the
+   * shade blend per masked pixel (non-accumulating strokes). Mirrors
+   * repaintShadeFromMask, reading the base snapshot so overlapping dabs
+   * within one stroke apply exactly once.
+   */
+  private repaintRetouchShadeFromMask(
+    tex: GnumarusPaintTarget,
+    base: Uint8ClampedArray,
+    mask: Uint8Array,
+    locked: GnumarusChannelLock,
+    dirty: GnumarusDabDirtyRect | null,
+  ): void {
+    let x0 = 0;
+    let y0 = 0;
+    let x1 = tex.width - 1;
+    let y1 = tex.height - 1;
+    if (dirty !== null) {
+      x0 = Math.max(0, dirty.left);
+      y0 = Math.max(0, dirty.top);
+      x1 = Math.min(tex.width - 1, dirty.right - 1);
+      y1 = Math.min(tex.height - 1, dirty.bottom - 1);
+      if (x1 < x0 || y1 < y0) {
+        return;
+      }
+    }
+    for (let y = y0; y <= y1; y += 1) {
+      for (let x = x0; x <= x1; x += 1) {
+        const at = y * tex.width + x;
+        const baseAt = at * 4;
+        tex.buffer[baseAt] = base[baseAt]!;
+        tex.buffer[baseAt + 1] = base[baseAt + 1]!;
+        tex.buffer[baseAt + 2] = base[baseAt + 2]!;
+        tex.buffer[baseAt + 3] = base[baseAt + 3]!;
+        if (mask[at] === 0) {
+          continue;
+        }
+        const current: GnumarusRgba = {
+          r: base[baseAt]!,
+          g: base[baseAt + 1]!,
+          b: base[baseAt + 2]!,
+          a: base[baseAt + 3]!,
+        };
+        const out = shadePixelColor(current, this.color, this.shadeMode, this.shadeAmount);
+        setPixel(tex.buffer, tex.width, tex.height, x, y, out, locked, "copy", undefined, undefined);
+      }
+    }
+  }
+
+  /**
+   * Paint one retouch-shading segment through the shared stroke engine:
+   * spaced dabs (`strokeDabPositions`, like the brush line path) with the
+   * retouch square tip. Accumulate mode compounds dabs onto the live
+   * buffer (legacy behavior, minus redundant over-painting); with
+   * accumulate off, dabs build the union mask and repaint from the
+   * stroke-start snapshot, so overlaps apply exactly once.
+   */
+  private paintRetouchShadeSegment(
+    tex: GnumarusPaintTarget,
+    locked: GnumarusChannelLock,
+    x0: number,
+    y0: number,
+    x1: number,
+    y1: number,
+    gate: GnumarusPixelWriteGate | undefined,
+    emitStart: boolean,
+  ): void {
+    const stroke = this.retouchStroke;
+    if (stroke === null) {
+      return;
+    }
+    const { positions, carryOut } = strokeDabPositions(
+      x0, y0, x1, y1, this.retouchSize, DEFAULT_BRUSH_SPACING, stroke.carry, emitStart,
+    );
+    stroke.carry = carryOut;
+    if (positions.length === 0) {
+      return;
+    }
+    if (this.accumulate) {
+      for (const dab of positions) {
+        this.stampRetouchShadeDab(tex, locked, Math.round(dab.x), Math.round(dab.y), gate);
+      }
+      return;
+    }
+    if (stroke.mask === null) {
+      stroke.mask = new Uint8Array(tex.width * tex.height);
+    }
+    const mask = stroke.mask;
+    const radius = Math.max(0, Math.floor(this.retouchSize / 2));
+    for (const dab of positions) {
+      const px = Math.round(dab.x);
+      const py = Math.round(dab.y);
+      for (let oy = -radius; oy <= radius; oy += 1) {
+        for (let ox = -radius; ox <= radius; ox += 1) {
+          const x = px + ox;
+          const y = py + oy;
+          if (x < 0 || y < 0 || x >= tex.width || y >= tex.height) {
+            continue;
+          }
+          if (gate === undefined || gate.allow(x, y)) {
+            mask[y * tex.width + x] = 255;
+          }
+        }
+      }
+    }
+    let dirty: GnumarusDabDirtyRect | null = null;
+    for (const dab of positions) {
+      const reach = radius + 1;
+      const box: GnumarusDabDirtyRect = {
+        left: Math.floor(dab.x - reach),
+        top: Math.floor(dab.y - reach),
+        right: Math.ceil(dab.x + reach) + 1,
+        bottom: Math.ceil(dab.y + reach) + 1,
+      };
+      dirty = dirty === null ? box : {
+        left: Math.min(dirty.left, box.left),
+        top: Math.min(dirty.top, box.top),
+        right: Math.max(dirty.right, box.right),
+        bottom: Math.max(dirty.bottom, box.bottom),
+      };
+    }
+    this.repaintRetouchShadeFromMask(tex, stroke.base, mask, locked, dirty);
+  }
+
+  /**
    * Begin a retouch stroke on the active cell (snapshot for the undo diff).
    * Returns false when the cell cannot take paint.
    */
@@ -18637,10 +18788,14 @@ export class GnumarusCanvasEngine {
       return false;
     }
     const tex = ensured.texture;
-    this.retouchStroke = { base: tex.buffer.slice(), layerId: layer.id, textureId: tex.id };
+    this.retouchStroke = { base: tex.buffer.slice(), mask: null, layerId: layer.id, textureId: tex.id, carry: 0 };
     this.retouchLast = { x, y };
     this.retouchStart = { x, y };
-    this.applyRetouchDab(tex, layer.lockedChannels, tex.buffer.slice(), x, y, this.selectionPaintGate(tex));
+    if (this.tool === "shading") {
+      this.paintRetouchShadeSegment(tex, layer.lockedChannels, x, y, x, y, this.selectionPaintGate(tex), true);
+    } else {
+      this.applyRetouchDab(tex, layer.lockedChannels, tex.buffer.slice(), x, y, this.selectionPaintGate(tex));
+    }
     this.syncAllLayerRenders();
     this.refreshLayerStacking();
     this.render();
@@ -18663,9 +18818,13 @@ export class GnumarusCanvasEngine {
     const locked = layer.lockedChannels;
     const base = stroke.base;
     const gate = this.selectionPaintGate(tex);
-    walkBresenhamLinePixels(last.x, last.y, x, y, (px: number, py: number): void => {
-      this.applyRetouchDab(tex, locked, base, px, py, gate);
-    });
+    if (this.tool === "shading") {
+      this.paintRetouchShadeSegment(tex, locked, last.x, last.y, x, y, gate, false);
+    } else {
+      walkBresenhamLinePixels(last.x, last.y, x, y, (px: number, py: number): void => {
+        this.applyRetouchDab(tex, locked, base, px, py, gate);
+      });
+    }
     this.retouchLast = { x, y };
     this.syncAllLayerRenders();
     this.refreshLayerStacking();
