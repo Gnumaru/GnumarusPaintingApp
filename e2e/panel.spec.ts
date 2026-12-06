@@ -167,7 +167,6 @@ test("diagonal knife keeps four vertices per piece with straight cut edges @rece
 test("holding Alt temporarily selects holes @recent", async ({ page }) => {
   await makeRedUnderPanel(page);
   const options = page.locator('gnumarus-shell [data-testid="tool-options"]');
-  await options.locator("#panelSubMode").selectOption("knife");
   // Click the canvas once so the select box loses focus (focused fields swallow Alt).
   const center = await layerScreenTarget(page, 0, 0);
   await page.mouse.click(center.x, center.y);
@@ -177,17 +176,15 @@ test("holding Alt temporarily selects holes @recent", async ({ page }) => {
   const inside = await layerScreenTarget(page, 32, 32);
   await page.mouse.click(inside.x, inside.y);
   await expect(options.getByRole("button", { name: "Delete hole" })).toBeEnabled();
-  // Releasing Alt restores the previous sub-mode (knife falls back to hole-rect).
+  // Releasing Alt always lands on the knife.
   await page.keyboard.up("Alt");
-  await expect(options.locator("#panelSubMode")).toHaveValue("hole-rect");
-  // A non-knife sub-mode round-trips instead.
-  await options.locator("#panelSubMode").selectOption("hole-polygon");
+  await expect(options.locator("#panelSubMode")).toHaveValue("knife");
+  // From the knife, Alt selects and release stays on the knife.
   await page.mouse.click(center.x, center.y);
-  await page.keyboard.press("Escape");
   await page.keyboard.down("Alt");
   await expect(options.locator("#panelSubMode")).toHaveValue("select");
   await page.keyboard.up("Alt");
-  await expect(options.locator("#panelSubMode")).toHaveValue("hole-polygon");
+  await expect(options.locator("#panelSubMode")).toHaveValue("knife");
 });
 
 test("textured cells refuse panels and panels rasterize @recent", async ({ page }) => {

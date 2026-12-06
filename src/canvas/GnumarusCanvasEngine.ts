@@ -7706,7 +7706,7 @@ export class GnumarusCanvasEngine {
   }
 
   /** Panel tool sub-mode for the options bar and pointer flow. */
-  private panelTempSelectFrom: "hole-rect" | "hole-polygon" | "knife" | "select" | null = null;
+  private panelTempSelecting = false;
   getPanelToolSubMode(): "hole-rect" | "hole-polygon" | "knife" | "select" {
     return this.panelSubMode;
   }
@@ -7720,28 +7720,27 @@ export class GnumarusCanvasEngine {
   }
 
   /**
-   * Hold-Alt temporary hole picker: switches to select mode, remembering
-   * the previous sub-mode. No-op mid-gesture or when already selecting.
+   * Hold-Alt temporary hole picker: switches to select mode. No-op
+   * mid-gesture or when already selecting.
    */
   beginPanelTempSelect(): void {
-    if (this.panelTempSelectFrom !== null || this.panelSubMode === "select") {
+    if (this.panelTempSelecting || this.panelSubMode === "select") {
       return;
     }
     if (this.panelDrag !== null || this.panelPolygon !== null) {
       return;
     }
-    this.panelTempSelectFrom = this.panelSubMode;
+    this.panelTempSelecting = true;
     this.setPanelToolSubMode("select");
   }
 
-  /** Release-Alt: restore the pre-picker sub-mode (hole-rect fallback). */
+  /** Release-Alt: always land on the knife. */
   endPanelTempSelect(): void {
-    if (this.panelTempSelectFrom === null) {
+    if (!this.panelTempSelecting) {
       return;
     }
-    const restore = this.panelTempSelectFrom === "knife" ? "hole-rect" : this.panelTempSelectFrom;
-    this.panelTempSelectFrom = null;
-    this.setPanelToolSubMode(restore);
+    this.panelTempSelecting = false;
+    this.setPanelToolSubMode("knife");
   }
 
   /** Active panel drag for previews and tests (null when idle). */
@@ -25388,7 +25387,7 @@ export class GnumarusCanvasEngine {
     this.shapePolygon = null;
     this.panelDrag = null;
     this.panelPolygon = null;
-    this.panelTempSelectFrom = null;
+    this.panelTempSelecting = false;
     this.cropDrag = null;
     this.regionDraw = null;
     this.regionGesture = null;
@@ -27003,7 +27002,7 @@ export class GnumarusCanvasEngine {
         if (this.denyEditIfLayerNotEditable(layer.id)) {
           return;
         }
-        if (this.panelTempSelectFrom !== null && !event.altKey) {
+        if (this.panelTempSelecting && !event.altKey) {
           // Missed Alt release (e.g. focus detour): heal back on next click.
           this.endPanelTempSelect();
         }
@@ -28491,8 +28490,7 @@ export class GnumarusCanvasEngine {
         return;
       }
       if (event.key === "Alt" && !event.repeat && !inField && this.tool === "panel") {
-        // Hold Alt for a temporary hole picker; releasing it restores the
-        // previous sub-mode (hole-rect when there is none or it was the knife).
+        // Hold Alt for a temporary hole picker; releasing it always lands on the knife.
         this.beginPanelTempSelect();
         return;
       }
