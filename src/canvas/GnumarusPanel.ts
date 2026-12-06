@@ -10,7 +10,10 @@
  * split by the knife line). Splitting by a line is exact half-plane
  * clipping (Sutherland-Hodgman), no bezier booleans involved.
  */
-import { blendPixelCoverage, parseHexColor } from "./GnumarusPixelBuffer";
+import {
+  parseHexColor,
+} from "./GnumarusPixelBuffer";
+import { fillPolygonRows } from "../shapes/GnumarusShapes";
 
 export interface GnumarusPanelPoint {
   x: number;
@@ -328,8 +331,8 @@ export function rectPanelHole(x0: number, y0: number, x1: number, y1: number): G
   ];
 }
 
-/** Distance from a pixel center to a segment. */
-function distanceToSegment(
+/** Squared distance from a pixel center to a segment (no sqrt in hot loops). */
+function distanceSqToSegment(
   px: number,
   py: number,
   ax: number,
@@ -341,40 +344,25 @@ function distanceToSegment(
   const dy = by - ay;
   const squared = dx * dx + dy * dy;
   if (!(squared > 1e-12)) {
-    return Math.hypot(px - ax, py - ay);
+    const ddx = px - ax;
+    const ddy = py - ay;
+    return ddx * ddx + ddy * ddy;
   }
   const t = Math.min(1, Math.max(0, ((px - ax) * dx + (py - ay) * dy) / squared));
-  return Math.hypot(px - (ax + dx * t), py - (ay + dy * t));
+  const ddx = px - (ax + dx * t);
+  const ddy = py - (ay + dy * t);
+  return ddx * ddx + ddy * ddy;
 }
 
-/** 2x2 supersampled coverage of a pixel box inside a polygon. */
+/** 2x2 supersampled coverage of a pixel box inside a polygon (band pixels only; the raster loop early-outs uniform pixels inline). */
 function holePixelCoverage(hole: GnumarusPanelHole, x: number, y: number): number {
-  let inside = 0;
+  let covered = 0;
   for (const [ox, oy] of [[0.25, 0.25], [0.75, 0.25], [0.25, 0.75], [0.75, 0.75]] as Array<[number, number]>) {
     if (panelHoleContains(hole, x + ox, y + oy)) {
-      inside += 1;
+      covered += 1;
     }
   }
-  return inside / 4;
-}
-
-/** 2x2 supersampled coverage of a pixel box within halfWidth of a segment. */
-function strokePixelCoverage(
-  x: number,
-  y: number,
-  ax: number,
-  ay: number,
-  bx: number,
-  by: number,
-  halfWidth: number,
-): number {
-  let inside = 0;
-  for (const [ox, oy] of [[0.25, 0.25], [0.75, 0.25], [0.25, 0.75], [0.75, 0.75]] as Array<[number, number]>) {
-    if (distanceToSegment(x + ox, y + oy, ax, ay, bx, by) <= halfWidth) {
-      inside += 1;
-    }
-  }
-  return inside / 4;
+  return covered / 4;
 }
 
 /**
@@ -402,39 +390,72 @@ export function rasterizePanel(
     if (!isPanelHoleValid(hole)) {
       continue;
     }
-    let minX = Number.POSITIVE_INFINITY;
-    let minY = Number.POSITIVE_INFINITY;
-    let maxX = Number.NEGATIVE_INFINITY;
-    let maxY = Number.NEGATIVE_INFINITY;
-    for (const point of hole.points) {
-      minX = Math.min(minX, point.x);
-      minY = Math.min(minY, point.y);
-      maxX = Math.max(maxX, point.x);
-      maxY = Math.max(maxY, point.y);
+    const points = hole.points;
+    const count = points.length;
+    // Pixels within 2px of any edge need exact supersampled coverage;
+    // everything else inside a scanline span is fully covered. A span
+    // pixel whose center disagreed with the span would need an edge
+    // within ~1px of its center, i.e. a marked pixel, so skipping the
+    // unmarked ones is bit-identical to per-pixel supersampling.
+    const edgeMask = new Set<number>();
+    for (let edge = 0; edge < count; edge += 1) {
+      const a = points[edge] as GnumarusPanelPoint;
+      const b = points[(edge + 1) % count] as GnumarusPanelPoint;
+      const ex0 = Math.max(0, Math.floor(Math.min(a.x, b.x) - 2));
+      const ey0 = Math.max(0, Math.floor(Math.min(a.y, b.y) - 2));
+      const ex1 = Math.min(width - 1, Math.ceil(Math.max(a.x, b.x) + 2));
+      const ey1 = Math.min(height - 1, Math.ceil(Math.max(a.y, b.y) + 2));
+      for (let y = ey0; y <= ey1; y += 1) {
+        for (let x = ex0; x <= ex1; x += 1) {
+          if (distanceSqToSegment(x + 0.5, y + 0.5, a.x, a.y, b.x, b.y) <= 4) {
+            edgeMask.add(y * width + x);
+          }
+        }
+      }
     }
-    const x0 = Math.max(0, Math.floor(minX) - 1);
-    const y0 = Math.max(0, Math.floor(minY) - 1);
-    const x1 = Math.min(width - 1, Math.ceil(maxX) + 1);
-    const y1 = Math.min(height - 1, Math.ceil(maxY) + 1);
-    for (let y = y0; y <= y1; y += 1) {
-      for (let x = x0; x <= x1; x += 1) {
-        const coverage = holePixelCoverage(hole, x, y);
-        if (coverage <= 0) {
+    // Exact coverage on the boundary band, over the live buffer.
+    for (const index of edgeMask) {
+      const x = index % width;
+      const y = (index - x) / width;
+      const coverage = holePixelCoverage(hole, x, y);
+      if (coverage <= 0) {
+        continue;
+      }
+      const keep = 1 - coverage;
+      const at = index * 4;
+      buffer[at] = Math.round((buffer[at] as number) * keep);
+      buffer[at + 1] = Math.round((buffer[at + 1] as number) * keep);
+      buffer[at + 2] = Math.round((buffer[at + 2] as number) * keep);
+      buffer[at + 3] = Math.round((buffer[at + 3] as number) * keep);
+    }
+    // Solid knockout for the unmarked interior of each scanline span.
+    for (const row of fillPolygonRows(points)) {
+      const y = Math.round(row.y);
+      if (y < 0 || y >= height) {
+        continue;
+      }
+      const xa = Math.max(0, Math.round(row.x0));
+      const xb = Math.min(width - 1, Math.round(row.x1));
+      for (let x = xa; x <= xb; x += 1) {
+        if (edgeMask.has(y * width + x)) {
           continue;
         }
-        // Knock out: scale alpha (and premultiplied color) by (1 - coverage).
-        const index = (y * width + x) * 4;
-        const keep = 1 - coverage;
-        buffer[index] = Math.round((buffer[index] as number) * keep);
-        buffer[index + 1] = Math.round((buffer[index + 1] as number) * keep);
-        buffer[index + 2] = Math.round((buffer[index + 2] as number) * keep);
-        buffer[index + 3] = Math.round(255 * keep);
+        const at = (y * width + x) * 4;
+        buffer[at] = 0;
+        buffer[at + 1] = 0;
+        buffer[at + 2] = 0;
+        buffer[at + 3] = 0;
       }
     }
     if (hole.frameWidth > 0) {
       const frame = parseHexColor(hole.frameColor) ?? { r: 0, g: 0, b: 0, a: 255 };
       const frameColor = { r: frame.r, g: frame.g, b: frame.b, a: 255 };
       const halfWidth = hole.frameWidth / 2;
+      const hw2 = halfWidth * halfWidth;
+      const hi = halfWidth + 0.354;
+      const hi2 = hi * hi;
+      const lo = halfWidth - 0.354;
+      const lo2 = lo > 0 ? lo * lo : -1;
       const pad = Math.ceil(halfWidth) + 1;
       for (let edge = 0; edge < hole.points.length; edge += 1) {
         const a = hole.points[edge] as GnumarusPanelPoint;
@@ -445,11 +466,39 @@ export function rasterizePanel(
         const ey1 = Math.min(height - 1, Math.ceil(Math.max(a.y, b.y) + pad));
         for (let y = ey0; y <= ey1; y += 1) {
           for (let x = ex0; x <= ex1; x += 1) {
-            const coverage = strokePixelCoverage(x, y, a.x, a.y, b.x, b.y, halfWidth);
-            if (coverage <= 0) {
+            const c2 = distanceSqToSegment(x + 0.5, y + 0.5, a.x, a.y, b.x, b.y);
+            if (c2 > hi2) {
               continue;
             }
-            blendPixelCoverage(buffer, width, height, x, y, frameColor, coverage);
+            let coverage: number;
+            if (c2 < lo2) {
+              coverage = 1;
+            } else {
+              let inside = 0;
+              if (distanceSqToSegment(x + 0.25, y + 0.25, a.x, a.y, b.x, b.y) <= hw2) {
+                inside += 1;
+              }
+              if (distanceSqToSegment(x + 0.75, y + 0.25, a.x, a.y, b.x, b.y) <= hw2) {
+                inside += 1;
+              }
+              if (distanceSqToSegment(x + 0.25, y + 0.75, a.x, a.y, b.x, b.y) <= hw2) {
+                inside += 1;
+              }
+              if (distanceSqToSegment(x + 0.75, y + 0.75, a.x, a.y, b.x, b.y) <= hw2) {
+                inside += 1;
+              }
+              coverage = inside / 4;
+              if (coverage <= 0) {
+                continue;
+              }
+            }
+            // Same math as the normal source-over blend (opaque frame color).
+            const index = (y * width + x) * 4;
+            const inv = 1 - coverage;
+            buffer[index] = Math.round((buffer[index] as number) * inv + frameColor.r * coverage);
+            buffer[index + 1] = Math.round((buffer[index + 1] as number) * inv + frameColor.g * coverage);
+            buffer[index + 2] = Math.round((buffer[index + 2] as number) * inv + frameColor.b * coverage);
+            buffer[index + 3] = Math.round((buffer[index + 3] as number) * inv + 255 * coverage);
           }
         }
       }
