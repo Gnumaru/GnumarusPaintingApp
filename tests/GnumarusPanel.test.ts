@@ -1,11 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
+  clipLineToRect,
   clipPolygonHalf,
-  insetCutEdge,
+  dedupePolygon,
   isPanelHoleValid,
+  offsetSegment,
   panelHoleContains,
   rasterizePanel,
   rectPanelHole,
+  samePolygonPoints,
   splitPolygonBySegment,
   type GnumarusPanelHole,
 } from "../src/canvas/GnumarusPanel";
@@ -63,30 +66,68 @@ describe("GnumarusPanel", () => {
     expect(splitPolygonBySegment(SQUARE, 5, 5, 5, 5).length).toBe(1);
   });
 
-  it("insets only the near-cut region", () => {
-    const left = clipPolygonHalf(SQUARE, 5, -5, 5, 15, true);
-    const inset = insetCutEdge(left, 5, -5, 5, 15, 2, true);
-    // Cut-edge vertices (x=5) move to x=3; far vertices stay.
-    for (const point of inset) {
-      expect(point.x).toBeLessThanOrEqual(5);
-    }
-    const moved = inset.filter((p) => Math.abs(p.x - 3) < 1e-6);
-    expect(moved.length).toBeGreaterThan(0);
-    const kept = inset.filter((p) => Math.abs(p.x) < 1e-9);
-    expect(kept.length).toBeGreaterThan(0);
-    // Zero gutter returns a copy.
-    expect(insetCutEdge(left, 5, -5, 5, 15, 0, true)).toEqual(left);
+  it("clips an infinite line to a rect (miss returns null)", () => {
+    expect(clipLineToRect(2.5, -5, 7.5, 15, -1, -1, 11, 11)).toEqual([3.5, -1, 6.5, 11]);
+    expect(clipLineToRect(20, 20, 30, 30, -1, -1, 11, 11)).toBeNull();
+    expect(clipLineToRect(5, 5, 5, 5, -1, -1, 11, 11)).toBeNull();
+    // Parallel line outside the box misses.
+    expect(clipLineToRect(20, -5, 20, 15, -1, -1, 11, 11)).toBeNull();
   });
 
-  it("leaves original vertices near the cut line exactly in place", () => {
-    // Regression: only vertices ON the cut line move. A diagonal cut
-    // passing close to an original corner must not bend its edges, even
-    // with a gutter wider than the distance to that corner.
-    const left = clipPolygonHalf(SQUARE, 2.5, -5, 7.5, 15, true);
-    const inset = insetCutEdge(left, 2.5, -5, 7.5, 15, 8, true);
-    // (0,0) and (0,10) survive the inset byte-identical.
-    expect(inset.some((p) => p.x === 0 && p.y === 0)).toBe(true);
-    expect(inset.some((p) => p.x === 0 && p.y === 10)).toBe(true);
+  it("offsets a segment along its left normal", () => {
+    expect(offsetSegment(5, -5, 5, 15, 2)).toEqual([3, -5, 3, 15]);
+    expect(offsetSegment(5, -5, 5, 15, -2)).toEqual([7, -5, 7, 15]);
+    expect(offsetSegment(5, 5, 5, 5, 2)).toBeNull();
+  });
+
+  it("splits a square by offset parallels keeping every original corner", () => {
+    // Gutter 4 on a vertical cut: cut edges land exactly on x=3 and x=7,
+    // outer corners byte-identical, cut vertices on the offset lines.
+    const leftLine = offsetSegment(5, -5, 5, 15, 2);
+    const rightLine = offsetSegment(5, -5, 5, 15, -2);
+    expect(leftLine).toEqual([3, -5, 3, 15]);
+    expect(rightLine).toEqual([7, -5, 7, 15]);
+    const left = dedupePolygon(clipPolygonHalf(SQUARE, 3, -5, 3, 15, true));
+    const right = dedupePolygon(clipPolygonHalf(SQUARE, 7, -5, 7, 15, false));
+    expect(left).toEqual([
+      { x: 0, y: 0 },
+      { x: 3, y: 0 },
+      { x: 3, y: 10 },
+      { x: 0, y: 10 },
+    ]);
+    expect(right).toEqual([
+      { x: 7, y: 0 },
+      { x: 10, y: 0 },
+      { x: 10, y: 10 },
+      { x: 7, y: 10 },
+    ]);
+    expect(samePolygonPoints(left, SQUARE)).toBe(false);
+  });
+
+  it("cuts a diagonal gutter without bending any original edge", () => {
+    // The reported bug: a top-1/4 to bottom-3/4 cut tilted the top and
+    // bottom border segments. Offset clipping keeps every original edge.
+    const ext = clipLineToRect(2.5, -1, 7.5, 11, -1, -1, 11, 11);
+    expect(ext).not.toBeNull();
+    const [ex0, ey0, ex1, ey1] = ext as [number, number, number, number];
+    const leftLine = offsetSegment(ex0, ey0, ex1, ey1, 1);
+    const rightLine = offsetSegment(ex0, ey0, ex1, ey1, -1);
+    expect(leftLine).not.toBeNull();
+    expect(rightLine).not.toBeNull();
+    const left = dedupePolygon(
+      clipPolygonHalf(SQUARE, leftLine![0] as number, leftLine![1] as number, leftLine![2] as number, leftLine![3] as number, true),
+    );
+    const right = dedupePolygon(
+      clipPolygonHalf(SQUARE, rightLine![0] as number, rightLine![1] as number, rightLine![2] as number, rightLine![3] as number, false),
+    );
+    expect(left.length).toBe(4);
+    expect(right.length).toBe(4);
+    // Original corners survive on both halves; new vertices lie on the
+    // offset lines, i.e. every edge of both pieces is axis- or cut-parallel.
+    expect(left.some((p) => p.x === 0 && p.y === 0)).toBe(true);
+    expect(left.some((p) => p.x === 0 && p.y === 10)).toBe(true);
+    expect(right.some((p) => p.x === 10 && p.y === 0)).toBe(true);
+    expect(right.some((p) => p.x === 10 && p.y === 10)).toBe(true);
   });
 
   it("splits a rectangle diagonally into two quads with collinear cut vertices", () => {

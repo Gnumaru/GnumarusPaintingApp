@@ -44,18 +44,21 @@ import {
 } from "../shapes/GnumarusShapes";
 import {
   clonePanelDocument,
+  clipLineToRect,
+  clipPolygonHalf,
+  dedupePolygon,
   GNUMARUS_PANEL_DEFAULT_COLOR,
   GNUMARUS_PANEL_DEFAULT_FRAME_COLOR,
   GNUMARUS_PANEL_DEFAULT_FRAME_WIDTH,
   GNUMARUS_PANEL_DEFAULT_GUTTER,
-  insetCutEdge,
   isPanelDocumentValid,
   isPanelHoleValid,
+  offsetSegment,
   panelHoleContains,
   rasterizePanel,
   rectPanelHole,
+  samePolygonPoints,
   sanitizePanelColor,
-  splitPolygonBySegment,
   type GnumarusPanelDocument,
   type GnumarusPanelHole,
 } from "./GnumarusPanel";
@@ -7477,9 +7480,12 @@ export class GnumarusCanvasEngine {
 
   /**
    * Split one hole with the directed segment a->b, opening a gutter of
-   * `gutter` px (each half insets its cut edge by half). Both pieces
-   * inherit the frame. Returns "split", "unchanged" (miss) or "outside"
-   * (no panel/hole).
+   * `gutter` px. The stroke is extended to the hole bounds (strokes that
+   * never reach the hole miss), then each half is clipped directly
+   * against its gutter-parallel offset line — mirroring Krita's parallel
+   * gap lines. New vertices land exactly on the original edges, so no
+   * cut edge changes angle; both halves inherit the frame. Returns
+   * "split", "unchanged" (miss) or "outside" (no panel/hole).
    */
   splitPanelHole(
     layerId: string,
@@ -7507,33 +7513,39 @@ export class GnumarusCanvasEngine {
     if (hole === undefined || !isPanelHoleValid(hole)) {
       return "outside";
     }
-    const pieces = splitPolygonBySegment(hole.points, ax, ay, bx, by);
-    if (pieces.length < 2) {
+    let minX = Number.POSITIVE_INFINITY;
+    let minY = Number.POSITIVE_INFINITY;
+    let maxX = Number.NEGATIVE_INFINITY;
+    let maxY = Number.NEGATIVE_INFINITY;
+    for (const point of hole.points) {
+      minX = Math.min(minX, point.x);
+      minY = Math.min(minY, point.y);
+      maxX = Math.max(maxX, point.x);
+      maxY = Math.max(maxY, point.y);
+    }
+    const extended = clipLineToRect(ax, ay, bx, by, minX - 1, minY - 1, maxX + 1, maxY + 1);
+    if (extended === null) {
       return "unchanged";
     }
+    const [ex0, ey0, ex1, ey1] = extended;
     const gutterHalf = Number.isFinite(gutter) && gutter > 0 ? gutter / 2 : 0;
+    const leftLine = offsetSegment(ex0, ey0, ex1, ey1, gutterHalf);
+    const rightLine = offsetSegment(ex0, ey0, ex1, ey1, -gutterHalf);
+    if (leftLine === null || rightLine === null) {
+      return "unchanged";
+    }
+    const left = dedupePolygon(clipPolygonHalf(hole.points, leftLine[0], leftLine[1], leftLine[2], leftLine[3], true));
+    const right = dedupePolygon(clipPolygonHalf(hole.points, rightLine[0], rightLine[1], rightLine[2], rightLine[3], false));
     const before = clonePanelDocument(panel.document);
     const rest = panel.document.holes.filter((entry) => entry.id !== holeId);
     const fresh: GnumarusPanelHole[] = [];
-    for (const piece of pieces) {
-      if (piece.length < 3) {
+    for (const piece of [left, right]) {
+      if (piece.length < 3 || samePolygonPoints(piece, hole.points)) {
         continue;
       }
-      let cx = 0;
-      let cy = 0;
-      for (const point of piece) {
-        cx += point.x;
-        cy += point.y;
-      }
-      const side = (bx - ax) * (cy / piece.length - ay) - (by - ay) * (cx / piece.length - ax);
-      const keepLeft = side >= 0;
-      const inset = insetCutEdge(piece, ax, ay, bx, by, gutterHalf, keepLeft);
-      if (inset.length < 3) {
-        continue;
-      }
-      fresh.push({ id: this.nextPanelHoleId(), points: inset, frameWidth: hole.frameWidth, frameColor: hole.frameColor });
+      fresh.push({ id: this.nextPanelHoleId(), points: piece, frameWidth: hole.frameWidth, frameColor: hole.frameColor });
     }
-    if (fresh.length < 2) {
+    if (fresh.length === 0) {
       return "unchanged";
     }
     panel.document.holes = [...rest, ...fresh];

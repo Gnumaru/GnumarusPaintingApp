@@ -146,6 +146,22 @@ test("diagonal knife keeps four vertices per piece with straight cut edges @rece
   for (const corner of before?.[0]?.points ?? []) {
     expect(flat.some((p) => p.x === corner.x && p.y === corner.y)).toBe(true);
   }
+  // Every vertex of both pieces lies exactly on the original rectangle
+  // boundary: the old inset pushed cut vertices off the border edges,
+  // which tilted the top/bottom segments slightly up/down.
+  const xs = (before?.[0]?.points ?? []).map((p) => p.x);
+  const ys = (before?.[0]?.points ?? []).map((p) => p.y);
+  const minX = Math.min(...xs);
+  const maxX = Math.max(...xs);
+  const minY = Math.min(...ys);
+  const maxY = Math.max(...ys);
+  for (const hole of holes ?? []) {
+    for (const p of hole.points) {
+      const onBorder =
+        Math.abs(p.x - minX) < 1e-6 || Math.abs(p.x - maxX) < 1e-6 || Math.abs(p.y - minY) < 1e-6 || Math.abs(p.y - maxY) < 1e-6;
+      expect(onBorder).toBe(true);
+    }
+  }
 });
 
 test("textured cells refuse panels and panels rasterize @recent", async ({ page }) => {

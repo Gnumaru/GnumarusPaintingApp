@@ -215,44 +215,78 @@ export function splitPolygonBySegment(
 }
 
 /**
- * Inset the cut edge of one split half away from the cut line so the
- * gutter gap opens up. Only vertices lying ON the cut line move (the
- * intersections created by the split, pushed a full `gutterHalf` along
- * the cut normal); every pre-existing vertex stays exactly where it
- * was, so no original edge changes angle. Consecutive duplicates from
- * cuts through existing vertices are collapsed.
+ * Clip an infinite line to a rect (Liang-Barsky): the segment of the line
+ * through a->b inside the box, or null when the line misses it. Used to
+ * extend a knife stroke to the hole bounds (mirroring Krita, which crops
+ * its gap lines to the shapes' outline rect): strokes that never reach
+ * the hole never cut it.
  */
-export function insetCutEdge(
-  points: GnumarusPanelPoint[],
+export function clipLineToRect(
   ax: number,
   ay: number,
   bx: number,
   by: number,
-  gutterHalf: number,
-  keepLeft: boolean,
-): GnumarusPanelPoint[] {
-  if (!(gutterHalf > 0)) {
-    return points.map((point) => ({ ...point }));
+  minX: number,
+  minY: number,
+  maxX: number,
+  maxY: number,
+): [number, number, number, number] | null {
+  const dx = bx - ax;
+  const dy = by - ay;
+  if (!(Math.hypot(dx, dy) > 1e-12)) {
+    return null;
   }
+  let t0 = 0;
+  let t1 = 1;
+  const edges: Array<[number, number]> = [
+    [-dx, ax - minX],
+    [dx, maxX - ax],
+    [-dy, ay - minY],
+    [dy, maxY - ay],
+  ];
+  for (const [p, q] of edges) {
+    if (Math.abs(p) < 1e-12) {
+      if (q < 0) {
+        return null;
+      }
+    } else {
+      const t = q / p;
+      if (p < 0) {
+        t0 = Math.max(t0, t);
+      } else {
+        t1 = Math.min(t1, t);
+      }
+      if (t0 > t1) {
+        return null;
+      }
+    }
+  }
+  return [ax + dx * t0, ay + dy * t0, ax + dx * t1, ay + dy * t1];
+}
+
+/** Shift a directed segment along its left normal by `distance`. */
+export function offsetSegment(
+  ax: number,
+  ay: number,
+  bx: number,
+  by: number,
+  distance: number,
+): [number, number, number, number] | null {
   const dx = bx - ax;
   const dy = by - ay;
   const length = Math.hypot(dx, dy);
-  if (!(length > 1e-9)) {
-    return points.map((point) => ({ ...point }));
+  if (!(length > 1e-12)) {
+    return null;
   }
-  // Left normal of the directed line.
   const nx = -dy / length;
   const ny = dx / length;
-  const sign = keepLeft ? 1 : -1;
-  const moved = points.map((point) => {
-    const side = lineSide(ax, ay, bx, by, point.x, point.y);
-    if (Math.abs(side) > 1e-6) {
-      return { x: point.x, y: point.y };
-    }
-    return { x: point.x + sign * nx * gutterHalf, y: point.y + sign * ny * gutterHalf };
-  });
+  return [ax + nx * distance, ay + ny * distance, bx + nx * distance, by + ny * distance];
+}
+
+/** Drop consecutive near-duplicate vertices (cuts through existing vertices). */
+export function dedupePolygon(points: GnumarusPanelPoint[]): GnumarusPanelPoint[] {
   const cleaned: GnumarusPanelPoint[] = [];
-  for (const point of moved) {
+  for (const point of points) {
     const last = cleaned[cleaned.length - 1];
     if (last !== undefined && Math.hypot(point.x - last.x, point.y - last.y) < 1e-9) {
       continue;
@@ -267,6 +301,21 @@ export function insetCutEdge(
     }
   }
   return cleaned;
+}
+
+/** Exact point-set equality (order-sensitive; clip output preserves order). */
+export function samePolygonPoints(a: GnumarusPanelPoint[], b: GnumarusPanelPoint[]): boolean {
+  if (a.length !== b.length) {
+    return false;
+  }
+  for (let i = 0; i < a.length; i += 1) {
+    const pa = a[i] as GnumarusPanelPoint;
+    const pb = b[i] as GnumarusPanelPoint;
+    if (pa.x !== pb.x || pa.y !== pb.y) {
+      return false;
+    }
+  }
+  return true;
 }
 
 /** Axis-aligned rectangle corners (closed implicitly). */
