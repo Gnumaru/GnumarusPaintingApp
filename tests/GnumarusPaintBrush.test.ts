@@ -25,6 +25,7 @@ import {
   DEFAULT_PAINT_GRAIN_STRENGTH,
   DEFAULT_PAINT_SMUDGE_RATE,
   DEFAULT_PAINT_SMUDGE_WET,
+  effectiveSoftHardness,
   evalPressureCurve,
   hashDabRandom,
   normalizePointerTilt,
@@ -81,6 +82,41 @@ describe("GnumarusPaintBrush", () => {
     expect(clampBrushSpacing(0)).toBe(0.05);
     expect(clampBrushSpacing(9)).toBe(4);
     expect(clampBrushSpacing(Number.NaN)).toBe(DEFAULT_BRUSH_SPACING);
+  });
+
+  it("effectiveSoftHardness caps the halo only for big dabs", () => {
+    // Small dabs keep the authored hardness exactly (1..10px and presets).
+    for (const diameter of [1, 8, 10, 16, 32, 48]) {
+      expect(effectiveSoftHardness(0.5, diameter)).toBe(0.5);
+      expect(effectiveSoftHardness(0, diameter)).toBe(0);
+      expect(effectiveSoftHardness(0.8, diameter)).toBe(0.8);
+    }
+    // Size 200 with hardness 0.5 matches Krita's ~12px halo (hardness 0.88).
+    expect(effectiveSoftHardness(0.5, 200)).toBeCloseTo(0.88, 10);
+    // The cap scales with softness: full-soft keeps a 24px halo at size 200.
+    expect(effectiveSoftHardness(0, 200)).toBeCloseTo(0.76, 10);
+    // Hard disks and degenerate diameters pass through.
+    expect(effectiveSoftHardness(1, 200)).toBe(1);
+    expect(effectiveSoftHardness(0.5, 0)).toBe(0.5);
+  });
+
+  it("paintSoftDab narrows the halo for big dabs, not small ones", () => {
+    const red = { r: 255, g: 0, b: 0, a: 255 };
+    const alphaAt = (buffer: Uint8ClampedArray, width: number, x: number, y: number): number =>
+      buffer[(y * width + x) * 4 + 3] ?? 0;
+    // Big dab (size 200): opaque out to ~88% of the radius (Krita-like),
+    // instead of fading from 50%.
+    const big = new Uint8ClampedArray(256 * 256 * 4);
+    paintSoftDab(big, 256, 256, 128, 128, 200, "soft", 0.5, null, red, 1);
+    expect(alphaAt(big, 256, 128, 128)).toBe(255);
+    expect(alphaAt(big, 256, 208, 128)).toBe(255);
+    expect(alphaAt(big, 256, 220, 128)).toBeGreaterThan(128);
+    expect(alphaAt(big, 256, 232, 128)).toBe(0);
+    // Small dab (size 8): identical to the proportional falloff.
+    const small = new Uint8ClampedArray(16 * 16 * 4);
+    paintSoftDab(small, 16, 16, 8, 8, 8, "soft", 0.5, null, red, 1);
+    expect(alphaAt(small, 16, 8, 8)).toBe(255);
+    expect(alphaAt(small, 16, 12, 8)).toBeLessThan(8);
   });
 
   it("softTipCoverage is solid in the core and falls off to the rim", () => {

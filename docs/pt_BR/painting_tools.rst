@@ -37,7 +37,9 @@ Dinâmicas de pixel
 Pontas suaves e de imagem
 -------------------------
 
-A **redonda suave** adiciona queda de dureza; pontas de **imagem**
+A **redonda suave** adiciona queda de dureza (o halo é limitado em
+pincéis grandes — borda estreita estilo Krita no tamanho 200 — e
+tamanhos até 48 ficam exatamente como antes); pontas de **imagem**
 carimbam uma máscara em tons de cinza importada como alfa tingível
 (recortada, arquivada como JXL com perdas em ``brushes/`` do OPFS).
 Sobre qualquer ponta: espaçamento com resto fracionário, fluxo por

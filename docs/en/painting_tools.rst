@@ -36,7 +36,9 @@ Pixel dynamics
 Soft and image tips
 -------------------
 
-**Soft round** adds hardness falloff; **image** tips stamp an imported
+**Soft round** adds hardness falloff (the halo is capped for big
+brushes — Krita-like narrow edge at size 200 — while sizes up to 48
+stay exactly as before); **image** tips stamp an imported
 grayscale mask as a tintable alpha (auto-trimmed, archived as lossy JXL
 under OPFS ``brushes/``). On top of any tip: dab spacing with
 fractional carry, per-dab flow, anchored paper grain (scale/strength),

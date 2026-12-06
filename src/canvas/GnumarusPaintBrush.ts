@@ -174,6 +174,42 @@ export function softLutCoverage(lut: Float32Array, r: number): number {
 }
 
 /**
+ * Cap for the soft-tip halo (feather) width in px, scaled by softness.
+ * Measured against Krita's Basic-2 Opacity at size 200: its halo runs ~12px
+ * (opaque to ~88% of the radius, then a near-linear falloff to the rim)
+ * while our proportional cosine spreads ~45px. Capping the halo at
+ * `GNUMARUS_SOFT_HALO_CAP_PX * (1 - hardness)` reproduces that look for big
+ * brushes (hardness 0.5 -> 12px) while leaving small dabs bit-identical:
+ * the proportional halo only exceeds the cap past radius 24px, so every
+ * diameter up to 48px (incl. the 1..10px range and the 16/20/32 presets)
+ * keeps the exact previous coverage.
+ */
+export const GNUMARUS_SOFT_HALO_CAP_PX = 24;
+
+/**
+ * Effective soft-tip hardness for a dab diameter: the authored hardness for
+ * small dabs, raised just enough for big dabs that the halo never exceeds
+ * the cap. Returns the input (clamped) whenever the proportional halo
+ * already fits, so small brushes are untouched.
+ */
+export function effectiveSoftHardness(hardness: number, diameter: number): number {
+  const hard = clampBrushHardness(hardness);
+  if (!(diameter > 0)) {
+    return hard;
+  }
+  const radius = diameter / 2;
+  const span = (1 - hard) * radius;
+  const cap = GNUMARUS_SOFT_HALO_CAP_PX * (1 - hard);
+  if (!(span > cap)) {
+    return hard;
+  }
+  if (!(radius > 1e-9)) {
+    return hard;
+  }
+  return 1 - cap / radius;
+}
+
+/**
  * 2x2 supersampled soft-tip coverage for rim pixels: averages the falloff
  * at quarter-pixel offsets so a pixel box that merely overlaps the dab disk
  * still deposits paint instead of vanishing. This is what keeps ~1px soft
@@ -328,9 +364,9 @@ export function paintSoftDab(  buffer: Uint8ClampedArray,
   const hasAngle = Math.abs(tipAngle) > 1e-9;
   const cosA = hasAngle ? Math.cos(tipAngle) : 1;
   const sinA = hasAngle ? Math.sin(tipAngle) : 0;
-  const hardClamped = clampBrushHardness(hardness);
+  const hardClamped = effectiveSoftHardness(hardness, diameter);
   const isHardDisk = !useImage && hardClamped >= 1 - 1e-9;
-  const lut = useImage || isHardDisk ? null : softCoverageLut(hardness);
+  const lut = useImage || isHardDisk ? null : softCoverageLut(hardClamped);
   // Krita-style AA footprint: the soft falloff stretches over an extra half
   // pixel so rim pixels get real (weak) coverage instead of vanishing.
   // Hard disks keep their exact radius (rim supersampling alone gives them
@@ -370,7 +406,7 @@ export function paintSoftDab(  buffer: Uint8ClampedArray,
           } else if (lut !== null) {
             coverage = softLutCoverage(lut, Math.sqrt(sq));
           } else {
-            coverage = softTipCoverage(su, sv, hardness);
+            coverage = softTipCoverage(su, sv, hardClamped);
           }
         } else {
           // Rim anti-aliasing: the pixel box can still overlap the dab disk.
@@ -378,7 +414,7 @@ export function paintSoftDab(  buffer: Uint8ClampedArray,
           if (Math.abs(su) >= rim || Math.abs(sv) >= rim) {
             continue;
           }
-          coverage = softRimCoverage(su, sv, 0.25 * fallInv, hardness, lut);
+          coverage = softRimCoverage(su, sv, 0.25 * fallInv, hardClamped, lut);
         }
         coverage *= dabGain;
         if (coverage <= 0) {
@@ -434,7 +470,7 @@ export function paintSoftDab(  buffer: Uint8ClampedArray,
         } else if (lut !== null) {
           coverage = softLutCoverage(lut, Math.sqrt(sq));
         } else {
-          coverage = softTipCoverage(su, sv, hardness);
+          coverage = softTipCoverage(su, sv, hardClamped);
         }
       } else {
         // Rim anti-aliasing: the pixel box can still overlap the dab disk.
@@ -442,7 +478,7 @@ export function paintSoftDab(  buffer: Uint8ClampedArray,
         if (Math.abs(su) >= rim || Math.abs(sv) >= rim) {
           continue;
         }
-        coverage = softRimCoverage(su, sv, 0.25 * fallInv, hardness, lut);
+        coverage = softRimCoverage(su, sv, 0.25 * fallInv, hardClamped, lut);
       }
       coverage *= dabGain;
       if (coverage <= 0) {
@@ -526,9 +562,9 @@ export function stampPaintDabCoverage(
   const hasAngle = Math.abs(tipAngle) > 1e-9;
   const cosA = hasAngle ? Math.cos(tipAngle) : 1;
   const sinA = hasAngle ? Math.sin(tipAngle) : 0;
-  const hardClamped = clampBrushHardness(hardness);
+  const hardClamped = effectiveSoftHardness(hardness, diameter);
   const isHardDisk = !useImage && hardClamped >= 1 - 1e-9;
-  const lut = useImage || isHardDisk ? null : softCoverageLut(hardness);
+  const lut = useImage || isHardDisk ? null : softCoverageLut(hardClamped);
   // Krita-style AA footprint: the soft falloff stretches over an extra half
   // pixel so rim pixels get real (weak) coverage instead of vanishing.
   // Hard disks keep their exact radius (rim supersampling alone gives them
@@ -568,7 +604,7 @@ export function stampPaintDabCoverage(
         } else if (lut !== null) {
           coverage = softLutCoverage(lut, Math.sqrt(sq));
         } else {
-          coverage = softTipCoverage(su, sv, hardness);
+          coverage = softTipCoverage(su, sv, hardClamped);
         }
       } else {
         // Rim anti-aliasing: the pixel box can still overlap the dab disk.
@@ -576,7 +612,7 @@ export function stampPaintDabCoverage(
         if (Math.abs(su) >= rim || Math.abs(sv) >= rim) {
           continue;
         }
-        coverage = softRimCoverage(su, sv, 0.25 * fallInv, hardness, lut);
+        coverage = softRimCoverage(su, sv, 0.25 * fallInv, hardClamped, lut);
       }
       coverage *= dabGain;
       if (coverage <= 0) {

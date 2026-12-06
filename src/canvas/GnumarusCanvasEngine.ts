@@ -155,6 +155,7 @@ import {
   pixelSprayAllow,
   samplePaintTipAlpha,
   smoothStrokeVelocity,
+  effectiveSoftHardness,
   softCoverageLut,
   softDabGain,
   softLutCoverage,
@@ -19323,9 +19324,9 @@ export class GnumarusCanvasEngine {
     const hasAngle = Math.abs(tipAngle) > 1e-9;
     const cosA = hasAngle ? Math.cos(tipAngle) : 1;
     const sinA = hasAngle ? Math.sin(tipAngle) : 0;
-    const hardClamped = Math.min(1, Math.max(0, hardness));
+    const hardClamped = effectiveSoftHardness(hardness, diameter);
     const isHardDisk = !useImage && hardClamped >= 1 - 1e-9;
-    const lut = useImage || isHardDisk ? null : softCoverageLut(hardness);
+    const lut = useImage || isHardDisk ? null : softCoverageLut(hardClamped);
     const fringe = isHardDisk ? 0 : 0.5;
     const fallRadius = radius + fringe;
     const fallInv = fallRadius > 1e-9 ? 1 / fallRadius : 0;
@@ -19347,14 +19348,14 @@ export class GnumarusCanvasEngine {
           } else if (lut !== null) {
             coverage = softLutCoverage(lut, Math.sqrt(sq));
           } else {
-            coverage = softTipCoverage(su, sv, hardness);
+            coverage = softTipCoverage(su, sv, hardClamped);
           }
         } else {
           const rim = 1 + 0.25 * fallInv;
           if (Math.abs(su) >= rim || Math.abs(sv) >= rim) {
             continue;
           }
-          coverage = softRimCoverage(su, sv, 0.25 * fallInv, hardness, lut);
+          coverage = softRimCoverage(su, sv, 0.25 * fallInv, hardClamped, lut);
         }
         coverage *= dabGain;
         if (!(coverage > 0)) {
@@ -19961,9 +19962,9 @@ export class GnumarusCanvasEngine {
     const hasAngle = Math.abs(tipAngle) > 1e-9;
     const cosA = hasAngle ? Math.cos(tipAngle) : 1;
     const sinA = hasAngle ? Math.sin(tipAngle) : 0;
-    const hardClamped = Math.min(1, Math.max(0, hardness));
+    const hardClamped = effectiveSoftHardness(hardness, diameter);
     const isHardDisk = !useImage && hardClamped >= 1 - 1e-9;
-    const lut = useImage || isHardDisk ? null : softCoverageLut(hardness);
+    const lut = useImage || isHardDisk ? null : softCoverageLut(hardClamped);
     const fringe = isHardDisk ? 0 : 0.5;
     const fallRadius = radius + fringe;
     const fallInv = fallRadius > 1e-9 ? 1 / fallRadius : 0;
@@ -19985,14 +19986,14 @@ export class GnumarusCanvasEngine {
           } else if (lut !== null) {
             coverage = softLutCoverage(lut, Math.sqrt(sq));
           } else {
-            coverage = softTipCoverage(su, sv, hardness);
+            coverage = softTipCoverage(su, sv, hardClamped);
           }
         } else {
           const rim = 1 + 0.25 * fallInv;
           if (Math.abs(su) >= rim || Math.abs(sv) >= rim) {
             continue;
           }
-          coverage = softRimCoverage(su, sv, 0.25 * fallInv, hardness, lut);
+          coverage = softRimCoverage(su, sv, 0.25 * fallInv, hardClamped, lut);
         }
         coverage *= dabGain;
         if (!(coverage > 0)) {
@@ -20563,9 +20564,9 @@ export class GnumarusCanvasEngine {
     const hasAngle = Math.abs(tipAngle) > 1e-9;
     const cosA = hasAngle ? Math.cos(tipAngle) : 1;
     const sinA = hasAngle ? Math.sin(tipAngle) : 0;
-    const hardClamped = Math.min(1, Math.max(0, hardness));
+    const hardClamped = effectiveSoftHardness(hardness, diameter);
     const isHardDisk = !useImage && hardClamped >= 1 - 1e-9;
-    const lut = useImage || isHardDisk ? null : softCoverageLut(hardness);
+    const lut = useImage || isHardDisk ? null : softCoverageLut(hardClamped);
     const fringe = isHardDisk ? 0 : 0.5;
     const fallRadius = radius + fringe;
     const fallInv = fallRadius > 1e-9 ? 1 / fallRadius : 0;
@@ -20587,14 +20588,14 @@ export class GnumarusCanvasEngine {
           } else if (lut !== null) {
             coverage = softLutCoverage(lut, Math.sqrt(sq));
           } else {
-            coverage = softTipCoverage(su, sv, hardness);
+            coverage = softTipCoverage(su, sv, hardClamped);
           }
         } else {
           const rim = 1 + 0.25 * fallInv;
           if (Math.abs(su) >= rim || Math.abs(sv) >= rim) {
             continue;
           }
-          coverage = softRimCoverage(su, sv, 0.25 * fallInv, hardness, lut);
+          coverage = softRimCoverage(su, sv, 0.25 * fallInv, hardClamped, lut);
         }
         coverage *= dabGain;
         if (!(coverage > 0)) {
@@ -21071,9 +21072,9 @@ export class GnumarusCanvasEngine {
     const hasAngle = Math.abs(tipAngle) > 1e-9;
     const cosA = hasAngle ? Math.cos(tipAngle) : 1;
     const sinA = hasAngle ? Math.sin(tipAngle) : 0;
-    const hardClamped = Math.min(1, Math.max(0, hardness));
+    const hardClamped = effectiveSoftHardness(hardness, diameter);
     const isHardDisk = !useImage && hardClamped >= 1 - 1e-9;
-    const lut = useImage || isHardDisk ? null : softCoverageLut(hardness);
+    const lut = useImage || isHardDisk ? null : softCoverageLut(hardClamped);
     const fringe = isHardDisk ? 0 : 0.5;
     const fallRadius = radius + fringe;
     const fallInv = fallRadius > 1e-9 ? 1 / fallRadius : 0;
@@ -21095,14 +21096,14 @@ export class GnumarusCanvasEngine {
           } else if (lut !== null) {
             coverage = softLutCoverage(lut, Math.sqrt(sq));
           } else {
-            coverage = softTipCoverage(su, sv, hardness);
+            coverage = softTipCoverage(su, sv, hardClamped);
           }
         } else {
           const rim = 1 + 0.25 * fallInv;
           if (Math.abs(su) >= rim || Math.abs(sv) >= rim) {
             continue;
           }
-          coverage = softRimCoverage(su, sv, 0.25 * fallInv, hardness, lut);
+          coverage = softRimCoverage(su, sv, 0.25 * fallInv, hardClamped, lut);
         }
         coverage *= dabGain;
         if (!(coverage > 0)) {
@@ -21567,9 +21568,9 @@ export class GnumarusCanvasEngine {
     const hasAngle = Math.abs(tipAngle) > 1e-9;
     const cosA = hasAngle ? Math.cos(tipAngle) : 1;
     const sinA = hasAngle ? Math.sin(tipAngle) : 0;
-    const hardClamped = Math.min(1, Math.max(0, hardness));
+    const hardClamped = effectiveSoftHardness(hardness, diameter);
     const isHardDisk = !useImage && hardClamped >= 1 - 1e-9;
-    const lut = useImage || isHardDisk ? null : softCoverageLut(hardness);
+    const lut = useImage || isHardDisk ? null : softCoverageLut(hardClamped);
     const fringe = isHardDisk ? 0 : 0.5;
     const fallRadius = radius + fringe;
     const fallInv = fallRadius > 1e-9 ? 1 / fallRadius : 0;
@@ -21591,14 +21592,14 @@ export class GnumarusCanvasEngine {
           } else if (lut !== null) {
             coverage = softLutCoverage(lut, Math.sqrt(sq));
           } else {
-            coverage = softTipCoverage(su, sv, hardness);
+            coverage = softTipCoverage(su, sv, hardClamped);
           }
         } else {
           const rim = 1 + 0.25 * fallInv;
           if (Math.abs(su) >= rim || Math.abs(sv) >= rim) {
             continue;
           }
-          coverage = softRimCoverage(su, sv, 0.25 * fallInv, hardness, lut);
+          coverage = softRimCoverage(su, sv, 0.25 * fallInv, hardClamped, lut);
         }
         coverage *= dabGain;
         if (!(coverage > 0)) {
