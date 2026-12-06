@@ -7158,9 +7158,11 @@ export class GnumarusCanvasEngine {
   selectPanelHole(contentId: string | null, holeId: string | null): void {
     if (contentId === null || holeId === null) {
       this.panelSelection = null;
-      return;
+    } else {
+      this.panelSelection = { contentId, holeId };
     }
-    this.panelSelection = { contentId, holeId };
+    this.onLayersChanged?.();
+    this.updatePreviews();
   }
 
   /** Push a panel-document edit as one undoable history entry. */
@@ -7704,6 +7706,7 @@ export class GnumarusCanvasEngine {
   }
 
   /** Panel tool sub-mode for the options bar and pointer flow. */
+  private panelTempSelectFrom: "hole-rect" | "hole-polygon" | "knife" | "select" | null = null;
   getPanelToolSubMode(): "hole-rect" | "hole-polygon" | "knife" | "select" {
     return this.panelSubMode;
   }
@@ -7712,7 +7715,33 @@ export class GnumarusCanvasEngine {
     this.panelSubMode = mode;
     this.panelDrag = null;
     this.panelPolygon = null;
+    this.onLayersChanged?.();
     this.updatePreviews();
+  }
+
+  /**
+   * Hold-Alt temporary hole picker: switches to select mode, remembering
+   * the previous sub-mode. No-op mid-gesture or when already selecting.
+   */
+  beginPanelTempSelect(): void {
+    if (this.panelTempSelectFrom !== null || this.panelSubMode === "select") {
+      return;
+    }
+    if (this.panelDrag !== null || this.panelPolygon !== null) {
+      return;
+    }
+    this.panelTempSelectFrom = this.panelSubMode;
+    this.setPanelToolSubMode("select");
+  }
+
+  /** Release-Alt: restore the pre-picker sub-mode (hole-rect fallback). */
+  endPanelTempSelect(): void {
+    if (this.panelTempSelectFrom === null) {
+      return;
+    }
+    const restore = this.panelTempSelectFrom === "knife" ? "hole-rect" : this.panelTempSelectFrom;
+    this.panelTempSelectFrom = null;
+    this.setPanelToolSubMode(restore);
   }
 
   /** Active panel drag for previews and tests (null when idle). */
@@ -25359,6 +25388,7 @@ export class GnumarusCanvasEngine {
     this.shapePolygon = null;
     this.panelDrag = null;
     this.panelPolygon = null;
+    this.panelTempSelectFrom = null;
     this.cropDrag = null;
     this.regionDraw = null;
     this.regionGesture = null;
@@ -26973,6 +27003,10 @@ export class GnumarusCanvasEngine {
         if (this.denyEditIfLayerNotEditable(layer.id)) {
           return;
         }
+        if (this.panelTempSelectFrom !== null && !event.altKey) {
+          // Missed Alt release (e.g. focus detour): heal back on next click.
+          this.endPanelTempSelect();
+        }
         if (event.button === 2) {
           // Right-click commits a pending polygon hole (mirrors the polygon shape tool).
           if (this.panelSubMode === "hole-polygon" && this.panelPolygon !== null && this.panelPolygon.length >= 2) {
@@ -28456,6 +28490,12 @@ export class GnumarusCanvasEngine {
         }
         return;
       }
+      if (event.key === "Alt" && !event.repeat && !inField && this.tool === "panel") {
+        // Hold Alt for a temporary hole picker; releasing it restores the
+        // previous sub-mode (hole-rect when there is none or it was the knife).
+        this.beginPanelTempSelect();
+        return;
+      }
       if (!event.ctrlKey && !event.altKey && !event.metaKey && !inField) {
         if (this.hasFloatingSelection() && (this.matchesShortcut("edit-merge-floating", event) || this.matchesShortcut("edit-confirm", event) || this.matchesShortcut("edit-cancel", event))) {
           if (this.denyEditsLocked()) {
@@ -28842,10 +28882,14 @@ export class GnumarusCanvasEngine {
           this.updatePreviews();
         }
       }
+      if (event.key === "Alt") {
+        this.endPanelTempSelect();
+      }
       this.flyReleaseKey(event.code);
     });
     window.addEventListener("blur", () => {
       this.stopFlyHold();
+      this.endPanelTempSelect();
     });
   }
 
