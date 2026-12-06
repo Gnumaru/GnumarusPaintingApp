@@ -48,14 +48,14 @@ test("drawer submenus list every tool with tooltips @recent", async ({ page }) =
   const flyout = page.locator("gnumarus-shell .submenu-flyout");
   const expected: Array<[string, string[]]> = [
     ["Paint", ["Brush", "Line", "Curve", "Tile brush"]],
-    ["Shapes", ["Rectangle", "Ellipse", "Polygon", "Gradient"]],
     ["Retouch", ["Shading", "Blur", "Clone", "Recolor", "Jumble"]],
+    ["Fill", ["Bucket fill", "Eyedropper", "Comic panel", "Text"]],
+    ["View", ["Loupe", "Pan", "Rotate canvas", "Assistants"]],
+    ["Shapes", ["Rectangle", "Ellipse", "Polygon", "Gradient"]],
+    ["3D models", ["3D model transform", "Fly camera"]],
     ["Selection", ["Rectangular selection", "Elliptical selection", "Freehand lasso", "Polygonal lasso", "Color selection", "Regions"]],
     ["Destructive", ["Destructive selection transform", "Destructive selection 3D rotation", "Crop", "Grow or Crop"]],
-    ["Transform", ["Non-destructive cell transform", "Non-destructive cell 3D rotation"]],
-    ["3D models", ["3D model transform", "Fly camera"]],
-    ["View", ["Loupe", "Pan", "Rotate canvas", "Assistants"]],
-    ["Fill", ["Bucket fill", "Eyedropper", "Comic panel", "Text"]],
+    ["Transform", ["Non-destructive cell transform", "Non-destructive 3D rotation"]],
   ];
   const rows = menu.locator(".submenu-row");
   await expect(rows).toHaveCount(expected.length);
@@ -82,7 +82,7 @@ test("menu selection activates the tool @recent", async ({ page }) => {
   expect(await activeTool(page)).toBe("bucket");
   await page.getByRole("button", { name: "Tools", exact: true }).click();
   const menu = toolsMenu(page);
-  await menu.locator(".submenu-row").nth(2).hover();
+  await menu.locator(".submenu-row").nth(1).hover();
   await page.locator("gnumarus-shell .submenu-flyout").getByRole("button", { name: "Blur", exact: true }).click();
   expect(await activeTool(page)).toBe("blur");
 });

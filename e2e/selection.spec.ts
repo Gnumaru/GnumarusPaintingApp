@@ -585,8 +585,9 @@ test("tool tooltips start with the selection shortcut", async ({ page }) => {
   });
   expect(titles).toEqual([
     { label: "Brush", title: expect.stringMatching(/^B: Brush \(/) },
-    { label: "Loupe", title: expect.stringMatching(/^Z: Loupe \(/) },
+    { label: "Shading", title: expect.stringMatching(/^S: Shading \(/) },
     { label: "Bucket fill", title: expect.stringMatching(/^G or F: Bucket fill \(/) },
+    { label: "Loupe", title: expect.stringMatching(/^Z: Loupe \(/) },
     { label: "Rectangle", title: expect.stringMatching(/^D: Rectangle \(/) },
     { label: "Shading", title: expect.stringMatching(/^S: Shading \(/) },
     { label: "3D model transform", title: expect.stringMatching(/^3D model transform \(drag to orbit/) },

@@ -70,9 +70,7 @@ Onde fica o quê
 * Em cima: a barra de menus (**Arquivo**, **Editar**, **Ver**,
   **Ferramentas**, **Filtros**, **Ajuda**) e, logo abaixo, a barra de opções da
   ferramenta ativa.
-* À esquerda: a barra de ferramentas (gavetas de pintura, forma,
-  retoque, seleção, destrutivas, transformação, 3D, visão e
-  preenchimento) e os potes de cor.
+* À esquerda: a barra de ferramentas (gavetas de pintura, retoque, preenchimento, visão, forma, seleção, destrutivas, transformação e 3D) e os potes de cor.
 * À direita: painel de camadas e, embaixo, a matriz de animação.
 * Embaixo: a barra de status (ferramenta, cor, pixel do cursor,
   tamanhos do canvas e da camada, zoom, rotação, nome do projeto).

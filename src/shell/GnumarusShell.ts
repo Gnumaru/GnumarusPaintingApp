@@ -642,14 +642,14 @@ const GNUMARUS_FLOAT_IDS: readonly GnumarusFloatWindowId[] = [
 
 export const GNUMARUS_TOOL_DRAWERS: GnumarusToolDrawerDef[] = [
   { id: "paint", tools: ["brush", "line", "curve", "tilebrush"] },
-  { id: "shape", tools: ["rectangle", "ellipseShape", "polygon", "gradient"] },
   { id: "retouch", tools: ["shading", "blur", "clone", "recolor", "jumble"] },
+  { id: "fill", tools: ["bucket", "eyedropper", "panel", "text"] },
+  { id: "view", tools: ["loupe", "pan", "rotatecanvas", "assistants"] },
+  { id: "shape", tools: ["rectangle", "ellipseShape", "polygon", "gradient"] },
+  { id: "model", tools: ["modeltransform", "flycam"] },
   { id: "selection", tools: ["rectselect", "ellipse", "lasso", "polylasso", "colorselect", "regions"] },
   { id: "destructive", tools: ["destransform", "destransform3d", "crop", "growcrop"] },
   { id: "transform", tools: ["transform", "transform3d"] },
-  { id: "model", tools: ["modeltransform", "flycam"] },
-  { id: "view", tools: ["loupe", "pan", "rotatecanvas", "assistants"] },
-  { id: "fill", tools: ["bucket", "eyedropper", "panel", "text"] },
 ];
 
 /** localStorage flag for the animation tag lane panel (open by default). */
@@ -4372,10 +4372,10 @@ export class GnumarusShell extends LitElement {
           }}
         >
           ${this.renderToolDrawer("paint")}
-          ${this.renderToolDrawer("view")}
-          ${this.renderToolDrawer("fill")}
-          ${this.renderToolDrawer("shape")}
           ${this.renderToolDrawer("retouch")}
+          ${this.renderToolDrawer("fill")}
+          ${this.renderToolDrawer("view")}
+          ${this.renderToolDrawer("shape")}
           ${this.renderToolDrawer("model")}
 
           ${this.renderToolDrawer("selection")}

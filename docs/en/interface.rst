@@ -39,9 +39,10 @@ Left toolbar
 ------------
 
 Drawer buttons group related tools — paint (brush, line, curve, tile
-brush), shapes, retouch, selection (incl. regions), destructive,
-transform, 3D models, view (incl. assistants) and fill (bucket,
-eyedropper, comic panel, text) — front tool paints,
+brush), retouch (shading, blur, clone, recolor, jumble), fill
+(bucket, eyedropper, comic panel, text), view (loupe, pan, rotate
+canvas, assistants), shapes, selection (incl. regions), destructive,
+transform and 3D models — front tool paints,
 right-click opens the flyout. There are no standalone tool buttons.
 Below them sit the foreground/background wells (click to edit,
 ``X`` swaps) and the brush color picker, whose side panel docks the

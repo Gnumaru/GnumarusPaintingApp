@@ -68,8 +68,8 @@ Where things are
 * Top: the menu bar (**File**, **Edit**, **View**, **Tools**, **Filters**,
   **Help**) and, right below it, the tool options bar for the active
   tool.
-* Left: the tool drawer bar (paint, shape, retouch, selection,
-  destructive, transform, 3D, view and fill drawers) and the color wells.
+* Left: the tool drawer bar (paint, retouch, fill, view, shape, selection,
+  destructive, transform and 3D drawers) and the color wells.
 * Right: layers panel and, at the bottom, the animation matrix.
 * Bottom: the status bar (tool, color, cursor pixel, canvas and layer
   sizes, zoom, rotation, project name).
