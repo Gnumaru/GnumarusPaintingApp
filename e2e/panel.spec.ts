@@ -187,6 +187,37 @@ test("holding Alt temporarily selects holes @recent", async ({ page }) => {
   await expect(options.locator("#panelSubMode")).toHaveValue("knife");
 });
 
+test("shift snaps the knife to 15-degree steps @recent", async ({ page }) => {
+  await makeRedUnderPanel(page);
+  await page.locator('gnumarus-shell [data-testid="tool-options"]').locator("#panelSubMode").selectOption("knife");
+  const readDrag = (): Promise<{ x0: number; y0: number; x1: number; y1: number } | null> =>
+    page.evaluate(() => {
+      const root = window as unknown as { __gnumarus?: { engine?: { getPanelDrag(): { mode: string; x0: number; y0: number; x1: number; y1: number } | null } } };
+      return root.__gnumarus?.engine?.getPanelDrag() ?? null;
+    });
+  const start = await layerScreenTarget(page, 32, 8);
+  await page.mouse.move(start.x, start.y);
+  await page.mouse.down();
+  await page.keyboard.down("Shift");
+  // ~7° from horizontal snaps to 0°: the end stays level with the start.
+  const flat = await layerScreenTarget(page, 56, 11);
+  await page.mouse.move(flat.x, flat.y);
+  const snappedFlat = await readDrag();
+  expect(snappedFlat).not.toBeNull();
+  expect(snappedFlat?.y1 ?? -1).toBeCloseTo(snappedFlat?.y0 ?? -2, 6);
+  // ~20° snaps to 15° at the same drag length.
+  const tilted = await layerScreenTarget(page, 56, 16);
+  await page.mouse.move(tilted.x, tilted.y);
+  const snappedTilt = await readDrag();
+  expect(snappedTilt).not.toBeNull();
+  const dx = (snappedTilt?.x1 ?? 0) - (snappedTilt?.x0 ?? 0);
+  const dy = (snappedTilt?.y1 ?? 0) - (snappedTilt?.y0 ?? 0);
+  expect(Math.atan2(dy, dx) * (180 / Math.PI)).toBeCloseTo(15, 0);
+  expect(Math.hypot(dx, dy)).toBeCloseTo(Math.hypot(24, 8), 0);
+  await page.mouse.up();
+  await page.keyboard.up("Shift");
+});
+
 test("textured cells refuse panels and panels rasterize @recent", async ({ page }) => {
   await page.goto("/");
   await page.waitForSelector("gnumarus-shell canvas");

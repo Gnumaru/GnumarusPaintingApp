@@ -27853,10 +27853,20 @@ export class GnumarusCanvasEngine {
           if (this.panelDrag.mode === "hole-rect" && event.altKey) {
             end = constrainSquareDrag(this.panelDrag.x0, this.panelDrag.y0, target.x, target.y);
           } else if (this.panelDrag.mode === "knife" && event.shiftKey) {
-            // Shift snaps the cut to the dominant axis.
-            const dx = Math.abs(target.x - this.panelDrag.x0);
-            const dy = Math.abs(target.y - this.panelDrag.y0);
-            end = dx >= dy ? { x1: target.x, y1: this.panelDrag.y0 } : { x1: this.panelDrag.x0, y1: target.y };
+            // Shift snaps the cut angle to 15° steps, keeping the drag length.
+            const dx = target.x - this.panelDrag.x0;
+            const dy = target.y - this.panelDrag.y0;
+            const length = Math.hypot(dx, dy);
+            if (length > 1e-9) {
+              const step = Math.PI / 12;
+              const snapped = Math.round(Math.atan2(dy, dx) / step) * step;
+              end = {
+                x1: this.panelDrag.x0 + Math.cos(snapped) * length,
+                y1: this.panelDrag.y0 + Math.sin(snapped) * length,
+              };
+            } else {
+              end = { x1: target.x, y1: target.y };
+            }
           }
           this.panelDrag.x1 = end.x1;
           this.panelDrag.y1 = end.y1;
