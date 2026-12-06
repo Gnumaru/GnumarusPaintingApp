@@ -14,6 +14,17 @@ marca os limites do canvas: cinza neutro com as bordas
 superior/esquerda em azul marcando a origem. Ambos seguem zoom, pan,
 rotação e espelhos, mantendo as transformações legíveis.
 
+Tamanho do projeto
+------------------
+
+O canvas do projeto tem W x H pixels centrados na origem do projeto
+(canto superior-esquerdo em ``-W/2, -H/2``, y para baixo). A run action
+**Ajustar projeto à textura atual** (paleta ``Ctrl+K``) redimensiona o
+canvas para o tamanho da textura da célula ativa sem tocar em textura
+ou transform: conteúdo alinhado cobre o canvas exatamente, o resto
+mantém a posição de projeto e aparece deslocado na nova janela.
+Células vazias ou coincidentes não fazem nada. Desfazível.
+
 .. toctree::
    :maxdepth: 1
 

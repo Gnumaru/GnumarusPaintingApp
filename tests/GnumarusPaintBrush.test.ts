@@ -582,7 +582,7 @@ describe("soft dab rim anti-aliasing", () => {
   });
 
   it("a size-1 soft dab centered on a pixel deposits a Krita-like partial dot", () => {
-    // Like Krita's resampled tip, a tiny dab never punches a fully opaque
+    // Like Krita's tip, a tiny dab never punches a fully opaque
     // peak: size 1 lands around 40% (matches a real Basic-2 Opacity stroke).
     const buffer = new Uint8ClampedArray(16 * 16 * 4);
     paintSoftDab(buffer, 16, 16, 8.5, 8.5, 1, "soft", 0.5, null, red, 1);
@@ -616,7 +616,7 @@ describe("soft dab AA footprint", () => {
 
   it("stretches the falloff half a pixel past the nominal disk", () => {
     // Hard disk, diameter 2 centered on a pixel center: the 2x2 core paints
-    // at the resampled-tip peak (gain-capped, like Krita), the pixel just
+    // at the resampled-tip peak (gain-capped), the pixel just
     // past the rim gets partial AA coverage instead of vanishing, and two
     // pixels out stays empty.
     const buffer = new Uint8ClampedArray(16 * 16 * 4);

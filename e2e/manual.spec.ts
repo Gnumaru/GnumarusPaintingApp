@@ -35,7 +35,7 @@ test("language dropdown sits below search and switches immediately @recent", asy
   });
   expect(order).toBe("after");
   await expect(select).toHaveValue("en");
-  // Krita-style visibility: opaque light field with dark text.
+  // visibility: opaque light field with dark text.
   const field = await page.evaluate(() => {
     const el = document.getElementById("manual-language");
     if (el === null) {

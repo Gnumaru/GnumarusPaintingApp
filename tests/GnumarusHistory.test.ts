@@ -694,6 +694,38 @@ describe("GnumarusHistory", () => {
     expect(history.canUndo()).toBe(false);
   });
 
+  it("undoes and redoes a project resize", async () => {
+    const history = new GnumarusHistory();
+    history.push({
+      type: "project-resize",
+      projectResize: { beforeWidth: 64, beforeHeight: 64, afterWidth: 100, afterHeight: 80 },
+    });
+    const calls: Array<[number, number]> = [];
+    const applyProjectResize = (width: number, height: number): boolean => {
+      calls.push([width, height]);
+      return true;
+    };
+    const none = undefined;
+    expect(
+      await history.undo(() => null, async () => {}, none, none, none, none, none, none, none, none, none, none, none, none, none, none, none, none, none, none, applyProjectResize),
+    ).toBe(true);
+    expect(calls).toEqual([[64, 64]]);
+    expect(
+      await history.redo(() => null, async () => {}, none, none, none, none, none, none, none, none, none, none, none, none, none, none, none, none, none, none, applyProjectResize),
+    ).toBe(true);
+    expect(calls).toEqual([[64, 64], [100, 80]]);
+  });
+
+  it("skips a project resize without an applier", async () => {
+    const history = new GnumarusHistory();
+    history.push({
+      type: "project-resize",
+      projectResize: { beforeWidth: 64, beforeHeight: 64, afterWidth: 100, afterHeight: 80 },
+    });
+    expect(await history.undo(() => null, async () => {})).toBe(false);
+    expect(history.canUndo()).toBe(false);
+  });
+
   it("skips a cell materialization without an applier", async () => {
     const history = new GnumarusHistory();
     history.push({
@@ -1080,6 +1112,12 @@ describe("historyEntryLabelDetail", () => {
         emptyLookup,
       ),
     ).toEqual({ key: "history.addText", params: {} });
+    expect(
+      historyEntryLabelDetail(
+        { type: "project-resize", projectResize: { beforeWidth: 64, beforeHeight: 64, afterWidth: 100, afterHeight: 80 } },
+        emptyLookup,
+      ),
+    ).toEqual({ key: "history.projectResize", params: { width: 100, height: 80 } });
     const t0 = { ...IDENTITY_LAYER_TRANSFORM };
     const lookup = testLookup({ contentLayers: { c1: "L1" }, contents: { c1: "C1" } });
     const moved = { ...t0, x: 4 };

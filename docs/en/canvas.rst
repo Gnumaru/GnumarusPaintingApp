@@ -14,6 +14,17 @@ cell is empty). A permanent outline marks the canvas limits instead:
 neutral gray with the top/left edges in blue marking the origin. Both
 follow zoom, pan, rotation and flips, so transforms stay readable.
 
+Project size
+------------
+
+The project canvas is W x H pixels centered on the project origin
+(top-left at ``-W/2, -H/2``, y down). The **Fit Project to Current
+Texture** run action (``Ctrl+K`` palette) resizes the canvas to the
+active cell's texture size without touching any texture or transform:
+aligned content covers the canvas exactly, anything else keeps its
+project position and appears offset against the new window. Empty or
+already-matching cells are a no-op. Undoable.
+
 .. toctree::
    :maxdepth: 1
 

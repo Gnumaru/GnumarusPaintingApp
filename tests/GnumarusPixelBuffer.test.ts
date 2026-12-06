@@ -604,7 +604,7 @@ describe("GnumarusPixelBuffer", () => {
     const halfBlack = { r: 0, g: 0, b: 0, a: 128 };
     expect(setPixel(buffer, 2, 2, 0, 0, halfBlack, undefined, "normal")).toBe(true);
     expect(getPixel(buffer, 2, 2, 0, 0)).toEqual({ r: 0, g: 0, b: 0, a: 128 });
-    // Painting again darkens/accumulates toward opaque, like Krita/Photoshop.
+    // Painting again darkens/accumulates toward opaque, like Photoshop.
     expect(setPixel(buffer, 2, 2, 0, 0, halfBlack, undefined, "normal")).toBe(true);
     expect(getPixel(buffer, 2, 2, 0, 0)).toEqual({ r: 0, g: 0, b: 0, a: 192 });
     // Fully transparent paint is a no-op in normal mode.

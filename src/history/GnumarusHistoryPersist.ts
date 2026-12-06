@@ -22,6 +22,7 @@ import type {
   GnumarusImageDiff,
   GnumarusMergeRecord,
   GnumarusModelViewRecord,
+  GnumarusProjectResizeRecord,
   GnumarusRegionRecord,
   GnumarusReloadRecord,
   GnumarusResizeRecord,
@@ -122,6 +123,7 @@ export type GnumarusHistoryEntryMeta =
   | { type: "stroke"; layerId: string; layerName?: string; cutSelection?: true; diff: GnumarusHistoryDiffMeta; floating?: GnumarusHistoryFloatingMeta }
   | { type: "merge"; merge: GnumarusHistoryMergeMeta }
   | { type: "resize"; resize: GnumarusHistoryResizeMeta }
+  | { type: "project-resize"; projectResize: GnumarusProjectResizeRecord }
   | { type: "fit"; fit: GnumarusHistoryFitMeta; floating?: GnumarusHistoryFloatingMeta }
   | { type: "fitBatch"; fits: GnumarusHistoryFitMeta[] }
   | { type: "reloadBatch"; reloads: GnumarusHistoryReloadMeta[] }
@@ -368,6 +370,8 @@ export async function serializeHistoryEntry(
         },
       };
     }
+    case "project-resize":
+      return { type: "project-resize", projectResize: { ...entry.projectResize } };
     case "fit": {
       const f: GnumarusFitRecord = entry.fit;
       const beforePath = makePath("before");
@@ -567,6 +571,20 @@ function isResizeMeta(value: unknown): value is GnumarusHistoryResizeMeta {
   );
 }
 
+function isProjectResizeMeta(value: unknown): value is GnumarusProjectResizeRecord {
+  return (
+    isRecord(value) &&
+    Number.isInteger(value["beforeWidth"]) &&
+    (value["beforeWidth"] as number) >= 1 &&
+    Number.isInteger(value["beforeHeight"]) &&
+    (value["beforeHeight"] as number) >= 1 &&
+    Number.isInteger(value["afterWidth"]) &&
+    (value["afterWidth"] as number) >= 1 &&
+    Number.isInteger(value["afterHeight"]) &&
+    (value["afterHeight"] as number) >= 1
+  );
+}
+
 function isFitMeta(value: unknown): value is GnumarusHistoryFitMeta {
   return (
     isRecord(value) &&
@@ -695,6 +713,7 @@ const KNOWN_ENTRY_TYPES = new Set([
   "stroke",
   "merge",
   "resize",
+  "project-resize",
   "fit",
   "fitBatch",
   "reloadBatch",
@@ -775,6 +794,8 @@ function isEntryMeta(value: unknown): value is GnumarusHistoryEntryMeta {
       return isMergeMeta(value["merge"]);
     case "resize":
       return isResizeMeta(value["resize"]);
+    case "project-resize":
+      return isProjectResizeMeta(value["projectResize"]);
     case "fit": {
       const floating = value["floating"];
       return isFitMeta(value["fit"]) && (floating === undefined || isFloatingSnapshotMeta(floating));
@@ -1069,6 +1090,8 @@ export function materializeHistoryEntry(
     }
     case "resize":
       return { entry: { type: "resize", resize: takeResize(meta.resize) }, loads };
+    case "project-resize":
+      return { entry: { type: "project-resize", projectResize: { ...meta.projectResize } }, loads };
     case "fit": {
       const fit = takeFit(meta.fit);
       const entry: Extract<GnumarusHistoryEntry, { type: "fit" }> = { type: "fit", fit };

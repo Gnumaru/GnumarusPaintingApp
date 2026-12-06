@@ -131,6 +131,14 @@ export interface GnumarusResizeRecord {
   afterBuffer: Uint8ClampedArray;
 }
 
+/** Project canvas resize (no pixel payload; textures keep their project position). */
+export interface GnumarusProjectResizeRecord {
+  beforeWidth: number;
+  beforeHeight: number;
+  afterWidth: number;
+  afterHeight: number;
+}
+
 export interface GnumarusFitTransformRecord {
   contentId: string;
   before: GnumarusLayerTransform;
@@ -548,6 +556,12 @@ export function historyEntryLabelDetail(
         ? { key: "history.resize", params: {} }
         : { key: "history.resizeTarget", params: { name } };
     }
+    case "project-resize": {
+      return {
+        key: "history.projectResize",
+        params: { width: entry.projectResize.afterWidth, height: entry.projectResize.afterHeight },
+      };
+    }
     case "fit": {
       if (entry.floating !== undefined) {
         const stored = typeof entry.floating.layerName === "string" && entry.floating.layerName.length > 0
@@ -704,6 +718,7 @@ export type GnumarusHistoryEntry =
     }
   | { type: "merge"; merge: GnumarusMergeRecord }
   | { type: "resize"; resize: GnumarusResizeRecord }
+  | { type: "project-resize"; projectResize: GnumarusProjectResizeRecord }
   | { type: "fit"; fit: GnumarusFitRecord; floating?: GnumarusFloatingSnapshot }
   | { type: "fitBatch"; fits: GnumarusFitRecord[] }
   | { type: "reloadBatch"; reloads: GnumarusReloadRecord[] }
@@ -883,6 +898,7 @@ export class GnumarusHistory {
     applyFloatingTransform?: (layerId: string, frame: number, transform: GnumarusFloatingPlacement) => boolean,
     restoreFloating?: (snapshot: GnumarusFloatingSnapshot) => boolean,
     applyAddedText?: (snapshot: GnumarusAddedTextSnapshot, remove: boolean) => boolean,
+    applyProjectResize?: (width: number, height: number) => boolean,
   ): Promise<boolean> {
     let preserved = false;
     for (;;) {
@@ -916,6 +932,16 @@ export class GnumarusHistory {
           entry.resize.beforeBuffer,
         );
         if (!ok) {
+          continue;
+        }
+        this.redoStack.push(entry);
+        return true;
+      }
+      if (entry.type === "project-resize") {
+        if (
+          applyProjectResize === undefined ||
+          !applyProjectResize(entry.projectResize.beforeWidth, entry.projectResize.beforeHeight)
+        ) {
           continue;
         }
         this.redoStack.push(entry);
@@ -1162,6 +1188,7 @@ export class GnumarusHistory {
     applyFloatingTransform?: (layerId: string, frame: number, transform: GnumarusFloatingPlacement) => boolean,
     clearFloating?: (snapshot: GnumarusFloatingSnapshot) => boolean,
     applyAddedText?: (snapshot: GnumarusAddedTextSnapshot, remove: boolean) => boolean,
+    applyProjectResize?: (width: number, height: number) => boolean,
   ): Promise<boolean> {
     let preserved = false;
     for (;;) {
@@ -1195,6 +1222,16 @@ export class GnumarusHistory {
           entry.resize.afterBuffer,
         );
         if (!ok) {
+          continue;
+        }
+        this.undoStack.push(entry);
+        return true;
+      }
+      if (entry.type === "project-resize") {
+        if (
+          applyProjectResize === undefined ||
+          !applyProjectResize(entry.projectResize.afterWidth, entry.projectResize.afterHeight)
+        ) {
           continue;
         }
         this.undoStack.push(entry);

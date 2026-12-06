@@ -183,6 +183,40 @@ describe("history persistence", () => {
     expect(parseHistoryManifest(bad)).toBeNull();
   });
 
+  it("round-trips a project resize inline without files", async () => {
+    const { encode, decode } = await jxlCodec();
+    const entry = {
+      type: "project-resize" as const,
+      projectResize: { beforeWidth: 64, beforeHeight: 64, afterWidth: 100, afterHeight: 80 },
+    };
+    const files = new Map<string, Uint8Array>();
+    const meta = await serializeHistoryEntry(entry, "u", 0, files, encode);
+    expect(meta.type).toBe("project-resize");
+    expect(files.size).toBe(0);
+    if (meta.type !== "project-resize") {
+      throw new Error("expected project-resize meta");
+    }
+    const materialized = materializeHistoryEntry(meta, decode);
+    expect(materialized.loads.length).toBe(0);
+    if (materialized.entry.type !== "project-resize") {
+      throw new Error("expected project-resize entry");
+    }
+    expect(materialized.entry.projectResize).toEqual(entry.projectResize);
+    // Manifest round-trip keeps valid entries and rejects malformed ones.
+    const manifest = { version: 1, undo: [meta], redo: [], textures: [] };
+    expect(parseHistoryManifest(manifest)?.undo.length).toBe(1);
+    const bad = JSON.parse(JSON.stringify(manifest)) as {
+      undo: Array<{ projectResize: Record<string, unknown> }>;
+    };
+    delete bad.undo[0]?.projectResize["afterWidth"];
+    expect(parseHistoryManifest(bad)).toBeNull();
+    const zero = JSON.parse(JSON.stringify(manifest)) as {
+      undo: Array<{ projectResize: Record<string, unknown> }>;
+    };
+    zero.undo[0]!.projectResize["afterWidth"] = 0;
+    expect(parseHistoryManifest(zero)).toBeNull();
+  });
+
   it("round-trips a floating transform inline without files", async () => {
     const { encode, decode } = await jxlCodec();
     const before = { cx: 10, cy: 20, rotation: 0, flipX: false, flipY: false, scaleX: 1, scaleY: 1, skewX: 0, skewY: 0, rotationX: 0, rotationY: 0 };

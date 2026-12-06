@@ -14,7 +14,7 @@ import {
 
 /**
  * Large-brush stroke performance (1920x1080, 512px hard tip).
- * Ideas borrowed from Krita (distance-based dab spacing, dab cache,
+ * Ideas borrowed from research (distance-based dab spacing, dab cache,
  * dirty-rect compositing) and reimplemented here; these tests pin the
  * behavior: fast, solid, curved strokes keep their shape.
  */

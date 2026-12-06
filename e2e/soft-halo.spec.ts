@@ -15,7 +15,7 @@ async function paintSingleDab(page: import("@playwright/test").Page, color: stri
   await page.mouse.up();
 }
 
-test("size-200 soft dab keeps a Krita-like narrow halo @recent", async ({ page }) => {
+test("size-200 soft dab keeps a narrow halo @recent", async ({ page }) => {
   await paintSingleDab(page, "#0000ff", 200);
   // Opaque core reaches ~88% of the radius (was ~50% before the halo cap).
   for (const x of [128, 180, 205]) {

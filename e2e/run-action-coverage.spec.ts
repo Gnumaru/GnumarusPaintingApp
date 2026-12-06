@@ -30,6 +30,7 @@ const NEW_ACTIONS = [
   "swap-colors",
   "toggle-eraser",
   "merge-down",
+  "fit-project-to-current-texture",
   "insert-layer-above",
   "insert-layer-below",
   "delete-layer",

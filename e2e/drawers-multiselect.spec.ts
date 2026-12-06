@@ -58,7 +58,7 @@ test("multiply on an unpainted texture shows the layers below on the GPU canvas 
   const cy = box.y + box.height / 2;
   await page.locator('gnumarus-shell [data-layer-id="layer1"] select[aria-label="Blend mode"]').selectOption("multiply");
   await expect.poll(async () => canvasScreenPixel(page, cx, cy), { timeout: 10000 }).toEqual({ r: 255, g: 0, b: 0, a: 255 });
-  // White is invisible in multiply, black stays black (Krita parity).
+  // White is invisible in multiply, black stays black.
   await setBrushColor(page, "#ffffff");
   await page.getByRole("button", { name: "Bucket fill" }).click();
   await paintCenter(page);
@@ -88,7 +88,7 @@ test("darken/lighten/add/screen show through unpainted texels on the GPU canvas 
     await blend.selectOption(mode);
     await expect.poll(async () => canvasScreenPixel(page, cx, cy), { timeout: 10000 }).toEqual({ r: 255, g: 0, b: 0, a: 255 });
   }
-  // Opaque semantics per mode (Krita parity): darken keeps black, drops white.
+  // Opaque semantics per mode: darken keeps black, drops white.
   await blend.selectOption("darken");
   await setBrushColor(page, "#000000");
   await page.getByRole("button", { name: "Bucket fill" }).click();

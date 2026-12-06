@@ -11563,6 +11563,14 @@ export class GnumarusShell extends LitElement {
       },
     });
     this.actionRegistry.register({
+      id: "fit-project-to-current-texture",
+      name: tr("action.fitProjectToTexture"),
+      requirements: [],
+      run: (): void => {
+        this.fitProjectToCurrentTexture();
+      },
+    });
+    this.actionRegistry.register({
       id: "new-animation",
       name: tr("action.newAnimation"),
       requirements: [],
@@ -23367,6 +23375,33 @@ export class GnumarusShell extends LitElement {
     this.statusMessage = result.cropped === 1
       ? tr("status.croppedOne", { rest })
       : tr("status.cropped", { count: result.cropped, rest });
+  }
+
+  /**
+   * Resize the project canvas to the current cell's texture size (run
+   * action "fit-project-to-current-texture"). Textures and transforms are
+   * untouched, so anything not aligned with the project origin appears
+   * offset against the new canvas window. One undoable history entry.
+   */
+  private fitProjectToCurrentTexture(): void {
+    if (this.denyEditWhileLocked()) {
+      return;
+    }
+    if (this.engine === null) {
+      return;
+    }
+    const outcome = this.engine.fitProjectToCurrentTexture();
+    if (outcome === "fitted") {
+      this.refreshLayers();
+      this.dirty = true;
+      const size = this.engine.getProjectSize();
+      this.statusMessage = tr("status.fitProjectDone", { width: size.width, height: size.height });
+    } else if (outcome === "outside") {
+      this.statusMessage = tr("status.fitProjectNoTexture");
+    } else {
+      const size = this.engine.getProjectSize();
+      this.statusMessage = tr("status.fitProjectUnchanged", { width: size.width, height: size.height });
+    }
   }
 
   /**

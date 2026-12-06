@@ -11435,6 +11435,78 @@ export class GnumarusCanvasEngine {
     return this.applyTextureCropBox(textureId, entry, box) ? "resized" : "unchanged";
   }
 
+  /** Current project canvas size in pixels (cheap getter for actions/tests). */
+  getProjectSize(): { width: number; height: number } {
+    return { width: this.imageWidth, height: this.imageHeight };
+  }
+
+  /**
+   * Resize the project canvas to the current cell's texture size. No texture
+   * is touched and no content transform changes: every texture keeps its
+   * project-space position, so cells whose texture origin is not aligned
+   * with the project origin appear offset against the new canvas window.
+   * Undoable. Returns "fitted" on success, "unchanged" when the canvas
+   * already matches, and "outside" when the current cell has no texture.
+   */
+  fitProjectToCurrentTexture(): "fitted" | "unchanged" | "outside" {
+    if (this.denyEditsLocked()) {
+      return "unchanged";
+    }
+    const layer = this.activeLayer();
+    if (layer === null) {
+      return "outside";
+    }
+    if (this.denyEditIfLayerNotEditable(layer.id)) {
+      return "unchanged";
+    }
+    const contentId = this.cells.get(animationCellKey(layer.id, this.currentFrame));
+    const content = contentId === undefined ? undefined : this.contents.get(contentId);
+    const textureId = content?.textureId ?? null;
+    const entry = textureId === null ? undefined : this.textures.get(textureId);
+    if (entry === undefined || textureId === null) {
+      return "outside";
+    }
+    if (entry.width < 1 || entry.height < 1) {
+      return "outside";
+    }
+    if (entry.width === this.imageWidth && entry.height === this.imageHeight) {
+      return "unchanged";
+    }
+    const beforeWidth = this.imageWidth;
+    const beforeHeight = this.imageHeight;
+    this.imageWidth = entry.width;
+    this.imageHeight = entry.height;
+    this.pushHistory({
+      type: "project-resize",
+      projectResize: { beforeWidth, beforeHeight, afterWidth: entry.width, afterHeight: entry.height },
+    });
+    this.syncImageUniforms();
+    this.syncAllLayerRenders();
+    this.refreshLayerStacking();
+    this.render();
+    this.onPixelsChanged();
+    this.onLayersChanged?.();
+    this.emitStats();
+    return "fitted";
+  }
+
+  /** History undo/redo of a project canvas resize (dims only; no pixels move). */
+  private applyProjectResizeForHistory(width: number, height: number): boolean {
+    if (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1) {
+      return false;
+    }
+    this.imageWidth = width;
+    this.imageHeight = height;
+    this.syncImageUniforms();
+    this.syncAllLayerRenders();
+    this.refreshLayerStacking();
+    this.render();
+    this.onPixelsChanged();
+    this.onLayersChanged?.();
+    this.emitStats();
+    return true;
+  }
+
   /**
    * Expand a cell texture by `amount` pixels toward `direction`, filling the
    * new pixels with transparent black and re-seating the content transform
@@ -24521,6 +24593,7 @@ export class GnumarusCanvasEngine {
         (layerId, frame, transform) => this.applyFloatingTransformForHistory(layerId, frame, transform),
         (snapshot) => this.restoreFloatingFromHistory(snapshot),
         (snapshot, remove) => this.applyAddedText(snapshot, remove),
+        (width, height) => this.applyProjectResizeForHistory(width, height),
       );
     } finally {
       this.applyingHistory = false;
@@ -24571,6 +24644,7 @@ export class GnumarusCanvasEngine {
         (layerId, frame, transform) => this.applyFloatingTransformForHistory(layerId, frame, transform),
         (snapshot) => this.clearFloatingForHistory(snapshot),
         (snapshot, remove) => this.applyAddedText(snapshot, remove),
+        (width, height) => this.applyProjectResizeForHistory(width, height),
       );
     } finally {
       this.applyingHistory = false;
