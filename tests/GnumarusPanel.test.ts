@@ -78,6 +78,46 @@ describe("GnumarusPanel", () => {
     expect(insetCutEdge(left, 5, -5, 5, 15, 0, true)).toEqual(left);
   });
 
+  it("leaves original vertices near the cut line exactly in place", () => {
+    // Regression: only vertices ON the cut line move. A diagonal cut
+    // passing close to an original corner must not bend its edges, even
+    // with a gutter wider than the distance to that corner.
+    const left = clipPolygonHalf(SQUARE, 2.5, -5, 7.5, 15, true);
+    const inset = insetCutEdge(left, 2.5, -5, 7.5, 15, 8, true);
+    // (0,0) and (0,10) survive the inset byte-identical.
+    expect(inset.some((p) => p.x === 0 && p.y === 0)).toBe(true);
+    expect(inset.some((p) => p.x === 0 && p.y === 10)).toBe(true);
+  });
+
+  it("splits a rectangle diagonally into two quads with collinear cut vertices", () => {
+    // Top edge cut at 1/4 width, bottom edge at 3/4: two 4-vertex pieces,
+    // outer corners preserved, new vertices on the cut line.
+    const pieces = splitPolygonBySegment(SQUARE, 2.5, -1, 7.5, 11);
+    expect(pieces.length).toBe(2);
+    for (const piece of pieces) {
+      expect(piece.length).toBe(4);
+    }
+    const flat = pieces.flat();
+    for (const corner of [{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 10 }, { x: 0, y: 10 }]) {
+      expect(flat.some((p) => Math.abs(p.x - corner.x) < 1e-9 && Math.abs(p.y - corner.y) < 1e-9)).toBe(true);
+    }
+    // Cut-line vertices are collinear with the cut segment.
+    const dx = 7.5 - 2.5;
+    const dy = 11 - -1;
+    const length = Math.hypot(dx, dy);
+    for (const piece of pieces) {
+      for (const point of piece) {
+        const cross = Math.abs((dx * (point.y - -1) - dy * (point.x - 2.5)) / length);
+        const isOriginal = [{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 10 }, { x: 0, y: 10 }].some(
+          (corner) => Math.abs(point.x - corner.x) < 1e-9 && Math.abs(point.y - corner.y) < 1e-9,
+        );
+        if (!isOriginal) {
+          expect(cross).toBeLessThan(1e-6);
+        }
+      }
+    }
+  });
+
   it("builds rectangles", () => {
     expect(rectPanelHole(10, 10, 0, 0)).toEqual([
       { x: 0, y: 0 },

@@ -107,6 +107,47 @@ test("knife splits the selected hole with a gutter @recent", async ({ page }) =>
   expect(await panelHoleCount(page)).toBe(2);
 });
 
+async function panelHoles(page: import("@playwright/test").Page): Promise<Array<{ points: Array<{ x: number; y: number }> }> | null> {
+  return page.evaluate(() => {
+    const root = window as unknown as {
+      __gnumarus?: {
+        engine?: {
+          getActiveLayerId(): string;
+          getCurrentFrame(): number;
+          getCellPanelId(layerId: string, frame: number): string | null;
+          getPanelDocument(panelId: string): { holes: Array<{ points: Array<{ x: number; y: number }> }> } | null;
+        };
+      };
+    };
+    const engine = root.__gnumarus?.engine;
+    if (engine === undefined) {
+      return null;
+    }
+    const panelId = engine.getCellPanelId(engine.getActiveLayerId(), engine.getCurrentFrame());
+    return panelId === null ? null : (engine.getPanelDocument(panelId)?.holes ?? null);
+  });
+}
+
+test("diagonal knife keeps four vertices per piece with straight cut edges @recent", async ({ page }) => {
+  await makeRedUnderPanel(page);
+  const before = await panelHoles(page);
+  expect(before?.length).toBe(1);
+  expect(before?.[0]?.points.length).toBe(4);
+  await page.locator('gnumarus-shell [data-testid="tool-options"]').locator("#panelSubMode").selectOption("knife");
+  // Top edge at 1/4 width, bottom edge at 3/4: the user's example cut.
+  await dragLayer(page, 24, 8, 40, 56);
+  const holes = await panelHoles(page);
+  expect(holes?.length).toBe(2);
+  for (const hole of holes ?? []) {
+    expect(hole.points.length).toBe(4);
+  }
+  // Every original corner survives byte-identical: no edge angle changed.
+  const flat = (holes ?? []).flatMap((hole) => hole.points);
+  for (const corner of before?.[0]?.points ?? []) {
+    expect(flat.some((p) => p.x === corner.x && p.y === corner.y)).toBe(true);
+  }
+});
+
 test("textured cells refuse panels and panels rasterize @recent", async ({ page }) => {
   await page.goto("/");
   await page.waitForSelector("gnumarus-shell canvas");

@@ -215,11 +215,12 @@ export function splitPolygonBySegment(
 }
 
 /**
- * Inset the near-cut region of one split half away from the cut line so
- * the gutter gap opens up. Vertices closer than `gutterHalf` to the line
- * are pushed along the cut normal (left halves use the left normal);
- * the rest of the shape is untouched, so no general polygon offsetting
- * is needed.
+ * Inset the cut edge of one split half away from the cut line so the
+ * gutter gap opens up. Only vertices lying ON the cut line move (the
+ * intersections created by the split, pushed a full `gutterHalf` along
+ * the cut normal); every pre-existing vertex stays exactly where it
+ * was, so no original edge changes angle. Consecutive duplicates from
+ * cuts through existing vertices are collapsed.
  */
 export function insetCutEdge(
   points: GnumarusPanelPoint[],
@@ -243,15 +244,29 @@ export function insetCutEdge(
   const nx = -dy / length;
   const ny = dx / length;
   const sign = keepLeft ? 1 : -1;
-  return points.map((point) => {
+  const moved = points.map((point) => {
     const side = lineSide(ax, ay, bx, by, point.x, point.y);
-    const distance = keepLeft ? side : -side;
-    if (!(distance < gutterHalf)) {
+    if (Math.abs(side) > 1e-6) {
       return { x: point.x, y: point.y };
     }
-    const push = gutterHalf - distance;
-    return { x: point.x + sign * nx * push, y: point.y + sign * ny * push };
+    return { x: point.x + sign * nx * gutterHalf, y: point.y + sign * ny * gutterHalf };
   });
+  const cleaned: GnumarusPanelPoint[] = [];
+  for (const point of moved) {
+    const last = cleaned[cleaned.length - 1];
+    if (last !== undefined && Math.hypot(point.x - last.x, point.y - last.y) < 1e-9) {
+      continue;
+    }
+    cleaned.push(point);
+  }
+  if (cleaned.length > 1) {
+    const first = cleaned[0] as GnumarusPanelPoint;
+    const last = cleaned[cleaned.length - 1] as GnumarusPanelPoint;
+    if (Math.hypot(first.x - last.x, first.y - last.y) < 1e-9) {
+      cleaned.pop();
+    }
+  }
+  return cleaned;
 }
 
 /** Axis-aligned rectangle corners (closed implicitly). */
