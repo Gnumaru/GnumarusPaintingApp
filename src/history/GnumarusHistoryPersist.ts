@@ -27,6 +27,8 @@ import type {
   GnumarusReloadRecord,
   GnumarusResizeRecord,
   GnumarusTextRecord,
+  GnumarusPanelRecord,
+  GnumarusAddedPanelSnapshot,
   GnumarusTilemapRecord,
 } from "./GnumarusHistory";
 
@@ -128,6 +130,7 @@ export type GnumarusHistoryEntryMeta =
   | { type: "fitBatch"; fits: GnumarusHistoryFitMeta[] }
   | { type: "reloadBatch"; reloads: GnumarusHistoryReloadMeta[] }
   | { type: "text"; text: GnumarusTextRecord }
+  | { type: "panel"; panel: GnumarusPanelRecord }
   | { type: "tilemap"; tilemap: GnumarusTilemapRecord }
   | { type: "model3d-view"; view: GnumarusModelViewRecord }
   | { type: "region"; region: GnumarusRegionRecord }
@@ -136,6 +139,7 @@ export type GnumarusHistoryEntryMeta =
   | { type: "addFrame"; addFrame: GnumarusAddedFrameSnapshot }
   | { type: "addContent"; addContent: GnumarusAddedContentSnapshot }
  | { type: "addText"; addText: GnumarusAddedTextSnapshot }
+ | { type: "addPanel"; addPanel: GnumarusAddedPanelSnapshot }
   | { type: "cell-transform"; transform: GnumarusCellTransformRecord }
   | { type: "floating-transform"; transform: GnumarusFloatingTransformRecord };
 
@@ -443,6 +447,8 @@ export async function serializeHistoryEntry(
     }
     case "text":
       return { type: "text", text: entry.text };
+    case "panel":
+      return { type: "panel", panel: entry.panel };
     case "tilemap":
       return { type: "tilemap", tilemap: entry.tilemap };
     case "model3d-view":
@@ -459,6 +465,8 @@ export async function serializeHistoryEntry(
       return { type: "addContent", addContent: entry.addContent };
     case "addText":
       return { type: "addText", addText: entry.addText };
+    case "addPanel":
+      return { type: "addPanel", addPanel: entry.addPanel };
     case "cell-transform":
       return {
         type: "cell-transform",
@@ -569,6 +577,49 @@ function isResizeMeta(value: unknown): value is GnumarusHistoryResizeMeta {
     isBufferRef(value["beforeBuffer"]) &&
     isBufferRef(value["afterBuffer"])
   );
+}
+
+function isPanelHoleMeta(value: unknown): boolean {
+  if (!isRecord(value)) {
+    return false;
+  }
+  if (typeof value["id"] !== "string" || (value["id"] as string).length === 0) {
+    return false;
+  }
+  const points = value["points"];
+  if (!Array.isArray(points) || points.length < 3) {
+    return false;
+  }
+  for (const point of points) {
+    if (!isRecord(point) || typeof point["x"] !== "number" || !Number.isFinite(point["x"]) || typeof point["y"] !== "number" || !Number.isFinite(point["y"])) {
+      return false;
+    }
+  }
+  if (typeof value["frameWidth"] !== "number" || !Number.isFinite(value["frameWidth"]) || (value["frameWidth"] as number) < 0) {
+    return false;
+  }
+  return typeof value["frameColor"] === "string" && /^#[0-9a-fA-F]{6}$/.test(value["frameColor"] as string);
+}
+
+function isPanelDocument(value: unknown): value is GnumarusPanelRecord["before"] {
+  if (!isRecord(value)) {
+    return false;
+  }
+  if (typeof value["color"] !== "string" || !/^#[0-9a-fA-F]{6}$/.test(value["color"] as string)) {
+    return false;
+  }
+  const holes = value["holes"];
+  return Array.isArray(holes) && (holes as unknown[]).every(isPanelHoleMeta);
+}
+
+function isPanelMeta(value: unknown): value is GnumarusPanelRecord {
+  if (!isRecord(value)) {
+    return false;
+  }
+  if (typeof value["panelId"] !== "string" || (value["panelId"] as string).length === 0) {
+    return false;
+  }
+  return isPanelDocument(value["before"]) && isPanelDocument(value["after"]);
 }
 
 function isProjectResizeMeta(value: unknown): value is GnumarusProjectResizeRecord {
@@ -709,6 +760,34 @@ function isAddedTextMeta(value: unknown): value is GnumarusAddedTextSnapshot {
   return Number.isInteger(value["frame"]) && (value["frame"] as number) >= 0;
 }
 
+function isAddedPanelMeta(value: unknown): value is GnumarusAddedPanelSnapshot {
+  if (!isRecord(value)) {
+    return false;
+  }
+  if (typeof value["panelId"] !== "string" || (value["panelId"] as string).length === 0) {
+    return false;
+  }
+  if (typeof value["panelName"] !== "string") {
+    return false;
+  }
+  if (!isPanelDocument(value["document"])) {
+    return false;
+  }
+  if (value["contentId"] !== null && (typeof value["contentId"] !== "string" || (value["contentId"] as string).length === 0)) {
+    return false;
+  }
+  if (value["contentName"] !== null && typeof value["contentName"] !== "string") {
+    return false;
+  }
+  if (typeof value["createdContent"] !== "boolean") {
+    return false;
+  }
+  if (typeof value["layerId"] !== "string" || (value["layerId"] as string).length === 0) {
+    return false;
+  }
+  return Number.isInteger(value["frame"]) && (value["frame"] as number) >= 0;
+}
+
 const KNOWN_ENTRY_TYPES = new Set([
   "stroke",
   "merge",
@@ -718,6 +797,7 @@ const KNOWN_ENTRY_TYPES = new Set([
   "fitBatch",
   "reloadBatch",
   "text",
+  "panel",
   "tilemap",
   "model3d-view",
   "region",
@@ -726,6 +806,7 @@ const KNOWN_ENTRY_TYPES = new Set([
   "addFrame",
   "addContent",
   "addText",
+  "addPanel",
   "cell-transform",
   "floating-transform",
 ]);
@@ -810,7 +891,12 @@ function isEntryMeta(value: unknown): value is GnumarusHistoryEntryMeta {
       return isFloatingTransformMeta(value["transform"]);
     case "addText":
       return isAddedTextMeta(value["addText"]);
+    case "addPanel":
+      return isAddedPanelMeta(value["addPanel"]);
     case "text":
+      return isRecord(value["text"]);
+    case "panel":
+      return isPanelMeta(value["panel"]);
     case "tilemap":
     case "model3d-view":
     case "region":
@@ -870,6 +956,19 @@ function emptyBuffer(): Uint8ClampedArray {
 
 function copyRawBytes(bytes: Uint8Array): Uint8ClampedArray {
   return new Uint8ClampedArray(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
+}
+
+/** Deep copy: history snapshots must never alias the live document. */
+function clonePanelDocument(document: GnumarusPanelRecord["before"]): GnumarusPanelRecord["before"] {
+  return {
+    color: document.color,
+    holes: document.holes.map((hole) => ({
+      id: hole.id,
+      points: hole.points.map((point) => ({ x: point.x, y: point.y })),
+      frameWidth: hole.frameWidth,
+      frameColor: hole.frameColor,
+    })),
+  };
 }
 
 /**
@@ -1112,6 +1211,18 @@ export function materializeHistoryEntry(
       };
     case "text":
       return { entry: { type: "text", text: meta.text }, loads };
+    case "panel":
+      return {
+        entry: {
+          type: "panel",
+          panel: {
+            panelId: meta.panel.panelId,
+            before: clonePanelDocument(meta.panel.before),
+            after: clonePanelDocument(meta.panel.after),
+          },
+        },
+        loads,
+      };
     case "tilemap":
       return { entry: { type: "tilemap", tilemap: meta.tilemap }, loads };
     case "model3d-view":
@@ -1133,6 +1244,17 @@ export function materializeHistoryEntry(
           addText: {
             ...meta.addText,
             document: { ...meta.addText.document },
+          },
+        },
+        loads,
+      };
+    case "addPanel":
+      return {
+        entry: {
+          type: "addPanel",
+          addPanel: {
+            ...meta.addPanel,
+            document: clonePanelDocument(meta.addPanel.document),
           },
         },
         loads,

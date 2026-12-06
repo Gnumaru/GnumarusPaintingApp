@@ -217,6 +217,78 @@ describe("history persistence", () => {
     expect(parseHistoryManifest(zero)).toBeNull();
   });
 
+  it("round-trips a panel edit inline without files", async () => {
+    const { encode, decode } = await jxlCodec();
+    const entry = {
+      type: "panel" as const,
+      panel: {
+        panelId: "p1",
+        before: { color: "#ffffff", holes: [] as Array<{ id: string; points: Array<{ x: number; y: number }>; frameWidth: number; frameColor: string }> },
+        after: {
+          color: "#ffffff",
+          holes: [{ id: "h1", points: [{ x: 0, y: 0 }, { x: 8, y: 0 }, { x: 8, y: 8 }], frameWidth: 3, frameColor: "#000000" }],
+        },
+      },
+    };
+    const files = new Map<string, Uint8Array>();
+    const meta = await serializeHistoryEntry(entry, "u", 0, files, encode);
+    expect(meta.type).toBe("panel");
+    expect(files.size).toBe(0);
+    if (meta.type !== "panel") {
+      throw new Error("expected panel meta");
+    }
+    const materialized = materializeHistoryEntry(meta, decode);
+    expect(materialized.loads.length).toBe(0);
+    if (materialized.entry.type !== "panel") {
+      throw new Error("expected panel entry");
+    }
+    expect(materialized.entry.panel).toEqual(entry.panel);
+    const manifest = { version: 1, undo: [meta], redo: [], textures: [] };
+    expect(parseHistoryManifest(manifest)?.undo.length).toBe(1);
+    const bad = JSON.parse(JSON.stringify(manifest)) as {
+      undo: Array<{ panel: { after: { holes: Array<{ points: unknown }> } } }>;
+    };
+    bad.undo[0]!.panel.after.holes = [{ points: [{ x: 0 }] }];
+    expect(parseHistoryManifest(bad)).toBeNull();
+  });
+
+  it("round-trips a panel creation inline without files", async () => {
+    const { encode, decode } = await jxlCodec();
+    const entry = {
+      type: "addPanel" as const,
+      addPanel: {
+        panelId: "p1",
+        panelName: "P1",
+        document: { color: "#ffffff", holes: [] as Array<{ id: string; points: Array<{ x: number; y: number }>; frameWidth: number; frameColor: string }> },
+        contentId: "c1",
+        contentName: "C1",
+        createdContent: true,
+        layerId: "layer0",
+        frame: 0,
+      },
+    };
+    const files = new Map<string, Uint8Array>();
+    const meta = await serializeHistoryEntry(entry, "u", 0, files, encode);
+    expect(meta.type).toBe("addPanel");
+    expect(files.size).toBe(0);
+    if (meta.type !== "addPanel") {
+      throw new Error("expected addPanel meta");
+    }
+    const materialized = materializeHistoryEntry(meta, decode);
+    expect(materialized.loads.length).toBe(0);
+    if (materialized.entry.type !== "addPanel") {
+      throw new Error("expected addPanel entry");
+    }
+    expect(materialized.entry.addPanel).toEqual(entry.addPanel);
+    const manifest = { version: 1, undo: [meta], redo: [], textures: [] };
+    expect(parseHistoryManifest(manifest)?.undo.length).toBe(1);
+    const bad = JSON.parse(JSON.stringify(manifest)) as {
+      undo: Array<{ addPanel: Record<string, unknown> }>;
+    };
+    delete bad.undo[0]?.addPanel["panelId"];
+    expect(parseHistoryManifest(bad)).toBeNull();
+  });
+
   it("round-trips a floating transform inline without files", async () => {
     const { encode, decode } = await jxlCodec();
     const before = { cx: 10, cy: 20, rotation: 0, flipX: false, flipY: false, scaleX: 1, scaleY: 1, skewX: 0, skewY: 0, rotationX: 0, rotationY: 0 };

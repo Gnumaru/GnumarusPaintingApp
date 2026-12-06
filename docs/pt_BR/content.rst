@@ -8,5 +8,6 @@ aplicativo.
    :maxdepth: 1
 
    text
+   panel
    transforms
    import_export

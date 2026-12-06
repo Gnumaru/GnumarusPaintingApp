@@ -746,6 +746,71 @@ describe("GnumarusHistory", () => {
     expect(history.canUndo()).toBe(false);
   });
 
+  it("undoes and redoes a panel edit", async () => {
+    const history = new GnumarusHistory();
+    const before = { color: "#ffffff", holes: [] };
+    const after = {
+      color: "#ffffff",
+      holes: [{ id: "hole1", points: [{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 10 }, { x: 0, y: 10 }], frameWidth: 3, frameColor: "#000000" }],
+    };
+    history.push({ type: "panel", panel: { panelId: "p1", before, after } });
+    const calls: Array<[string, { color: string; holes: unknown[] }]> = [];
+    const applyPanel = (panelId: string, document: { color: string; holes: unknown[] }): boolean => {
+      calls.push([panelId, document]);
+      return true;
+    };
+    const none = undefined;
+    expect(
+      await history.undo(() => null, async () => {}, none, none, none, none, none, none, none, none, none, none, none, none, none, none, none, none, none, none, none, none, applyPanel),
+    ).toBe(true);
+    expect(calls).toEqual([["p1", before]]);
+    expect(
+      await history.redo(() => null, async () => {}, none, none, none, none, none, none, none, none, none, none, none, none, none, none, none, none, none, none, none, none, applyPanel),
+    ).toBe(true);
+    expect(calls).toEqual([["p1", before], ["p1", after]]);
+  });
+
+  it("skips a panel edit without an applier", async () => {
+    const history = new GnumarusHistory();
+    history.push({
+      type: "panel",
+      panel: { panelId: "p1", before: { color: "#ffffff", holes: [] }, after: { color: "#000000", holes: [] } },
+    });
+    expect(await history.undo(() => null, async () => {})).toBe(false);
+    expect(history.canUndo()).toBe(false);
+  });
+
+  it("undoes and redoes a panel creation", async () => {
+    const history = new GnumarusHistory();
+    history.push({
+      type: "addPanel",
+      addPanel: {
+        panelId: "p1",
+        panelName: "P1",
+        document: { color: "#ffffff", holes: [] },
+        contentId: "c1",
+        contentName: "C1",
+        createdContent: true,
+        layerId: "layer0",
+        frame: 0,
+      },
+    });
+    const calls: string[] = [];
+    const applyAddedPanel = (snapshot: { panelId: string }, remove: boolean): boolean => {
+      calls.push(`${snapshot.panelId}:${remove ? "remove" : "recreate"}`);
+      return true;
+    };
+    const none = undefined;
+    expect(
+      await history.undo(() => null, async () => {}, none, none, none, none, none, none, none, none, none, none, none, none, none, none, none, none, none, none, none, applyAddedPanel),
+    ).toBe(true);
+    expect(calls).toEqual(["p1:remove"]);
+    expect(
+      await history.redo(() => null, async () => {}, none, none, none, none, none, none, none, none, none, none, none, none, none, none, none, none, none, none, none, applyAddedPanel),
+    ).toBe(true);
+    expect(calls).toEqual(["p1:remove", "p1:recreate"]);
+  });
+
   it("pushes separate cell transform steps per call (drags coalesce via session)", async () => {
     const history = new GnumarusHistory();
     const t0 = { ...IDENTITY_LAYER_TRANSFORM };
@@ -831,6 +896,7 @@ describe("historyEntryLabelDetail", () => {
     contentLayers?: Record<string, string | null>;
     contents?: Record<string, string | null>;
     texts?: Record<string, string | null>;
+    panels?: Record<string, string | null>;
     tilemaps?: Record<string, string | null>;
     models?: Record<string, string | null>;
   }): GnumarusHistoryNameLookup {
@@ -841,6 +907,7 @@ describe("historyEntryLabelDetail", () => {
       contentLayerName: (id) => pick(names.contentLayers, id),
       contentName: (id) => pick(names.contents, id),
       textName: (id) => pick(names.texts, id),
+      panelName: (id) => pick(names.panels, id),
       tilemapName: (id) => pick(names.tilemaps, id),
       modelName: (id) => pick(names.models, id),
       cellTransformKindName: (kind) => `[${kind}]`,
@@ -1114,6 +1181,27 @@ describe("historyEntryLabelDetail", () => {
     ).toEqual({ key: "history.addText", params: {} });
     expect(
       historyEntryLabelDetail(
+        { type: "panel", panel: { panelId: "p1", before: { color: "#ffffff", holes: [] }, after: { color: "#000000", holes: [] } } },
+        testLookup({ panels: { p1: "Panel 1" } }),
+      ),
+    ).toEqual({ key: "history.panelTarget", params: { name: "Panel 1" } });
+    expect(
+      historyEntryLabelDetail(
+        { type: "panel", panel: { panelId: "gone", before: { color: "#ffffff", holes: [] }, after: { color: "#000000", holes: [] } } },
+        emptyLookup,
+      ),
+    ).toEqual({ key: "history.panel", params: {} });
+    expect(
+      historyEntryLabelDetail(
+        {
+          type: "addPanel",
+          addPanel: { panelId: "p1", panelName: "Panel 1", document: { color: "#ffffff", holes: [] }, contentId: "c1", contentName: "C1", createdContent: true, layerId: "layer0", frame: 0 },
+        },
+        emptyLookup,
+      ),
+    ).toEqual({ key: "history.addPanelTarget", params: { name: "Panel 1" } });
+    expect(
+      historyEntryLabelDetail(
         { type: "project-resize", projectResize: { beforeWidth: 64, beforeHeight: 64, afterWidth: 100, afterHeight: 80 } },
         emptyLookup,
       ),
@@ -1160,6 +1248,7 @@ describe("GnumarusFloatingTransform", () => {
       contentLayerName: none,
       contentName: none,
       textName: none,
+      panelName: none,
       tilemapName: none,
       modelName: none,
       cellTransformKindName: (kind) => `[${kind}]`,

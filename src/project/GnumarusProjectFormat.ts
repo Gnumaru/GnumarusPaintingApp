@@ -84,6 +84,28 @@ export interface GnumarusTilemapMeta {
   tiles: GnumarusTilePlacement[];
 }
 
+/** One comic-panel hole (a transparent window; closed implicitly). */
+export interface GnumarusPanelHoleMeta {
+  id: string;
+  /** Vertices in texture pixels; at least 3 finite points. */
+  points: Array<{ x: number; y: number }>;
+  /** Centered frame width in px (0 = no frame). */
+  frameWidth: number;
+  /** Frame color as `#rrggbb`. */
+  frameColor: string;
+}
+
+/** Comic panel content (knockout solid + holes; always inline). */
+export interface GnumarusPanelMeta {
+  id: string;
+  name: string;
+  document: {
+    /** Solid color as `#rrggbb` (gaps between holes read as gutters). */
+    color: string;
+    holes: GnumarusPanelHoleMeta[];
+  };
+}
+
 /** Named frame sub-rectangle (an arbitrary crop of a composited frame). Unique names project-wide. */
 export interface GnumarusRegionMeta {
   id: string;
@@ -111,6 +133,8 @@ export interface GnumarusContentMeta {
   model3dId: string | null;
   /** Tilemap shown instead of a texture, text, vector or 3D model; mutually exclusive with all. */
   tilemapId: string | null;
+  /** Comic panel shown instead of every other kind; mutually exclusive with all. Absent in legacy files means none. */
+  panelId?: string | null;
   /** Saved fly-camera pose for editing this content; null when never flown. */
   flyCam: GnumarusFlyPose | null;
   transform: GnumarusLayerTransform;
@@ -167,6 +191,8 @@ export interface GnumarusAnimationMeta {
   svgs: GnumarusSvgMeta[];
   models3d: GnumarusModel3dMeta[];
   tilemaps: GnumarusTilemapMeta[];
+  /** Comic panels (absent in legacy files means none). */
+  panels?: GnumarusPanelMeta[];
   /** Named frame regions (absent in legacy files means none). */
   regions?: GnumarusRegionMeta[];
   contents: GnumarusContentMeta[];
@@ -485,6 +511,7 @@ export function createDefaultProject(width: number, height: number): GnumarusPro
       svgs: [],
       models3d: [],
       tilemaps: [],
+      panels: [],
       contents: [
         {
           id: "content1",
@@ -494,6 +521,7 @@ export function createDefaultProject(width: number, height: number): GnumarusPro
           svgId: null,
           model3dId: null,
           tilemapId: null,
+          panelId: null,
           flyCam: null,
           transform: { ...IDENTITY_LAYER_TRANSFORM },
         },
@@ -1144,7 +1172,7 @@ function parseAnimationMeta(value: unknown, layerIds: Set<string>, durationsInMs
   if (!isRecord(value)) {
     throw new GnumarusProjectError("project.json has an invalid animation section");
   }
-  const { frames, currentFrame, defaultFrameDuration, frameDurations, frameNames, namedAnimations, activeAnimation, activeLayer, textures, texts, svgs, models3d, tilemaps, regions, contents, cells } = value;
+  const { frames, currentFrame, defaultFrameDuration, frameDurations, frameNames, namedAnimations, activeAnimation, activeLayer, textures, texts, svgs, models3d, tilemaps, panels, regions, contents, cells } = value;
   if (!Number.isInteger(frames) || (frames as number) < 1) {
     throw new GnumarusProjectError("project.json has an invalid frame count");
   }
@@ -1194,6 +1222,8 @@ function parseAnimationMeta(value: unknown, layerIds: Set<string>, durationsInMs
   const model3dIds = new Set(checkedModels3d.map((entry) => entry.id));
   const checkedTilemaps = parseTilemapMetas(tilemaps, textureIds);
   const tilemapIds = new Set(checkedTilemaps.map((entry) => entry.id));
+  const checkedPanels = parsePanelMetas(panels);
+  const panelIds = new Set(checkedPanels.map((entry) => entry.id));
   if (!Array.isArray(contents)) {
     throw new GnumarusProjectError("project.json has invalid contents");
   }
@@ -1208,7 +1238,7 @@ function parseAnimationMeta(value: unknown, layerIds: Set<string>, durationsInMs
       throw new GnumarusProjectError("project.json has duplicate content ids");
     }
     contentIds.add(id);
-    const { name, textureId, textId, svgId, model3dId, tilemapId, flyCam, transform } = entry;
+    const { name, textureId, textId, svgId, model3dId, tilemapId, panelId, flyCam, transform } = entry;
     if (textureId !== null && textureId !== undefined && typeof textureId !== "string") {
       throw new GnumarusProjectError("project.json has a content with an invalid texture reference");
     }
@@ -1244,9 +1274,16 @@ function parseAnimationMeta(value: unknown, layerIds: Set<string>, durationsInMs
     if (resolvedTilemap !== null && !tilemapIds.has(resolvedTilemap)) {
       throw new GnumarusProjectError("project.json has a content with an unknown tilemap");
     }
-    const linkedKinds = [resolvedTexture, resolvedText, resolvedSvg, resolvedModel3d, resolvedTilemap].filter((ref) => ref !== null).length;
+    if (panelId !== null && panelId !== undefined && typeof panelId !== "string") {
+      throw new GnumarusProjectError("project.json has a content with an invalid panel reference");
+    }
+    const resolvedPanel = panelId === undefined ? null : (panelId as string | null);
+    if (resolvedPanel !== null && !panelIds.has(resolvedPanel)) {
+      throw new GnumarusProjectError("project.json has a content with an unknown comic panel");
+    }
+    const linkedKinds = [resolvedTexture, resolvedText, resolvedSvg, resolvedModel3d, resolvedTilemap, resolvedPanel].filter((ref) => ref !== null).length;
     if (linkedKinds > 1) {
-      throw new GnumarusProjectError("project.json has a content with more than one texture, text, vector graphic, 3D model or tilemap");
+      throw new GnumarusProjectError("project.json has a content with more than one texture, text, vector graphic, 3D model, tilemap or comic panel");
     }
     checkedContents.push({
       id,
@@ -1256,6 +1293,7 @@ function parseAnimationMeta(value: unknown, layerIds: Set<string>, durationsInMs
       svgId: resolvedSvg,
       model3dId: resolvedModel3d,
       tilemapId: resolvedTilemap,
+      panelId: resolvedPanel,
       flyCam: parseFlyCamPose(flyCam),
       transform: parseLayerTransform(transform),
     });
@@ -1349,6 +1387,7 @@ function parseAnimationMeta(value: unknown, layerIds: Set<string>, durationsInMs
     svgs: checkedSvgs,
     models3d: checkedModels3d,
     tilemaps: checkedTilemaps,
+    panels: checkedPanels,
     regions: checkedRegions,
     contents: checkedContents,
     cells: checkedCells,
@@ -1493,6 +1532,71 @@ function parseTilemapMetas(value: unknown, textureIds: Set<string>): GnumarusTil
       checkedTiles.push({ ...placement });
     }
     checked.push({ id, name: checkedName(name, "tilemap"), tilesetId, tileWidth, tileHeight, tiles: checkedTiles });
+  }
+  return checked;
+}
+
+/** Strict comic panel list (absent in legacy files means none). Always inline. */
+function parsePanelMetas(value: unknown): GnumarusPanelMeta[] {
+  if (value === undefined) {
+    return [];
+  }
+  if (!Array.isArray(value)) {
+    throw new GnumarusProjectError("project.json has invalid comic panels");
+  }
+  const checked: GnumarusPanelMeta[] = [];
+  const seenIds = new Set<string>();
+  for (const entry of value) {
+    if (!isRecord(entry)) {
+      throw new GnumarusProjectError("project.json has an invalid comic panel");
+    }
+    const id = checkedId(entry.id, "comic panel");
+    if (seenIds.has(id)) {
+      throw new GnumarusProjectError("project.json has duplicate comic panel ids");
+    }
+    seenIds.add(id);
+    const { name, document } = entry;
+    if (!isRecord(document)) {
+      throw new GnumarusProjectError("project.json has a comic panel with an invalid document");
+    }
+    const { color, holes } = document;
+    if (typeof color !== "string" || !/^#[0-9a-fA-F]{6}$/.test(color)) {
+      throw new GnumarusProjectError("project.json has a comic panel with an invalid solid color");
+    }
+    if (!Array.isArray(holes)) {
+      throw new GnumarusProjectError("project.json has a comic panel with invalid holes");
+    }
+    const checkedHoles: GnumarusPanelHoleMeta[] = [];
+    const seenHoleIds = new Set<string>();
+    for (const holeEntry of holes) {
+      if (!isRecord(holeEntry)) {
+        throw new GnumarusProjectError("project.json has a comic panel with an invalid hole");
+      }
+      const holeId = checkedId(holeEntry.id, "panel hole");
+      if (seenHoleIds.has(holeId)) {
+        throw new GnumarusProjectError("project.json has duplicate panel hole ids");
+      }
+      seenHoleIds.add(holeId);
+      const { points, frameWidth, frameColor } = holeEntry;
+      if (!Array.isArray(points) || points.length < 3) {
+        throw new GnumarusProjectError("project.json has a panel hole with too few points");
+      }
+      const checkedPoints: Array<{ x: number; y: number }> = [];
+      for (const point of points) {
+        if (!isRecord(point) || typeof point.x !== "number" || !Number.isFinite(point.x) || typeof point.y !== "number" || !Number.isFinite(point.y)) {
+          throw new GnumarusProjectError("project.json has a panel hole with an invalid point");
+        }
+        checkedPoints.push({ x: point.x as number, y: point.y as number });
+      }
+      if (typeof frameWidth !== "number" || !Number.isFinite(frameWidth) || frameWidth < 0 || frameWidth > 1024) {
+        throw new GnumarusProjectError("project.json has a panel hole with an invalid frame width");
+      }
+      if (typeof frameColor !== "string" || !/^#[0-9a-fA-F]{6}$/.test(frameColor)) {
+        throw new GnumarusProjectError("project.json has a panel hole with an invalid frame color");
+      }
+      checkedHoles.push({ id: holeId, points: checkedPoints, frameWidth, frameColor });
+    }
+    checked.push({ id, name: checkedName(name, "comic panel"), document: { color, holes: checkedHoles } });
   }
   return checked;
 }
@@ -1732,6 +1836,7 @@ function migrateLegacyLayersToAnimation(
       svgId: null,
       model3dId: null,
       tilemapId: null,
+      panelId: null,
       flyCam: null,
       transform: layer.transform !== undefined ? { ...layer.transform } : { ...IDENTITY_LAYER_TRANSFORM },
     });
@@ -1751,6 +1856,7 @@ function migrateLegacyLayersToAnimation(
     svgs: [],
     models3d: [],
     tilemaps: [],
+    panels: [],
     contents,
     cells,
   };

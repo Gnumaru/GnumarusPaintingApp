@@ -121,6 +121,7 @@ import {
   type GnumarusExportDialogOptions,
   type GnumarusModel3dMeta,
   type GnumarusModel3dView,
+  type GnumarusPanelMeta,
   type GnumarusProjectMeta,
   type GnumarusSvgMeta,
   type GnumarusTextureMeta,
@@ -2180,6 +2181,10 @@ export class GnumarusShell extends LitElement {
     .tool-text-glyph {
       font-family: Georgia, "Times New Roman", serif;
       font-weight: bold;
+      font-size: 15px;
+      line-height: 1;
+    }
+    .tool-panel-glyph {
       font-size: 15px;
       line-height: 1;
     }
@@ -4431,6 +4436,18 @@ export class GnumarusShell extends LitElement {
             }}
           >
             <span class="tool-icon tool-text-glyph" aria-hidden="true">T</span>
+          </button>
+          <button
+            class=${this.tool === "panel" ? "active" : ""}
+            title=${tr("tool.panelHint")}
+            aria-label=${tr("tool.panel")}
+            data-testid="tool-panel"
+            @click=${(): void => {
+              this.tool = "panel";
+              this.engine?.setTool("panel");
+            }}
+          >
+            <span class="tool-icon tool-panel-glyph" aria-hidden="true">⊞</span>
           </button>
           <button
             class=${this.tool === "tilebrush" ? "active" : ""}
@@ -7220,6 +7237,9 @@ export class GnumarusShell extends LitElement {
     if (tool === "text") {
       return tr("toolname.text");
     }
+    if (tool === "panel") {
+      return tr("toolname.panel");
+    }
     if (tool === "tilebrush") {
       return tr("toolname.tilebrush");
     }
@@ -7289,7 +7309,7 @@ export class GnumarusShell extends LitElement {
   /** Drawer helpers: the front tool doubles as the drawer button. */
   /** Tools without a drawer, in toolbar order (menu items before the drawer submenus). */
   private standaloneTools(): GnumarusCanvasTool[] {
-    return ["bucket", "eyedropper", "text", "tilebrush", "assistants"];
+    return ["bucket", "eyedropper", "text", "panel", "tilebrush", "assistants"];
   }
 
   /** Every tool reachable from the Tools menu, standalone first, then drawer order. */
@@ -8841,6 +8861,9 @@ export class GnumarusShell extends LitElement {
         </div>
       `;
     }
+    if (this.tool === "panel") {
+      return this.renderPanelOptions(sfx);
+    }
     if (this.tool === "tilebrush") {
       return this.renderTileBrushOptions(sfx);
     }
@@ -9403,6 +9426,8 @@ export class GnumarusShell extends LitElement {
       menu.kind === "cell" ? this.engine.getCellTextureId(menu.layerId, menu.frame) : null;
     const cellTextId =
       menu.kind === "cell" ? this.engine.getCellTextId(menu.layerId, menu.frame) : null;
+    const cellPanelId =
+      menu.kind === "cell" ? this.engine.getCellPanelId(menu.layerId, menu.frame) : null;
     return html`
       <div class="context-blocker" @click=${(): void => this.closeMatrixMenu()} @contextmenu=${(event: Event): void => {
         event.preventDefault();
@@ -9416,6 +9441,9 @@ export class GnumarusShell extends LitElement {
         </button>
         <button ?disabled=${cellTextId === null} @click=${(): void => this.onRasterizeTextFromCell()}>
           ${tr("matrix.rasterizeText")}
+        </button>
+        <button ?disabled=${cellPanelId === null} @click=${(): void => this.onRasterizePanelFromCell()}>
+          ${tr("matrix.rasterizePanel")}
         </button>
         <button ?disabled=${cellTextureId === null} @click=${(): void => this.onOpenFitTextureFromCell()}>
           ${tr("ctx.fitTexture")}
@@ -9902,6 +9930,17 @@ export class GnumarusShell extends LitElement {
           } else if (kind === "vector-paint-blocked") {
             this.statusMessage = tr("status.vectorPaintBlocked");
             this.showToast(tr("status.paintBlockedCellType", { type: tr("dialog.kindVector") }));
+          } else if (kind === "panel-paint-blocked") {
+            this.statusMessage = tr("status.panelPaintBlocked");
+            this.showToast(tr("status.paintBlockedCellType", { type: tr("dialog.kindPanel") }));
+          } else if (kind === "panel-needs-empty-cell") {
+            this.statusMessage = tr("status.panelNeedsEmptyCell");
+            this.showToast(tr("status.panelNeedsEmptyCell"));
+          } else if (kind === "panel-knife-needs-hole") {
+            this.statusMessage = tr("status.panelKnifeNeedsHole");
+            this.showToast(tr("status.panelKnifeNeedsHole"));
+          } else if (kind === "panel-split") {
+            this.statusMessage = tr("status.panelSplit");
           } else if (kind === "model3d-paint-blocked") {
             this.statusMessage = tr("status.model3dPaintBlocked");
             this.showToast(tr("status.paintBlockedCellType", { type: tr("dialog.kindModel3d") }));
@@ -12476,6 +12515,7 @@ export class GnumarusShell extends LitElement {
       contentLayerName: (contentId) => engine?.layerNameForContent(contentId) ?? null,
       contentName: (contentId) => engine?.getContentName(contentId) ?? null,
       textName: (textId) => engine?.getTextName(textId) ?? null,
+      panelName: (panelId) => engine?.getPanelName(panelId) ?? null,
       tilemapName: (tilemapId) => engine?.getTilemapName(tilemapId) ?? null,
       modelName: (modelId) => engine?.getModel3dName(modelId) ?? null,
       cellTransformKindName: (kind) => tr(`history.cellTransformKind.${kind}` as GnumarusMessageKey),
@@ -15818,6 +15858,167 @@ export class GnumarusShell extends LitElement {
     this.refreshLayers();
   }
 
+  /** Panel tool options read-through: sub-mode, solid, hole frame, gutter. */
+  private panelOptionsState(): {
+    subMode: "hole-rect" | "hole-polygon" | "knife" | "select";
+    color: string;
+    frameWidth: number;
+    frameColor: string;
+    gutter: number;
+    selectedHole: { contentId: string; holeId: string } | null;
+  } {
+    const engine = this.engine;
+    const subMode = engine?.getPanelToolSubMode() ?? "hole-rect";
+    const gutter = engine?.getPanelToolGutter() ?? 16;
+    const toolFrame = engine?.getPanelToolFrame() ?? { width: 3, color: "#000000" };
+    const selectedHole = engine?.getSelectedPanelHole() ?? null;
+    let color = engine?.getPanelToolColor() ?? "#ffffff";
+    let frameWidth = toolFrame.width;
+    let frameColor = toolFrame.color;
+    if (selectedHole !== null && engine !== null) {
+      const panelId = engine.getCellPanelId(engine.getActiveLayerId(), engine.getCurrentFrame());
+      const document = panelId === null ? null : engine.getPanelDocument(panelId);
+      if (document !== null) {
+        color = document.color;
+        const hole = document.holes.find((entry) => entry.id === selectedHole.holeId);
+        if (hole !== undefined) {
+          frameWidth = hole.frameWidth;
+          frameColor = hole.frameColor;
+        }
+      }
+    }
+    return { subMode, color, frameWidth, frameColor, gutter, selectedHole };
+  }
+
+  private applyPanelSubModeFromDialog(scope = ""): void {
+    const select = this.shadowRoot?.getElementById(`panelSubMode${scope}`) as HTMLSelectElement | null;
+    const raw = select?.value ?? "hole-rect";
+    const mode: "hole-rect" | "hole-polygon" | "knife" | "select" =
+      raw === "hole-polygon" ? "hole-polygon" : raw === "knife" ? "knife" : raw === "select" ? "select" : "hole-rect";
+    this.engine?.setPanelToolSubMode(mode);
+    this.requestUpdate();
+  }
+
+  private applyPanelColorFromDialog(scope = ""): void {
+    const input = this.shadowRoot?.getElementById(`panelColor${scope}`) as HTMLInputElement | null;
+    const value = input?.value ?? "#ffffff";
+    const engine = this.engine;
+    if (engine === null) {
+      return;
+    }
+    const panelId = engine.getCellPanelId(engine.getActiveLayerId(), engine.getCurrentFrame());
+    if (panelId === null) {
+      engine.setPanelToolColor(value);
+    } else if (engine.setPanelColor(panelId, value)) {
+      this.dirty = true;
+      this.refreshLayers();
+    }
+    this.requestUpdate();
+  }
+
+  private applyPanelFrameFromDialog(scope = ""): void {
+    const widthInput = this.shadowRoot?.getElementById(`panelFrameWidth${scope}`) as HTMLInputElement | null;
+    const colorInput = this.shadowRoot?.getElementById(`panelFrameColor${scope}`) as HTMLInputElement | null;
+    const width = Math.round(Number(widthInput?.value ?? "3"));
+    const color = colorInput?.value ?? "#000000";
+    const engine = this.engine;
+    if (engine === null) {
+      return;
+    }
+    const selected = engine.getSelectedPanelHole();
+    const panelId = engine.getCellPanelId(engine.getActiveLayerId(), engine.getCurrentFrame());
+    if (selected !== null && panelId !== null) {
+      if (engine.setPanelHoleFrame(panelId, selected.holeId, Number.isFinite(width) ? Math.max(0, width) : 0, color)) {
+        this.dirty = true;
+        this.refreshLayers();
+      }
+    } else {
+      engine.setPanelToolFrameWidth(Number.isFinite(width) ? Math.max(0, width) : 0);
+      engine.setPanelToolFrameColor(color);
+    }
+    this.requestUpdate();
+  }
+
+  private applyPanelGutterFromDialog(scope = ""): void {
+    const input = this.shadowRoot?.getElementById(`panelGutter${scope}`) as HTMLInputElement | null;
+    const parsed = Math.round(Number(input?.value ?? "16"));
+    this.engine?.setPanelToolGutter(Number.isFinite(parsed) ? Math.max(0, parsed) : 16);
+    this.requestUpdate();
+  }
+
+  private deleteSelectedPanelHole(): void {
+    const engine = this.engine;
+    if (engine === null || this.denyEditWhileLocked()) {
+      return;
+    }
+    const selected = engine.getSelectedPanelHole();
+    if (selected === null) {
+      return;
+    }
+    if (engine.deletePanelHole(engine.getActiveLayerId(), engine.getCurrentFrame(), selected.holeId)) {
+      this.dirty = true;
+      this.refreshLayers();
+      this.statusMessage = tr("status.panelHoleDeleted");
+    }
+    this.requestUpdate();
+  }
+
+  private renderPanelOptions(sfx: "" | "Window" = ""): unknown {
+    const state = this.panelOptionsState();
+    return html`
+      <div class="tool-options" data-testid=${sfx === "" ? "tool-options" : "tool-options-window"} aria-label=${tr("options.suffix", { tool: this.toolDisplayName(this.tool) })} ?hidden=${this.uiHidden}>
+        <label title=${tr("opt.panelSubModeHint")}
+          >${tr("opt.panelSubMode")}
+          <select id="panelSubMode${sfx}" .value=${state.subMode} @change=${(): void => this.applyPanelSubModeFromDialog(sfx)}>
+            <option value="hole-rect">${tr("opt.panelHoleRect")}</option>
+            <option value="hole-polygon">${tr("opt.panelHolePolygon")}</option>
+            <option value="knife">${tr("opt.panelKnife")}</option>
+            <option value="select">${tr("opt.panelSelect")}</option>
+          </select>
+        </label>
+        <label title=${tr("opt.panelColorHint")}
+          >${tr("opt.panelColor")}
+          <input type="color" id="panelColor${sfx}" .value=${state.color} @change=${(): void => this.applyPanelColorFromDialog(sfx)} />
+        </label>
+        <label title=${tr("opt.panelFrameWidthHint")}
+          >${tr("opt.panelFrameWidth")}
+          <input
+            type="number"
+            id="panelFrameWidth${sfx}"
+            min="0"
+            max="1024"
+            step="1"
+            .value=${String(state.frameWidth)}
+            @change=${(): void => this.applyPanelFrameFromDialog(sfx)}
+          />
+        </label>
+        <label title=${tr("opt.panelFrameColorHint")}
+          >${tr("opt.panelFrameColor")}
+          <input type="color" id="panelFrameColor${sfx}" .value=${state.frameColor} @change=${(): void => this.applyPanelFrameFromDialog(sfx)} />
+        </label>
+        <label title=${tr("opt.panelGutterHint")}
+          >${tr("opt.panelGutter")}
+          <input
+            type="number"
+            id="panelGutter${sfx}"
+            min="0"
+            max="1024"
+            step="1"
+            .value=${String(state.gutter)}
+            @change=${(): void => this.applyPanelGutterFromDialog(sfx)}
+          />
+        </label>
+        <button
+          ?disabled=${state.selectedHole === null}
+          title=${tr("opt.panelDeleteHoleHint")}
+          @click=${(): void => this.deleteSelectedPanelHole()}
+        >
+          ${tr("opt.panelDeleteHole")}
+        </button>
+      </div>
+    `;
+  }
+
   /** Test and picker hook: set checker color A (opaque hex only). */
   setCheckerColorA(hex: string): void {
     const six = hex.trim().toLowerCase().slice(0, 7);
@@ -16915,6 +17116,46 @@ export class GnumarusShell extends LitElement {
     }
   }
 
+  private panelThumbnailDataUrl(panelId: string): string | null {
+    if (this.engine === null) {
+      return null;
+    }
+    const raster = this.engine.rasterizePanel(panelId);
+    if (raster === null || raster.width < 1 || raster.height < 1) {
+      return null;
+    }
+    try {
+      const maxSide = 128;
+      const scale = Math.min(1, maxSide / Math.max(raster.width, raster.height));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round(raster.width * scale));
+      canvas.height = Math.max(1, Math.round(raster.height * scale));
+      const ctx = canvas.getContext("2d");
+      if (ctx === null) {
+        return null;
+      }
+      ctx.imageSmoothingEnabled = false;
+      const image = new ImageData(new Uint8ClampedArray(raster.buffer), raster.width, raster.height);
+      if (scale >= 1) {
+        ctx.putImageData(image, 0, 0);
+      } else {
+        const full = document.createElement("canvas");
+        full.width = raster.width;
+        full.height = raster.height;
+        const fullCtx = full.getContext("2d");
+        if (fullCtx === null) {
+          return null;
+        }
+        fullCtx.putImageData(image, 0, 0);
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(full, 0, 0, canvas.width, canvas.height);
+      }
+      return canvas.toDataURL();
+    } catch {
+      return null;
+    }
+  }
+
   /** Open the read-only content manager dialog with a fresh snapshot. */
   private openContentManager(): void {
     if (this.engine === null) {
@@ -17101,6 +17342,8 @@ export class GnumarusShell extends LitElement {
         return tr("dialog.kindModel3d");
       case "tilemap":
         return tr("dialog.kindTilemap");
+      case "panel":
+        return tr("dialog.kindPanel");
       default:
         return tr("dialog.kindEmpty");
     }
@@ -17191,6 +17434,18 @@ export class GnumarusShell extends LitElement {
         contents: refContents(data.refs.tilemaps[tilemap.id]),
       });
     }
+    for (const panel of data.panels) {
+      const cells = data.usage.panels[panel.id] ?? [];
+      items.push({
+        kind: "panel",
+        id: panel.id,
+        name: panel.name,
+        sizeBytes: panel.sizeBytes,
+        meta: tr("manager.metaHoles", { count: panel.holeCount }),
+        usage: { count: cells.length, cells },
+        contents: refContents(data.refs.panels[panel.id]),
+      });
+    }
     return items;
   }
 
@@ -17207,6 +17462,8 @@ export class GnumarusShell extends LitElement {
         return this.model3dThumbnailDataUrl(item.id);
       case "tilemap":
         return this.tilemapThumbnailDataUrl(item.id);
+      case "panel":
+        return this.panelThumbnailDataUrl(item.id);
       case "content": {
         const record = this.contentManagerData?.contents.find((entry) => entry.id === item.id);
         if (record?.refId === undefined || record.refId === null) {
@@ -17223,6 +17480,8 @@ export class GnumarusShell extends LitElement {
             return this.model3dThumbnailDataUrl(record.refId);
           case "tilemap":
             return this.tilemapThumbnailDataUrl(record.refId);
+          case "panel":
+            return this.panelThumbnailDataUrl(record.refId);
           default:
             return null;
         }
@@ -17243,6 +17502,7 @@ export class GnumarusShell extends LitElement {
       { kind: "svg", title: tr("manager.vectors") },
       { kind: "model3d", title: tr("manager.models") },
       { kind: "tilemap", title: tr("manager.tilemaps") },
+      { kind: "panel", title: tr("manager.panels") },
     ];
     return html`
       <dialog id="contentManagerDialog" data-testid="content-manager-dialog" @close=${(): void => this.onContentManagerClosed()}>
@@ -17950,6 +18210,25 @@ export class GnumarusShell extends LitElement {
       this.statusMessage = tr("status.textRasterized");
     } else {
       this.statusMessage = tr("status.textRasterFailed");
+    }
+  }
+
+  /** Cell menu: bake the cell's comic panel into a texture content (explicit rasterize). */
+  private onRasterizePanelFromCell(): void {
+    if (this.denyEditWhileLocked()) {
+      return;
+    }
+    const target = this.matrixCellTarget();
+    this.closeMatrixMenu();
+    if (target === null || this.engine === null) {
+      return;
+    }
+    if (this.engine.rasterizePanelContent(target.layerId, target.frame)) {
+      this.refreshLayers();
+      this.dirty = true;
+      this.statusMessage = tr("status.panelRasterized");
+    } else {
+      this.statusMessage = tr("status.panelRasterFailed");
     }
   }
 
@@ -22222,6 +22501,9 @@ export class GnumarusShell extends LitElement {
     if (engine.getCellTilemapId(layerId, frame) !== null) {
       return tr("layer.kindTilemap");
     }
+    if (engine.getCellPanelId(layerId, frame) !== null) {
+      return tr("layer.kindPanel");
+    }
     return tr("layer.noTexture");
   }
 
@@ -24201,6 +24483,19 @@ export class GnumarusShell extends LitElement {
           tileHeight: tilemap.tileHeight,
           tiles: tilemap.tiles.map((tile) => ({ ...tile })),
         })),
+        panels: (project.animation.panels ?? []).map((panel) => ({
+          id: panel.id,
+          name: panel.name,
+          document: {
+            color: panel.document.color,
+            holes: panel.document.holes.map((hole) => ({
+              id: hole.id,
+              points: hole.points.map((point) => ({ x: point.x, y: point.y })),
+              frameWidth: hole.frameWidth,
+              frameColor: hole.frameColor,
+            })),
+          },
+        })),
         contents: project.animation.contents.map((content) => ({
           id: content.id,
           name: content.name,
@@ -24209,6 +24504,7 @@ export class GnumarusShell extends LitElement {
           svgId: content.svgId,
           model3dId: content.model3dId,
           tilemapId: content.tilemapId,
+          panelId: content.panelId ?? null,
           flyCam: content.flyCam ?? null,
           transform: { ...content.transform },
         })),
@@ -25150,6 +25446,7 @@ export class GnumarusShell extends LitElement {
       svgId: content.svgId ?? null,
       model3dId: content.model3dId ?? null,
       tilemapId: content.tilemapId ?? null,
+      panelId: content.panelId ?? null,
       flyCam: content.flyCam === null || content.flyCam === undefined ? null : { ...content.flyCam },
       transform: { ...content.transform },
     }));
@@ -25214,6 +25511,22 @@ export class GnumarusShell extends LitElement {
         tiles: tilemap.tiles.map((tile) => ({ ...tile })),
       });
     }
+    const panelsMeta: GnumarusPanelMeta[] = [];
+    for (const panel of exported.panels ?? []) {
+      panelsMeta.push({
+        id: panel.id,
+        name: panel.name,
+        document: {
+          color: panel.document.color,
+          holes: panel.document.holes.map((hole) => ({
+            id: hole.id,
+            points: hole.points.map((point) => ({ x: point.x, y: point.y })),
+            frameWidth: hole.frameWidth,
+            frameColor: hole.frameColor,
+          })),
+        },
+      });
+    }
     const meta: GnumarusProjectMeta = {
       app: GNUMARUS_APP_ID,
       version: 3,
@@ -25252,6 +25565,7 @@ export class GnumarusShell extends LitElement {
         svgs: svgsMeta,
         models3d: models3dMeta,
         tilemaps: tilemapsMeta,
+        panels: panelsMeta,
         contents: contentsMeta,
         cells: exported.cells.map((cell) => ({ ...cell })),
       },

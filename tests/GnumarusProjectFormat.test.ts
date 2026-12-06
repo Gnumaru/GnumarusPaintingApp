@@ -58,6 +58,7 @@ describe("GnumarusProjectFormat", () => {
         svgId: null,
         model3dId: null,
         tilemapId: null,
+        panelId: null,
         flyCam: null,
         transform: { x: 0, y: 0, rotation: 0, flipX: false, flipY: false, scaleX: 1, scaleY: 1, skewX: 0, skewY: 0, rotationX: 0, rotationY: 0 },
       },
@@ -153,6 +154,7 @@ describe("GnumarusProjectFormat", () => {
           svgId: null,
           model3dId: null,
           tilemapId: null,
+          panelId: null,
           flyCam: null,
           transform: base.animation.contents[0]?.transform ?? {
             x: 0, y: 0, rotation: 0, flipX: false, flipY: false, scaleX: 1, scaleY: 1,
@@ -268,6 +270,7 @@ describe("GnumarusProjectFormat", () => {
       svgId: null,
       model3dId: null,
       tilemapId: null,
+      panelId: null,
       flyCam: null,
       transform: { x: 1, y: 2, rotation: 0.5, flipX: true, flipY: false, scaleX: 1, scaleY: 1, skewX: 0, skewY: 0, rotationX: 0, rotationY: 0 },
     });
@@ -286,6 +289,7 @@ describe("GnumarusProjectFormat", () => {
       svgId: null,
       model3dId: null,
       tilemapId: null,
+      panelId: null,
       flyCam: null,
       transform: { x: 0, y: 0, rotation: 0, flipX: false, flipY: false, scaleX: 1, scaleY: 1, skewX: 0, skewY: 0, rotationX: 0, rotationY: 0 },
     });
@@ -647,6 +651,7 @@ describe("GnumarusProjectFormat", () => {
       svgId: null,
       model3dId: null,
       tilemapId: null,
+      panelId: null,
       flyCam: null,
       transform: { x: 5, y: 5, rotation: 0, flipX: false, flipY: false, scaleX: 1, scaleY: 1, skewX: 0, skewY: 0, rotationX: 0, rotationY: 0 },
     });
@@ -813,6 +818,7 @@ describe("GnumarusProjectFormat", () => {
       svgId: "vec1",
       model3dId: null,
       tilemapId: null,
+      panelId: null,
       flyCam: null,
       transform: { x: 0, y: 0, rotation: 0, flipX: false, flipY: false, scaleX: 1, scaleY: 1, skewX: 0, skewY: 0, rotationX: 0, rotationY: 0 },
     });
@@ -872,6 +878,7 @@ describe("GnumarusProjectFormat", () => {
       svgId: null,
       model3dId: "model1",
       tilemapId: null,
+      panelId: null,
       flyCam: null,
       transform: { x: 0, y: 0, rotation: 0, flipX: false, flipY: false, scaleX: 1, scaleY: 1, skewX: 0, skewY: 0, rotationX: 0, rotationY: 0 },
     });
@@ -1028,6 +1035,63 @@ describe("GnumarusProjectFormat", () => {
     });
     dual.animation.contents[0] = { ...dual.animation.contents[0], textId: "t", tilemapId: "t" };
     dual.animation.texts.push({ id: "t", name: "T", document: { html: "<div>x</div>" } });
+    expect(() => parseProject(serializeProject(dual))).toThrow(GnumarusProjectError);
+  });
+
+  it("parses comic panels and rejects bad ones", () => {
+    const project = createDefaultProject(8, 8);
+    (project.animation.panels ??= []).push({
+      id: "p1",
+      name: "P1",
+      document: {
+        color: "#ffffff",
+        holes: [
+          { id: "h1", points: [{ x: 0, y: 0 }, { x: 4, y: 0 }, { x: 4, y: 4 }], frameWidth: 3, frameColor: "#000000" },
+        ],
+      },
+    });
+    project.animation.contents.push({
+      id: "content2",
+      name: "C2",
+      textureId: null,
+      textId: null,
+      svgId: null,
+      model3dId: null,
+      tilemapId: null,
+      panelId: "p1",
+      flyCam: null,
+      transform: { x: 0, y: 0, rotation: 0, flipX: false, flipY: false, scaleX: 1, scaleY: 1, skewX: 0, skewY: 0, rotationX: 0, rotationY: 0 },
+    });
+    const parsed = parseProject(serializeProject(project));
+    expect(parsed.animation.panels).toEqual([
+      {
+        id: "p1",
+        name: "P1",
+        document: {
+          color: "#ffffff",
+          holes: [
+            { id: "h1", points: [{ x: 0, y: 0 }, { x: 4, y: 0 }, { x: 4, y: 4 }], frameWidth: 3, frameColor: "#000000" },
+          ],
+        },
+      },
+    ]);
+    expect(parsed.animation.contents[1]).toMatchObject({ panelId: "p1" });
+    const badColor = createDefaultProject(8, 8);
+    (badColor.animation.panels ??= []).push({ id: "p", name: "P", document: { color: "white", holes: [] } });
+    expect(() => parseProject(serializeProject(badColor))).toThrow(GnumarusProjectError);
+    const badHole = createDefaultProject(8, 8);
+    (badHole.animation.panels ??= []).push({
+      id: "p",
+      name: "P",
+      document: { color: "#ffffff", holes: [{ id: "h", points: [{ x: 0, y: 0 }], frameWidth: 0, frameColor: "#000000" }] },
+    });
+    expect(() => parseProject(serializeProject(badHole))).toThrow(GnumarusProjectError);
+    const unknown = createDefaultProject(8, 8);
+    unknown.animation.contents[0] = { ...unknown.animation.contents[0], panelId: "missing" };
+    expect(() => parseProject(serializeProject(unknown))).toThrow(GnumarusProjectError);
+    const dual = createDefaultProject(8, 8);
+    (dual.animation.panels ??= []).push({ id: "p", name: "P", document: { color: "#ffffff", holes: [] } });
+    dual.animation.contents[0] = { ...dual.animation.contents[0], panelId: "p" };
     expect(() => parseProject(serializeProject(dual))).toThrow(GnumarusProjectError);
   });
 });

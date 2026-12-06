@@ -43,6 +43,23 @@ import {
   type GnumarusShapeStyle,
 } from "../shapes/GnumarusShapes";
 import {
+  clonePanelDocument,
+  GNUMARUS_PANEL_DEFAULT_COLOR,
+  GNUMARUS_PANEL_DEFAULT_FRAME_COLOR,
+  GNUMARUS_PANEL_DEFAULT_FRAME_WIDTH,
+  GNUMARUS_PANEL_DEFAULT_GUTTER,
+  insetCutEdge,
+  isPanelDocumentValid,
+  isPanelHoleValid,
+  panelHoleContains,
+  rasterizePanel,
+  rectPanelHole,
+  sanitizePanelColor,
+  splitPolygonBySegment,
+  type GnumarusPanelDocument,
+  type GnumarusPanelHole,
+} from "./GnumarusPanel";
+import {
   blendBlurPixel,
   blendRecolorPixel,
   blurAverageColor,
@@ -388,6 +405,7 @@ import {
   type GnumarusAddedContentSnapshot,
   type GnumarusAddedFrameSnapshot,
   type GnumarusAddedLayerSnapshot,
+  type GnumarusAddedPanelSnapshot,
   type GnumarusAddedTextSnapshot,
   type GnumarusAssistantSnapshot,
   type GnumarusFitRecord,
@@ -447,6 +465,7 @@ export type GnumarusCanvasTool =
   | "jumble"
   | "crop"
   | "growcrop"
+  | "panel"
   | "destransform"
   | "destransform3d";
 
@@ -664,6 +683,8 @@ interface GnumarusCellContent {
   model3dId: string | null;
   /** Tilemap shown instead of a texture, text, vector or 3D model; mutually exclusive with all. */
   tilemapId: string | null;
+  /** Comic panel shown instead of every other kind; mutually exclusive with all. */
+  panelId: string | null;
   /** Saved fly-camera pose for editing this content; null when never flown. */
   flyCam: GnumarusFlyPose | null;
   transform: GnumarusLayerTransform;
@@ -716,6 +737,7 @@ export interface GnumarusAnimationMatrixView {
     svgId: string | null;
     model3dId: string | null;
     tilemapId: string | null;
+    panelId: string | null;
     width: number;
     height: number;
     transform: GnumarusLayerTransform;
@@ -740,8 +762,9 @@ export interface GnumarusAnimationProjectData {
   texts?: Array<{ id: string; name: string; document: GnumarusTextDocument }>;
   svgs?: Array<{ id: string; name: string; svg: string }>;
   tilemaps?: Array<{ id: string; name: string; tilesetId: string; tileWidth: number; tileHeight: number; tiles: GnumarusTilePlacement[] }>;
+  panels?: Array<{ id: string; name: string; document: GnumarusPanelDocument }>;
   models3d?: Array<{ id: string; name: string; ext: string; bytes: Uint8Array; view?: GnumarusModel3dView; lighting?: GnumarusModelLighting }>;
-  contents: Array<{ id: string; name: string; textureId: string | null; textId?: string | null; svgId?: string | null; model3dId?: string | null; tilemapId?: string | null; flyCam?: GnumarusFlyPose | null; transform: GnumarusLayerTransform }>;
+  contents: Array<{ id: string; name: string; textureId: string | null; textId?: string | null; svgId?: string | null; model3dId?: string | null; tilemapId?: string | null; panelId?: string | null; flyCam?: GnumarusFlyPose | null; transform: GnumarusLayerTransform }>;
   cells: Array<{ layer: string; frame: number; content: string }>;
   frames: number;
   currentFrame: number;
@@ -1004,7 +1027,7 @@ export interface GnumarusEngineOptions {
   /** Fired when the crop tool resolves a drag (for status/toast display). */
   onCropOutcome?: (outcome: "cropped" | "unchanged" | "outside" | "empty", width: number, height: number) => void;
   /** Fired for user-facing notices that need a toast (blocked paint on derived cells). */
-  onNotice?: (kind: "text-paint-blocked" | "vector-paint-blocked" | "model3d-paint-blocked" | "tilemap-paint-blocked" | "tile-rot-needs-square" | "model3d-needs-cell" | "region-name-taken" | "region-name-empty" | "edits-locked" | "edits-grayscale" | "edits-hidden-layer" | "edits-locked-layer") => void;
+  onNotice?: (kind: "text-paint-blocked" | "vector-paint-blocked" | "model3d-paint-blocked" | "tilemap-paint-blocked" | "panel-paint-blocked" | "panel-needs-empty-cell" | "panel-knife-needs-hole" | "panel-split" | "tile-rot-needs-square" | "model3d-needs-cell" | "region-name-taken" | "region-name-empty" | "edits-locked" | "edits-grayscale" | "edits-hidden-layer" | "edits-locked-layer") => void;
   /** Tile-brush click outcomes for shell status/toast display. */
   onTileBrushOutcome?: (outcome: "placed" | "erased" | "no-tileset" | "occupied" | "nothing") => void;
   /** Fired when a line chain arms (status hint only, no toast). */
@@ -1165,6 +1188,15 @@ export class GnumarusCanvasEngine {
   private tileRasters = new Map<string, { buffer: Uint8ClampedArray; width: number; height: number; key: string }>();
   private tilemapCounter = 1;
   private tilemapNameCounter = 1;
+  /** Comic panel entries by id (knockout solid + holes; inline in project.json). */
+  private panels = new Map<string, { id: string; name: string; document: GnumarusPanelDocument; revision: number }>();
+  /** Raster cache by panel id (project-sized, keyed by revision). */
+  private panelRasters = new Map<string, { buffer: Uint8ClampedArray; width: number; height: number; revision: number }>();
+  private panelCounter = 1;
+  private panelNameCounter = 1;
+  private panelHoleCounter = 1;
+  /** Selected panel hole for the panel tool (session-only, never history). */
+  private panelSelection: { contentId: string; holeId: string } | null = null;
   /** Bumps on every pixel mutation; tile raster cache keys include it. */
   private pixelsVersion = 0;
   /** Tile-brush tool state (session-only). */
@@ -1499,6 +1531,19 @@ export class GnumarusCanvasEngine {
   private shapeDrag: { tool: "rectangle" | "ellipseShape" | "gradient"; x0: number; y0: number; x1: number; y1: number } | null = null;
   /** Active polygon vertices in cell image pixels (floats), or null. */
   private shapePolygon: Array<{ x: number; y: number }> | null = null;
+  /** Panel tool sub-mode (hole shapes vs knife vs hole picker). */
+  private panelSubMode: "hole-rect" | "hole-polygon" | "knife" | "select" = "hole-rect";
+  /** Active panel drag (rect hole box or knife segment, layer-image floats). */
+  private panelDrag: { mode: "hole-rect" | "knife"; x0: number; y0: number; x1: number; y1: number } | null = null;
+  /** Pending panel polygon-hole vertices (layer-image floats). */
+  private panelPolygon: Array<{ x: number; y: number }> | null = null;
+  /** Panel solid color for new panels. */
+  private panelColor = GNUMARUS_PANEL_DEFAULT_COLOR;
+  /** Default frame for new holes / knife-split halves. */
+  private panelFrameWidth = GNUMARUS_PANEL_DEFAULT_FRAME_WIDTH;
+  private panelFrameColor = GNUMARUS_PANEL_DEFAULT_FRAME_COLOR;
+  /** Knife gutter width in px. */
+  private panelGutter = GNUMARUS_PANEL_DEFAULT_GUTTER;
   /** Active crop-box drag in cell image pixels (floats), or null. */
   private cropDrag: { x0: number; y0: number; x1: number; y1: number } | null = null;
   /** Persistent grow-or-crop box in cell image pixels (floats), or null. */
@@ -1848,7 +1893,7 @@ export class GnumarusCanvasEngine {
   private readonly onTextEditRequested:
     | ((info: { layerId: string; frame: number; contentId: string; textId: string }) => void)
     | undefined;
-  private readonly onNotice: ((kind: "text-paint-blocked" | "vector-paint-blocked" | "model3d-paint-blocked" | "tilemap-paint-blocked" | "tile-rot-needs-square" | "model3d-needs-cell" | "region-name-taken" | "region-name-empty" | "edits-locked" | "edits-grayscale" | "edits-hidden-layer" | "edits-locked-layer") => void) | undefined;
+  private readonly onNotice: ((kind: "text-paint-blocked" | "vector-paint-blocked" | "model3d-paint-blocked" | "tilemap-paint-blocked" | "panel-paint-blocked" | "panel-needs-empty-cell" | "panel-knife-needs-hole" | "panel-split" | "tile-rot-needs-square" | "model3d-needs-cell" | "region-name-taken" | "region-name-empty" | "edits-locked" | "edits-grayscale" | "edits-hidden-layer" | "edits-locked-layer") => void) | undefined;
   private readonly onTileBrushOutcome:
     | ((outcome: "placed" | "erased" | "no-tileset" | "occupied" | "nothing") => void)
     | undefined;
@@ -2457,6 +2502,12 @@ export class GnumarusCanvasEngine {
     this.tilemapNameCounter = 1;
     this.tilemaps.clear();
     this.tileRasters.clear();
+    this.panelCounter = 1;
+    this.panelNameCounter = 1;
+    this.panelHoleCounter = 1;
+    this.panels.clear();
+    this.panelRasters.clear();
+    this.panelSelection = null;
     this.resetSymmetryCenter();
     this.syncAllLayerRenders();
 
@@ -2647,6 +2698,15 @@ export class GnumarusCanvasEngine {
           textureId = null;
         } else {
           const derivedId = `tilemap:${content.tilemapId}`;
+          textures.set(derivedId, { width: raster.width, height: raster.height, buffer: raster.buffer });
+          textureId = derivedId;
+        }
+      } else if (content.panelId !== null) {
+        const raster = this.rasterizePanel(content.panelId);
+        if (raster === null) {
+          textureId = null;
+        } else {
+          const derivedId = `panel:${content.panelId}`;
           textures.set(derivedId, { width: raster.width, height: raster.height, buffer: raster.buffer });
           textureId = derivedId;
         }
@@ -2901,6 +2961,10 @@ export class GnumarusCanvasEngine {
     }
     if (content.tilemapId !== null) {
       const size = this.tilemapRasterSize(content.tilemapId);
+      return size === null ? { width: 0, height: 0 } : size;
+    }
+    if (content.panelId !== null) {
+      const size = this.panelRasterSize(content.panelId);
       return size === null ? { width: 0, height: 0 } : size;
     }
     if (content.textureId === null) {
@@ -3862,7 +3926,7 @@ export class GnumarusCanvasEngine {
     if (content === undefined) {
       return true;
     }
-    if (content.textId !== null || content.svgId !== null || content.model3dId !== null) {
+    if (content.textId !== null || content.svgId !== null || content.model3dId !== null || content.panelId !== null) {
       return false;
     }
     if (content.textureId === null) {
@@ -3948,6 +4012,10 @@ export class GnumarusCanvasEngine {
       this.onNotice?.("tilemap-paint-blocked");
       return true;
     }
+    if (this.getCellPanelId(layer.id, this.currentFrame) !== null) {
+      this.onNotice?.("panel-paint-blocked");
+      return true;
+    }
     return false;
   }
 
@@ -3987,6 +4055,7 @@ export class GnumarusCanvasEngine {
           svgId: content.svgId,
           model3dId: content.model3dId,
           tilemapId: content.tilemapId,
+          panelId: content.panelId,
           width: size.width,
           height: size.height,
           transform: { ...content.transform },
@@ -4027,6 +4096,7 @@ export class GnumarusCanvasEngine {
     const contentsBySvg = new Map<string, string[]>();
     const contentsByModel = new Map<string, string[]>();
     const contentsByTilemap = new Map<string, string[]>();
+    const contentsByPanel = new Map<string, string[]>();
     const link = (map: Map<string, string[]>, key: string | null, contentId: string): void => {
       if (key === null) {
         return;
@@ -4041,6 +4111,7 @@ export class GnumarusCanvasEngine {
       link(contentsBySvg, content.svgId, content.id);
       link(contentsByModel, content.model3dId, content.id);
       link(contentsByTilemap, content.tilemapId, content.id);
+      link(contentsByPanel, content.panelId, content.id);
     }
     const cellsForContents = (contentIds: string[]): GnumarusManagedUsageCell[] => {
       const out: GnumarusManagedUsageCell[] = [];
@@ -4086,12 +4157,13 @@ export class GnumarusCanvasEngine {
           : content.svgId !== null ? "svg"
           : content.model3dId !== null ? "model3d"
           : content.tilemapId !== null ? "tilemap"
+          : content.panelId !== null ? "panel"
           : "empty";
         return {
           id: content.id,
           name: content.name,
           kindLabel: kind,
-          refId: content.textureId ?? content.textId ?? content.svgId ?? content.model3dId ?? content.tilemapId,
+          refId: content.textureId ?? content.textId ?? content.svgId ?? content.model3dId ?? content.tilemapId ?? content.panelId,
           sizeBytes: encoder.encode(JSON.stringify(content)).length,
         };
       }),
@@ -4122,6 +4194,12 @@ export class GnumarusCanvasEngine {
         tileCount: entry.tiles.length,
         sizeBytes: encoder.encode(JSON.stringify(entry.tiles)).length,
       })),
+      panels: [...this.panels.values()].map((entry) => ({
+        id: entry.id,
+        name: entry.name,
+        holeCount: entry.document.holes.length,
+        sizeBytes: encoder.encode(JSON.stringify(entry.document)).length,
+      })),
       usage: {
         textures: Object.fromEntries(
           [...this.textures.values()].map((texture) => [texture.id, usageForTexture(texture.id)]),
@@ -4141,6 +4219,9 @@ export class GnumarusCanvasEngine {
         tilemaps: Object.fromEntries(
           [...this.tilemaps.values()].map((entry) => [entry.id, usageForTilemap(entry.id)]),
         ),
+        panels: Object.fromEntries(
+          [...this.panels.values()].map((entry) => [entry.id, cellsForContents(contentsByPanel.get(entry.id) ?? [])]),
+        ),
       },
       refs: {
         textures: Object.fromEntries(
@@ -4157,6 +4238,9 @@ export class GnumarusCanvasEngine {
         ),
         tilemaps: Object.fromEntries(
           [...this.tilemaps.values()].map((entry) => [entry.id, refsForTilemap(entry.id)]),
+        ),
+        panels: Object.fromEntries(
+          [...this.panels.values()].map((entry) => [entry.id, [...(contentsByPanel.get(entry.id) ?? [])]]),
         ),
       },
     };
@@ -4225,6 +4309,7 @@ export class GnumarusCanvasEngine {
       textId: null,
       svgId: null,
       tilemapId: null,
+      panelId: null,
       model3dId: null,
       flyCam: null,
       transform: { ...IDENTITY_LAYER_TRANSFORM },
@@ -4258,6 +4343,7 @@ export class GnumarusCanvasEngine {
       textId: null,
       svgId: null,
       tilemapId: null,
+      panelId: null,
       model3dId: null,
       flyCam: null,
       transform: { ...IDENTITY_LAYER_TRANSFORM },
@@ -4533,7 +4619,7 @@ export class GnumarusCanvasEngine {
     if (content.textureId === textureId) {
       return false;
     }
-    if (content.textId !== null || content.svgId !== null || content.model3dId !== null) {
+    if (content.textId !== null || content.svgId !== null || content.model3dId !== null || content.panelId !== null) {
       return false;
     }
     content.textureId = textureId;
@@ -4632,6 +4718,7 @@ export class GnumarusCanvasEngine {
       textId,
       svgId: null,
       tilemapId: null,
+      panelId: null,
       model3dId: null,
       flyCam: null,
       transform: { ...IDENTITY_LAYER_TRANSFORM },
@@ -4703,6 +4790,7 @@ export class GnumarusCanvasEngine {
       textId,
       svgId: null,
       tilemapId: null,
+      panelId: null,
       model3dId: null,
       flyCam: null,
       transform: { ...IDENTITY_LAYER_TRANSFORM },
@@ -4877,6 +4965,7 @@ export class GnumarusCanvasEngine {
       textId: null,
       svgId: null,
       tilemapId: null,
+      panelId: null,
       model3dId: null,
       flyCam: null,
       transform: { ...content.transform },
@@ -5073,6 +5162,7 @@ export class GnumarusCanvasEngine {
       model3dId: null,
       flyCam: null,
       tilemapId: null,
+      panelId: null,
       transform: { ...IDENTITY_LAYER_TRANSFORM },
     });
     this.cells.set(key, createdId);
@@ -5180,6 +5270,7 @@ export class GnumarusCanvasEngine {
       model3dId: null,
       flyCam: null,
       tilemapId: null,
+      panelId: null,
       transform: { ...IDENTITY_LAYER_TRANSFORM },
     });
     this.cells.set(key, createdId);
@@ -5385,6 +5476,7 @@ export class GnumarusCanvasEngine {
       textId: null,
       svgId: null,
       tilemapId: null,
+      panelId: null,
       model3dId: modelId,
       flyCam: null,
       transform: { ...IDENTITY_LAYER_TRANSFORM },
@@ -6922,7 +7014,732 @@ export class GnumarusCanvasEngine {
     return this.tilemaps.has(content.tilemapId) ? content.tilemapId : null;
   }
 
-  /** Current tile-brush tool state for the options bar and preview. */
+  /** Comic panel id of a cell's content, or null (read-only: never creates anything). */
+  getCellPanelId(layerId: string, frame: number): string | null {
+    const contentId = this.cells.get(animationCellKey(layerId, frame));
+    if (contentId === undefined) {
+      return null;
+    }
+    const content = this.contents.get(contentId);
+    if (content === undefined || content.panelId === null) {
+      return null;
+    }
+    return this.panels.has(content.panelId) ? content.panelId : null;
+  }
+
+  /** Comic panel name by id (null when removed); for history labels. */
+  getPanelName(id: string): string | null {
+    return this.panels.get(id)?.name ?? null;
+  }
+
+  private nextPanelId(): string {
+    return `panel${this.panelCounter++}`;
+  }
+
+  private nextPanelName(): string {
+    return `P${this.panelNameCounter++}`;
+  }
+
+  private nextPanelHoleId(): string {
+    return `hole${this.panelHoleCounter++}`;
+  }
+
+  /**
+   * Rasterize a comic panel at canvas size (solid + knocked-out holes +
+   * centered frames), cached by document revision. Null for missing panels.
+   */
+  rasterizePanel(panelId: string): { buffer: Uint8ClampedArray; width: number; height: number } | null {
+    const entry = this.panels.get(panelId);
+    if (entry === undefined) {
+      return null;
+    }
+    const cached = this.panelRasters.get(panelId);
+    if (cached !== undefined && cached.revision === entry.revision && cached.width === this.imageWidth && cached.height === this.imageHeight) {
+      return { buffer: cached.buffer, width: cached.width, height: cached.height };
+    }
+    const buffer = rasterizePanel(entry.document, this.imageWidth, this.imageHeight);
+    this.panelRasters.set(panelId, { buffer, width: this.imageWidth, height: this.imageHeight, revision: entry.revision });
+    return { buffer, width: this.imageWidth, height: this.imageHeight };
+  }
+
+  /** Layout-space size of a panel raster (always canvas-sized). */
+  panelRasterSize(panelId: string): { width: number; height: number } | null {
+    if (!this.panels.has(panelId)) {
+      return null;
+    }
+    return { width: this.imageWidth, height: this.imageHeight };
+  }
+
+  /**
+   * Bake a panel cell into a texture content (keeps the cell transform),
+   * mirroring rasterize-text. Undoable via the texture-creation path.
+   */
+  rasterizePanelContent(layerId: string, frame: number): boolean {
+    if (this.denyEditsLocked()) {
+      return false;
+    }
+    if (this.denyEditIfLayerNotEditable(layerId)) {
+      return false;
+    }
+    if (this.findLayer(layerId) === null) {
+      return false;
+    }
+    if (!Number.isInteger(frame) || frame < 0 || frame >= this.frameCount) {
+      return false;
+    }
+    const key = animationCellKey(layerId, frame);
+    const contentId = this.cells.get(key);
+    const content = contentId === undefined ? undefined : this.contents.get(contentId);
+    if (content === undefined || content.panelId === null || !this.panels.has(content.panelId)) {
+      return false;
+    }
+    const raster = this.rasterizePanel(content.panelId);
+    if (raster === null) {
+      return false;
+    }
+    const textureId = this.nextTextureId();
+    this.textures.set(textureId, {
+      id: textureId,
+      name: this.nextTextureName(),
+      width: raster.width,
+      height: raster.height,
+      buffer: new Uint8ClampedArray(raster.buffer),
+    });
+    const bakedId = this.nextContentId();
+    this.contents.set(bakedId, {
+      id: bakedId,
+      name: `C${this.contentCounter - 1}`,
+      textureId,
+      textId: null,
+      svgId: null,
+      model3dId: null,
+      tilemapId: null,
+      panelId: null,
+      flyCam: null,
+      transform: { ...content.transform },
+    });
+    this.cells.set(key, bakedId);
+    this.syncAllLayerRenders();
+    this.refreshLayerStacking();
+    this.render();
+    this.onPixelsChanged();
+    this.onLayersChanged?.();
+    this.emitStats();
+    return true;
+  }
+
+  /** Deep copy of a panel document (null when the panel is gone). */
+  getPanelDocument(panelId: string): GnumarusPanelDocument | null {
+    const panel = this.panels.get(panelId);
+    return panel === undefined ? null : clonePanelDocument(panel.document);
+  }
+
+  /** Selected panel hole for the panel tool (null when stale or cleared). */
+  getSelectedPanelHole(): { contentId: string; holeId: string } | null {
+    const selected = this.panelSelection;
+    if (selected === null) {
+      return null;
+    }
+    const content = this.contents.get(selected.contentId);
+    if (content === undefined || content.panelId === null) {
+      return null;
+    }
+    const panel = this.panels.get(content.panelId);
+    if (panel === undefined || !panel.document.holes.some((hole) => hole.id === selected.holeId)) {
+      return null;
+    }
+    return { contentId: selected.contentId, holeId: selected.holeId };
+  }
+
+  /** Select a panel hole (null clears); selection is session-only, never history. */
+  selectPanelHole(contentId: string | null, holeId: string | null): void {
+    if (contentId === null || holeId === null) {
+      this.panelSelection = null;
+      return;
+    }
+    this.panelSelection = { contentId, holeId };
+  }
+
+  /** Push a panel-document edit as one undoable history entry. */
+  private pushPanelEdit(panelId: string, before: GnumarusPanelDocument, after: GnumarusPanelDocument): void {
+    this.pushHistory({ type: "panel", panel: { panelId, before, after } });
+  }
+
+  /** Undo/redo target: replace a panel document and refresh its raster. */
+  private applyPanelForHistory(panelId: string, document: GnumarusPanelDocument): boolean {
+    const panel = this.panels.get(panelId);
+    if (panel === undefined) {
+      return false;
+    }
+    panel.document = clonePanelDocument(document);
+    panel.revision += 1;
+    this.panelRasters.delete(panelId);
+    this.syncAllLayerRenders();
+    this.refreshLayerStacking();
+    this.render();
+    this.onPixelsChanged();
+    this.onLayersChanged?.();
+    this.emitStats();
+    return true;
+  }
+
+  /**
+   * Undo/redo helper for panel creation: remove unlinks the cell (when it
+   * still points at the created content) and deletes now-unreferenced
+   * contents/panels; redo recreates the panel (same id and creation-time
+   * document) and content, then relinks.
+   */
+  private applyAddedPanel(snapshot: GnumarusAddedPanelSnapshot, remove: boolean): boolean {
+    const key = animationCellKey(snapshot.layerId, snapshot.frame);
+    if (remove) {
+      if (this.findLayer(snapshot.layerId) === null) {
+        return false;
+      }
+      const content = snapshot.contentId === null ? undefined : this.contents.get(snapshot.contentId);
+      if (content !== undefined && content.panelId === snapshot.panelId) {
+        content.panelId = null;
+      }
+      if (snapshot.createdContent && snapshot.contentId !== null) {
+        if (this.cells.get(key) === snapshot.contentId) {
+          this.cells.delete(key);
+        }
+        let referenced = false;
+        for (const other of this.cells.values()) {
+          if (other === snapshot.contentId) {
+            referenced = true;
+            break;
+          }
+        }
+        if (!referenced) {
+          this.contents.delete(snapshot.contentId);
+        }
+      }
+      let panelReferenced = false;
+      for (const other of this.contents.values()) {
+        if (other.panelId === snapshot.panelId) {
+          panelReferenced = true;
+          break;
+        }
+      }
+      if (!panelReferenced) {
+        this.panels.delete(snapshot.panelId);
+        this.panelRasters.delete(snapshot.panelId);
+      }
+      if (this.panelSelection !== null && snapshot.contentId !== null && this.panelSelection.contentId === snapshot.contentId) {
+        this.panelSelection = null;
+      }
+      this.syncAllLayerRenders();
+      this.refreshLayerStacking();
+      this.render();
+      return true;
+    }
+    if (this.findLayer(snapshot.layerId) === null) {
+      return false;
+    }
+    if (!Number.isInteger(snapshot.frame) || snapshot.frame < 0 || snapshot.frame >= this.frameCount) {
+      return false;
+    }
+    if (this.panels.has(snapshot.panelId)) {
+      return false;
+    }
+    if (snapshot.createdContent) {
+      if (snapshot.contentId === null || this.contents.has(snapshot.contentId)) {
+        return false;
+      }
+    }
+    const existing = this.cells.get(key);
+    if (existing !== undefined && existing !== snapshot.contentId) {
+      return false;
+    }
+    this.panels.set(snapshot.panelId, {
+      id: snapshot.panelId,
+      name: snapshot.panelName,
+      document: clonePanelDocument(snapshot.document),
+      revision: 1,
+    });
+    if (snapshot.createdContent && snapshot.contentId !== null) {
+      this.contents.set(snapshot.contentId, {
+        id: snapshot.contentId,
+        name: snapshot.contentName ?? snapshot.contentId,
+        textureId: null,
+        textId: null,
+        svgId: null,
+        model3dId: null,
+        tilemapId: null,
+        panelId: snapshot.panelId,
+        flyCam: null,
+        transform: { ...IDENTITY_LAYER_TRANSFORM },
+      });
+    }
+    if (snapshot.contentId !== null) {
+      const content = this.contents.get(snapshot.contentId);
+      if (content === undefined) {
+        return false;
+      }
+      if (content.panelId !== null && content.panelId !== snapshot.panelId) {
+        return false;
+      }
+      content.panelId = snapshot.panelId;
+      this.cells.set(key, snapshot.contentId);
+    }
+    this.syncAllLayerRenders();
+    this.refreshLayerStacking();
+    this.render();
+    return true;
+  }
+
+  /**
+   * Resolve a cell for the panel tool: reuse the cell's panel content, or
+   * create a fresh panel (reusing an empty content, else a new one) and
+   * record the creation. Null when the cell holds anything else.
+   */
+  ensurePanelContent(layerId: string, frame: number, color?: string): { contentId: string; panelId: string } | null {
+    if (this.denyEditsLocked()) {
+      return null;
+    }
+    if (this.denyEditIfLayerNotEditable(layerId)) {
+      return null;
+    }
+    if (this.findLayer(layerId) === null) {
+      return null;
+    }
+    if (!Number.isInteger(frame) || frame < 0 || frame >= this.frameCount) {
+      return null;
+    }
+    const key = animationCellKey(layerId, frame);
+    const contentId = this.cells.get(key);
+    const content = contentId === undefined ? undefined : this.contents.get(contentId);
+    if (content !== undefined && content.panelId !== null && this.panels.has(content.panelId)) {
+      return { contentId: content.id, panelId: content.panelId };
+    }
+    if (
+      content !== undefined &&
+      content.textureId === null &&
+      content.textId === null &&
+      content.svgId === null &&
+      content.model3dId === null &&
+      content.tilemapId === null &&
+      content.panelId === null
+    ) {
+      const panelId = this.nextPanelId();
+      const document: GnumarusPanelDocument = { color: sanitizePanelColor(color), holes: [] };
+      this.panels.set(panelId, { id: panelId, name: this.nextPanelName(), document: clonePanelDocument(document), revision: 1 });
+      content.panelId = panelId;
+      this.pushHistory({
+        type: "addPanel",
+        addPanel: {
+          panelId,
+          panelName: this.panels.get(panelId)?.name ?? panelId,
+          document: clonePanelDocument(document),
+          contentId: content.id,
+          contentName: content.name,
+          createdContent: false,
+          layerId,
+          frame,
+        },
+      });
+      this.syncAllLayerRenders();
+      this.refreshLayerStacking();
+      this.render();
+      this.onPixelsChanged();
+      this.onLayersChanged?.();
+      this.emitStats();
+      return { contentId: content.id, panelId };
+    }
+    if (content !== undefined) {
+      return null;
+    }
+    const createdId = this.nextContentId();
+    const panelId = this.nextPanelId();
+    const panelName = this.nextPanelName();
+    const document: GnumarusPanelDocument = { color: sanitizePanelColor(color), holes: [] };
+    this.panels.set(panelId, { id: panelId, name: panelName, document: clonePanelDocument(document), revision: 1 });
+    this.contents.set(createdId, {
+      id: createdId,
+      name: `C${this.contentCounter - 1}`,
+      textureId: null,
+      textId: null,
+      svgId: null,
+      model3dId: null,
+      tilemapId: null,
+      panelId,
+      flyCam: null,
+      transform: { ...IDENTITY_LAYER_TRANSFORM },
+    });
+    this.cells.set(key, createdId);
+    this.pushHistory({
+      type: "addPanel",
+      addPanel: {
+        panelId,
+        panelName,
+        document: clonePanelDocument(document),
+        contentId: createdId,
+        contentName: `C${this.contentCounter - 1}`,
+        createdContent: true,
+        layerId,
+        frame,
+      },
+    });
+    this.syncAllLayerRenders();
+    this.refreshLayerStacking();
+    this.render();
+    this.onPixelsChanged();
+    this.onLayersChanged?.();
+    this.emitStats();
+    return { contentId: createdId, panelId };
+  }
+
+  private refreshPanelRender(panelId: string): void {
+    this.panelRasters.delete(panelId);
+    this.syncAllLayerRenders();
+    this.refreshLayerStacking();
+    this.render();
+    this.onPixelsChanged();
+    this.onLayersChanged?.();
+    this.emitStats();
+  }
+
+  /**
+   * Append a hole to a panel (creating the panel content first when the
+   * cell is empty). One undoable entry on top of the creation step.
+   * Returns the hole id, or null when the cell holds anything else.
+   */
+  addPanelHole(
+    layerId: string,
+    frame: number,
+    points: Array<{ x: number; y: number }>,
+    frameWidth: number,
+    frameColor: string,
+  ): string | null {
+    if (this.denyEditsLocked()) {
+      return null;
+    }
+    if (this.denyEditIfLayerNotEditable(layerId)) {
+      return null;
+    }
+    const clean = points
+      .filter((point) => Number.isFinite(point.x) && Number.isFinite(point.y))
+      .map((point) => ({ x: point.x, y: point.y }));
+    if (clean.length < 3) {
+      return null;
+    }
+    const ensured = this.ensurePanelContent(layerId, frame);
+    if (ensured === null) {
+      return null;
+    }
+    const panel = this.panels.get(ensured.panelId);
+    if (panel === undefined) {
+      return null;
+    }
+    const before = clonePanelDocument(panel.document);
+    const holeId = this.nextPanelHoleId();
+    panel.document.holes.push({
+      id: holeId,
+      points: clean,
+      frameWidth: Number.isFinite(frameWidth) && frameWidth > 0 ? Math.min(1024, frameWidth) : 0,
+      frameColor: sanitizePanelColor(frameColor, GNUMARUS_PANEL_DEFAULT_FRAME_COLOR),
+    });
+    panel.revision += 1;
+    const after = clonePanelDocument(panel.document);
+    this.pushPanelEdit(panel.id, before, after);
+    this.refreshPanelRender(panel.id);
+    this.panelSelection = { contentId: ensured.contentId, holeId };
+    return holeId;
+  }
+
+  /** Delete one hole (the panel stays, possibly hole-free and fully solid). */
+  deletePanelHole(layerId: string, frame: number, holeId: string): boolean {
+    if (this.denyEditsLocked()) {
+      return false;
+    }
+    if (this.denyEditIfLayerNotEditable(layerId)) {
+      return false;
+    }
+    const contentId = this.cells.get(animationCellKey(layerId, frame));
+    const content = contentId === undefined ? undefined : this.contents.get(contentId);
+    const panel = content?.panelId === null || content?.panelId === undefined ? undefined : this.panels.get(content.panelId);
+    if (panel === undefined) {
+      return false;
+    }
+    if (!panel.document.holes.some((hole) => hole.id === holeId)) {
+      return false;
+    }
+    const before = clonePanelDocument(panel.document);
+    panel.document.holes = panel.document.holes.filter((hole) => hole.id !== holeId);
+    panel.revision += 1;
+    this.pushPanelEdit(panel.id, before, clonePanelDocument(panel.document));
+    this.refreshPanelRender(panel.id);
+    if (this.panelSelection !== null && this.panelSelection.holeId === holeId) {
+      this.panelSelection = null;
+    }
+    return true;
+  }
+
+  /**
+   * Split one hole with the directed segment a->b, opening a gutter of
+   * `gutter` px (each half insets its cut edge by half). Both pieces
+   * inherit the frame. Returns "split", "unchanged" (miss) or "outside"
+   * (no panel/hole).
+   */
+  splitPanelHole(
+    layerId: string,
+    frame: number,
+    holeId: string,
+    ax: number,
+    ay: number,
+    bx: number,
+    by: number,
+    gutter: number,
+  ): "split" | "unchanged" | "outside" {
+    if (this.denyEditsLocked()) {
+      return "unchanged";
+    }
+    if (this.denyEditIfLayerNotEditable(layerId)) {
+      return "unchanged";
+    }
+    const contentId = this.cells.get(animationCellKey(layerId, frame));
+    const content = contentId === undefined ? undefined : this.contents.get(contentId);
+    const panel = content?.panelId === null || content?.panelId === undefined ? undefined : this.panels.get(content.panelId);
+    if (panel === undefined) {
+      return "outside";
+    }
+    const hole = panel.document.holes.find((entry) => entry.id === holeId);
+    if (hole === undefined || !isPanelHoleValid(hole)) {
+      return "outside";
+    }
+    const pieces = splitPolygonBySegment(hole.points, ax, ay, bx, by);
+    if (pieces.length < 2) {
+      return "unchanged";
+    }
+    const gutterHalf = Number.isFinite(gutter) && gutter > 0 ? gutter / 2 : 0;
+    const before = clonePanelDocument(panel.document);
+    const rest = panel.document.holes.filter((entry) => entry.id !== holeId);
+    const fresh: GnumarusPanelHole[] = [];
+    for (const piece of pieces) {
+      if (piece.length < 3) {
+        continue;
+      }
+      let cx = 0;
+      let cy = 0;
+      for (const point of piece) {
+        cx += point.x;
+        cy += point.y;
+      }
+      const side = (bx - ax) * (cy / piece.length - ay) - (by - ay) * (cx / piece.length - ax);
+      const keepLeft = side >= 0;
+      const inset = insetCutEdge(piece, ax, ay, bx, by, gutterHalf, keepLeft);
+      if (inset.length < 3) {
+        continue;
+      }
+      fresh.push({ id: this.nextPanelHoleId(), points: inset, frameWidth: hole.frameWidth, frameColor: hole.frameColor });
+    }
+    if (fresh.length < 2) {
+      return "unchanged";
+    }
+    panel.document.holes = [...rest, ...fresh];
+    panel.revision += 1;
+    this.pushPanelEdit(panel.id, before, clonePanelDocument(panel.document));
+    this.refreshPanelRender(panel.id);
+    const first = fresh[0];
+    if (contentId !== undefined && first !== undefined) {
+      this.panelSelection = { contentId, holeId: first.id };
+    }
+    return "split";
+  }
+
+  /** Recolor a panel solid (one undoable entry; no-op when unchanged). */
+  setPanelColor(panelId: string, color: string): boolean {
+    if (this.denyEditsLocked()) {
+      return false;
+    }
+    const panel = this.panels.get(panelId);
+    if (panel === undefined) {
+      return false;
+    }
+    const clean = sanitizePanelColor(color);
+    if (clean === panel.document.color) {
+      return false;
+    }
+    const before = clonePanelDocument(panel.document);
+    panel.document.color = clean;
+    panel.revision += 1;
+    this.pushPanelEdit(panel.id, before, clonePanelDocument(panel.document));
+    this.refreshPanelRender(panel.id);
+    return true;
+  }
+
+  /** Restyle one hole's frame (one undoable entry; no-op when unchanged). */
+  setPanelHoleFrame(panelId: string, holeId: string, frameWidth: number, frameColor: string): boolean {
+    if (this.denyEditsLocked()) {
+      return false;
+    }
+    const panel = this.panels.get(panelId);
+    if (panel === undefined) {
+      return false;
+    }
+    const hole = panel.document.holes.find((entry) => entry.id === holeId);
+    if (hole === undefined) {
+      return false;
+    }
+    const cleanWidth = Number.isFinite(frameWidth) && frameWidth > 0 ? Math.min(1024, frameWidth) : 0;
+    const cleanColor = sanitizePanelColor(frameColor, GNUMARUS_PANEL_DEFAULT_FRAME_COLOR);
+    if (hole.frameWidth === cleanWidth && hole.frameColor.toLowerCase() === cleanColor.toLowerCase()) {
+      return false;
+    }
+    const before = clonePanelDocument(panel.document);
+    hole.frameWidth = cleanWidth;
+    hole.frameColor = cleanColor;
+    panel.revision += 1;
+    this.pushPanelEdit(panel.id, before, clonePanelDocument(panel.document));
+    this.refreshPanelRender(panel.id);
+    return true;
+  }
+
+  /** Cell kind for the panel tool: existing panel, empty (panel goes here), or blocked. */
+  private panelCellKind(layerId: string, frame: number): "empty" | "panel" | "blocked" {
+    if (this.getCellPanelId(layerId, frame) !== null) {
+      return "panel";
+    }
+    const contentId = this.cells.get(animationCellKey(layerId, frame));
+    if (contentId === undefined) {
+      return "empty";
+    }
+    const content = this.contents.get(contentId);
+    if (content === undefined) {
+      return "empty";
+    }
+    if (
+      content.textureId !== null ||
+      content.textId !== null ||
+      content.svgId !== null ||
+      content.model3dId !== null ||
+      content.tilemapId !== null
+    ) {
+      return "blocked";
+    }
+    return "empty";
+  }
+
+  /** Topmost hole containing the point (later holes paint on top), or null. */
+  private panelHoleAt(layerId: string, frame: number, x: number, y: number): { contentId: string; holeId: string } | null {
+    const contentId = this.cells.get(animationCellKey(layerId, frame));
+    const content = contentId === undefined ? undefined : this.contents.get(contentId);
+    const panel = content?.panelId === null || content?.panelId === undefined ? undefined : this.panels.get(content.panelId);
+    if (panel === undefined || contentId === undefined) {
+      return null;
+    }
+    for (let i = panel.document.holes.length - 1; i >= 0; i -= 1) {
+      const hole = panel.document.holes[i];
+      if (hole !== undefined && panelHoleContains(hole, x, y)) {
+        return { contentId, holeId: hole.id };
+      }
+    }
+    return null;
+  }
+
+  /** Commit a polygon-gesture hole (right-click path); needs 3+ distinct points. */
+  private commitPanelPolygon(layerId: string, points: Array<{ x: number; y: number }>): void {
+    const clean = points.filter((point) => Number.isFinite(point.x) && Number.isFinite(point.y));
+    if (clean.length < 3) {
+      return;
+    }
+    const created = this.addPanelHole(layerId, this.currentFrame, clean, this.panelFrameWidth, this.panelFrameColor);
+    if (created === null && this.panelCellKind(layerId, this.currentFrame) === "blocked") {
+      this.onNotice?.("panel-needs-empty-cell");
+    }
+  }
+
+  /** Commit a rect-drag hole; a sub-pixel drag selects instead of creating. */
+  private commitPanelRect(layerId: string, drag: { x0: number; y0: number; x1: number; y1: number }): void {
+    if (Math.abs(drag.x1 - drag.x0) < 1 || Math.abs(drag.y1 - drag.y0) < 1) {
+      const found = this.panelHoleAt(layerId, this.currentFrame, drag.x0, drag.y0);
+      if (found === null) {
+        this.selectPanelHole(null, null);
+      } else {
+        this.selectPanelHole(found.contentId, found.holeId);
+      }
+      return;
+    }
+    const created = this.addPanelHole(
+      layerId,
+      this.currentFrame,
+      rectPanelHole(drag.x0, drag.y0, drag.x1, drag.y1),
+      this.panelFrameWidth,
+      this.panelFrameColor,
+    );
+    if (created === null && this.panelCellKind(layerId, this.currentFrame) === "blocked") {
+      this.onNotice?.("panel-needs-empty-cell");
+    }
+  }
+
+  /** Commit a knife drag: split the selected hole (the segment only needs to cross it). */
+  private commitPanelKnife(layerId: string, drag: { x0: number; y0: number; x1: number; y1: number }): void {
+    if (Math.hypot(drag.x1 - drag.x0, drag.y1 - drag.y0) < 1) {
+      return;
+    }
+    const selected = this.getSelectedPanelHole();
+    const contentId = this.cells.get(animationCellKey(layerId, this.currentFrame));
+    if (selected === null || contentId === undefined || selected.contentId !== contentId) {
+      this.onNotice?.("panel-knife-needs-hole");
+      return;
+    }
+    const outcome = this.splitPanelHole(layerId, this.currentFrame, selected.holeId, drag.x0, drag.y0, drag.x1, drag.y1, this.panelGutter);
+    if (outcome === "split") {
+      this.onNotice?.("panel-split");
+    } else if (outcome === "outside") {
+      this.onNotice?.("panel-knife-needs-hole");
+    }
+  }
+
+  /** Panel tool sub-mode for the options bar and pointer flow. */
+  getPanelToolSubMode(): "hole-rect" | "hole-polygon" | "knife" | "select" {
+    return this.panelSubMode;
+  }
+
+  setPanelToolSubMode(mode: "hole-rect" | "hole-polygon" | "knife" | "select"): void {
+    this.panelSubMode = mode;
+    this.panelDrag = null;
+    this.panelPolygon = null;
+    this.updatePreviews();
+  }
+
+  /** Active panel drag for previews and tests (null when idle). */
+  getPanelDrag(): { mode: "hole-rect" | "knife"; x0: number; y0: number; x1: number; y1: number } | null {
+    return this.panelDrag === null ? null : { ...this.panelDrag };
+  }
+
+  /** Pending panel polygon vertices for previews and tests. */
+  getPanelPolygon(): Array<{ x: number; y: number }> | null {
+    return this.panelPolygon === null ? null : this.panelPolygon.map((point) => ({ ...point }));
+  }
+
+  getPanelToolColor(): string {
+    return this.panelColor;
+  }
+
+  setPanelToolColor(color: string): void {
+    this.panelColor = sanitizePanelColor(color);
+  }
+
+  getPanelToolFrame(): { width: number; color: string } {
+    return { width: this.panelFrameWidth, color: this.panelFrameColor };
+  }
+
+  setPanelToolFrameWidth(width: number): void {
+    this.panelFrameWidth = Number.isFinite(width) && width > 0 ? Math.min(1024, width) : 0;
+  }
+
+  setPanelToolFrameColor(color: string): void {
+    this.panelFrameColor = sanitizePanelColor(color, GNUMARUS_PANEL_DEFAULT_FRAME_COLOR);
+  }
+
+  getPanelToolGutter(): number {
+    return this.panelGutter;
+  }
+
+  setPanelToolGutter(gutter: number): void {
+    this.panelGutter = Number.isFinite(gutter) && gutter > 0 ? Math.min(1024, gutter) : 0;
+  }
   getTileBrush(): {
     tilesetId: string | null;
     tx: number;
@@ -7138,7 +7955,7 @@ export class GnumarusCanvasEngine {
         }
         content.textureId = null;
       }
-      if (content.textId !== null || content.svgId !== null || content.model3dId !== null || content.tilemapId !== null) {
+      if (content.textId !== null || content.svgId !== null || content.model3dId !== null || content.tilemapId !== null || content.panelId !== null) {
         return null;
       }
       const tilemapId = this.nextTilemapId();
@@ -7178,6 +7995,7 @@ export class GnumarusCanvasEngine {
       model3dId: null,
       flyCam: null,
       tilemapId,
+      panelId: null,
       transform: { ...IDENTITY_LAYER_TRANSFORM },
     });
     this.cells.set(key, createdId);
@@ -7875,6 +8693,7 @@ export class GnumarusCanvasEngine {
       textId: null,
       svgId: null,
       tilemapId: null,
+      panelId: null,
       model3dId: null,
       flyCam: null,
       transform: { ...IDENTITY_LAYER_TRANSFORM },
@@ -7901,6 +8720,7 @@ export class GnumarusCanvasEngine {
         textId: null,
         svgId: null,
         tilemapId: null,
+        panelId: null,
         model3dId: null,
         flyCam: null,
         transform: { ...IDENTITY_LAYER_TRANSFORM },
@@ -7910,8 +8730,8 @@ export class GnumarusCanvasEngine {
       contentId = createdId;
       createdContent = true;
     }
-    if (content.textId !== null || content.svgId !== null || content.model3dId !== null || content.tilemapId !== null) {
-      // Derived contents (text/vector/3D/tilemap) have no paintable texture;
+    if (content.textId !== null || content.svgId !== null || content.model3dId !== null || content.tilemapId !== null || content.panelId !== null) {
+      // Derived contents (text/vector/3D/tilemap/panel) have no paintable texture;
       // callers needing only the content/transform must use ensureCellContentOnly.
       return null;
     }
@@ -8004,6 +8824,11 @@ export class GnumarusCanvasEngine {
         tileHeight: tilemap.tileHeight,
         tiles: this.cloneTileTiles(tilemap.tiles),
       })),
+      panels: [...this.panels.values()].map((panel) => ({
+        id: panel.id,
+        name: panel.name,
+        document: clonePanelDocument(panel.document),
+      })),
       contents: [...this.contents.values()].map((content) => ({
         id: content.id,
         name: content.name,
@@ -8012,6 +8837,7 @@ export class GnumarusCanvasEngine {
         svgId: content.svgId,
         model3dId: content.model3dId,
         tilemapId: content.tilemapId,
+        panelId: content.panelId,
         flyCam: content.flyCam === null ? null : { ...content.flyCam },
         transform: { ...content.transform },
       })),
@@ -8837,6 +9663,7 @@ export class GnumarusCanvasEngine {
         svgId: null,
         model3dId: null,
         tilemapId: null,
+        panelId: null,
         flyCam: null,
         transform: { ...IDENTITY_LAYER_TRANSFORM },
       });
@@ -8939,6 +9766,7 @@ export class GnumarusCanvasEngine {
         textId: snapshot.textId,
         svgId: null,
         tilemapId: null,
+        panelId: null,
         model3dId: null,
         flyCam: null,
         transform: { ...IDENTITY_LAYER_TRANSFORM },
@@ -11906,6 +12734,7 @@ export class GnumarusCanvasEngine {
         textId: null,
         svgId: null,
         tilemapId: null,
+        panelId: null,
         model3dId: null,
         flyCam: null,
         transform: {
@@ -11967,7 +12796,8 @@ export class GnumarusCanvasEngine {
       svgs?: Array<{ id: string; name: string; svg: string }>;
       models3d?: Array<{ id: string; name: string; ext: string; bytes: Uint8Array; view?: GnumarusModel3dView; lighting?: GnumarusModelLighting }>;
       tilemaps?: Array<{ id: string; name: string; tilesetId: string; tileWidth: number; tileHeight: number; tiles: GnumarusTilePlacement[] }>;
-      contents: Array<{ id: string; name: string; textureId: string | null; textId?: string | null; svgId?: string | null; model3dId?: string | null; tilemapId?: string | null; flyCam?: unknown; transform: GnumarusLayerTransform }>;
+      panels?: Array<{ id: string; name: string; document: GnumarusPanelDocument }>;
+      contents: Array<{ id: string; name: string; textureId: string | null; textId?: string | null; svgId?: string | null; model3dId?: string | null; tilemapId?: string | null; panelId?: string | null; flyCam?: unknown; transform: GnumarusLayerTransform }>;
       cells: Array<{ layer: string; frame: number; content: string }>;
       frames: number;
       currentFrame: number;
@@ -12156,6 +12986,27 @@ export class GnumarusCanvasEngine {
         revision: 1,
       });
     }
+    this.panels.clear();
+    this.panelRasters.clear();
+    const panelIds = new Set<string>();
+    for (const panel of data.panels ?? []) {
+      if (typeof panel.id !== "string" || panel.id === "" || typeof panel.name !== "string" || panel.name === "") {
+        throw new Error("Project has an invalid comic panel entry.");
+      }
+      if (panelIds.has(panel.id)) {
+        throw new Error(`Project has a duplicate comic panel id: ${panel.id}.`);
+      }
+      if (!isPanelDocumentValid(panel.document)) {
+        throw new Error(`Comic panel ${panel.id} has an invalid document.`);
+      }
+      panelIds.add(panel.id);
+      this.panels.set(panel.id, {
+        id: panel.id,
+        name: panel.name,
+        document: clonePanelDocument(panel.document),
+        revision: 1,
+      });
+    }
     for (const content of data.contents) {
       if (content.textId !== null && content.textId !== undefined && !textIds.has(content.textId)) {
         throw new Error(`Content references a missing text: ${content.id}`);
@@ -12169,8 +13020,12 @@ export class GnumarusCanvasEngine {
       if (content.tilemapId !== null && content.tilemapId !== undefined && !tilemapIds.has(content.tilemapId)) {
         throw new Error(`Content references a missing tilemap: ${content.id}`);
       }
-      if ([content.textureId, content.textId, content.svgId, content.model3dId, content.tilemapId].filter((ref) => ref != null).length > 1) {
-        throw new Error(`Content has more than one texture, text, vector graphic or 3D model: ${content.id}`);
+      const panelId = content.panelId ?? null;
+      if (panelId !== null && !panelIds.has(panelId)) {
+        throw new Error(`Content references a missing comic panel: ${content.id}`);
+      }
+      if ([content.textureId, content.textId, content.svgId, content.model3dId, content.tilemapId, panelId].filter((ref) => ref != null).length > 1) {
+        throw new Error(`Content has more than one texture, text, vector graphic, 3D model or tilemap: ${content.id}`);
       }
     }
     for (const content of data.contents) {
@@ -12182,6 +13037,7 @@ export class GnumarusCanvasEngine {
         svgId: content.svgId ?? null,
         model3dId: content.model3dId ?? null,
         tilemapId: content.tilemapId ?? null,
+        panelId: content.panelId ?? null,
         flyCam: parseFlyCamPose(content.flyCam),
         transform: { ...content.transform, rotation: normalizeRotation(content.transform.rotation) },
       });
@@ -12319,6 +13175,28 @@ export class GnumarusCanvasEngine {
     }
     this.tilemapCounter = Math.max(maxTilemap, (data.tilemaps ?? []).length + 1, 1);
     this.tilemapNameCounter = Math.max(maxTilemapName, (data.tilemaps ?? []).length + 1, 1);
+    let maxPanel = 0;
+    let maxPanelName = 0;
+    let maxPanelHole = 0;
+    for (const panel of data.panels ?? []) {
+      const idMatch = /^panel(\d+)$/.exec(panel.id);
+      if (idMatch?.[1] !== undefined) {
+        maxPanel = Math.max(maxPanel, Number.parseInt(idMatch[1], 10) + 1);
+      }
+      const nameMatch = /^P(\d+)$/.exec(panel.name);
+      if (nameMatch?.[1] !== undefined) {
+        maxPanelName = Math.max(maxPanelName, Number.parseInt(nameMatch[1], 10) + 1);
+      }
+      for (const holeEntry of panel.document.holes) {
+        const holeMatch = /^hole(\d+)$/.exec(holeEntry.id);
+        if (holeMatch?.[1] !== undefined) {
+          maxPanelHole = Math.max(maxPanelHole, Number.parseInt(holeMatch[1], 10) + 1);
+        }
+      }
+    }
+    this.panelCounter = Math.max(maxPanel, (data.panels ?? []).length + 1, 1);
+    this.panelNameCounter = Math.max(maxPanelName, (data.panels ?? []).length + 1, 1);
+    this.panelHoleCounter = Math.max(maxPanelHole, 1);
     const top = this.layers[this.layers.length - 1];
     const home = this.layers.find((layer) => layer.id === data.activeLayer) ?? top;
     if (home !== undefined) {
@@ -12427,6 +13305,12 @@ export class GnumarusCanvasEngine {
     this.tilemapNameCounter = 1;
     this.tilemaps.clear();
     this.tileRasters.clear();
+    this.panelCounter = 1;
+    this.panelNameCounter = 1;
+    this.panelHoleCounter = 1;
+    this.panels.clear();
+    this.panelRasters.clear();
+    this.panelSelection = null;
     this.frameCount = 1;
     this.currentFrame = 0;
     this.frameNames = [defaultFrameName(0)];
@@ -22948,7 +23832,8 @@ export class GnumarusCanvasEngine {
       this.getCellTextId(layerId, frame) !== null ||
       this.getCellSvgId(layerId, frame) !== null ||
       this.getCellModel3dId(layerId, frame) !== null ||
-      this.getCellTilemapId(layerId, frame) !== null
+      this.getCellTilemapId(layerId, frame) !== null ||
+      this.getCellPanelId(layerId, frame) !== null
     );
   }
 
@@ -23520,6 +24405,97 @@ export class GnumarusCanvasEngine {
       this.shapeDrag !== null
     ) {
       return;
+    }
+    if (this.tool === "panel") {
+      const layer = this.activeLayer();
+      if (layer !== null) {
+        const toClient = (imageX: number, imageY: number): { x: number; y: number } => {
+          const project = layerImageToProject(imageX, imageY, layer.width, layer.height, layer.transform);
+          const client = projectToScreen(
+            project.x,
+            project.y,
+            { left: rect.left, top: rect.top, width: rect.width, height: rect.height },
+            this.viewTransform(),
+          );
+          return { x: client.x - rect.left, y: client.y - rect.top };
+        };
+        const showPolygon = (points: Array<{ x: number; y: number }>): void => {
+          const d = "M" + points.map((point) => {
+            const client = toClient(point.x, point.y);
+            return `${client.x},${client.y}`;
+          }).join("L") + "Z";
+          this.previewSvg.style.display = "block";
+          this.previewLasso.style.display = "block";
+          this.previewLasso.setAttribute("d", d);
+        };
+        if (this.panelDrag !== null && this.panelDrag.mode === "hole-rect") {
+          const a = toClient(this.panelDrag.x0, this.panelDrag.y0);
+          const b = toClient(this.panelDrag.x1, this.panelDrag.y1);
+          const c = toClient(this.panelDrag.x0, this.panelDrag.y1);
+          const d = toClient(this.panelDrag.x1, this.panelDrag.y0);
+          this.previewSvg.style.display = "block";
+          this.previewShapeRect.style.display = "block";
+          this.previewShapeRect.setAttribute("points", `${a.x},${a.y} ${d.x},${d.y} ${b.x},${b.y} ${c.x},${c.y}`);
+          this.previewShapeRect.setAttribute("stroke", "#ffffff");
+          this.previewShapeRect.setAttribute("stroke-width", "1.5");
+          return;
+        }
+        if (this.panelDrag !== null && this.panelDrag.mode === "knife") {
+          // Center line plus the two gutter parallels (mirrors the Krita knife preview).
+          const gutterHalf = this.panelGutter / 2;
+          const dx = this.panelDrag.x1 - this.panelDrag.x0;
+          const dy = this.panelDrag.y1 - this.panelDrag.y0;
+          const length = Math.hypot(dx, dy);
+          let offX = 0;
+          let offY = 0;
+          if (length > 1e-9) {
+            offX = (-dy / length) * gutterHalf;
+            offY = (dx / length) * gutterHalf;
+          }
+          const line = (ax: number, ay: number, bx: number, by: number): string => {
+            const a = toClient(ax, ay);
+            const b = toClient(bx, by);
+            return `M${a.x},${a.y}L${b.x},${b.y}`;
+          };
+          const d =
+            `${line(this.panelDrag.x0, this.panelDrag.y0, this.panelDrag.x1, this.panelDrag.y1)} ` +
+            `${line(this.panelDrag.x0 + offX, this.panelDrag.y0 + offY, this.panelDrag.x1 + offX, this.panelDrag.y1 + offY)} ` +
+            `${line(this.panelDrag.x0 - offX, this.panelDrag.y0 - offY, this.panelDrag.x1 - offX, this.panelDrag.y1 - offY)}`;
+          this.previewSvg.style.display = "block";
+          this.previewLasso.style.display = "block";
+          this.previewLasso.setAttribute("d", d);
+          return;
+        }
+        if (this.panelPolygon !== null && this.panelPolygon.length > 0) {
+          showPolygon(this.panelPolygon);
+          const markers = this.previewMarkers;
+          for (let i = 0; i < this.panelPolygon.length && i < markers.length; i += 1) {
+            const vertex = this.panelPolygon[i];
+            if (vertex === undefined) {
+              continue;
+            }
+            const client = toClient(vertex.x, vertex.y);
+            const marker = markers[i];
+            if (marker === undefined) {
+              continue;
+            }
+            marker.setAttribute("cx", String(client.x));
+            marker.setAttribute("cy", String(client.y));
+            marker.style.display = "block";
+          }
+          return;
+        }
+        const selected = this.getSelectedPanelHole();
+        if (selected !== null) {
+          const content = this.contents.get(selected.contentId);
+          const panel = content?.panelId === null || content?.panelId === undefined ? undefined : this.panels.get(content.panelId);
+          const hole = panel?.document.holes.find((entry) => entry.id === selected.holeId);
+          if (hole !== undefined) {
+            showPolygon(hole.points);
+            return;
+          }
+        }
+      }
     }
     if (this.tool === "polygon" && this.shapePolygon !== null && this.shapePolygon.length > 0) {
       const layer = this.activeLayer();
@@ -24369,6 +25345,8 @@ export class GnumarusCanvasEngine {
     this.tileModCtrl = false;
     this.shapeDrag = null;
     this.shapePolygon = null;
+    this.panelDrag = null;
+    this.panelPolygon = null;
     this.cropDrag = null;
     this.regionDraw = null;
     this.regionGesture = null;
@@ -24594,6 +25572,8 @@ export class GnumarusCanvasEngine {
         (snapshot) => this.restoreFloatingFromHistory(snapshot),
         (snapshot, remove) => this.applyAddedText(snapshot, remove),
         (width, height) => this.applyProjectResizeForHistory(width, height),
+        (snapshot, remove) => this.applyAddedPanel(snapshot, remove),
+        (panelId, document) => this.applyPanelForHistory(panelId, document),
       );
     } finally {
       this.applyingHistory = false;
@@ -24645,6 +25625,8 @@ export class GnumarusCanvasEngine {
         (snapshot) => this.clearFloatingForHistory(snapshot),
         (snapshot, remove) => this.applyAddedText(snapshot, remove),
         (width, height) => this.applyProjectResizeForHistory(width, height),
+        (snapshot, remove) => this.applyAddedPanel(snapshot, remove),
+        (panelId, document) => this.applyPanelForHistory(panelId, document),
       );
     } finally {
       this.applyingHistory = false;
@@ -25971,6 +26953,78 @@ export class GnumarusCanvasEngine {
         this.updatePreviews();
         return;
       }
+      if (this.tool === "panel") {
+        const layer = this.activeLayer();
+        if (layer === null) {
+          return;
+        }
+        if (this.denyEditIfLayerNotEditable(layer.id)) {
+          return;
+        }
+        if (event.button === 2) {
+          // Right-click commits a pending polygon hole (mirrors the polygon shape tool).
+          if (this.panelSubMode === "hole-polygon" && this.panelPolygon !== null && this.panelPolygon.length >= 2) {
+            const finished = this.panelPolygon;
+            this.panelPolygon = null;
+            this.lastMouseClient = { x: event.clientX, y: event.clientY };
+            this.updatePreviews();
+            this.commitPanelPolygon(layer.id, finished);
+          }
+          return;
+        }
+        if (event.button !== 0) {
+          return;
+        }
+        const kind = this.panelCellKind(layer.id, this.currentFrame);
+        if (this.panelSubMode === "select") {
+          const point = this.clientToLayerImageFloat(event.clientX, event.clientY);
+          this.lastMouseClient = { x: event.clientX, y: event.clientY };
+          if (point !== null && kind === "panel") {
+            const found = this.panelHoleAt(layer.id, this.currentFrame, point.x, point.y);
+            if (found === null) {
+              this.selectPanelHole(null, null);
+            } else {
+              this.selectPanelHole(found.contentId, found.holeId);
+            }
+          } else {
+            this.selectPanelHole(null, null);
+          }
+          this.updatePreviews();
+          return;
+        }
+        if (kind === "blocked") {
+          this.onNotice?.("panel-needs-empty-cell");
+          this.lastMouseClient = { x: event.clientX, y: event.clientY };
+          this.updatePreviews();
+          return;
+        }
+        const start = this.clientToLayerImageFloat(event.clientX, event.clientY);
+        if (start === null) {
+          return;
+        }
+        if (this.panelSubMode === "hole-polygon") {
+          if (this.panelPolygon === null) {
+            this.panelPolygon = [];
+          }
+          this.panelPolygon.push({ x: start.x, y: start.y });
+          this.lastMouseClient = { x: event.clientX, y: event.clientY };
+          canvas.setPointerCapture(event.pointerId);
+          this.updatePreviews();
+          return;
+        }
+        // Rect holes and knife cuts drag to commit (release commits).
+        this.panelDrag = {
+          mode: this.panelSubMode === "knife" ? "knife" : "hole-rect",
+          x0: start.x,
+          y0: start.y,
+          x1: start.x,
+          y1: start.y,
+        };
+        this.lastMouseClient = { x: event.clientX, y: event.clientY };
+        canvas.setPointerCapture(event.pointerId);
+        this.updatePreviews();
+        return;
+      }
       if (this.tool === "clone" && event.altKey) {
         // Alt+click sets the clone source (works from the brush freehand path).
         const layer = this.activeLayer();
@@ -26747,6 +27801,25 @@ export class GnumarusCanvasEngine {
         }
         return;
       }
+      if (this.panelDrag !== null) {
+        const target = this.clientToLayerImageFloat(event.clientX, event.clientY);
+        if (target !== null) {
+          let end = { x1: target.x, y1: target.y };
+          if (this.panelDrag.mode === "hole-rect" && event.altKey) {
+            end = constrainSquareDrag(this.panelDrag.x0, this.panelDrag.y0, target.x, target.y);
+          } else if (this.panelDrag.mode === "knife" && event.shiftKey) {
+            // Shift snaps the cut to the dominant axis.
+            const dx = Math.abs(target.x - this.panelDrag.x0);
+            const dy = Math.abs(target.y - this.panelDrag.y0);
+            end = dx >= dy ? { x1: target.x, y1: this.panelDrag.y0 } : { x1: this.panelDrag.x0, y1: target.y };
+          }
+          this.panelDrag.x1 = end.x1;
+          this.panelDrag.y1 = end.y1;
+          this.lastMouseClient = { x: event.clientX, y: event.clientY };
+          this.updatePreviews();
+        }
+        return;
+      }
       if (this.cropDrag !== null) {
         const target = this.clientToLayerImageFloat(event.clientX, event.clientY);
         if (target !== null) {
@@ -27046,6 +28119,21 @@ export class GnumarusCanvasEngine {
           this.commitShapeEllipse(drag.x0, drag.y0, drag.x1, drag.y1);
         } else {
           this.commitGradient(drag.x0, drag.y0, drag.x1, drag.y1);
+        }
+        return;
+      }
+      if (this.panelDrag !== null && event.button === 0) {
+        const drag = this.panelDrag;
+        this.panelDrag = null;
+        this.updatePreviews();
+        const layer = this.activeLayer();
+        if (layer === null) {
+          return;
+        }
+        if (drag.mode === "hole-rect") {
+          this.commitPanelRect(layer.id, drag);
+        } else {
+          this.commitPanelKnife(layer.id, drag);
         }
         return;
       }
@@ -27577,6 +28665,16 @@ export class GnumarusCanvasEngine {
         }
         if (this.matchesShortcut("edit-cancel", event) && this.tool === "crop" && this.cropDrag !== null) {
           this.cropDrag = null;
+          this.updatePreviews();
+          return;
+        }
+        if (
+          this.matchesShortcut("edit-cancel", event) &&
+          this.tool === "panel" &&
+          (this.panelDrag !== null || this.panelPolygon !== null)
+        ) {
+          this.panelDrag = null;
+          this.panelPolygon = null;
           this.updatePreviews();
           return;
         }

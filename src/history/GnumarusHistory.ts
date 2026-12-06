@@ -1,6 +1,7 @@
 import type { GnumarusChannelLock } from "../canvas/GnumarusPixelBuffer";
 import type { GnumarusLayerTransform } from "../canvas/GnumarusViewportMath";
 import type { GnumarusTextDocument } from "../text/GnumarusText";
+import type { GnumarusPanelDocument } from "../canvas/GnumarusPanel";
 import type { GnumarusTilePlacement } from "../tilemap/GnumarusTilemap";
 import type { GnumarusLayerBlendMode } from "../canvas/GnumarusPixelBuffer";
 import type { GnumarusModel3dView } from "../project/GnumarusProjectFormat";
@@ -168,6 +169,25 @@ export interface GnumarusTextRecord {
   textId: string;
   before: GnumarusTextDocument;
   after: GnumarusTextDocument;
+}
+
+/** Comic panel edit (whole-document snapshot; holes are plain point lists). */
+export interface GnumarusPanelRecord {
+  panelId: string;
+  before: GnumarusPanelDocument;
+  after: GnumarusPanelDocument;
+}
+
+/** Comic panel creation (panel + optional cell content link), mirroring text creation. */
+export interface GnumarusAddedPanelSnapshot {
+  panelId: string;
+  panelName: string;
+  document: GnumarusPanelDocument;
+  contentId: string | null;
+  contentName: string | null;
+  createdContent: boolean;
+  layerId: string;
+  frame: number;
 }
 
 export interface GnumarusTilemapRecord {
@@ -480,6 +500,7 @@ export interface GnumarusHistoryNameLookup {
   /** Content by id (fallback when its layer is gone). */
   contentName: (contentId: string) => string | null;
   textName: (textId: string) => string | null;
+  panelName: (panelId: string) => string | null;
   tilemapName: (tilemapId: string) => string | null;
   modelName: (modelId: string) => string | null;
   /** Translated single kind name (e.g. "move", "rotation x"). */
@@ -621,6 +642,12 @@ export function historyEntryLabelDetail(
         ? { key: "history.tilemap", params: {} }
         : { key: "history.tilemapTarget", params: { name } };
     }
+    case "panel": {
+      const name = lookup.panelName(entry.panel.panelId);
+      return name === null
+        ? { key: "history.panel", params: {} }
+        : { key: "history.panelTarget", params: { name } };
+    }
     case "model3d-view": {
       const name = lookup.modelName(entry.view.modelId);
       return name === null
@@ -665,6 +692,12 @@ export function historyEntryLabelDetail(
       return typeof name === "string" && name.length > 0
         ? { key: "history.addTextTarget", params: { name } }
         : { key: "history.addText", params: {} };
+    }
+    case "addPanel": {
+      const name = entry.addPanel.panelName;
+      return typeof name === "string" && name.length > 0
+        ? { key: "history.addPanelTarget", params: { name } }
+        : { key: "history.addPanel", params: {} };
     }
     case "cell-transform": {
       const kinds = cellTransformKinds(entry.transform.before, entry.transform.after).map((kind) =>
@@ -723,6 +756,7 @@ export type GnumarusHistoryEntry =
   | { type: "fitBatch"; fits: GnumarusFitRecord[] }
   | { type: "reloadBatch"; reloads: GnumarusReloadRecord[] }
   | { type: "text"; text: GnumarusTextRecord }
+  | { type: "panel"; panel: GnumarusPanelRecord }
   | { type: "tilemap"; tilemap: GnumarusTilemapRecord }
   | { type: "model3d-view"; view: GnumarusModelViewRecord }
   | { type: "region"; region: GnumarusRegionRecord }
@@ -731,6 +765,7 @@ export type GnumarusHistoryEntry =
   | { type: "addFrame"; addFrame: GnumarusAddedFrameSnapshot }
   | { type: "addContent"; addContent: GnumarusAddedContentSnapshot }
   | { type: "addText"; addText: GnumarusAddedTextSnapshot }
+  | { type: "addPanel"; addPanel: GnumarusAddedPanelSnapshot }
   | { type: "cell-transform"; transform: GnumarusCellTransformRecord }
   | { type: "floating-transform"; transform: GnumarusFloatingTransformRecord };
 
@@ -899,6 +934,8 @@ export class GnumarusHistory {
     restoreFloating?: (snapshot: GnumarusFloatingSnapshot) => boolean,
     applyAddedText?: (snapshot: GnumarusAddedTextSnapshot, remove: boolean) => boolean,
     applyProjectResize?: (width: number, height: number) => boolean,
+    applyAddedPanel?: (snapshot: GnumarusAddedPanelSnapshot, remove: boolean) => boolean,
+    applyPanel?: (panelId: string, document: GnumarusPanelDocument) => boolean,
   ): Promise<boolean> {
     let preserved = false;
     for (;;) {
@@ -1021,6 +1058,13 @@ export class GnumarusHistory {
         this.redoStack.push(entry);
         return true;
       }
+      if (entry.type === "panel") {
+        if (applyPanel === undefined || !applyPanel(entry.panel.panelId, entry.panel.before)) {
+          continue;
+        }
+        this.redoStack.push(entry);
+        return true;
+      }
       if (entry.type === "tilemap") {
         if (applyTilemap === undefined || !applyTilemap(entry.tilemap.tilemapId, entry.tilemap.before)) {
           continue;
@@ -1083,6 +1127,13 @@ export class GnumarusHistory {
       }
       if (entry.type === "addText") {
         if (applyAddedText === undefined || !applyAddedText(entry.addText, true)) {
+          continue;
+        }
+        this.redoStack.push(entry);
+        return true;
+      }
+      if (entry.type === "addPanel") {
+        if (applyAddedPanel === undefined || !applyAddedPanel(entry.addPanel, true)) {
           continue;
         }
         this.redoStack.push(entry);
@@ -1189,6 +1240,8 @@ export class GnumarusHistory {
     clearFloating?: (snapshot: GnumarusFloatingSnapshot) => boolean,
     applyAddedText?: (snapshot: GnumarusAddedTextSnapshot, remove: boolean) => boolean,
     applyProjectResize?: (width: number, height: number) => boolean,
+    applyAddedPanel?: (snapshot: GnumarusAddedPanelSnapshot, remove: boolean) => boolean,
+    applyPanel?: (panelId: string, document: GnumarusPanelDocument) => boolean,
   ): Promise<boolean> {
     let preserved = false;
     for (;;) {
@@ -1303,6 +1356,13 @@ export class GnumarusHistory {
         this.undoStack.push(entry);
         return true;
       }
+      if (entry.type === "panel") {
+        if (applyPanel === undefined || !applyPanel(entry.panel.panelId, entry.panel.after)) {
+          continue;
+        }
+        this.undoStack.push(entry);
+        return true;
+      }
       if (entry.type === "tilemap") {
         if (applyTilemap === undefined || !applyTilemap(entry.tilemap.tilemapId, entry.tilemap.after)) {
           continue;
@@ -1365,6 +1425,13 @@ export class GnumarusHistory {
       }
       if (entry.type === "addText") {
         if (applyAddedText === undefined || !applyAddedText(entry.addText, false)) {
+          continue;
+        }
+        this.undoStack.push(entry);
+        return true;
+      }
+      if (entry.type === "addPanel") {
+        if (applyAddedPanel === undefined || !applyAddedPanel(entry.addPanel, false)) {
           continue;
         }
         this.undoStack.push(entry);

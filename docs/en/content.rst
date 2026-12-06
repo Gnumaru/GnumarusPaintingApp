@@ -7,5 +7,6 @@ Text, 3D models, tiles and moving projects in and out of the app.
    :maxdepth: 1
 
    text
+   panel
    transforms
    import_export

@@ -92,6 +92,7 @@ test("every tool runs from the action palette @recent", async ({ page }) => {
     ["tool-bucket", "bucket"],
     ["tool-eyedropper", "eyedropper"],
     ["tool-text", "text"],
+    ["tool-panel", "panel"],
     ["tool-tilebrush", "tilebrush"],
     ["tool-brush", "brush"],
     ["tool-line", "line"],

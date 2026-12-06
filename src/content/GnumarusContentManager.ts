@@ -21,7 +21,7 @@ export interface GnumarusManagedUsage {
 
 /** One row of the content-manager dialog (thumbnails resolve in the shell). */
 export interface GnumarusManagedItem {
-  kind: "texture" | "content" | "text" | "svg" | "model3d" | "tilemap";
+  kind: "texture" | "content" | "text" | "svg" | "model3d" | "tilemap" | "panel";
   id: string;
   name: string;
   sizeBytes: number;
@@ -48,6 +48,7 @@ export interface GnumarusContentSnapshot {
     tileCount: number;
     sizeBytes: number;
   }>;
+  panels: Array<{ id: string; name: string; holeCount: number; sizeBytes: number }>;
   usage: {
     textures: Record<string, GnumarusManagedUsageCell[]>;
     contents: Record<string, GnumarusManagedUsageCell[]>;
@@ -55,6 +56,7 @@ export interface GnumarusContentSnapshot {
     svgs: Record<string, GnumarusManagedUsageCell[]>;
     models: Record<string, GnumarusManagedUsageCell[]>;
     tilemaps: Record<string, GnumarusManagedUsageCell[]>;
+    panels: Record<string, GnumarusManagedUsageCell[]>;
   };
   /** Payload id -> ids of the cell contents referencing it. */
   refs: {
@@ -63,6 +65,7 @@ export interface GnumarusContentSnapshot {
     svgs: Record<string, string[]>;
     models: Record<string, string[]>;
     tilemaps: Record<string, string[]>;
+    panels: Record<string, string[]>;
   };
 }
 
