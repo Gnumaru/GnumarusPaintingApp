@@ -1,10 +1,10 @@
 import { expect, test } from "@playwright/test";
-import { cellTextId, cellTextureId, createDefaultText, createHelloText, paintCenter, setBrushColor, setTextStorage, stubProjectDirectory, stubSaveFilePicker, textHtml, textPaintedPixels } from "./e2e-helpers";
+import { cellTextId, cellTextureId, createDefaultText, createHelloText, paintCenter, selectTool, setBrushColor, setTextStorage, stubProjectDirectory, stubSaveFilePicker, textHtml, textPaintedPixels } from "./e2e-helpers";
 
 test("text tool creates a text cell and renders it", async ({ page }) => {
   await page.goto("/");
   await page.waitForSelector("gnumarus-shell canvas");
-  await page.locator('gnumarus-shell [data-testid="tool-text"]').click();
+  await selectTool(page, "Text");
   await paintCenter(page);
   const dialog = page.locator('gnumarus-shell [data-testid="text-editor-dialog"]');
   await expect(dialog).toBeVisible();
@@ -25,7 +25,7 @@ test("text edit undo and redo restore the document", async ({ page }) => {
   await page.goto("/");
   await page.waitForSelector("gnumarus-shell canvas");
   const textId = await createDefaultText(page);
-  await page.locator('gnumarus-shell [data-testid="tool-text"]').click();
+  await selectTool(page, "Text");
   await paintCenter(page);
   const area = page.locator('gnumarus-shell [data-testid="text-editor-area"]');
   await area.click();
@@ -108,7 +108,7 @@ test("rasterize text bakes a paintable texture content", async ({ page }) => {
 test("text survives save and reopen", async ({ page }) => {
   await page.goto("/");
   await page.waitForSelector("gnumarus-shell canvas");
-  await page.locator('gnumarus-shell [data-testid="tool-text"]').click();
+  await selectTool(page, "Text");
   await paintCenter(page);
   const area = page.locator('gnumarus-shell [data-testid="text-editor-area"]');
   await area.click();

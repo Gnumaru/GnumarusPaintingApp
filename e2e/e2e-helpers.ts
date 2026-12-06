@@ -803,11 +803,18 @@ export async function paintDot(
 /** Front buttons of each drawer, for tools hidden inside a closed flyout. */
 
 export const DRAWER_FOR_TOOL: Record<string, string> = {
+  Brush: "paint",
   Line: "paint",
   Curve: "paint",
+  "Tile brush": "paint",
   Loupe: "view",
   Pan: "view",
   "Rotate canvas": "view",
+  Assistants: "view",
+  "Bucket fill": "fill",
+  Eyedropper: "fill",
+  Text: "fill",
+  "Comic panel": "fill",
   Rectangle: "shape",
   Ellipse: "shape",
   Polygon: "shape",
@@ -2373,7 +2380,7 @@ export async function textPaintedPixels(page: import("@playwright/test").Page): 
 }
 
 export async function createDefaultText(page: import("@playwright/test").Page): Promise<string> {
-  await page.locator('gnumarus-shell [data-testid="tool-text"]').click();
+  await selectTool(page, "Text");
   await paintCenter(page);
   const dialog = page.locator('gnumarus-shell [data-testid="text-editor-dialog"]');
   await expect(dialog).toBeVisible();
@@ -2407,7 +2414,7 @@ export async function setTextStorage(page: import("@playwright/test").Page, mode
 }
 
 export async function createHelloText(page: import("@playwright/test").Page): Promise<string> {
-  await page.locator('gnumarus-shell [data-testid="tool-text"]').click();
+  await selectTool(page, "Text");
   await paintCenter(page);
   const area = page.locator('gnumarus-shell [data-testid="text-editor-area"]');
   await area.click();
@@ -2544,7 +2551,7 @@ export async function setupTileBrushStroke(page: import("@playwright/test").Page
   await paintCenter(page);
   await page.getByRole("button", { name: "Add frame", exact: true }).click();
   await page.locator('gnumarus-shell [data-testid="anim-frame"][data-frame="1"]').click();
-  await page.locator('gnumarus-shell [data-testid="tool-tilebrush"]').click();
+  await selectTool(page, "Tile brush");
   await page.locator('gnumarus-shell [data-testid="tile-tileset"]').click();
   await page.locator('gnumarus-shell [data-testid="texture-picker-item"]').first().click();
   await paintCenter(page);

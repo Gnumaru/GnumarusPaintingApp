@@ -69,8 +69,7 @@ Where things are
   **Help**) and, right below it, the tool options bar for the active
   tool.
 * Left: the tool drawer bar (paint, shape, retouch, selection,
-  destructive, transform and 3D drawers) plus standalone tools (bucket,
-  eyedropper, text, tile brush) and the color wells.
+  destructive, transform, 3D, view and fill drawers) and the color wells.
 * Right: layers panel and, at the bottom, the animation matrix.
 * Bottom: the status bar (tool, color, cursor pixel, canvas and layer
   sizes, zoom, rotation, project name).

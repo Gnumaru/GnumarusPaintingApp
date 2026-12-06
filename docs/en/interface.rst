@@ -38,15 +38,14 @@ button opening the canvas background in a floating window.
 Left toolbar
 ------------
 
-Drawer buttons group related tools — paint (brush, line, curve),
-shapes, retouch, selection (incl. regions), destructive, transform,
-3D models and view — front tool paints,
-right-click opens the flyout. Standalone buttons (no drawer): bucket
-(``F``), eyedropper (hold ``Ctrl`` anywhere for a temporary one),
-text, tile brush and assistants (no shortcuts). Below them sit the
-foreground/background wells (click to edit, ``X`` swaps) and the brush
-color picker, whose side panel docks the same brush settings as the
-options bar.
+Drawer buttons group related tools — paint (brush, line, curve, tile
+brush), shapes, retouch, selection (incl. regions), destructive,
+transform, 3D models, view (incl. assistants) and fill (bucket,
+eyedropper, comic panel, text) — front tool paints,
+right-click opens the flyout. There are no standalone tool buttons.
+Below them sit the foreground/background wells (click to edit,
+``X`` swaps) and the brush color picker, whose side panel docks the
+same brush settings as the options bar.
 
 Layers panel and animation matrix
 ---------------------------------

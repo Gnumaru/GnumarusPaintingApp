@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { gzipSync } from "fflate";
-import { FILTER_SVG, SIMPLE_SVG, cellSvgId, cellTextId, paintCenter, setSvgStorage, stubProjectDirectory, stubSvgPicker, textHtml, textPaintedPixels } from "./e2e-helpers";
+import { FILTER_SVG, SIMPLE_SVG, cellSvgId, cellTextId, paintCenter, selectTool, setSvgStorage, stubProjectDirectory, stubSvgPicker, textHtml, textPaintedPixels } from "./e2e-helpers";
 
 test("import svg renders into an empty cell", async ({ page }) => {
   await page.goto("/");
@@ -137,7 +137,7 @@ test("vector storage raw and embedded round-trip with stale cleanup", async ({ p
 test("text raster fits multi-line content without clipping", async ({ page }) => {
   await page.goto("/");
   await page.waitForSelector("gnumarus-shell canvas");
-  await page.locator('gnumarus-shell [data-testid="tool-text"]').click();
+  await selectTool(page, "Text");
   await paintCenter(page);
   const area = page.locator('gnumarus-shell [data-testid="text-editor-area"]');
   await area.click();
@@ -184,7 +184,7 @@ test("text raster fits multi-line content without clipping", async ({ page }) =>
 test("text raster keeps descenders below the baseline", async ({ page }) => {
   await page.goto("/");
   await page.waitForSelector("gnumarus-shell canvas");
-  await page.locator('gnumarus-shell [data-testid="tool-text"]').click();
+  await selectTool(page, "Text");
   await paintCenter(page);
   const area = page.locator('gnumarus-shell [data-testid="text-editor-area"]');
   await area.click();
@@ -265,7 +265,7 @@ test("text raster keeps descenders below the baseline", async ({ page }) => {
 test("text toolbar font size applies to the selection and renders", async ({ page }) => {
   await page.goto("/");
   await page.waitForSelector("gnumarus-shell canvas");
-  await page.locator('gnumarus-shell [data-testid="tool-text"]').click();
+  await selectTool(page, "Text");
   await paintCenter(page);
   const area = page.locator('gnumarus-shell [data-testid="text-editor-area"]');
   await area.click();
@@ -306,7 +306,7 @@ test("text toolbar font size applies to the selection and renders", async ({ pag
 test("text color picker applies to the selection and renders red", async ({ page }) => {
   await page.goto("/");
   await page.waitForSelector("gnumarus-shell canvas");
-  await page.locator('gnumarus-shell [data-testid="tool-text"]').click();
+  await selectTool(page, "Text");
   await paintCenter(page);
   const area = page.locator('gnumarus-shell [data-testid="text-editor-area"]');
   await area.click();
@@ -349,7 +349,7 @@ test("text color picker applies to the selection and renders red", async ({ page
 test("text editor dialog can be dragged by its title", async ({ page }) => {
   await page.goto("/");
   await page.waitForSelector("gnumarus-shell canvas");
-  await page.locator('gnumarus-shell [data-testid="tool-text"]').click();
+  await selectTool(page, "Text");
   await paintCenter(page);
   const dialog = page.locator('gnumarus-shell [data-testid="text-editor-dialog"]');
   await expect(dialog).toBeVisible();

@@ -4,6 +4,7 @@ import {
   createHelloText,
   layerScreenTarget,
   loadBlankProject,
+  selectTool,
   textHtml,
 } from "./e2e-helpers";
 
@@ -48,7 +49,7 @@ test("text tool OK without typing still records one undo step @recent", async ({
   expect(await undoDepth(page)).toBe(0);
   // Click the canvas with the text tool, then OK immediately: the default
   // text lands on the cell and must be undoable.
-  await page.locator('gnumarus-shell [data-testid="tool-text"]').click();
+  await selectTool(page, "Text");
   const target = await layerScreenTarget(page, 32, 32);
   await page.mouse.click(target.x, target.y);
   await expect(page.locator('gnumarus-shell [data-testid="text-editor-dialog"]')).toBeVisible();
@@ -95,7 +96,7 @@ test("cancelled text creation records nothing @recent", async ({ page }) => {
   await page.goto("/");
   await page.waitForSelector("gnumarus-shell canvas");
   await loadBlankProject(page, 64);
-  await page.locator('gnumarus-shell [data-testid="tool-text"]').click();
+  await selectTool(page, "Text");
   const target = await layerScreenTarget(page, 32, 32);
   await page.mouse.click(target.x, target.y);
   await expect(page.locator('gnumarus-shell [data-testid="text-editor-dialog"]')).toBeVisible();
@@ -104,7 +105,7 @@ test("cancelled text creation records nothing @recent", async ({ page }) => {
   // The untouched default text stays without history (cancel keeps prior behavior).
   expect(await undoDepth(page)).toBe(0);
   // A later edit of that text records only the edit (no stale creation step).
-  await page.locator('gnumarus-shell [data-testid="tool-text"]').click();
+  await selectTool(page, "Text");
   await page.mouse.click(target.x, target.y);
   await expect(page.locator('gnumarus-shell [data-testid="text-editor-dialog"]')).toBeVisible();
   const area = page.locator('gnumarus-shell [data-testid="text-editor-area"]');

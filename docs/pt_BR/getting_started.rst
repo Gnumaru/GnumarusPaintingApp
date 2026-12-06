@@ -71,9 +71,8 @@ Onde fica o quê
   **Ferramentas**, **Filtros**, **Ajuda**) e, logo abaixo, a barra de opções da
   ferramenta ativa.
 * À esquerda: a barra de ferramentas (gavetas de pintura, forma,
-  retoque, seleção, destrutivas, transformação e 3D) mais ferramentas
-  avulsas (balde, conta-gotas, texto, pincel de azulejo) e os
-  potes de cor.
+  retoque, seleção, destrutivas, transformação, 3D, visão e
+  preenchimento) e os potes de cor.
 * À direita: painel de camadas e, embaixo, a matriz de animação.
 * Embaixo: a barra de status (ferramenta, cor, pixel do cursor,
   tamanhos do canvas e da camada, zoom, rotação, nome do projeto).

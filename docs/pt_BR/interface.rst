@@ -44,12 +44,11 @@ Barra de ferramentas
 --------------------
 
 Botões de gaveta agrupam ferramentas relacionadas — pintura (pincel,
-linha, curva), formas, retoque, seleção (incl. regiões), destrutivas,
-transformação, modelos 3D e visão — a
-ferramenta da frente pinta, o botão direito abre o menu. Botões
-avulsos (sem gaveta): balde (``F``), conta-gotas (segure ``Ctrl`` em
-qualquer lugar para um temporário), texto, pincel de azulejo e assistentes (sem
-atalhos). Abaixo ficam os potes
+linha, curva, pincel de azulejo), formas, retoque, seleção (incl. regiões), destrutivas,
+transformação, modelos 3D, visão (incl. assistentes) e preenchimento
+(balde, conta-gotas, painel de quadrinhos, texto) — a
+ferramenta da frente pinta, o botão direito abre o menu. Não há botões
+avulsos de ferramenta. Abaixo ficam os potes
 de cor de frente/fundo (clique para editar, ``X`` troca) e o seletor
 de cor do pincel, cujo painel lateral traz as mesmas configurações de
 pincel da barra de opções.

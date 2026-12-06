@@ -641,14 +641,15 @@ const GNUMARUS_FLOAT_IDS: readonly GnumarusFloatWindowId[] = [
 ];
 
 export const GNUMARUS_TOOL_DRAWERS: GnumarusToolDrawerDef[] = [
-  { id: "paint", tools: ["brush", "line", "curve"] },
+  { id: "paint", tools: ["brush", "line", "curve", "tilebrush"] },
   { id: "shape", tools: ["rectangle", "ellipseShape", "polygon", "gradient"] },
   { id: "retouch", tools: ["shading", "blur", "clone", "recolor", "jumble"] },
   { id: "selection", tools: ["rectselect", "ellipse", "lasso", "polylasso", "colorselect", "regions"] },
   { id: "destructive", tools: ["destransform", "destransform3d", "crop", "growcrop"] },
   { id: "transform", tools: ["transform", "transform3d"] },
   { id: "model", tools: ["modeltransform", "flycam"] },
-  { id: "view", tools: ["loupe", "pan", "rotatecanvas"] },
+  { id: "view", tools: ["loupe", "pan", "rotatecanvas", "assistants"] },
+  { id: "fill", tools: ["bucket", "eyedropper", "panel", "text"] },
 ];
 
 /** localStorage flag for the animation tag lane panel (open by default). */
@@ -3235,6 +3236,7 @@ export class GnumarusShell extends LitElement {
       destructive: "destransform",
       transform: "transform",
       model: "modeltransform",
+      fill: "bucket",
     };
     this.drawerOpen = null;
     this.drawerFlyoutPos = null;
@@ -4371,108 +4373,7 @@ export class GnumarusShell extends LitElement {
         >
           ${this.renderToolDrawer("paint")}
           ${this.renderToolDrawer("view")}
-          <button
-            class=${this.tool === "bucket" ? "active" : ""}
-            title=${tr("tool.bucketHint")}
-            aria-label=${tr("tool.bucket")}
-            @click=${(): void => {
-              this.tool = "bucket";
-              this.engine?.setTool("bucket");
-            }}
-          >
-            <span class="tool-icon"
-              ><svg
-                viewBox="0 0 16 16"
-                width="13"
-                height="13"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.5"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M2.8 6.4h10.4l-1.6 7H4.4L2.8 6.4z" />
-                <path d="M2 6.4h12" />
-                <path d="M11.6 1.2c.7 1 1.4 1.9 1.4 2.8a1.4 1.4 0 1 1-2.8 0c0-.9.7-1.8 1.4-2.8z" />
-              </svg>
-            </span>
-          </button>
-          <button
-            class=${this.tool === "eyedropper" ? "active" : ""}
-            title=${tr("tool.eyedropperHint")}
-            aria-label=${tr("tool.eyedropper")}
-            @click=${(): void => {
-              this.tool = "eyedropper";
-              this.engine?.setTool("eyedropper");
-            }}
-          >
-            <span class="tool-icon"
-              ><svg
-                viewBox="0 0 16 16"
-                width="13"
-                height="13"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.5"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M8 1.8S4.8 6.2 4.8 9.4a3.2 3.2 0 0 0 6.4 0C11.2 6.2 8 1.8 8 1.8z" />
-              </svg>
-            </span>
-          </button>
-
-
-          <button
-            class=${this.tool === "text" ? "active" : ""}
-            title=${tr("tool.textHint")}
-            aria-label=${tr("tool.text")}
-            data-testid="tool-text"
-            @click=${(): void => {
-              this.tool = "text";
-              this.engine?.setTool("text");
-            }}
-          >
-            <span class="tool-icon tool-text-glyph" aria-hidden="true">T</span>
-          </button>
-          <button
-            class=${this.tool === "panel" ? "active" : ""}
-            title=${tr("tool.panelHint")}
-            aria-label=${tr("tool.panel")}
-            data-testid="tool-panel"
-            @click=${(): void => {
-              this.tool = "panel";
-              this.engine?.setTool("panel");
-            }}
-          >
-            <span class="tool-icon tool-panel-glyph" aria-hidden="true">⊞</span>
-          </button>
-          <button
-            class=${this.tool === "tilebrush" ? "active" : ""}
-            title=${tr("tool.tilebrushHint")}
-            aria-label=${tr("tool.tilebrush")}
-            data-testid="tool-tilebrush"
-            @click=${(): void => {
-              this.tool = "tilebrush";
-              this.engine?.setTool("tilebrush");
-            }}
-          >
-            <span class="tool-icon" aria-hidden="true">▦</span>
-          </button>
-          <button
-            class=${this.tool === "assistants" ? "active" : ""}
-            title=${tr("tool.assistantsHint")}
-            aria-label=${tr("tool.assistants")}
-            data-testid="tool-assistants"
-            @click=${(): void => {
-              this.tool = "assistants";
-              this.engine?.setTool("assistants");
-            }}
-          >
-            <span class="tool-icon" aria-hidden="true">◭</span>
-          </button>
+          ${this.renderToolDrawer("fill")}
           ${this.renderToolDrawer("shape")}
           ${this.renderToolDrawer("retouch")}
           ${this.renderToolDrawer("model")}
@@ -7309,7 +7210,7 @@ export class GnumarusShell extends LitElement {
   /** Drawer helpers: the front tool doubles as the drawer button. */
   /** Tools without a drawer, in toolbar order (menu items before the drawer submenus). */
   private standaloneTools(): GnumarusCanvasTool[] {
-    return ["bucket", "eyedropper", "text", "panel", "tilebrush", "assistants"];
+    return [];
   }
 
   /** Every tool reachable from the Tools menu, standalone first, then drawer order. */
@@ -7535,17 +7436,20 @@ export class GnumarusShell extends LitElement {
     if (tool === "rectselect") {
       return tr("tool.rectselect");
     }
+    if (tool === "text") {
+      return tr("tool.text");
+    }
+    if (tool === "panel") {
+      return tr("tool.panel");
+    }
+    if (tool === "tilebrush") {
+      return tr("tool.tilebrush");
+    }
     if (tool === "modeltransform") {
       return tr("tool.modeltransform");
     }
     if (tool === "flycam") {
       return tr("tool.flycam");
-    }
-    if (tool === "bucket") {
-      return tr("tool.bucket");
-    }
-    if (tool === "eyedropper") {
-      return tr("tool.eyedropper");
     }
     if (tool === "loupe") {
       return tr("tool.loupe");
@@ -7636,6 +7540,21 @@ export class GnumarusShell extends LitElement {
     if (tool === "rectselect") {
       return tr("tool.rectselectHint");
     }
+    if (tool === "bucket") {
+      return tr("tool.bucketHint");
+    }
+    if (tool === "eyedropper") {
+      return tr("tool.eyedropperHint");
+    }
+    if (tool === "text") {
+      return tr("tool.textHint");
+    }
+    if (tool === "panel") {
+      return tr("tool.panelHint");
+    }
+    if (tool === "tilebrush") {
+      return tr("tool.tilebrushHint");
+    }
     if (tool === "modeltransform") {
       return tr("tool.modeltransformHint");
     }
@@ -7664,6 +7583,47 @@ export class GnumarusShell extends LitElement {
     }
     if (tool === "loupe") {
       return "⌕";
+    }
+    if (tool === "bucket") {
+      return html`<svg
+        viewBox="0 0 16 16"
+        width="13"
+        height="13"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.5"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        aria-hidden="true"
+      >
+        <path d="M2.8 6.4h10.4l-1.6 7H4.4L2.8 6.4z" />
+        <path d="M2 6.4h12" />
+        <path d="M11.6 1.2c.7 1 1.4 1.9 1.4 2.8a1.4 1.4 0 1 1-2.8 0c0-.9.7-1.8 1.4-2.8z" />
+      </svg>`;
+    }
+    if (tool === "eyedropper") {
+      return html`<svg
+        viewBox="0 0 16 16"
+        width="13"
+        height="13"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.5"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        aria-hidden="true"
+      >
+        <path d="M8 1.8S4.8 6.2 4.8 9.4a3.2 3.2 0 0 0 6.4 0C11.2 6.2 8 1.8 8 1.8z" />
+      </svg>`;
+    }
+    if (tool === "text") {
+      return html`<span class="tool-text-glyph" aria-hidden="true">T</span>`;
+    }
+    if (tool === "panel") {
+      return html`<span class="tool-panel-glyph" aria-hidden="true">⊞</span>`;
+    }
+    if (tool === "tilebrush") {
+      return "▦";
     }
     if (tool === "pan") {
       return html`<svg

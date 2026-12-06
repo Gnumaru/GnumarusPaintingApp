@@ -1,8 +1,8 @@
 import { expect, test } from "@playwright/test";
-import { createDefaultText } from "./e2e-helpers";
+import { createDefaultText, selectTool } from "./e2e-helpers";
 
 async function openTextEditor(page: import("@playwright/test").Page): Promise<void> {
-  await page.locator('gnumarus-shell [data-testid="tool-text"]').click();
+  await selectTool(page, "Text");
   const canvas = page.locator("gnumarus-shell canvas");
   const box = await canvas.boundingBox();
   if (box === null) {

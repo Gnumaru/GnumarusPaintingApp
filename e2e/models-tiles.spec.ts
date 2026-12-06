@@ -82,7 +82,7 @@ test("tile brush creates a tilemap and places a tile", async ({ page }) => {
   await setBrushColor(page, "#ff0000");
   await page.getByRole("button", { name: "Bucket fill" }).click();
   await paintCenter(page);
-  await page.locator('gnumarus-shell [data-testid="tool-tilebrush"]').click();
+  await selectTool(page, "Tile brush");
   await paintCenter(page);
   await expect(page.locator("gnumarus-shell")).toContainText("already has content");
   expect(await tilemapTiles(page)).toBeNull();
@@ -115,7 +115,7 @@ test("tile brush transforms tiles and resets on tile change", async ({ page }) =
   await paintCenter(page);
   await page.getByRole("button", { name: "Add frame", exact: true }).click();
   await page.locator('gnumarus-shell [data-testid="anim-frame"][data-frame="1"]').click();
-  await page.locator('gnumarus-shell [data-testid="tool-tilebrush"]').click();
+  await selectTool(page, "Tile brush");
   await page.locator('gnumarus-shell [data-testid="tile-tileset"]').click();
   await page.locator('gnumarus-shell [data-testid="texture-picker-item"]').first().click();
   await page.keyboard.press("h");
@@ -138,7 +138,7 @@ test("tile brush erases with right-click and supports undo", async ({ page }) =>
   await paintCenter(page);
   await page.getByRole("button", { name: "Add frame", exact: true }).click();
   await page.locator('gnumarus-shell [data-testid="anim-frame"][data-frame="1"]').click();
-  await page.locator('gnumarus-shell [data-testid="tool-tilebrush"]').click();
+  await selectTool(page, "Tile brush");
   await page.locator('gnumarus-shell [data-testid="tile-tileset"]').click();
   await page.locator('gnumarus-shell [data-testid="texture-picker-item"]').first().click();
   await paintCenter(page);
@@ -292,7 +292,7 @@ test("tilemaps save and reopen with placements", async ({ page }) => {
   await paintCenter(page);
   await page.getByRole("button", { name: "Add frame", exact: true }).click();
   await page.locator('gnumarus-shell [data-testid="anim-frame"][data-frame="1"]').click();
-  await page.locator('gnumarus-shell [data-testid="tool-tilebrush"]').click();
+  await selectTool(page, "Tile brush");
   await page.locator('gnumarus-shell [data-testid="tile-tileset"]').click();
   await page.locator('gnumarus-shell [data-testid="texture-picker-item"]').first().click();
   await paintCenter(page);
@@ -320,7 +320,7 @@ test("content picker shows tilemap kind badges", async ({ page }) => {
   await paintCenter(page);
   await page.getByRole("button", { name: "Add frame", exact: true }).click();
   await page.locator('gnumarus-shell [data-testid="anim-frame"][data-frame="1"]').click();
-  await page.locator('gnumarus-shell [data-testid="tool-tilebrush"]').click();
+  await selectTool(page, "Tile brush");
   await page.locator('gnumarus-shell [data-testid="tile-tileset"]').click();
   await page.locator('gnumarus-shell [data-testid="texture-picker-item"]').first().click();
   await paintCenter(page);
@@ -461,7 +461,7 @@ test("tile window draws the project canvas background @recent", async ({ page })
   await setBrushColor(page, "#ff0000");
   await page.getByRole("button", { name: "Bucket fill" }).click();
   await paintCenter(page);
-  await page.locator('gnumarus-shell [data-testid="tool-tilebrush"]').click();
+  await selectTool(page, "Tile brush");
   await page.locator('gnumarus-shell [data-testid="tile-tileset"]').click();
   await page.locator('gnumarus-shell [data-testid="texture-picker-item"]').first().click();
   await expect(page.locator("gnumarus-shell")).toContainText("Tileset:");
@@ -482,7 +482,7 @@ test("tileset texture picker lists project textures on the canvas background @re
   await setBrushColor(page, "#ff0000");
   await page.getByRole("button", { name: "Bucket fill" }).click();
   await paintCenter(page);
-  await page.locator('gnumarus-shell [data-testid="tool-tilebrush"]').click();
+  await selectTool(page, "Tile brush");
   await page.locator('gnumarus-shell [data-testid="tile-tileset"]').click();
   const dialog = page.locator("gnumarus-shell dialog#texturePickerDialog");
   await expect(dialog).toBeVisible();

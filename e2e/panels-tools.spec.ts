@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { layerPixelToScreen } from "../src/canvas/GnumarusViewportMath";
-import { canvasBox, engineBrushSize, getViewState, layerToScreen, loadBlankProject, loadTinyLayer, openPicker, paintedPixelCount, readPixel, setBrushColor } from "./e2e-helpers";
+import { canvasBox, engineBrushSize, getViewState, layerToScreen, loadBlankProject, loadTinyLayer, openPicker, paintedPixelCount, readPixel, selectTool, setBrushColor } from "./e2e-helpers";
 
 test("menubar menus render above floating windows @recent", async ({ page }) => {
   await page.goto("/");
@@ -281,8 +281,8 @@ test("X swaps the foreground and background paint colors @recent", async ({ page
   // Only the corner arrows swap now.
   await page.locator("gnumarus-shell [data-testid='swap-colors']").click();
   expect(await colorsOf()).toMatchObject({ fg: "#ff0000", bg: "#000000" });
-  // The text tool lost its letter key but still opens from the toolbar.
-  await page.locator("gnumarus-shell [data-testid='tool-text']").click();
+  // The text tool lost its letter key but still opens from the fill drawer.
+  await selectTool(page, "Text");
   await expect(page.locator("gnumarus-shell")).toContainText("text");
 });
 
