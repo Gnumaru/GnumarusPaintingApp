@@ -12449,6 +12449,8 @@ export class GnumarusCanvasEngine {
       }
       // Perspective quads move by their border (the inscribed ellipse alone
       // would hide the grab area); fisheye moves by its diameter and walls.
+      // Fan/grid guides (two-point, perspective) stay handle-only via snap
+      // (null without stroke origin) so empty canvas stays clickable.
       if (assistant.type === "perspective-ellipse" && assistant.handles.length === 4) {
         const quad = assistant.handles.map((handle) => this.assistantToClient(handle));
         if (quad.every((point): point is { x: number; y: number } => point !== null)) {

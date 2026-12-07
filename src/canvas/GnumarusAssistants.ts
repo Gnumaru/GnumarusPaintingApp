@@ -1118,6 +1118,84 @@ export function perspectiveEllipseFrame(
   return { cx, cy, ux, uy, a: Math.sqrt(raSquared), b: Math.sqrt(rbSquared) };
 }
 
+/** Cross product (q-p) x (r-p); sign gives turn direction. */
+function crossSign(
+  px: number,
+  py: number,
+  qx: number,
+  qy: number,
+  rx: number,
+  ry: number,
+): number {
+  return (qx - px) * (ry - py) - (qy - py) * (rx - px);
+}
+
+/** Strict point-in-triangle (boundary excluded with 1e-9); own math. */
+function pointInTriangleStrict(
+  p: { x: number; y: number },
+  a: { x: number; y: number },
+  b: { x: number; y: number },
+  c: { x: number; y: number },
+): boolean {
+  const d1 = crossSign(p.x, p.y, a.x, a.y, b.x, b.y);
+  const d2 = crossSign(p.x, p.y, b.x, b.y, c.x, c.y);
+  const d3 = crossSign(p.x, p.y, c.x, c.y, a.x, a.y);
+  const eps = 1e-9;
+  return (d1 > eps && d2 > eps && d3 > eps) || (d1 < -eps && d2 < -eps && d3 < -eps);
+}
+
+/**
+ * Index of a quad vertex strictly inside the triangle of the other three
+ * (concave quad); null when convex, bowtie, or degenerate. Own math.
+ */
+export function quadInteriorVertexIndex(corners: {
+  c0: { x: number; y: number };
+  c1: { x: number; y: number };
+  c2: { x: number; y: number };
+  c3: { x: number; y: number };
+}): number | null {
+  const points = [corners.c0, corners.c1, corners.c2, corners.c3];
+  for (let index = 0; index < 4; index += 1) {
+    const p = points[index];
+    const rest = [points[(index + 1) % 4], points[(index + 2) % 4], points[(index + 3) % 4]] as [
+      { x: number; y: number },
+      { x: number; y: number },
+      { x: number; y: number },
+    ];
+    if (p !== undefined && pointInTriangleStrict(p, rest[0], rest[1], rest[2])) {
+      return index;
+    }
+  }
+  return null;
+}
+
+/** Proper segment crossing (touching endpoints excluded); own math. */
+function segmentsCrossProper(
+  p1: { x: number; y: number },
+  p2: { x: number; y: number },
+  p3: { x: number; y: number },
+  p4: { x: number; y: number },
+): boolean {
+  const d1 = crossSign(p3.x, p3.y, p4.x, p4.y, p1.x, p1.y);
+  const d2 = crossSign(p3.x, p3.y, p4.x, p4.y, p2.x, p2.y);
+  const d3 = crossSign(p1.x, p1.y, p2.x, p2.y, p3.x, p3.y);
+  const d4 = crossSign(p1.x, p1.y, p2.x, p2.y, p4.x, p4.y);
+  return (d1 > 0) !== (d2 > 0) && (d3 > 0) !== (d4 > 0) && d1 !== 0 && d2 !== 0 && d3 !== 0 && d4 !== 0;
+}
+
+/** True when opposite quad edges properly cross (bowtie); own math. */
+export function quadHasCrossing(corners: {
+  c0: { x: number; y: number };
+  c1: { x: number; y: number };
+  c2: { x: number; y: number };
+  c3: { x: number; y: number };
+}): boolean {
+  return (
+    segmentsCrossProper(corners.c0, corners.c1, corners.c2, corners.c3) ||
+    segmentsCrossProper(corners.c1, corners.c2, corners.c3, corners.c0)
+  );
+}
+
 /**
  * Guided point nearest to `pt` (project space); null when the type is not
  * implemented, the guide is degenerate, or the context lacks a required
@@ -1318,12 +1396,16 @@ export function projectAssistantPoint(
     case "perspective-ellipse": {
       // Inscribed ellipse: perspective image of the unit circle (always
       // touches each side at the perspective midlines). No stroke origin
-      // needed; static like ellipse.
+      // needed; static like ellipse. Illegal quads (bowtie, concave with a
+      // vertex inside the others' triangle) snap nowhere (free painting).
       if (handles.length !== 4) {
         return null;
       }
       const corners = quadCorners(handles);
       if (corners === null) {
+        return null;
+      }
+      if (quadHasCrossing(corners) || quadInteriorVertexIndex(corners) !== null) {
         return null;
       }
       const h = squareToQuadHomography(corners);
@@ -1647,26 +1729,66 @@ export function assistantGuidePolylines(
       if (corners === null) {
         return null;
       }
+      const { c0, c1, c2, c3 } = corners;
+      const quad: Array<{ x: number; y: number }> = [c0, c1, c2, c3, c0];
+      // Illegal concave quad (a vertex inside the others' triangle): draw the
+      // outer triangle plus spokes to the interior point (instead of random).
+      const interior = quadInteriorVertexIndex(corners);
+      if (interior !== null) {
+        const points = [c0, c1, c2, c3];
+        const inner = points[interior] as { x: number; y: number };
+        const outer = [points[(interior + 1) % 4], points[(interior + 2) % 4], points[(interior + 3) % 4]] as [
+          { x: number; y: number },
+          { x: number; y: number },
+          { x: number; y: number },
+        ];
+        return [
+          [outer[0], outer[1], outer[2], outer[0]],
+          [inner, outer[0]],
+          [inner, outer[1]],
+          [inner, outer[2]],
+        ];
+      }
+      // Bowtie or singular mapping: show the quad border so handles stay
+      // draggable; no ellipse snap (projectAssistantPoint returns null).
+      if (quadHasCrossing(corners)) {
+        return [quad];
+      }
       const h = squareToQuadHomography(corners);
       if (h === null) {
-        return null;
+        return [quad];
+      }
+      // Perspective midlines joining opposite sides (correct middle per
+      // perspective, not half the document length).
+      const midTopBottom0 = applyHomography(h, 0.5, 0);
+      const midTopBottom1 = applyHomography(h, 0.5, 1);
+      const midLeftRight0 = applyHomography(h, 0, 0.5);
+      const midLeftRight1 = applyHomography(h, 1, 0.5);
+      const mids: Array<Array<{ x: number; y: number }>> = [];
+      if (midTopBottom0 !== null && midTopBottom1 !== null) {
+        mids.push([midTopBottom0, midTopBottom1]);
+      }
+      if (midLeftRight0 !== null && midLeftRight1 !== null) {
+        mids.push([midLeftRight0, midLeftRight1]);
       }
       // Inscribed ellipse: unit circle mapped through H (always touches).
+      // Non-ellipse conic (degenerate view): border + midlines stay visible.
+      const frame = perspectiveEllipseFrame(corners);
+      if (frame === null) {
+        return [quad, ...mids];
+      }
       const curve: Array<{ x: number; y: number }> = [];
       for (let index = 0; index < 64; index += 1) {
         const angle = (index / 64) * Math.PI * 2;
         const mapped = applyHomography(h, 0.5 + 0.5 * Math.cos(angle), 0.5 + 0.5 * Math.sin(angle));
         if (mapped === null) {
-          return null;
+          return [quad, ...mids];
         }
         curve.push(mapped);
       }
-      const { c0, c1, c2, c3 } = corners;
-      const quad: Array<{ x: number; y: number }> = [c0, c1, c2, c3, c0];
       const out: Array<Array<{ x: number; y: number }>> = [curve, quad];
       // Diameters over the inscribed ellipse axes (Krita-style pair).
-      const frame = perspectiveEllipseFrame(corners);
-      if (frame !== null) {
+      {
         const perpX = -frame.uy;
         const perpY = frame.ux;
         out.push([
@@ -1678,18 +1800,7 @@ export function assistantGuidePolylines(
           { x: frame.cx + perpX * frame.b, y: frame.cy + perpY * frame.b },
         ]);
       }
-      // Perspective midlines joining opposite sides (correct middle per
-      // perspective, not half the document length).
-      const midTopBottom0 = applyHomography(h, 0.5, 0);
-      const midTopBottom1 = applyHomography(h, 0.5, 1);
-      if (midTopBottom0 !== null && midTopBottom1 !== null) {
-        out.push([midTopBottom0, midTopBottom1]);
-      }
-      const midLeftRight0 = applyHomography(h, 0, 0.5);
-      const midLeftRight1 = applyHomography(h, 1, 0.5);
-      if (midLeftRight0 !== null && midLeftRight1 !== null) {
-        out.push([midLeftRight0, midLeftRight1]);
-      }
+      out.push(...mids);
       return out;
     }
     case "fisheye-point": {
