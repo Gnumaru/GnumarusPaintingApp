@@ -587,7 +587,7 @@ describe("GnumarusAssistants", () => {
       { x: 0, y: 20 },
     ]);
     const lines = assistantGuidePolylines("perspective", quad, {});
-    expect(lines).toHaveLength(7);
+    expect(lines).toHaveLength(15);
     expect(lines?.[0]).toEqual([
       { x: 0, y: 0 },
       { x: 40, y: 0 },

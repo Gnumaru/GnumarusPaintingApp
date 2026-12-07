@@ -1716,10 +1716,9 @@ export function assistantGuidePolylines(
       const lines: Array<Array<{ x: number; y: number }>> = [
         [c0, c1, c2, c3, c0],
       ];
-      // Fixed 3+3 interior grid between opposite edges (subdivisions
-      // stay a phase-5 option).
-      for (let index = 1; index <= 3; index += 1) {
-        const t = index / 4;
+      // 7+7 interior grid between opposite edges (8x8 cells).
+      for (let index = 1; index <= 7; index += 1) {
+        const t = index / 8;
         lines.push([
           { x: c0.x + (c1.x - c0.x) * t, y: c0.y + (c1.y - c0.y) * t },
           { x: c3.x + (c2.x - c3.x) * t, y: c3.y + (c2.y - c3.y) * t },
