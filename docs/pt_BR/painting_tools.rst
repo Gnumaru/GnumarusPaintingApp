@@ -107,8 +107,11 @@ assistente inteiro. ``Delete`` apaga o assistente selecionado, ``Esc``
 cancela o gesto. As guias ignoram quadros e camadas — ficam visíveis em
 todos os quadros e sempre por cima de tudo — e nunca tocam nos pixels
 nem nas exportações. As opções da ferramenta listam todos os
-assistentes com visibilidade, trava e magnetismo por guia, além de
+assistentes com visibilidade, trava, magnetismo e solo (★/☆) por guia, além de
 apagar; a caixa do magnetismo ativa a cola para o pincel (a guia mais
 próxima dentro de 12 pixels de tela vence, exceto os raios travados por
 direção — ponto de fuga/perspectiva/dois pontos/fisheye — que travam no
-raio do início do traço sem corte por distância).
+raio do início do traço sem corte por distância). O solo é exclusivo
+(marcar limpa todas as outras) e de guia única: com um solo, nenhuma
+outra guia gruda — e com o magnetismo do próprio solo off, nada gruda,
+então traços longos nunca pulam de guia.

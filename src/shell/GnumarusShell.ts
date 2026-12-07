@@ -8632,6 +8632,11 @@ export class GnumarusShell extends LitElement {
                     @click=${(): void => this.toggleAssistantSnapping(assistant.id)}
                     >${assistant.snapping ? "🧲" : "⭕"}</button
                   ><button
+                    title=${assistant.solo ? tr("opt.assistantSoloOff", { name: assistant.name }) : tr("opt.assistantSoloOn", { name: assistant.name })}
+                    aria-label=${assistant.solo ? tr("opt.assistantSoloOff", { name: assistant.name }) : tr("opt.assistantSoloOn", { name: assistant.name })}
+                    @click=${(): void => this.toggleAssistantSolo(assistant.id)}
+                    >${assistant.solo ? "★" : "☆"}</button
+                  ><button
                     title=${tr("opt.assistantDelete", { name: assistant.name })}
                     aria-label=${tr("opt.assistantDelete", { name: assistant.name })}
                     @click=${(): void => this.deleteAssistant(assistant.id)}
@@ -8704,6 +8709,18 @@ export class GnumarusShell extends LitElement {
       return;
     }
     this.engine?.setAssistantSnapping(id, !assistant.snapping);
+    this.refreshLayers();
+  }
+
+  private toggleAssistantSolo(id: string): void {
+    const assistant = this.engine?.getAssistants().find((entry) => entry.id === id);
+    if (assistant === undefined) {
+      return;
+    }
+    if (this.denyEditWhileLocked()) {
+      return;
+    }
+    this.engine?.setAssistantSolo(id, !assistant.solo);
     this.refreshLayers();
   }
 
@@ -24493,6 +24510,7 @@ export class GnumarusShell extends LitElement {
           visible: entry.visible ?? true,
           locked: entry.locked === true,
           snapping: entry.snapping !== false,
+          solo: entry.solo === true,
           handles: entry.handles.map((handle) => ({ ...handle })),
           options: { ...(entry.options ?? {}) },
         })),
@@ -25538,6 +25556,7 @@ export class GnumarusShell extends LitElement {
         ...(entry.visible ? {} : { visible: false as const }),
         ...(entry.locked ? { locked: true as const } : {}),
         ...(entry.snapping ? {} : { snapping: false as const }),
+        ...(entry.solo ? { solo: true as const } : {}),
         handles: entry.handles.map((handle) => ({ ...handle })),
         ...(Object.keys(entry.options).length === 0 ? {} : { options: { ...entry.options } }),
       })),

@@ -232,6 +232,7 @@ export interface GnumarusAssistantSnapshot {
   visible: boolean;
   locked: boolean;
   snapping: boolean;
+  solo: boolean;
   handles: Array<{ x: number; y: number }>;
   options: Record<string, number>;
 }

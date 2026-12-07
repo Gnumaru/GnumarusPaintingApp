@@ -141,3 +141,115 @@ test("assistant delete button removes the guide @recent", async ({ page }) => {
   expect(await engineAssistants(page)).toHaveLength(0);
   expect(await overlayAssistants(page)).toHaveLength(0);
 });
+
+test("solo assistant takes over snapping from the rest @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  await page.locator('gnumarus-shell [aria-label="Brush options"] select#brushPreset').selectOption("Pixel Hard");
+  await selectTool(page, "Assistants");
+  await dragRect(page, 12, 20, 52, 20);
+  await dragRect(page, 12, 40, 52, 40);
+  const ids = await page.evaluate(() => {
+    const root = window as unknown as { __gnumarus?: { engine?: { getAssistants(): Array<{ id: string; name: string }> } } };
+    return (root.__gnumarus?.engine?.getAssistants() ?? []).map((entry) => entry.id);
+  });
+  expect(ids).toHaveLength(2);
+  const soloOf = (soloId: string | null): Promise<Array<{ id: string; solo: boolean }>> =>
+    page.evaluate((target: string | null) => {
+      const root = window as unknown as { __gnumarus?: { engine?: { getAssistants(): Array<{ id: string; solo: boolean }> } } };
+      void target;
+      return (root.__gnumarus?.engine?.getAssistants() ?? []).map((entry) => ({ id: entry.id, solo: entry.solo }));
+    }, soloId);
+  // Baseline without solo: a dot 1px below the top ruler snaps onto it.
+  await runAction(page, "tool-brush");
+  await paintDot(page, "#ff0000", 20, 21);
+  expect(await readPixel(page, 20, 20)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
+  expect(await readPixel(page, 20, 21)).toEqual({ r: 0, g: 0, b: 0, a: 0 });
+  // Solo the bottom ruler via its ★ button (second assistant row).
+  await selectTool(page, "Assistants");
+  const rows = page.locator('gnumarus-shell [data-testid="assistant-row"]');
+  await expect(rows).toHaveCount(2);
+  await rows.nth(1).getByRole("button", { name: /Solo snap/ }).click();
+  expect(await soloOf(null)).toEqual([
+    { id: ids[0], solo: false },
+    { id: ids[1], solo: true },
+  ]);
+  // The top ruler no longer snaps: the dot stays free 1px below it.
+  await runAction(page, "tool-brush");
+  await paintDot(page, "#00ff00", 32, 21);
+  expect(await readPixel(page, 32, 21)).toEqual({ r: 0, g: 255, b: 0, a: 255 });
+  expect(await readPixel(page, 32, 20)).toEqual({ r: 0, g: 0, b: 0, a: 0 });
+  // The solo ruler still snaps.
+  await paintDot(page, "#00ff00", 44, 41);
+  expect(await readPixel(page, 44, 40)).toEqual({ r: 0, g: 255, b: 0, a: 255 });
+  expect(await readPixel(page, 44, 41)).toEqual({ r: 0, g: 0, b: 0, a: 0 });
+  // Solo is exclusive: soloing the top moves it (bottom releases).
+  await selectTool(page, "Assistants");
+  await rows.nth(0).getByRole("button", { name: /Solo snap/ }).click();
+  expect(await soloOf(null)).toEqual([
+    { id: ids[0], solo: true },
+    { id: ids[1], solo: false },
+  ]);
+  // Releasing solo restores normal magnet behavior.
+  await rows.nth(0).getByRole("button", { name: /Release solo/ }).click();
+  expect(await soloOf(null)).toEqual([
+    { id: ids[0], solo: false },
+    { id: ids[1], solo: false },
+  ]);
+  await runAction(page, "tool-brush");
+  await paintDot(page, "#0000ff", 50, 21);
+  expect(await readPixel(page, 50, 20)).toEqual({ r: 0, g: 0, b: 255, a: 255 });
+  expect(await readPixel(page, 50, 21)).toEqual({ r: 0, g: 0, b: 0, a: 0 });
+});
+
+test("solo with snapping off snaps nowhere @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  await page.locator('gnumarus-shell [aria-label="Brush options"] select#brushPreset').selectOption("Pixel Hard");
+  await selectTool(page, "Assistants");
+  await dragRect(page, 12, 20, 52, 20);
+  await dragRect(page, 12, 40, 52, 40);
+  const rows = page.locator('gnumarus-shell [data-testid="assistant-row"]');
+  await expect(rows).toHaveCount(2);
+  // Solo the bottom ruler, then disable its own snapping (🧲 -> ⭕).
+  await rows.nth(1).getByRole("button", { name: /Solo snap/ }).click();
+  await rows.nth(1).getByRole("button", { name: /Disable snapping/ }).click();
+  await runAction(page, "tool-brush");
+  // Near the solo ruler: free (its own snap is off).
+  await paintDot(page, "#ff0000", 32, 41);
+  expect(await readPixel(page, 32, 41)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
+  expect(await readPixel(page, 32, 40)).toEqual({ r: 0, g: 0, b: 0, a: 0 });
+  // Near the other ruler: also free (solo blocks it).
+  await paintDot(page, "#ff0000", 40, 21);
+  expect(await readPixel(page, 40, 21)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
+  expect(await readPixel(page, 40, 20)).toEqual({ r: 0, g: 0, b: 0, a: 0 });
+});
+
+test("solo survives save and reopen @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  await selectTool(page, "Assistants");
+  await dragRect(page, 12, 20, 52, 20);
+  await dragRect(page, 12, 40, 52, 40);
+  const rows = page.locator('gnumarus-shell [data-testid="assistant-row"]');
+  await rows.nth(1).getByRole("button", { name: /Solo snap/ }).click();
+  const project = await stubProjectDirectory(page);
+  await page.getByRole("button", { name: "File" }).click();
+  await page.getByRole("button", { name: "Save Project", exact: true }).click();
+  await expect(page.locator("gnumarus-shell")).toContainText("Saved to MockProject");
+  const saved = await project.writtenProject();
+  expect(saved).not.toBeNull();
+  const meta = JSON.parse(saved as string) as { assistants?: Array<{ solo?: boolean }> };
+  expect(meta.assistants?.map((entry) => entry.solo === true)).toEqual([false, true]);
+  await page.getByRole("button", { name: "File" }).click();
+  await page.getByRole("button", { name: "Open Project", exact: true }).click();
+  await expect(page.locator("gnumarus-shell")).toContainText("Opened MockProject");
+  const solos = await page.evaluate(() => {
+    const root = window as unknown as { __gnumarus?: { engine?: { getAssistants(): Array<{ solo: boolean }> } } };
+    return (root.__gnumarus?.engine?.getAssistants() ?? []).map((entry) => entry.solo);
+  });
+  expect(solos).toEqual([false, true]);
+});

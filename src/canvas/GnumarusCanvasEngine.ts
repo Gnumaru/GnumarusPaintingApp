@@ -11512,6 +11512,7 @@ export class GnumarusCanvasEngine {
         visible: snapshot.visible,
         locked: snapshot.locked,
         snapping: snapshot.snapping,
+        solo: snapshot.solo,
         handles: snapshot.handles,
         options: snapshot.options,
       });
@@ -11560,6 +11561,7 @@ export class GnumarusCanvasEngine {
         visible: entry.visible,
         locked: entry.locked,
         snapping: entry.snapping,
+        solo: entry.solo,
         handles: entry.handles,
         options: entry.options,
       });
@@ -11634,6 +11636,7 @@ export class GnumarusCanvasEngine {
       visible: true,
       locked: false,
       snapping: true,
+      solo: false,
       handles,
       options: {},
     });
@@ -11709,6 +11712,45 @@ export class GnumarusCanvasEngine {
 
   setAssistantSnapping(id: string, snapping: boolean): boolean {
     return this.setAssistantFlag(id, "snapping", snapping);
+  }
+
+  /**
+   * Set the exclusive solo flag (Krita "snap to single line"): turning solo
+   * on clears it everywhere else in the same history entry; turning it off
+   * leaves every other assistant untouched.
+   */
+  setAssistantSolo(id: string, solo: boolean): boolean {
+    const assistant = this.assistants.get(id);
+    if (assistant === undefined) {
+      return false;
+    }
+    if (this.denyEditsLocked()) {
+      return false;
+    }
+    if (!solo) {
+      if (!assistant.solo) {
+        return true;
+      }
+      const before = this.snapshotAssistants();
+      assistant.solo = false;
+      this.pushAssistantHistory(before);
+      this.syncAssistantsOverlay();
+      this.updatePreviews();
+      this.onLayersChanged?.();
+      return true;
+    }
+    if (assistant.solo && [...this.assistants.values()].every((entry) => !entry.solo || entry.id === id)) {
+      return true;
+    }
+    const before = this.snapshotAssistants();
+    for (const entry of this.assistants.values()) {
+      entry.solo = entry.id === id;
+    }
+    this.pushAssistantHistory(before);
+    this.syncAssistantsOverlay();
+    this.updatePreviews();
+    this.onLayersChanged?.();
+    return true;
   }
 
   /** Delete an assistant (records history); locked assistants refuse. */
@@ -11964,8 +12006,12 @@ export class GnumarusCanvasEngine {
       const locked = this.strokeStartProject !== null;
       if (mouseProject !== null) {
         const box = this.projectViewportBox();
+        const soloActive = ordered.some((assistant) => assistant.solo);
         for (const assistant of ordered) {
           if (assistant.type !== "vanishing-point" || !assistant.visible || !assistant.snapping) {
+            continue;
+          }
+          if (soloActive && !assistant.solo) {
             continue;
           }
           const vp = assistant.handles[0];
@@ -12180,7 +12226,10 @@ export class GnumarusCanvasEngine {
    * guides (vanishing point). Direction-locked guides bypass the magnet
    * threshold once the stroke has begun: the whole stroke projects onto
    * the VP→begin ray (Krita-style lock, opposite side included via the
-   * infinite line), competing by nearest distance.
+   * infinite line), competing by nearest distance. When any listed
+   * assistant is solo, only solo ones compete (solo + snapping off snaps
+   * nowhere); guide hit-testing passes single-assistant lists, so solo
+   * never blocks selecting another guide.
    */
   private snapPointToAssistantList(
     list: readonly GnumarusAssistant[],
@@ -12193,6 +12242,7 @@ export class GnumarusCanvasEngine {
       return null;
     }
     const threshold = 12 / zoom;
+    const soloActive = !screenSpace && list.some((assistant) => assistant.solo);
     const base: GnumarusAssistantSnapContext = strokeBegin === undefined ? {} : { strokeBegin };
     let best: { x: number; y: number } | null = null;
     let bestDistance = threshold;
@@ -12200,6 +12250,9 @@ export class GnumarusCanvasEngine {
     let bestDirectionalDistance = Number.POSITIVE_INFINITY;
     for (const assistant of list) {
       if (!assistant.visible || !assistant.snapping || !isAssistantTypeImplemented(assistant.type)) {
+        continue;
+      }
+      if (soloActive && !assistant.solo) {
         continue;
       }
       const guided = projectAssistantPoint(

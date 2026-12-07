@@ -1253,6 +1253,13 @@ describe("GnumarusAssistantMetas", () => {
     project.assistants = [validAssistant()];
     expect(parseProject(serializeProject(project)).assistants).toEqual([validAssistant()]);
   });
+
+  it("round-trips the solo flag and rejects non-boolean solo", () => {
+    const solo = { ...validAssistant(), solo: true };
+    expect(parseAssistantMetas(JSON.parse(JSON.stringify([solo])))).toEqual([solo]);
+    const bad = { ...validAssistant(), id: "a9", solo: "yes" };
+    expect(parseAssistantMetas(JSON.parse(JSON.stringify([validAssistant(), bad])))).toEqual([validAssistant()]);
+  });
 });
 
 describe("GnumarusExportDialogOptions", () => {

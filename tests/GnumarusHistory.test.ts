@@ -1150,8 +1150,8 @@ describe("historyEntryLabelDetail", () => {
     const assistantEntry: GnumarusHistoryEntry = {
       type: "assistant",
       assistant: {
-        before: [{ id: "a1", name: "Guide", type: "ruler", visible: true, locked: false, snapping: true, handles: [{ x: 0, y: 0 }], options: {} }],
-        after: [{ id: "a1", name: "Guide", type: "ruler", visible: true, locked: false, snapping: true, handles: [{ x: 5, y: 5 }], options: {} }],
+        before: [{ id: "a1", name: "Guide", type: "ruler", visible: true, locked: false, snapping: true, solo: false, handles: [{ x: 0, y: 0 }], options: {} }],
+        after: [{ id: "a1", name: "Guide", type: "ruler", visible: true, locked: false, snapping: true, solo: false, handles: [{ x: 5, y: 5 }], options: {} }],
       },
     };
     expect(historyEntryLabelDetail(assistantEntry, emptyLookup)).toEqual({

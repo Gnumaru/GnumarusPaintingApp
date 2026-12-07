@@ -103,8 +103,11 @@ handle to move it, drag the guide itself to move the whole assistant.
 ``Delete`` removes the selected assistant, ``Esc`` cancels the gesture.
 Guides ignore frames and layers — they stay visible on every frame and
 always paint above everything — and never touch pixels or exports.
-The tool options list every assistant with per-guide visibility, lock
-and magnet toggles plus delete; the magnet checkbox enables snapping
+The tool options list every assistant with per-guide visibility, lock,
+magnet and solo (★/☆) toggles plus delete; the magnet checkbox enables snapping
 for the brush (nearest guide within 12 screen pixels wins, except
 direction-locked vanishing-point/perspective/two-point/fisheye rays,
-which lock to the stroke-start ray with no distance cutoff).
+which lock to the stroke-start ray with no distance cutoff). Solo is
+exclusive (setting it clears every other guide) and single-guide only:
+with a solo guide, no other guide snaps — and with the solo guide's own
+magnet off, nothing snaps, so long strokes never jump between guides.

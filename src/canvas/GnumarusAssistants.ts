@@ -108,6 +108,8 @@ export interface GnumarusAssistant {
   visible: boolean;
   locked: boolean;
   snapping: boolean;
+  /** Exclusive single-guide snap (Krita "snap to single line"): when any assistant is solo, only solo ones compete. */
+  solo: boolean;
   handles: GnumarusAssistantHandle[];
   /** Per-type numeric options (reserved; ruler uses none). */
   options: Record<string, number>;
@@ -206,6 +208,7 @@ export function parseAssistant(value: unknown): GnumarusAssistant | null {
     visible: entry["visible"] !== false,
     locked: entry["locked"] === true,
     snapping: entry["snapping"] !== false,
+    solo: entry["solo"] === true,
     handles: (entry["handles"] as GnumarusAssistantHandle[]).map((handle) => ({ x: handle.x, y: handle.y })),
     options,
   };

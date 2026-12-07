@@ -245,6 +245,7 @@ export interface GnumarusAssistantMeta {
   visible?: boolean;
   locked?: boolean;
   snapping?: boolean;
+  solo?: boolean;
   handles: Array<{ x: number; y: number }>;
   options?: Record<string, number>;
 }
@@ -1070,7 +1071,7 @@ function parseAssistantMeta(value: unknown): GnumarusAssistantMeta | null {
   if (expected >= 0 ? handles.length !== expected : handles.length < 2) {
     return null;
   }
-  for (const flag of ["visible", "locked", "snapping"] as const) {
+  for (const flag of ["visible", "locked", "snapping", "solo"] as const) {
     if (value[flag] !== undefined && typeof value[flag] !== "boolean") {
       return null;
     }
@@ -1095,6 +1096,7 @@ function parseAssistantMeta(value: unknown): GnumarusAssistantMeta | null {
     ...(typeof value.visible === "boolean" ? { visible: value.visible } : {}),
     ...(typeof value.locked === "boolean" ? { locked: value.locked } : {}),
     ...(typeof value.snapping === "boolean" ? { snapping: value.snapping } : {}),
+    ...(typeof value.solo === "boolean" ? { solo: value.solo } : {}),
     handles: (value.handles as Array<{ x: number; y: number }>).map((handle) => ({ ...handle })),
     ...(options === undefined ? {} : { options }),
   };

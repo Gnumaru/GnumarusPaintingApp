@@ -75,6 +75,7 @@ describe("GnumarusAssistants", () => {
       visible: true,
       locked: false,
       snapping: true,
+      solo: false,
       handles: [
         { x: -10, y: 0 },
         { x: 10, y: 0 },
@@ -209,6 +210,23 @@ describe("GnumarusAssistants", () => {
     expect(isDirectionLockedAssistant("ellipse")).toBe(false);
     expect(isDirectionLockedAssistant("infinite-ruler")).toBe(false);
     expect(isDirectionLockedAssistant("spline")).toBe(false);
+  });
+
+  it("parses the solo flag defaulting to false", () => {
+    const base = {
+      id: "a1",
+      name: "A1",
+      type: "ruler",
+      handles: [
+        { x: 0, y: 0 },
+        { x: 10, y: 0 },
+      ],
+    };
+    expect(parseAssistant(base)?.solo).toBe(false);
+    expect(parseAssistant({ ...base, solo: true })?.solo).toBe(true);
+    expect(parseAssistant({ ...base, solo: false })?.solo).toBe(false);
+    // Non-boolean solo is not accepted as true, but never breaks the entry.
+    expect(parseAssistant({ ...base, solo: 1 })?.solo).toBe(false);
   });
 
   it("snaps ellipse strokes to the nearest curve point", () => {
