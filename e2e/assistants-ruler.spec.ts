@@ -333,3 +333,26 @@ test("new assistants are named after their kind @recent", async ({ page }) => {
   });
   expect(names).toEqual(["Ruler 1", "Ruler 2", "Ellipse 1"]);
 });
+
+test("assistant guide dropdown follows the requested order @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  await selectTool(page, "Assistants");
+  const values = await page.locator('gnumarus-shell [data-testid="tool-options"] select#assistantKind option').evaluateAll((options) =>
+    options.map((option) => (option as HTMLOptionElement).value),
+  );
+  expect(values).toEqual([
+    "spline",
+    "ruler",
+    "infinite-ruler",
+    "parallel-ruler",
+    "ellipse",
+    "concentric-ellipse",
+    "perspective-ellipse",
+    "vanishing-point",
+    "two-point",
+    "perspective",
+    "fisheye-point",
+  ]);
+});

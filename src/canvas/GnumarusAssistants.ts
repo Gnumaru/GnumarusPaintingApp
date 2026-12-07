@@ -23,18 +23,18 @@ export type GnumarusAssistantType =
   | "fisheye-point"
   | "curvilinear";
 
-/** Every known assistant type id (including not-yet-implemented ones). */
+/** Every known assistant type id (including not-yet-implemented ones). Order drives the guide dropdown. */
 export const GNUMARUS_ASSISTANT_TYPES: readonly GnumarusAssistantType[] = [
-  "ruler",
-  "parallel-ruler",
-  "vanishing-point",
-  "ellipse",
-  "infinite-ruler",
-  "concentric-ellipse",
   "spline",
-  "perspective",
-  "two-point",
+  "ruler",
+  "infinite-ruler",
+  "parallel-ruler",
+  "ellipse",
+  "concentric-ellipse",
   "perspective-ellipse",
+  "vanishing-point",
+  "two-point",
+  "perspective",
   "fisheye-point",
   "curvilinear",
 ];
