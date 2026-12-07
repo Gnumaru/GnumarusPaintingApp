@@ -6,6 +6,7 @@ import {
   paintDot,
   readPixel,
   selectTool,
+  setAssistantSnapDistance,
   setBrushColor,
   stubProjectDirectory,
 } from "./e2e-helpers";
@@ -30,24 +31,107 @@ async function selectAssistantKind(page: import("@playwright/test").Page, kind: 
   await page.locator('gnumarus-shell [data-testid="tool-options"] select#assistantKind').selectOption(kind);
 }
 
-test("parallel ruler snaps strokes to its infinite line @recent", async ({ page }) => {
+test("parallel ruler snaps to the temporary through the stroke start, never the base @recent", async ({ page }) => {
   await page.goto("/");
   await page.waitForSelector("gnumarus-shell canvas");
   await loadBlankProject(page, 64);
   await page.locator('gnumarus-shell [aria-label="Brush options"] select#brushPreset').selectOption("Pixel Hard");
   await selectTool(page, "Assistants");
   await selectAssistantKind(page, "parallel-ruler");
-  await dragRect(page, 12, 32, 52, 40);
+  await dragRect(page, 12, 32, 52, 32);
   expect(await assistantTypes(page)).toEqual(["parallel-ruler"]);
   await page.evaluate(() => {
     const root = window as unknown as { __gnumarus?: { engine?: { setZoom(zoom: number): void } } };
     root.__gnumarus?.engine?.setZoom(8);
   });
   await runAction(page, "tool-brush");
-  // One pixel above the guide line: snapped down onto it.
-  await paintDot(page, "#ff0000", 33, 37);
-  expect(await readPixel(page, 33, 36)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
-  expect(await readPixel(page, 33, 37)).toEqual({ r: 0, g: 0, b: 0, a: 0 });
+  await setBrushColor(page, "#ff0000");
+  // Start 3px below the horizontal base and drag parallel to it: the stroke
+  // must stay on the temporary y=35, never snap down to the base y=32.
+  await dragRect(page, 20, 35, 48, 35);
+  expect(await readPixel(page, 30, 35)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
+  expect(await readPixel(page, 30, 32)).toEqual({ r: 0, g: 0, b: 0, a: 0 });
+  expect(await readPixel(page, 30, 36)).toEqual({ r: 0, g: 0, b: 0, a: 0 });
+});
+
+test("parallel ruler temporary restarts every stroke @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  await page.locator('gnumarus-shell [aria-label="Brush options"] select#brushPreset').selectOption("Pixel Hard");
+  await selectTool(page, "Assistants");
+  await selectAssistantKind(page, "parallel-ruler");
+  await dragRect(page, 12, 32, 52, 32);
+  await page.evaluate(() => {
+    const root = window as unknown as { __gnumarus?: { engine?: { setZoom(zoom: number): void } } };
+    root.__gnumarus?.engine?.setZoom(8);
+  });
+  await runAction(page, "tool-brush");
+  await setBrushColor(page, "#ff0000");
+  await dragRect(page, 20, 35, 48, 35);
+  expect(await readPixel(page, 30, 35)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
+  // A new stroke elsewhere pins a new temporary: y=40, not the old y=35.
+  await dragRect(page, 20, 40, 48, 40);
+  expect(await readPixel(page, 30, 40)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
+  expect(await readPixel(page, 30, 35)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
+});
+
+test("parallel ruler locks drift beyond the magnet cutoff @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  await page.locator('gnumarus-shell [aria-label="Brush options"] select#brushPreset').selectOption("Pixel Hard");
+  await selectTool(page, "Assistants");
+  await selectAssistantKind(page, "parallel-ruler");
+  await dragRect(page, 12, 32, 52, 32);
+  await selectTool(page, "Assistants");
+  await setAssistantSnapDistance(page, 12);
+  await page.evaluate(() => {
+    const root = window as unknown as { __gnumarus?: { engine?: { setZoom(zoom: number): void } } };
+    root.__gnumarus?.engine?.setZoom(8);
+  });
+  await runAction(page, "tool-brush");
+  await setBrushColor(page, "#ff0000");
+  // 3px drift over the run: the tight 12px magnet (1.5px at zoom 8) would
+  // let this go free; the temporary lock must pull it back to y=35.
+  await dragRect(page, 20, 35, 48, 38);
+  expect(await readPixel(page, 48, 35)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
+  expect(await readPixel(page, 48, 38)).toEqual({ r: 0, g: 0, b: 0, a: 0 });
+});
+
+test("parallel ruler shows its temporary while stroking @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  await page.locator('gnumarus-shell [aria-label="Brush options"] select#brushPreset').selectOption("Pixel Hard");
+  await selectTool(page, "Assistants");
+  await selectAssistantKind(page, "parallel-ruler");
+  await dragRect(page, 12, 32, 52, 32);
+  await runAction(page, "tool-brush");
+  const from = await layerScreenTarget(page, 20, 35);
+  const to = await layerScreenTarget(page, 48, 35);
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(to.x, to.y, { steps: 5 });
+  const dynamic = page.locator('gnumarus-shell [data-testid="assistant-dynamic"]');
+  await expect.poll(async () => dynamic.count()).toBeGreaterThan(0);
+  await page.mouse.up();
+  // The temporary vanishes with the stroke (hidden, kept pooled in the DOM).
+  await expect
+    .poll(async () =>
+      page.evaluate(() => {
+        const root = document.querySelector("gnumarus-shell")?.shadowRoot;
+        const paths = root?.querySelectorAll('[data-testid="assistant-dynamic"]') ?? [];
+        let visible = 0;
+        paths.forEach((path) => {
+          if ((path as SVGPathElement).style.display !== "none") {
+            visible += 1;
+          }
+        });
+        return visible;
+      }),
+    )
+    .toBe(0);
 });
 
 test("vanishing point locks strokes to the ray from the stroke start @recent", async ({ page }) => {

@@ -132,14 +132,34 @@ describe("GnumarusAssistants", () => {
     expect(projectAssistantPoint("ruler", handles, {}, { x: 30, y: -7 })).toEqual({ x: 10, y: 0 });
   });
 
-  it("projects parallel-ruler points onto the infinite line", () => {
+  it("projects parallel-ruler points onto the temporary through the stroke start", () => {
     const handles = [
       { x: -10, y: 0 },
       { x: 10, y: 0 },
     ];
-    // Unlike the ruler, there is no clamping to the segment.
+    // Without a stroke there is no temporary yet: base line for hit-testing.
     expect(projectAssistantPoint("parallel-ruler", handles, {}, { x: 30, y: 7 })).toEqual({ x: 30, y: 0 });
     expect(projectAssistantPoint("parallel-ruler", handles, {}, { x: 3, y: 4 })).toEqual({ x: 3, y: 0 });
+    // Once the stroke begins, the origin pins the temporary (never the base).
+    expect(
+      projectAssistantPoint("parallel-ruler", handles, {}, { x: 10, y: 7 }, { strokeBegin: { x: 0, y: 5 } }),
+    ).toEqual({ x: 10, y: 5 });
+    expect(
+      projectAssistantPoint("parallel-ruler", handles, {}, { x: 0, y: 5 }, { strokeBegin: { x: 0, y: 5 } }),
+    ).toEqual({ x: 0, y: 5 });
+    // Degenerate base never snaps, with or without a stroke.
+    expect(
+      projectAssistantPoint(
+        "parallel-ruler",
+        [
+          { x: 5, y: 5 },
+          { x: 5, y: 5 },
+        ],
+        {},
+        { x: 9, y: 1 },
+        { strokeBegin: { x: 0, y: 5 } },
+      ),
+    ).toBeNull();
     expect(defaultAssistantHandles("parallel-ruler", { x: 1, y: 2 }, { x: 3, y: 4 })).toEqual([
       { x: 1, y: 2 },
       { x: 3, y: 4 },
@@ -216,13 +236,13 @@ describe("GnumarusAssistants", () => {
     ).toEqual({ x: -10, y: 0 });
   });
 
-  it("flags direction-locked assistants (VP/perspective/two-point/fisheye)", () => {
+  it("flags direction-locked assistants (VP/perspective/two-point/fisheye/parallel)", () => {
     expect(isDirectionLockedAssistant("vanishing-point")).toBe(true);
     expect(isDirectionLockedAssistant("perspective")).toBe(true);
     expect(isDirectionLockedAssistant("two-point")).toBe(true);
     expect(isDirectionLockedAssistant("fisheye-point")).toBe(true);
+    expect(isDirectionLockedAssistant("parallel-ruler")).toBe(true);
     expect(isDirectionLockedAssistant("ruler")).toBe(false);
-    expect(isDirectionLockedAssistant("parallel-ruler")).toBe(false);
     expect(isDirectionLockedAssistant("ellipse")).toBe(false);
     expect(isDirectionLockedAssistant("infinite-ruler")).toBe(false);
     expect(isDirectionLockedAssistant("spline")).toBe(false);

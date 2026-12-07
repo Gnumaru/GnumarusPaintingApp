@@ -77,13 +77,19 @@ export function clampAssistantSnapDistance(value: number): number {
  * True for guides whose snap locks to the ray from the stroke origin
  * (Krita-style: the whole stroke projects onto the VP→begin line, no
  * magnet distance cutoff). Static guides (ruler, ellipse, ...) keep the
- * 12px screen magnet threshold; directional ones always compete once the
+ * snap-distance magnet threshold; directional ones always compete once the
  * stroke has begun, so a drifted or opposite-side stroke still locks to
- * the same infinite line.
+ * the same infinite line. Parallel-ruler is directional too: the stroke
+ * origin pins a temporary infinite ruler parallel to the base guide, and
+ * the stroke locks to that temporary (never to the base itself).
  */
 export function isDirectionLockedAssistant(type: GnumarusAssistantType): boolean {
   return (
-    type === "vanishing-point" || type === "perspective" || type === "two-point" || type === "fisheye-point"
+    type === "vanishing-point" ||
+    type === "perspective" ||
+    type === "two-point" ||
+    type === "fisheye-point" ||
+    type === "parallel-ruler"
   );
 }
 
@@ -806,7 +812,12 @@ export function projectAssistantPoint(
       return { x: first.x + t * ux, y: first.y + t * uy };
     }
     case "parallel-ruler": {
-      // Infinite line through the handles (direction only, no clamping).
+      // Temporary parallel ruler through the stroke origin (Krita-style).
+      // Without a stroke there is no temporary yet: fall back to the base
+      // infinite line so guide hit-testing still grabs the drawn ruler.
+      // Once the stroke begins, the origin pins the temporary and every
+      // dab projects onto begin + t*dir (never onto the base itself); the
+      // temporary vanishes with the stroke (no state is stored).
       if (handles.length !== 2) {
         return null;
       }
@@ -821,8 +832,13 @@ export function projectAssistantPoint(
       if (!(lengthSquared > 0)) {
         return null;
       }
-      const t = ((pt.x - first.x) * ux + (pt.y - first.y) * uy) / lengthSquared;
-      return { x: first.x + t * ux, y: first.y + t * uy };
+      const begin = context.strokeBegin;
+      if (begin === undefined) {
+        const t = ((pt.x - first.x) * ux + (pt.y - first.y) * uy) / lengthSquared;
+        return { x: first.x + t * ux, y: first.y + t * uy };
+      }
+      const t = ((pt.x - begin.x) * ux + (pt.y - begin.y) * uy) / lengthSquared;
+      return { x: begin.x + t * ux, y: begin.y + t * uy };
     }
     case "vanishing-point": {
       // Lock the stroke to the ray through the VP established at stroke start.

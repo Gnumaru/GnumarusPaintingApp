@@ -87,8 +87,10 @@ Assistants
 
 **Assistants** (view drawer, ``◭``) are canvas-space guides that brush
 strokes snap to: ruler (clamped segment, strokes stay trapped inside
-the start/end tips), parallel-ruler (infinite
-line), vanishing-point (click to plant a 5-handle rig — center plus
+the start/end tips), parallel-ruler (never snaps to
+itself: the stroke start pins a temporary infinite ruler parallel to
+the base, the stroke locks to that temporary with no distance cutoff,
+and the temporary vanishes on release), vanishing-point (click to plant a 5-handle rig — center plus
 middle/tip per arm with the arms drawn on top of the fan; the live
 VP-to-cursor ray aims, stroking locks to VP-to-start on the same
 infinite line, opposite side included; dragging a middle rotates its
@@ -113,8 +115,8 @@ The tool options list every assistant with per-guide visibility, lock,
 magnet and solo (★/☆) toggles plus a snap-distance number input
 plus delete; the magnet checkbox enables snapping for the brush (nearest
 guide within the snap distance wins — default 200 screen pixels,
-configurable 0..1000, except direction-locked vanishing-point/perspective/two-point/fisheye rays,
-which lock to the stroke-start ray with no distance cutoff). Solo is
+configurable 0..1000, except direction-locked vanishing-point/parallel-ruler/perspective/two-point/fisheye rays,
+which lock to the stroke-start ray/temporary with no distance cutoff). Solo is
 exclusive (setting it clears every other guide) and single-guide only:
 with a solo guide, no other guide snaps — and with the solo guide's own
 magnet off, nothing snaps, so long strokes never jump between guides.

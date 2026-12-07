@@ -12068,6 +12068,55 @@ export class GnumarusCanvasEngine {
             }
           }
         }
+        // Parallel-ruler temporaries (Krita-style): one infinite line per
+        // guide through the stroke origin, parallel to the base ruler.
+        // Only while stroking (hover has no temporary); solid like a
+        // locked VP ray. Vanishes with the stroke (no stored state).
+        if (locked && this.strokeStartProject !== null) {
+          const origin = this.strokeStartProject;
+          for (const assistant of ordered) {
+            if (assistant.type !== "parallel-ruler" || !assistant.visible || !assistant.snapping) {
+              continue;
+            }
+            if (soloActive && !assistant.solo) {
+              continue;
+            }
+            const first = assistant.handles[0];
+            const second = assistant.handles[1];
+            if (first === undefined || second === undefined) {
+              continue;
+            }
+            const dx = second.x - first.x;
+            const dy = second.y - first.y;
+            const length = Math.hypot(dx, dy);
+            if (!(length > 1e-9)) {
+              continue;
+            }
+            const far = 1e6;
+            const ux = dx / length;
+            const uy = dy / length;
+            const infinite = [
+              { x: origin.x - ux * far, y: origin.y - uy * far },
+              { x: origin.x + ux * far, y: origin.y + uy * far },
+            ];
+            const runs = box === null ? [infinite] : clipPolylineToRect(infinite, box);
+            for (const run of runs) {
+              const screen: Array<{ x: number; y: number }> = [];
+              let ok = true;
+              for (const point of run) {
+                const client = this.assistantToClient(point);
+                if (client === null) {
+                  ok = false;
+                  break;
+                }
+                screen.push(client);
+              }
+              if (ok && screen.length > 1) {
+                drawDynamic(screen, true);
+              }
+            }
+          }
+        }
       }
     }
     for (let index = dynamicIndex; index < this.previewAssistantDynamics.length; index += 1) {
@@ -12278,13 +12327,14 @@ export class GnumarusCanvasEngine {
    * assistants (screen-space threshold). Null when nothing is close enough.
    * When `screenSpace` is true the point is already in container pixels;
    * otherwise it is a project point. `strokeBegin` feeds direction-locked
-   * guides (vanishing point). Direction-locked guides bypass the magnet
-   * threshold once the stroke has begun: the whole stroke projects onto
-   * the VP→begin ray (Krita-style lock, opposite side included via the
-   * infinite line), competing by nearest distance. Ruler projections past
-   * the segment tips also bypass (paint path only): the stroke stays
-   * trapped at the endpoint instead of escaping far outside the limits.
-   * When any listed
+   * guides (vanishing point, parallel ruler). Direction-locked guides
+   * bypass the magnet threshold once the stroke has begun: the whole
+   * stroke projects onto the VP→begin ray or the temporary parallel
+   * through the stroke origin (Krita-style lock, opposite side included
+   * via the infinite line), competing by nearest distance. Ruler
+   * projections past the segment tips also bypass (paint path only): the
+   * stroke stays trapped at the endpoint instead of escaping far outside
+   * the limits. When any listed
    * assistant is solo, only solo ones compete (solo + snapping off snaps
    * nowhere); guide hit-testing passes single-assistant lists, so solo
    * never blocks selecting another guide.

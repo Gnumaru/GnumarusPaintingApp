@@ -91,8 +91,10 @@ Assistentes
 
 **Assistentes** (gaveta visão, ``◭``) são guias no espaço do canvas
 para as quais o pincel gruda: régua (segmento com traço preso dentro
-das pontas inicial/final), régua paralela (reta
-infinita), ponto de fuga (clique para plantar um rig de 5 alças —
+das pontas inicial/final), régua paralela (nunca
+gruda nela mesma: o início do traço fixa uma régua temporária infinita
+paralela à base, o traço trava nela sem corte por distância, e a
+temporária some ao soltar), ponto de fuga (clique para plantar um rig de 5 alças —
 centro mais meio/ponta por braço, com os braços desenhados sobre o
 leque; o raio VP→cursor ao vivo mira, o traço trava no raio VP→início
 na mesma reta infinita, lado oposto incluído; arrastar um meio gira o
@@ -117,8 +119,8 @@ assistentes com visibilidade, trava, magnetismo e solo (★/☆) por guia, mais 
 número de distância do ímã, além de apagar; a caixa do magnetismo ativa a cola para o pincel (a guia mais
 próxima dentro da distância do ímã vence — padrão 200 pixels de tela,
 configurável 0..1000, exceto os raios travados por
-direção — ponto de fuga/perspectiva/dois pontos/fisheye — que travam no
-raio do início do traço sem corte por distância). O solo é exclusivo
+direção — ponto de fuga/régua paralela/perspectiva/dois pontos/fisheye — que travam no
+raio/temporária do início do traço sem corte por distância). O solo é exclusivo
 (marcar limpa todas as outras) e de guia única: com um solo, nenhuma
 outra guia gruda — e com o magnetismo do próprio solo off, nada gruda,
 então traços longos nunca pulam de guia.
