@@ -571,3 +571,48 @@ test("pressure sensitivity switch also gates pen tilt", async ({ page }) => {
   await penTiltDot(page, center.x, center.y, 1, 60, 0);
   expect(await paintedPixelCount(page)).toBe(straight);
 });
+
+test("stabilized fast sweeps from outside still span boundary to boundary @recent", async ({ page }) => {
+  for (const mode of ["none", "follow", "rope"] as const) {
+    await page.goto("/");
+    await page.waitForSelector("gnumarus-shell canvas");
+    await loadBlankProject(page, 64);
+    await selectTool(page, "Brush");
+    await page.locator('gnumarus-shell [aria-label="Brush options"] select#brushPreset').selectOption("Pixel Hard");
+    await page.locator('gnumarus-shell [data-testid="tool-options"] input#brushSize').fill("1");
+    if (mode !== "none") {
+      await page.locator("gnumarus-shell select#stabilizerMode").selectOption(mode);
+    }
+    await page.evaluate(() => {
+      const root = window as unknown as { __gnumarus?: { engine?: { setZoom(zoom: number): void } } };
+      root.__gnumarus?.engine?.setZoom(4);
+    });
+    await setBrushColor(page, "#ff0000");
+    const canvas = page.locator("gnumarus-shell canvas");
+    const box = await canvas.boundingBox();
+    if (box === null) {
+      throw new Error("canvas has no bounding box");
+    }
+    const toScreen = (lx: number, ly: number): { x: number; y: number } =>
+      layerPixelToScreen(
+        lx,
+        ly,
+        { left: box.x, top: box.y, width: box.width, height: box.height },
+        64,
+        64,
+        { zoom: 4, panX: 0, panY: 0, rotation: 0, flipX: false, flipY: false },
+        { x: 0, y: 0, rotation: 0, flipX: false, flipY: false, scaleX: 1, scaleY: 1, skewX: 0, skewY: 0, rotationX: 0, rotationY: 0 },
+      );
+    // Start far outside left, single fast jump to far outside right, release:
+    // without the release flush the smoothed tail would freeze mid-texture.
+    const start = toScreen(-40, 32);
+    const end = toScreen(104, 32);
+    await page.mouse.move(start.x, start.y);
+    await page.mouse.down();
+    await page.mouse.move(end.x, end.y, { steps: 1 });
+    await page.mouse.up();
+    expect(await readPixel(page, 0, 32)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
+    expect(await readPixel(page, 32, 32)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
+    expect(await readPixel(page, 63, 32)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
+  }
+});

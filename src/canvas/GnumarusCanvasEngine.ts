@@ -28302,14 +28302,22 @@ export class GnumarusCanvasEngine {
         }
         let painted = false;
         for (const sub of this.brushCoalescedEvents(event)) {
+          // Wrap modes pre-wrap into range; with wrap off the float path
+          // below keeps continuity through outside positions (writers clip
+          // per dab), so fast sweeps paint boundary to boundary instead of
+          // a shortened segment, and exits never jump to re-entries.
           const subPixel = usePaintMapping
             ? this.toPaintPixel(sub.clientX, sub.clientY)
-            : this.toImagePixel(sub.clientX, sub.clientY);
+            : (() => {
+                const floatPos = this.clientToLayerImageFloat(sub.clientX, sub.clientY);
+                if (floatPos === null) {
+                  return null;
+                }
+                return { x: Math.floor(floatPos.x), y: Math.floor(floatPos.y) };
+              })();
           if (subPixel === null) {
-            // Outside the texture: break continuity so re-entry starts with
-            // a fresh dab instead of a jump line from the exit point. Pause
-            // the airbrush too (and its clock, so no catch-up burst lands
-            // on resume).
+            // Degenerate view/transform only: pause the stroke and the
+            // airbrush clock so resume cannot jump or burst.
             this.lastPixel = null;
             this.airbrushAt = null;
             this.airbrushLastT = performance.now();
@@ -28320,7 +28328,7 @@ export class GnumarusCanvasEngine {
           this.trackStrokeMotion(sub, { x: subPixel.x, y: subPixel.y });
           this.airbrushAt = { x: subPixel.x, y: subPixel.y };
           if (this.lastPixel === null) {
-            // Re-entry after an excursion outside: single dab, no segment.
+            // Degenerate resume: single dab, no segment.
             this.paintBrushLine(tex, layer.lockedChannels, subPixel.x, subPixel.y, subPixel.x, subPixel.y);
           } else {
             this.paintBrushLine(tex, layer.lockedChannels, this.lastPixel.x, this.lastPixel.y, subPixel.x, subPixel.y);
@@ -28339,6 +28347,25 @@ export class GnumarusCanvasEngine {
       if (this.strokeBase !== null && this.strokeLayerId !== null) {
         const tex = this.textures.get(this.strokeLayerId);
         if (tex !== undefined) {
+          // Stabilized strokes lag behind fast pointers: finish at the
+          // release point so quick sweeps span boundary to boundary instead
+          // of freezing mid-texture (same undo entry, no-op when converged).
+          if (
+            this.isStabilizing() &&
+            this.stabilizerPos !== null &&
+            this.stabilizerTarget !== null &&
+            this.drawing
+          ) {
+            const dx = this.stabilizerTarget.x - this.stabilizerPos.x;
+            const dy = this.stabilizerTarget.y - this.stabilizerPos.y;
+            if (dx * dx + dy * dy > 1e-12) {
+              const layer = this.activeLayer();
+              if (layer !== null) {
+                this.paintStabilizedSegment(tex, layer.lockedChannels, this.stabilizerPos, this.stabilizerTarget);
+                this.stabilizerPos = { ...this.stabilizerTarget };
+              }
+            }
+          }
           const diff = computeImageDiff(this.strokeBase, tex.buffer, tex.width, tex.height);
           if (diff !== null) {
             this.pushHistory({ type: "stroke", layerId: tex.id, diff });
