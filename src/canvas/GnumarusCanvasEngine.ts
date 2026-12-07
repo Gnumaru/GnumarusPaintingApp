@@ -28291,7 +28291,7 @@ export class GnumarusCanvasEngine {
         this.emitStats();
         return;
       }
-      if (this.drawing && this.lastPixel !== null) {
+      if (this.drawing) {
         const layer = this.activeLayer();
         if (layer === null || this.strokeLayerId === null) {
           return;
@@ -28306,12 +28306,25 @@ export class GnumarusCanvasEngine {
             ? this.toPaintPixel(sub.clientX, sub.clientY)
             : this.toImagePixel(sub.clientX, sub.clientY);
           if (subPixel === null) {
+            // Outside the texture: break continuity so re-entry starts with
+            // a fresh dab instead of a jump line from the exit point. Pause
+            // the airbrush too (and its clock, so no catch-up burst lands
+            // on resume).
+            this.lastPixel = null;
+            this.airbrushAt = null;
+            this.airbrushLastT = performance.now();
+            this.airbrushCarry = 0;
             continue;
           }
           this.strokePressure = this.pointerStrokePressure(sub);
           this.trackStrokeMotion(sub, { x: subPixel.x, y: subPixel.y });
           this.airbrushAt = { x: subPixel.x, y: subPixel.y };
-          this.paintBrushLine(tex, layer.lockedChannels, this.lastPixel.x, this.lastPixel.y, subPixel.x, subPixel.y);
+          if (this.lastPixel === null) {
+            // Re-entry after an excursion outside: single dab, no segment.
+            this.paintBrushLine(tex, layer.lockedChannels, subPixel.x, subPixel.y, subPixel.x, subPixel.y);
+          } else {
+            this.paintBrushLine(tex, layer.lockedChannels, this.lastPixel.x, this.lastPixel.y, subPixel.x, subPixel.y);
+          }
           this.lastPixel = subPixel;
           painted = true;
         }

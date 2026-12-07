@@ -901,3 +901,33 @@ test("touch without reported force paints at full pressure (iOS reports zero) @r
   expect(painted).not.toBeNull();
   expect(painted!.a).toBeGreaterThan(0);
 });
+
+test("brush stroke leaving and re-entering the texture paints no jump line @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  await selectTool(page, "Brush");
+  await page.locator('gnumarus-shell [aria-label="Brush options"] select#brushPreset').selectOption("Pixel Hard");
+  await page.locator('gnumarus-shell [data-testid="tool-options"] input#brushSize').fill("1");
+  await page.evaluate(() => {
+    const root = window as unknown as { __gnumarus?: { engine?: { setZoom(zoom: number): void } } };
+    root.__gnumarus?.engine?.setZoom(4);
+  });
+  await setBrushColor(page, "#ff0000");
+  // Start inside, exit through the top, loop around outside (staying clear
+  // of the texture the whole way), re-enter lower right.
+  const start = await layerScreenTarget(page, 20, 32);
+  await page.mouse.move(start.x, start.y);
+  await page.mouse.down();
+  for (const [lx, ly] of [[20, -8], [70, -8], [70, 72], [40, 72], [40, 50]] as const) {
+    const target = await layerScreenTarget(page, lx, ly);
+    await page.mouse.move(target.x, target.y, { steps: 5 });
+  }
+  await page.mouse.up();
+  // Legit parts: the upward exit run and the re-entered run.
+  expect(await readPixel(page, 20, 20)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
+  expect(await readPixel(page, 40, 55)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
+  // The old jump line from the top exit to the bottom re-entry is gone.
+  expect(await readPixel(page, 30, 32)).toEqual({ r: 0, g: 0, b: 0, a: 0 });
+  expect(await readPixel(page, 25, 16)).toEqual({ r: 0, g: 0, b: 0, a: 0 });
+});
