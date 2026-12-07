@@ -106,7 +106,7 @@ concêntrica (nunca gruda na base: o início do traço fixa uma elipse temporár
 curva de Catmull-Rom pelos quatro pontos do arrasto), perspectiva
 (grade 8x8 em perspectiva, família mais próxima desde o início do traço; linhas convergem para os pontos de fuga, o canto oposto cresce sob perspectiva forte; quad côncavo ilegal desenha o
 triângulo externo mais raios e não gruda), dois pontos
-(três cliques: dois pontos de fuga mais centro de visão; mais próximo entre os dois raios ou a vertical pelo início do traço, travado no traço todo),
+(três cliques: dois pontos de fuga mais centro de visão; mais próximo entre os dois raios ou a vertical pelo início do traço, travado no traço todo; grade de teto/chão em perspectiva),
 elipse em perspectiva (só o quad; elipse inscrita sempre toca cada lado,
 mais diâmetros e meios em perspectiva; quad côncavo ilegal desenha o
 triângulo externo mais raios e não gruda) e

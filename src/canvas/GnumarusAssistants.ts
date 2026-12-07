@@ -809,6 +809,35 @@ export function upgradeLegacyTwoPointHandles(
   ];
 }
 
+/** Two-point local frame: horizon unit dir, origin = projection of the center onto the horizon, size = cone radius (geometric mean); null when degenerate. Own math (Krita idea). */
+export function twoPointLocalFrame(
+  vp1: { x: number; y: number },
+  vp2: { x: number; y: number },
+  center: { x: number; y: number },
+): { ux: number; uy: number; ox: number; oy: number; size: number } | null {
+  const dx = vp2.x - vp1.x;
+  const dy = vp2.y - vp1.y;
+  const length = Math.hypot(dx, dy);
+  if (!(length > 1e-9) || !Number.isFinite(length)) {
+    return null;
+  }
+  const ux = dx / length;
+  const uy = dy / length;
+  const t = (center.x - vp1.x) * ux + (center.y - vp1.y) * uy;
+  const ox = vp1.x + t * ux;
+  const oy = vp1.y + t * uy;
+  const xa = (vp1.x - ox) * ux + (vp1.y - oy) * uy;
+  const xb = (vp2.x - ox) * ux + (vp2.y - oy) * uy;
+  if (!(xa * xb < 0) || !Number.isFinite(xa) || !Number.isFinite(xb)) {
+    return null;
+  }
+  const size = Math.sqrt(-xa * xb);
+  if (!(size > 1e-9) || !Number.isFinite(size)) {
+    return null;
+  }
+  return { ux, uy, ox, oy, size };
+}
+
 /** Uniform Catmull-Rom point at t in [0, 1] between p1 and p2 (open ends). */
 function catmullRomPoint(
   p0: { x: number; y: number },
@@ -1875,7 +1904,8 @@ export function assistantGuidePolylines(
       }
       const first = handles[0];
       const second = handles[1];
-      if (first === undefined || second === undefined) {
+      const center = handles[2];
+      if (first === undefined || second === undefined || center === undefined) {
         return null;
       }
       // Horizon line through both VPs (infinite, clipped by callers).
@@ -1886,12 +1916,63 @@ export function assistantGuidePolylines(
         return null;
       }
       const far = 1e6;
-      return [
+      const out: Array<Array<{ x: number; y: number }>> = [
         [
           { x: first.x - (ux / length) * far, y: first.y - (uy / length) * far },
           { x: second.x + (ux / length) * far, y: second.y + (uy / length) * far },
         ],
       ];
+      // Ceiling/floor perspective grid (Krita-style): station points above
+      // and below the center of vision, fan lines to both VPs with
+      // perspective-correct spacing (uniform 3D steps, own math).
+      const frame = twoPointLocalFrame(first, second, center);
+      if (frame !== null) {
+        const perpX = -frame.uy;
+        const perpY = frame.ux;
+        const density = 1;
+        for (const station of [
+          { x: frame.ox + perpX * frame.size, y: frame.oy + perpY * frame.size },
+          { x: frame.ox - perpX * frame.size, y: frame.oy - perpY * frame.size },
+        ]) {
+          for (const vp of [first, second]) {
+            const dx = vp.x - station.x;
+            const dy = vp.y - station.y;
+            const dist = Math.hypot(dx, dy);
+            if (!(dist > 1e-9)) {
+              continue;
+            }
+            const angle = Math.atan2(dy, dx);
+            const interval = (frame.size * density) / Math.max(0.2, Math.abs(Math.sin(angle)));
+            if (!Number.isFinite(interval) || !(interval > 1e-9)) {
+              continue;
+            }
+            for (const dir of [-1, 1]) {
+              for (let index = 0; index <= 7; index += 1) {
+                const sx = station.x + perpX * interval * index * dir;
+                const sy = station.y + perpY * interval * index * dir;
+                if (!Number.isFinite(sx) || !Number.isFinite(sy)) {
+                  continue;
+                }
+                const ex = vp.x - sx;
+                const ey = vp.y - sy;
+                const elen = Math.hypot(ex, ey);
+                if (!(elen > 1e-9)) {
+                  continue;
+                }
+                const cross = Math.abs(ex * frame.uy - ey * frame.ux) / elen;
+                if (cross < 0.00436) {
+                  continue;
+                }
+                out.push([
+                  { x: sx, y: sy },
+                  { x: vp.x, y: vp.y },
+                ]);
+              }
+            }
+          }
+        }
+      }
+      return out;
     }
     case "perspective-ellipse": {
       if (handles.length !== 4) {

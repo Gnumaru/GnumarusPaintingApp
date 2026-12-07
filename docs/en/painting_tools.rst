@@ -105,7 +105,7 @@ and the temporary vanishes on release), spline (nearest
 point on the Catmull-Rom curve through the four drag points),
 perspective (8x8 perspective grid, nearest family through the stroke start; lines converge to the vanishing points, so the opposite corner grows under strong perspective; illegal concave quads draw the outer
 triangle plus spokes instead and snap nowhere),
-two-point (three clicks: two vanishing points plus center of vision; nearest of the two VP rays or the vertical through the stroke start, pinned for the whole stroke),
+two-point (three clicks: two vanishing points plus center of vision; nearest of the two VP rays or the vertical through the stroke start, pinned for the whole stroke; ceiling/floor perspective grid),
 perspective-ellipse (quad only; inscribed ellipse always touches each side,
 plus diameters and perspective midlines; illegal concave quads draw the outer
 triangle plus spokes instead and snap nowhere) and
