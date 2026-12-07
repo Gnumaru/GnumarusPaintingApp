@@ -595,6 +595,24 @@ describe("GnumarusAssistants", () => {
       { x: 0, y: 40 },
       { x: 0, y: 0 },
     ]);
+    // Perspective (not affine): a slanted quad divides edges projectively,
+    // not equally. Top-edge mid (u=0.5) leaves the document midpoint.
+    const slanted = [
+      { x: 0, y: 0 },
+      { x: 40, y: 0 },
+      { x: 40, y: 40 },
+      { x: 10, y: 30 },
+    ];
+    const slantedLines = assistantGuidePolylines("perspective", slanted, {});
+    expect(slantedLines).toHaveLength(15);
+    // Vertical midline (i=4, u=0.5): top end H(0.5,0)=(16,0); linear midpoint
+    // would be exactly (20,0). Perspective must clearly differ (wrong if equal).
+    const midVertical = slantedLines?.[7];
+    expect(midVertical).toBeDefined();
+    expect(midVertical?.length).toBe(2);
+    const topMid = midVertical?.[0] as { x: number; y: number };
+    expect(Math.abs(topMid.x - 20)).toBeGreaterThan(1);
+    expect(topMid.y).toBeCloseTo(0, 6);
     // Illegal concave quad renders the outer triangle plus spokes.
     const dentedLines = assistantGuidePolylines("perspective", dented, {});
     expect(dentedLines).toHaveLength(4);

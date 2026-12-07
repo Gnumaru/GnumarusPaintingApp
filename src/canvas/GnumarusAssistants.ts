@@ -1009,6 +1009,56 @@ function applyHomography(h: number[][], u: number, v: number): { x: number; y: n
   };
 }
 
+/** Invert a 3x3 homography; null when singular. */
+function invertHomography(h: number[][]): number[][] | null {
+  const det =
+    (h[0]?.[0] as number) * ((h[1]?.[1] as number) * (h[2]?.[2] as number) - (h[1]?.[2] as number) * (h[2]?.[1] as number)) -
+    (h[0]?.[1] as number) * ((h[1]?.[0] as number) * (h[2]?.[2] as number) - (h[1]?.[2] as number) * (h[2]?.[0] as number)) +
+    (h[0]?.[2] as number) * ((h[1]?.[0] as number) * (h[2]?.[1] as number) - (h[1]?.[1] as number) * (h[2]?.[0] as number));
+  if (!(Math.abs(det) > 1e-12) || !Number.isFinite(det)) {
+    return null;
+  }
+  return [
+    [
+      (((h[1]?.[1] as number) * (h[2]?.[2] as number) - (h[1]?.[2] as number) * (h[2]?.[1] as number)) as number) / det,
+      (((h[0]?.[2] as number) * (h[2]?.[1] as number) - (h[0]?.[1] as number) * (h[2]?.[2] as number)) as number) / det,
+      (((h[0]?.[1] as number) * (h[1]?.[2] as number) - (h[0]?.[2] as number) * (h[1]?.[1] as number)) as number) / det,
+    ],
+    [
+      (((h[1]?.[2] as number) * (h[2]?.[0] as number) - (h[1]?.[0] as number) * (h[2]?.[2] as number)) as number) / det,
+      (((h[0]?.[0] as number) * (h[2]?.[2] as number) - (h[0]?.[2] as number) * (h[2]?.[0] as number)) as number) / det,
+      (((h[0]?.[2] as number) * (h[1]?.[0] as number) - (h[0]?.[0] as number) * (h[1]?.[2] as number)) as number) / det,
+    ],
+    [
+      (((h[1]?.[0] as number) * (h[2]?.[1] as number) - (h[1]?.[1] as number) * (h[2]?.[0] as number)) as number) / det,
+      (((h[0]?.[1] as number) * (h[2]?.[0] as number) - (h[0]?.[0] as number) * (h[2]?.[1] as number)) as number) / det,
+      (((h[0]?.[0] as number) * (h[1]?.[1] as number) - (h[0]?.[1] as number) * (h[1]?.[0] as number)) as number) / det,
+    ],
+  ];
+}
+
+/** Map a document point back to unit square via H; null when w vanishes. */
+function applyInverseHomography(
+  h: number[][],
+  x: number,
+  y: number,
+): { u: number; v: number } | null {
+  const inv = invertHomography(h);
+  if (inv === null) {
+    return null;
+  }
+  const w = (inv[2]?.[0] as number) * x + (inv[2]?.[1] as number) * y + (inv[2]?.[2] as number);
+  if (!(Math.abs(w) > 1e-12)) {
+    return null;
+  }
+  const u = ((inv[0]?.[0] as number) * x + (inv[0]?.[1] as number) * y + (inv[0]?.[2] as number)) / w;
+  const v = ((inv[1]?.[0] as number) * x + (inv[1]?.[1] as number) * y + (inv[1]?.[2] as number)) / w;
+  if (!Number.isFinite(u) || !Number.isFinite(v)) {
+    return null;
+  }
+  return { u, v };
+}
+
 /** Inscribed-ellipse frame (center/orientation/semi-axes) for a quad; null when the perspective circle is not an ellipse. */
 export function perspectiveEllipseFrame(
   corners: { c0: { x: number; y: number }; c1: { x: number; y: number }; c2: { x: number; y: number }; c3: { x: number; y: number } },
@@ -1342,9 +1392,11 @@ export function projectAssistantPoint(
       return nearestSplinePoint(handles, pt);
     }
     case "perspective": {
-      // Nearest of the two grid families through the stroke origin.
+      // Nearest of the two perspective grid families through the stroke
+      // origin (rails converge to the vanishing points, Krita-style).
       // Illegal quads (bowtie, concave with a vertex inside the others'
-      // triangle) snap nowhere (free painting).
+      // triangle) snap nowhere (free painting). Only strokes starting
+      // inside the quad snap (like Krita's containsPoint gate).
       if (handles.length !== 4) {
         return null;
       }
@@ -1356,10 +1408,21 @@ export function projectAssistantPoint(
       if (quadHasCrossing(corners) || quadInteriorVertexIndex(corners) !== null) {
         return null;
       }
-      const u = { x: corners.c1.x - corners.c0.x, y: corners.c1.y - corners.c0.y };
-      const v = { x: corners.c3.x - corners.c0.x, y: corners.c3.y - corners.c0.y };
-      const alongU = projectOnLineThrough(begin, u, pt);
-      const alongV = projectOnLineThrough(begin, v, pt);
+      const h = squareToQuadHomography(corners);
+      if (h === null) {
+        return null;
+      }
+      const startUv = applyInverseHomography(h, begin.x, begin.y);
+      if (startUv === null || !(startUv.u >= 0) || !(startUv.u <= 1) || !(startUv.v >= 0) || !(startUv.v <= 1)) {
+        return null;
+      }
+      const verticalTo = applyHomography(h, startUv.u, startUv.v + 1);
+      const horizontalTo = applyHomography(h, startUv.u + 1, startUv.v);
+      if (verticalTo === null && horizontalTo === null) {
+        return null;
+      }
+      const alongU = horizontalTo === null ? null : projectOnLineThrough(begin, { x: horizontalTo.x - begin.x, y: horizontalTo.y - begin.y }, pt);
+      const alongV = verticalTo === null ? null : projectOnLineThrough(begin, { x: verticalTo.x - begin.x, y: verticalTo.y - begin.y }, pt);
       if (alongU === null) {
         return alongV;
       }
@@ -1716,17 +1779,25 @@ export function assistantGuidePolylines(
       const lines: Array<Array<{ x: number; y: number }>> = [
         [c0, c1, c2, c3, c0],
       ];
-      // 7+7 interior grid between opposite edges (8x8 cells).
+      // 7+7 interior grid through the perspective transform (squareToQuad):
+      // unit lines map to converging document lines (correct vanishing
+      // geometry, not equally-spaced affine interpolation).
+      const h = squareToQuadHomography(corners);
+      if (h === null) {
+        return lines;
+      }
       for (let index = 1; index <= 7; index += 1) {
         const t = index / 8;
-        lines.push([
-          { x: c0.x + (c1.x - c0.x) * t, y: c0.y + (c1.y - c0.y) * t },
-          { x: c3.x + (c2.x - c3.x) * t, y: c3.y + (c2.y - c3.y) * t },
-        ]);
-        lines.push([
-          { x: c0.x + (c3.x - c0.x) * t, y: c0.y + (c3.y - c0.y) * t },
-          { x: c1.x + (c2.x - c1.x) * t, y: c1.y + (c2.y - c1.y) * t },
-        ]);
+        const vTop = applyHomography(h, t, 0);
+        const vBottom = applyHomography(h, t, 1);
+        if (vTop !== null && vBottom !== null) {
+          lines.push([vTop, vBottom]);
+        }
+        const hLeft = applyHomography(h, 0, t);
+        const hRight = applyHomography(h, 1, t);
+        if (hLeft !== null && hRight !== null) {
+          lines.push([hLeft, hRight]);
+        }
       }
       return lines;
     }
