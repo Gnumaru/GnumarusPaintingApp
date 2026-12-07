@@ -862,17 +862,18 @@ describe("GnumarusAssistants", () => {
 });
 
 describe("snap jump breaks", () => {
-  it("breaks snap-to-snap jumps but keeps smooth exits", () => {
+  it("breaks long jumps and ticks but keeps smooth exits", () => {
     // Through an ellipse center: 1px in, ~40px snapped => break (no chord).
     expect(shouldBreakSnapJump(0, 0, 1, 0, -20, 0, 20, 0)).toBe(true);
     // Normal along-guide step: snapped follows input => keep the segment.
     expect(shouldBreakSnapJump(0, 0, 2, 0, 0, 0, 2, 0)).toBe(false);
-    // Snap->free exit tick (only one end snapped): keep for smooth leave.
+    // Short exit tick (within slack+input): keep for smooth leave.
     expect(shouldBreakSnapJump(0, 0, 1, 0, 0, 0, 1, 0)).toBe(false);
-    expect(shouldBreakSnapJump(0, 0, 1, 0, 5, 0, 1, 0)).toBe(false);
+    expect(shouldBreakSnapJump(0, 0, 1, 0, 0, 0, 2, 0)).toBe(false);
+    // Long snap<->free tick (scribbling across a wide magnet reach): break.
+    expect(shouldBreakSnapJump(0, 0, 1, 0, 25, 0, 1, 0)).toBe(true);
+    expect(shouldBreakSnapJump(0, 0, 1, 0, 0, 0, 25, 0)).toBe(true);
     // Free->free: keep.
     expect(shouldBreakSnapJump(0, 0, 30, 0, 0, 0, 30, 0)).toBe(false);
-    // Small wobble within slack: keep.
-    expect(shouldBreakSnapJump(0, 0, 1, 0, 0, 0, 2, 0)).toBe(false);
   });
 });

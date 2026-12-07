@@ -228,6 +228,28 @@ test("ellipse stroke through the middle breaks instead of jumping @recent", asyn
   expect(await readPixel(page, 32, 32)).toEqual({ r: 0, g: 0, b: 0, a: 0 });
 });
 
+test("scribbling across the magnet edge breaks long ticks @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 128);
+  await page.locator('gnumarus-shell [aria-label="Brush options"] select#brushPreset').selectOption("Pixel Hard");
+  await selectTool(page, "Assistants");
+  await selectAssistantKind(page, "ellipse");
+  await createEllipseAssistant(page, 40, 64, 88, 64, 64, 88);
+  await page.evaluate(() => {
+    const root = window as unknown as { __gnumarus?: { engine?: { setZoom(zoom: number): void } } };
+    root.__gnumarus?.engine?.setZoom(8);
+  });
+  await runAction(page, "tool-brush");
+  await setBrushColor(page, "#ff0000");
+  // Rightmost (88,64), 25px reach at zoom 8: just inside (112,64, 24px) to
+  // just outside (114,64, 26px): a 2px mouse step would otherwise paint a
+  // 26px tick back to the guide.
+  await dragRect(page, 112, 64, 114, 64);
+  expect(await readPixel(page, 114, 64)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
+  expect(await readPixel(page, 100, 64)).toEqual({ r: 0, g: 0, b: 0, a: 0 });
+});
+
 test("infinite ruler snaps strokes beyond the segment ends @recent", async ({ page }) => {
   await page.goto("/");
   await page.waitForSelector("gnumarus-shell canvas");

@@ -661,11 +661,12 @@ export function upgradeLegacyEllipseHandles(
 
 /**
  * True when a snapped segment would paint outside the allowed path and must
- * break into a single dab (no connecting line). Breaks only snap->snap jumps:
- * both ends moved by snapping and the snapped span exceeds the input span by
- * more than `slack` layer px (default 4, covering floor/Newton wobble but far
- * below a diameter jump). Snap->free and free->snap keep their short
- * exit/entry ticks (smooth leave/re-enter).
+ * break into a single dab (no connecting line). Breaks whenever the snapped
+ * span outruns the input span by more than `slack` layer px (default 4,
+ * covering floor/Newton wobble but far below a diameter/threshold jump):
+ * snap->snap jumps across the guide, and long snap<->free ticks (up to the
+ * magnet reach) when scribbling across the threshold. Short smooth
+ * exit/entry ticks (within slack+input) are kept.
  */
 export function shouldBreakSnapJump(
   ux0: number,
@@ -680,12 +681,7 @@ export function shouldBreakSnapJump(
 ): boolean {
   const unsnappedDist = Math.hypot(ux1 - ux0, uy1 - uy0);
   const snappedDist = Math.hypot(sx1 - sx0, sy1 - sy0);
-  if (!(snappedDist > unsnappedDist + slack)) {
-    return false;
-  }
-  const fromSnapped = Math.hypot(sx0 - ux0, sy0 - uy0) > 1e-6;
-  const toSnapped = Math.hypot(sx1 - ux1, sy1 - uy1) > 1e-6;
-  return fromSnapped && toSnapped;
+  return snappedDist > unsnappedDist + slack;
 }
 
 /** Uniform Catmull-Rom point at t in [0, 1] between p1 and p2 (open ends). */
