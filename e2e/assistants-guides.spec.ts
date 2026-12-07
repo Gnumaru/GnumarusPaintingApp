@@ -484,28 +484,47 @@ test("two-point locks strokes to the chosen ray @recent", async ({ page }) => {
   await page.locator('gnumarus-shell [aria-label="Brush options"] select#brushPreset').selectOption("Pixel Hard");
   await selectTool(page, "Assistants");
   await selectAssistantKind(page, "two-point");
-  await dragRect(page, 12, 30, 12, 34);
+  await createEllipseAssistant(page, 30, 20, 30, 44, 30, 32);
   expect(await assistantTypes(page)).toEqual(["two-point"]);
   await page.evaluate(() => {
     const root = window as unknown as { __gnumarus?: { engine?: { setZoom(zoom: number): void } } };
     root.__gnumarus?.engine?.setZoom(8);
   });
   await runAction(page, "tool-brush");
-  // Curved stroke: starts along the VP1 rail, bends toward the VP2 side.
-  // The per-stroke lock holds VP1: the end lands on its rail (y≈33)
-  // instead of flicking to the VP2 rail (y≈31).
   await setBrushColor(page, "#ff0000");
+  // Start on the VP1 rail (diagonal up-left), then bend toward the VP2 side.
   // The per-stroke lock holds VP1 instead of jumping rails mid-stroke.
   const p0 = await layerScreenTarget(page, 40, 32);
-  const p1 = await layerScreenTarget(page, 44, 32.3);
-  const p2 = await layerScreenTarget(page, 48, 31.6);
+  const p1 = await layerScreenTarget(page, 36, 27);
+  const p2 = await layerScreenTarget(page, 44, 28);
   await page.mouse.move(p0.x, p0.y);
   await page.mouse.down();
   await page.mouse.move(p1.x, p1.y, { steps: 5 });
   await page.mouse.move(p2.x, p2.y, { steps: 5 });
   await page.mouse.up();
-  expect(await readPixel(page, 48, 33)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
-  expect(await readPixel(page, 48, 31)).toEqual({ r: 0, g: 0, b: 0, a: 0 });
+  // Locked to VP1: paints near the VP1 rail, not the VP2 rail point (44,27).
+  expect(await readPixel(page, 39, 31)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
+  expect(await readPixel(page, 44, 27)).toEqual({ r: 0, g: 0, b: 0, a: 0 });
+});
+
+test("two-point vertical rail through the stroke start @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  await page.locator('gnumarus-shell [aria-label="Brush options"] select#brushPreset').selectOption("Pixel Hard");
+  await selectTool(page, "Assistants");
+  await selectAssistantKind(page, "two-point");
+  await createEllipseAssistant(page, 30, 20, 30, 44, 30, 32);
+  await page.evaluate(() => {
+    const root = window as unknown as { __gnumarus?: { engine?: { setZoom(zoom: number): void } } };
+    root.__gnumarus?.engine?.setZoom(8);
+  });
+  await runAction(page, "tool-brush");
+  await setBrushColor(page, "#ff0000");
+  // Horizontal drag locks the vertical rail (perpendicular to the horizon).
+  await dragRect(page, 40, 32, 48, 32);
+  expect(await readPixel(page, 48, 32)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
+  expect(await readPixel(page, 48, 33)).toEqual({ r: 0, g: 0, b: 0, a: 0 });
 });
 
 test("fisheye snaps to temporaries sharing the base diameter @recent", async ({ page }) => {
@@ -627,7 +646,7 @@ test("mixed assistants survive save and reopen @recent", async ({ page }) => {
   await selectAssistantKind(page, "perspective");
   await dragRect(page, 8, 76, 40, 108);
   await selectAssistantKind(page, "two-point");
-  await dragRect(page, 64, 56, 64, 60);
+  await createEllipseAssistant(page, 64, 56, 64, 60, 64, 58);
   await selectAssistantKind(page, "perspective-ellipse");
   await dragRect(page, 64, 72, 96, 104);
   await selectAssistantKind(page, "fisheye-point");

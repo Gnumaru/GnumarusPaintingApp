@@ -6,6 +6,7 @@ import {
   defaultVanishingPointHandles,
   upgradeLegacyEllipseHandles,
   upgradeLegacyFisheyeHandles,
+  upgradeLegacyTwoPointHandles,
   type GnumarusAssistantType,
 } from "../canvas/GnumarusAssistants";
 import {
@@ -1089,6 +1090,14 @@ function parseAssistantMeta(value: unknown): GnumarusAssistantMeta | null {
   // the circle; old files open identically.
   if (value.type === "fisheye-point" && handles.length === 2) {
     const upgraded = upgradeLegacyFisheyeHandles(handles);
+    if (upgraded === null) {
+      return null;
+    }
+    handles = upgraded;
+  }
+  // Legacy 2-handle two-point VPs upgrade with center = midpoint.
+  if (value.type === "two-point" && handles.length === 2) {
+    const upgraded = upgradeLegacyTwoPointHandles(handles);
     if (upgraded === null) {
       return null;
     }

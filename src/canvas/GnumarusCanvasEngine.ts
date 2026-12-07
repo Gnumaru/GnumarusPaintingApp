@@ -283,6 +283,7 @@ import {
   parseAssistant,
   projectAssistantPoint,
   shouldBreakSnapJump,
+  twoPointLocalFrame,
   type GnumarusAssistant,
   type GnumarusAssistantHandle,
   type GnumarusAssistantSnapContext,
@@ -1262,6 +1263,7 @@ export class GnumarusCanvasEngine {
   private strokeStartProject: { x: number; y: number } | null = null;
   /** Pinned vanishing point per two-point assistant id (anti-flicker for the stroke). */
   private assistantRayLock = new Map<string, { x: number; y: number }>();
+  private assistantTwoPointLock = new Map<string, number>();
   private frameNameCounter = 2;
   private contentCounter = 1;
   private textureCounter = 1;
@@ -11678,14 +11680,14 @@ export class GnumarusCanvasEngine {
     return id;
   }
 
-  /** Create a 3-point ellipse assistant ([p1,p2,p3]); null when rejected. */
-  createEllipseAssistant(
+  /** Create a 3-point assistant ([p1,p2,p3]: ellipse diameter ends + rim, or two-point VPs + center); null when rejected. */
+  createThreePointAssistant(
     type: GnumarusAssistantType,
     p1: { x: number; y: number },
     p2: { x: number; y: number },
     p3: { x: number; y: number },
   ): string | null {
-    if (type !== "ellipse" && type !== "concentric-ellipse" && type !== "fisheye-point") {
+    if (type !== "ellipse" && type !== "concentric-ellipse" && type !== "fisheye-point" && type !== "two-point") {
       return null;
     }
     if (this.denyEditsLocked()) {
@@ -11694,7 +11696,11 @@ export class GnumarusCanvasEngine {
     if (Math.hypot(p2.x - p1.x, p2.y - p1.y) < 1) {
       return null;
     }
-    if (ellipseFrameFromHandles([p1, p2, p3]) === null) {
+    if (type === "two-point") {
+      if (twoPointLocalFrame(p1, p2, p3) === null) {
+        return null;
+      }
+    } else if (ellipseFrameFromHandles([p1, p2, p3]) === null) {
       return null;
     }
     const id = `a${this.assistantCounter}`;
@@ -12050,7 +12056,8 @@ export class GnumarusCanvasEngine {
       if (
         (pending.type === "ellipse" ||
           pending.type === "concentric-ellipse" ||
-          pending.type === "fisheye-point") &&
+          pending.type === "fisheye-point" ||
+          pending.type === "two-point") &&
         pending.points.length >= 1 &&
         pending.points.length <= 2 &&
         this.lastMouseClient !== null
@@ -12185,6 +12192,77 @@ export class GnumarusCanvasEngine {
             }
             if (ok && screen.length > 1) {
               drawDynamic(screen, locked);
+            }
+          }
+        }
+        // Two-point rails (Krita-style): hover shows both VP rays plus the
+        // vertical through the cursor; stroking shows the locked rail solid.
+        for (const assistant of ordered) {
+          if (assistant.type !== "two-point" || !assistant.visible || !assistant.snapping) {
+            continue;
+          }
+          if (soloActive && !assistant.solo) {
+            continue;
+          }
+          if (assistant.handles.length !== 3) {
+            continue;
+          }
+          const vp1 = assistant.handles[0];
+          const vp2 = assistant.handles[1];
+          const center = assistant.handles[2];
+          if (vp1 === undefined || vp2 === undefined || center === undefined) {
+            continue;
+          }
+          const frame = twoPointLocalFrame(vp1, vp2, center);
+          if (frame === null) {
+            continue;
+          }
+          const bdx = mouseProject.x - frame.ox;
+          const bdy = mouseProject.y - frame.oy;
+          const by = -bdx * frame.uy + bdy * frame.ux;
+          if (!(Math.abs(by) <= frame.size + 1e-9)) {
+            continue;
+          }
+          const far = 1e6;
+          const rails: Array<{ dx: number; dy: number }> = [];
+          const lockIndex = locked ? this.assistantTwoPointLock.get(assistant.id) : undefined;
+          if (lockIndex === 0) {
+            rails.push({ dx: vp1.x - mouseProject.x, dy: vp1.y - mouseProject.y });
+          } else if (lockIndex === 1) {
+            rails.push({ dx: vp2.x - mouseProject.x, dy: vp2.y - mouseProject.y });
+          } else if (lockIndex === 2) {
+            rails.push({ dx: -frame.uy, dy: frame.ux });
+          } else {
+            rails.push({ dx: vp1.x - mouseProject.x, dy: vp1.y - mouseProject.y });
+            rails.push({ dx: vp2.x - mouseProject.x, dy: vp2.y - mouseProject.y });
+            rails.push({ dx: -frame.uy, dy: frame.ux });
+          }
+          for (const rail of rails) {
+            const length = Math.hypot(rail.dx, rail.dy);
+            if (!(length > 1e-9)) {
+              continue;
+            }
+            const ux = rail.dx / length;
+            const uy = rail.dy / length;
+            const infinite = [
+              { x: mouseProject.x - ux * far, y: mouseProject.y - uy * far },
+              { x: mouseProject.x + ux * far, y: mouseProject.y + uy * far },
+            ];
+            const runs = box === null ? [infinite] : clipPolylineToRect(infinite, box);
+            for (const run of runs) {
+              const screen: Array<{ x: number; y: number }> = [];
+              let ok = true;
+              for (const point of run) {
+                const client = this.assistantToClient(point);
+                if (client === null) {
+                  ok = false;
+                  break;
+                }
+                screen.push(client);
+              }
+              if (ok && screen.length > 1) {
+                drawDynamic(screen, locked && lockIndex !== undefined);
+              }
             }
           }
         }
@@ -12525,8 +12603,19 @@ export class GnumarusCanvasEngine {
     point: { x: number; y: number },
     base: GnumarusAssistantSnapContext,
   ): GnumarusAssistantSnapContext {
-    if (assistant.type !== "two-point" || base.strokeBegin === undefined || assistant.handles.length !== 2) {
+    if (assistant.type !== "two-point" || base.strokeBegin === undefined || assistant.handles.length !== 3) {
       return base;
+    }
+    const lockedIndex = this.assistantTwoPointLock.get(assistant.id);
+    if (lockedIndex !== undefined) {
+      if (lockedIndex === 0 || lockedIndex === 1) {
+        const vp = assistant.handles[lockedIndex];
+        if (vp !== undefined) {
+          return { ...base, twoPointLock: lockedIndex, rayVp: { x: vp.x, y: vp.y } };
+        }
+      } else {
+        return { ...base, twoPointLock: lockedIndex };
+      }
     }
     const locked = this.assistantRayLock.get(assistant.id);
     if (locked !== undefined) {
@@ -12542,31 +12631,51 @@ export class GnumarusCanvasEngine {
       return base;
     }
     // Pin the rail the dab is already closest to (projection distance,
-    // not VP distance — a far VP can own the nearest rail).
+    // not VP distance — a far VP can own the nearest rail). Three rails:
+    // VP1, VP2, and the vertical through the origin (index 2).
     const viaFirst = projectAssistantPoint(assistant.type, assistant.handles, assistant.options, point, {
       ...base,
-      rayVp: { x: first.x, y: first.y },
+      twoPointLock: 0,
     });
     const viaSecond = projectAssistantPoint(assistant.type, assistant.handles, assistant.options, point, {
       ...base,
-      rayVp: { x: second.x, y: second.y },
+      twoPointLock: 1,
     });
-    if (viaFirst === null) {
-      if (viaSecond === null) {
-        return base;
+    const viaVertical = projectAssistantPoint(assistant.type, assistant.handles, assistant.options, point, {
+      ...base,
+      twoPointLock: 2,
+    });
+    let bestIndex = -1;
+    let bestPoint: { x: number; y: number } | null = null;
+    let bestDistance = Number.POSITIVE_INFINITY;
+    const candidates: Array<{ index: number; point: { x: number; y: number } | null }> = [
+      { index: 0, point: viaFirst },
+      { index: 1, point: viaSecond },
+      { index: 2, point: viaVertical },
+    ];
+    for (const candidate of candidates) {
+      if (candidate.point === null) {
+        continue;
       }
-      this.assistantRayLock.set(assistant.id, { x: second.x, y: second.y });
-      return { ...base, rayVp: { x: second.x, y: second.y } };
+      const distance = Math.hypot(candidate.point.x - point.x, candidate.point.y - point.y);
+      if (distance < bestDistance) {
+        bestDistance = distance;
+        bestPoint = candidate.point;
+        bestIndex = candidate.index;
+      }
     }
-    if (viaSecond === null) {
-      this.assistantRayLock.set(assistant.id, { x: first.x, y: first.y });
-      return { ...base, rayVp: { x: first.x, y: first.y } };
+    if (bestPoint === null || bestIndex < 0) {
+      return base;
     }
-    const d1 = Math.hypot(viaFirst.x - point.x, viaFirst.y - point.y);
-    const d2 = Math.hypot(viaSecond.x - point.x, viaSecond.y - point.y);
-    const winner = d1 <= d2 ? first : second;
-    this.assistantRayLock.set(assistant.id, { x: winner.x, y: winner.y });
-    return { ...base, rayVp: { x: winner.x, y: winner.y } };
+    this.assistantTwoPointLock.set(assistant.id, bestIndex);
+    if (bestIndex === 0 || bestIndex === 1) {
+      const winner = assistant.handles[bestIndex];
+      if (winner !== undefined) {
+        this.assistantRayLock.set(assistant.id, { x: winner.x, y: winner.y });
+        return { ...base, twoPointLock: bestIndex, rayVp: { x: winner.x, y: winner.y } };
+      }
+    }
+    return { ...base, twoPointLock: bestIndex };
   }
 
   /**
@@ -13375,6 +13484,7 @@ export class GnumarusCanvasEngine {
     this.strokeLayerId = null;
     this.strokeStartProject = null;
     this.assistantRayLock.clear();
+    this.assistantTwoPointLock.clear();
     this.stabilizerPos = null;
     this.stabilizerTarget = null;
     this.stopFollowLoop();
@@ -13823,6 +13933,7 @@ export class GnumarusCanvasEngine {
     this.strokeLayerId = null;
     this.strokeStartProject = null;
     this.assistantRayLock.clear();
+    this.assistantTwoPointLock.clear();
     this.stabilizerPos = null;
     this.stabilizerTarget = null;
     this.stopFollowLoop();
@@ -13936,6 +14047,7 @@ export class GnumarusCanvasEngine {
     this.strokeLayerId = null;
     this.strokeStartProject = null;
     this.assistantRayLock.clear();
+    this.assistantTwoPointLock.clear();
     this.resetSymmetryCenter();
     this.syncImageUniforms();
     this.syncAllLayerRenders();
@@ -20220,6 +20332,7 @@ export class GnumarusCanvasEngine {
     this.strokeMask = null;
     this.strokeStartProject = null;
     this.assistantRayLock.clear();
+    this.assistantTwoPointLock.clear();
     return pushed;
   }
 
@@ -20271,6 +20384,7 @@ export class GnumarusCanvasEngine {
     const savedPressure = this.strokePressure;
     const savedStartProject = this.strokeStartProject;
     const savedRayLock = new Map(this.assistantRayLock);
+    const savedTwoPointLock = new Map(this.assistantTwoPointLock);
     this.resetBrushPixelPerfect();
     try {
       this.strokeBase = unionBase ?? zeros;
@@ -20297,8 +20411,12 @@ export class GnumarusCanvasEngine {
       this.strokePressure = savedPressure;
       this.strokeStartProject = savedStartProject;
       this.assistantRayLock.clear();
+      this.assistantTwoPointLock.clear();
       for (const [id, point] of savedRayLock) {
         this.assistantRayLock.set(id, point);
+      }
+      for (const [id, index] of savedTwoPointLock) {
+        this.assistantTwoPointLock.set(id, index);
       }
       this.resetBrushPixelPerfect();
     }
@@ -20639,6 +20757,7 @@ export class GnumarusCanvasEngine {
     this.strokeMask = null;
     this.strokeStartProject = null;
     this.assistantRayLock.clear();
+    this.assistantTwoPointLock.clear();
     return pushed;
   }
 
@@ -25780,6 +25899,7 @@ export class GnumarusCanvasEngine {
       this.strokeMask = null;
       this.strokeStartProject = null;
     this.assistantRayLock.clear();
+    this.assistantTwoPointLock.clear();
     }
     this.drawing = false;
     this.panning = false;
@@ -27849,7 +27969,8 @@ export class GnumarusCanvasEngine {
         if (
           this.assistantType === "ellipse" ||
           this.assistantType === "concentric-ellipse" ||
-          this.assistantType === "fisheye-point"
+          this.assistantType === "fisheye-point" ||
+          this.assistantType === "two-point"
         ) {
           const pending = this.assistantClickBuild;
           if (pending !== null && pending.type === this.assistantType) {
@@ -27866,7 +27987,7 @@ export class GnumarusCanvasEngine {
             } else {
               const first = pending.points[0] as { x: number; y: number };
               const second = pending.points[1] as { x: number; y: number };
-              const created = this.createEllipseAssistant(pending.type, first, second, start);
+              const created = this.createThreePointAssistant(pending.type, first, second, start);
               this.assistantClickBuild = created === null ? pending : null;
               if (created === null) {
                 this.lastMouseClient = { x: event.clientX, y: event.clientY };
@@ -28189,6 +28310,7 @@ export class GnumarusCanvasEngine {
         this.strokeLayerId = tex.id;
         this.strokeStartProject = null;
         this.assistantRayLock.clear();
+        this.assistantTwoPointLock.clear();
         if (!this.accumulate || this.shadeModeActive()) {
           this.strokeMask = new Uint8Array(tex.width * tex.height);
         }
@@ -28221,6 +28343,7 @@ export class GnumarusCanvasEngine {
       this.strokeLayerId = tex.id;
       this.strokeStartProject = null;
       this.assistantRayLock.clear();
+      this.assistantTwoPointLock.clear();
       if (!this.accumulate || this.shadeModeActive()) {
         this.strokeMask = new Uint8Array(tex.width * tex.height);
       }
@@ -28787,6 +28910,7 @@ export class GnumarusCanvasEngine {
       // per-stroke: clear so the next stroke latches its own origin.
       this.strokeStartProject = null;
       this.assistantRayLock.clear();
+      this.assistantTwoPointLock.clear();
       this.endTransformHistorySession();
       this.endFloatingTransformHistorySession();
       this.drawing = false;

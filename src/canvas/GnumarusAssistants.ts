@@ -193,7 +193,8 @@ export function assistantHandleCount(type: GnumarusAssistantType): number {
     case "perspective":
       return 4;
     case "two-point":
-      return 2;
+      // [vp1,vp2,center]: two vanishing points plus center of vision.
+      return 3;
     case "curvilinear":
       return -1; // variable
   }
@@ -265,6 +266,24 @@ export function parseAssistant(value: unknown): GnumarusAssistant | null {
   // the circle; old files open identically.
   if (type === "fisheye-point" && Array.isArray(entry["handles"]) && entry["handles"].length === 2) {
     const upgraded = upgradeLegacyFisheyeHandles(entry["handles"] as GnumarusAssistantHandle[]);
+    if (upgraded === null) {
+      return null;
+    }
+    return {
+      id: entry["id"] as string,
+      name: entry["name"] as string,
+      type,
+      visible: entry["visible"] !== false,
+      locked: entry["locked"] === true,
+      snapping: entry["snapping"] !== false,
+      solo: entry["solo"] === true,
+      handles: upgraded,
+      options: {},
+    };
+  }
+  // Legacy 2-handle two-point VPs [vp1,vp2] upgrade with center = midpoint.
+  if (type === "two-point" && Array.isArray(entry["handles"]) && entry["handles"].length === 2) {
+    const upgraded = upgradeLegacyTwoPointHandles(entry["handles"] as GnumarusAssistantHandle[]);
     if (upgraded === null) {
       return null;
     }
@@ -520,13 +539,9 @@ export function defaultAssistantHandles(
         { x: left, y: bottom },
       ];
     }
-    case "two-point": {
-      // One vanishing point per drag end.
-      return [
-        { x: from.x, y: from.y },
-        { x: to.x, y: to.y },
-      ];
-    }
+    case "two-point":
+      // Created by three clicks (vp1, vp2, center of vision), not by drag.
+      return null;
     case "perspective-ellipse": {
       // Quad corners only from the bbox diagonal; ellipse is always inscribed.
       const left = Math.min(from.x, to.x);
@@ -772,6 +787,57 @@ export function fisheyeTemporaryFrame(
   );
 }
 
+/** Two-point local frame: horizon unit dir, origin = projection of the center handle onto the horizon, size = cone radius (geometric mean); null when degenerate. Own math (Krita idea). */
+export function twoPointLocalFrame(
+  vp1: { x: number; y: number },
+  vp2: { x: number; y: number },
+  center: { x: number; y: number },
+): { ux: number; uy: number; ox: number; oy: number; size: number } | null {
+  const dx = vp2.x - vp1.x;
+  const dy = vp2.y - vp1.y;
+  const length = Math.hypot(dx, dy);
+  if (!(length > 1e-9) || !Number.isFinite(length)) {
+    return null;
+  }
+  const ux = dx / length;
+  const uy = dy / length;
+  const t = (center.x - vp1.x) * ux + (center.y - vp1.y) * uy;
+  const ox = vp1.x + t * ux;
+  const oy = vp1.y + t * uy;
+  const xa = (vp1.x - ox) * ux + (vp1.y - oy) * uy;
+  const xb = (vp2.x - ox) * ux + (vp2.y - oy) * uy;
+  if (!(xa * xb < 0) || !Number.isFinite(xa) || !Number.isFinite(xb)) {
+    return null;
+  }
+  const size = Math.sqrt(-xa * xb);
+  if (!(size > 1e-9) || !Number.isFinite(size)) {
+    return null;
+  }
+  return { ux, uy, ox, oy, size };
+}
+
+/** Upgrade legacy 2-handle two-point VPs [vp1,vp2] to [vp1,vp2,midpoint]; null when degenerate. */
+export function upgradeLegacyTwoPointHandles(
+  handles: readonly GnumarusAssistantHandle[],
+): GnumarusAssistantHandle[] | null {
+  if (handles.length !== 2) {
+    return null;
+  }
+  const first = handles[0];
+  const second = handles[1];
+  if (first === undefined || second === undefined) {
+    return null;
+  }
+  if (!(Math.hypot(second.x - first.x, second.y - first.y) > 1e-9)) {
+    return null;
+  }
+  return [
+    { x: first.x, y: first.y },
+    { x: second.x, y: second.y },
+    { x: (first.x + second.x) / 2, y: (first.y + second.y) / 2 },
+  ];
+}
+
 /** Uniform Catmull-Rom point at t in [0, 1] between p1 and p2 (open ends). */
 function catmullRomPoint(
   p0: { x: number; y: number },
@@ -880,10 +946,13 @@ function nearestSplinePoint(
 /** Snap context: the stroke origin, in project pixels (direction-locked
  * guides need it); `rayVp` pins the two-point snap to one vanishing point
  * for the whole stroke (anti-flicker, chosen by the engine on the first
- * off-origin dab). */
+ * off-origin dab). `twoPointLock` pins the two-point snap to one of its
+ * three rails (0 = first VP, 1 = second VP, 2 = vertical); it supersedes
+ * `rayVp` when present. */
 export interface GnumarusAssistantSnapContext {
   strokeBegin?: { x: number; y: number };
   rayVp?: { x: number; y: number };
+  twoPointLock?: number;
 }
 
 /** Project `pt` onto the line through `origin` along `dir`; null when degenerate. */
@@ -1434,35 +1503,67 @@ export function projectAssistantPoint(
       return du <= dv ? alongU : alongV;
     }
     case "two-point": {
-      // Nearest ray through the stroke origin; a locked VP (rayVp) wins
-      // for the whole stroke so painting never jumps rails mid-stroke.
-      if (handles.length !== 2) {
+      // Nearest of the three rails through the stroke origin: ray VP1,
+      // ray VP2, or vertical through the origin perpendicular to the
+      // horizon (Krita-style, third handle = center of vision). Only strokes
+      // starting inside the vision band snap (free otherwise). A locked rail
+      // (twoPointLock, chosen by the engine on the first off-origin dab)
+      // wins for the whole stroke so painting never jumps rails mid-stroke.
+      if (handles.length !== 3) {
         return null;
       }
       const first = handles[0];
       const second = handles[1];
-      if (first === undefined || second === undefined) {
+      const center = handles[2];
+      if (first === undefined || second === undefined || center === undefined) {
+        return null;
+      }
+      const frame = twoPointLocalFrame(first, second, center);
+      if (frame === null) {
         return null;
       }
       const begin = context.strokeBegin;
       if (begin === undefined) {
         return null;
       }
-      const locked = context.rayVp;
-      if (locked !== undefined) {
-        return projectOnLineThrough(begin, { x: locked.x - begin.x, y: locked.y - begin.y }, pt);
+      // Band gate: stroke must start within the cone of vision.
+      const bdx = begin.x - frame.ox;
+      const bdy = begin.y - frame.oy;
+      const by = -bdx * frame.uy + bdy * frame.ux;
+      if (!(Math.abs(by) <= frame.size + 1e-9)) {
+        return null;
+      }
+      const locked = context.twoPointLock;
+      const vertical: { x: number; y: number } = { x: -frame.uy, y: frame.ux };
+      if (locked === 0) {
+        return projectOnLineThrough(begin, { x: first.x - begin.x, y: first.y - begin.y }, pt);
+      }
+      if (locked === 1) {
+        return projectOnLineThrough(begin, { x: second.x - begin.x, y: second.y - begin.y }, pt);
+      }
+      if (locked === 2) {
+        return projectOnLineThrough(begin, vertical, pt);
+      }
+      // Legacy rayVp lock (engine versions before the vertical rail): pin VP.
+      if (context.rayVp !== undefined) {
+        return projectOnLineThrough(begin, { x: context.rayVp.x - begin.x, y: context.rayVp.y - begin.y }, pt);
       }
       const fromFirst = projectOnLineThrough(begin, { x: first.x - begin.x, y: first.y - begin.y }, pt);
       const fromSecond = projectOnLineThrough(begin, { x: second.x - begin.x, y: second.y - begin.y }, pt);
-      if (fromFirst === null) {
-        return fromSecond;
+      const fromVertical = projectOnLineThrough(begin, vertical, pt);
+      let best: { x: number; y: number } | null = null;
+      let bestDistance = Number.POSITIVE_INFINITY;
+      for (const candidate of [fromFirst, fromSecond, fromVertical]) {
+        if (candidate === null) {
+          continue;
+        }
+        const distance = Math.hypot(pt.x - candidate.x, pt.y - candidate.y);
+        if (distance < bestDistance) {
+          bestDistance = distance;
+          best = candidate;
+        }
       }
-      if (fromSecond === null) {
-        return fromFirst;
-      }
-      const d1 = Math.hypot(pt.x - fromFirst.x, pt.y - fromFirst.y);
-      const d2 = Math.hypot(pt.x - fromSecond.x, pt.y - fromSecond.y);
-      return d1 <= d2 ? fromFirst : fromSecond;
+      return best;
     }
     case "perspective-ellipse": {
       // Inscribed ellipse: perspective image of the unit circle (always
@@ -1802,7 +1903,7 @@ export function assistantGuidePolylines(
       return lines;
     }
     case "two-point": {
-      if (handles.length !== 2) {
+      if (handles.length !== 3) {
         return null;
       }
       const first = handles[0];
@@ -1810,21 +1911,20 @@ export function assistantGuidePolylines(
       if (first === undefined || second === undefined) {
         return null;
       }
-      // A fixed fan per vanishing point (density stays a phase-5 option).
-      const far = 1e6;
-      const lines: Array<Array<{ x: number; y: number }>> = [];
-      for (const vp of [first, second]) {
-        for (let index = 0; index < 4; index += 1) {
-          const angle = (index * Math.PI) / 4;
-          const dx = Math.cos(angle);
-          const dy = Math.sin(angle);
-          lines.push([
-            { x: vp.x - dx * far, y: vp.y - dy * far },
-            { x: vp.x + dx * far, y: vp.y + dy * far },
-          ]);
-        }
+      // Horizon line through both VPs (infinite, clipped by callers).
+      const ux = second.x - first.x;
+      const uy = second.y - first.y;
+      const length = Math.hypot(ux, uy);
+      if (!(length > 0)) {
+        return null;
       }
-      return lines;
+      const far = 1e6;
+      return [
+        [
+          { x: first.x - (ux / length) * far, y: first.y - (uy / length) * far },
+          { x: second.x + (ux / length) * far, y: second.y + (uy / length) * far },
+        ],
+      ];
     }
     case "perspective-ellipse": {
       if (handles.length !== 4) {

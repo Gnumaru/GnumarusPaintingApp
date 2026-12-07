@@ -106,16 +106,15 @@ concêntrica (nunca gruda na base: o início do traço fixa uma elipse temporár
 curva de Catmull-Rom pelos quatro pontos do arrasto), perspectiva
 (grade 8x8 em perspectiva, família mais próxima desde o início do traço; linhas convergem para os pontos de fuga, o canto oposto cresce sob perspectiva forte; quad côncavo ilegal desenha o
 triângulo externo mais raios e não gruda), dois pontos
-(raio do ponto de fuga mais próximo, travado no traço todo),
+(três cliques: dois pontos de fuga mais centro de visão; mais próximo entre os dois raios ou a vertical pelo início do traço, travado no traço todo, só dentro do cone de visão),
 elipse em perspectiva (só o quad; elipse inscrita sempre toca cada lado,
 mais diâmetros e meios em perspectiva; quad côncavo ilegal desenha o
 triângulo externo mais raios e não gruda) e
 ponto fisheye (três cliques como elipse; temporária compartilha o
 diâmetro da base, faixa central e depois vizinhas). Arraste no
-canvas para desenhar a guia selecionada (guias de elipse/fisheye usam três cliques: dois para
-um diâmetro, um terceiro ponto da borda completando a forma rotacionada), arraste uma alça para movê-la, arraste a guia para mover o
+canvas para desenhar a guia selecionada (guias de elipse/fisheye/dois pontos usam três cliques: dois pontos mais um terceiro completando a forma), arraste uma alça para movê-la, arraste a guia para mover o
 assistente inteiro. ``Delete`` apaga o assistente selecionado, ``Esc``
-cancela o gesto (incluindo uma elipse pela metade). Guias novas ganham nome automático do tipo com contador
+cancela o gesto (incluindo elipse/dois pontos pela metade). Guias novas ganham nome automático do tipo com contador
 próprio (``Ruler 1``, ``Ruler 2``, ``Ellipse 1``, ...). As guias ignoram quadros e camadas — ficam visíveis em
 todos os quadros e sempre por cima de tudo — e nunca tocam nos pixels
 nem nas exportações. As opções da ferramenta listam todos os

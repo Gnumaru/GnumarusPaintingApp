@@ -20,6 +20,7 @@ import {
   shouldBreakSnapJump,
   upgradeLegacyEllipseHandles,
   upgradeLegacyFisheyeHandles,
+  upgradeLegacyTwoPointHandles,
   upgradeLegacyVanishingPointHandles,
   VANISHING_POINT_MIDDLE_OFFSET,
   VANISHING_POINT_TIP_OFFSET,
@@ -620,38 +621,54 @@ describe("GnumarusAssistants", () => {
     expect(assistantGuidePolylines("perspective", bowtie, {})).toHaveLength(1);
   });
 
-  it("snaps two-point strokes to the nearer ray, honoring the lock", () => {
-    // VP1 left, VP2 below; the stroke starts at the origin.
-    const vps = [
+  it("snaps two-point strokes to VP rays or the vertical, honoring the lock", () => {
+    // VP1 left (-100,0), VP2 below (0,-100), center of vision at the origin:
+    // horizon is the x-axis, band is |y| <= size.
+    const guides = [
       { x: -100, y: 0 },
       { x: 0, y: -100 },
+      { x: 0, y: 0 },
     ];
     const begin = { strokeBegin: { x: 0, y: 0 } };
-    // Along +x: the VP1 ray (x axis) wins over the VP2 ray (y axis).
-    const east = projectAssistantPoint("two-point", vps, {}, { x: 10, y: 1 }, begin);
+    // Along +x (on the horizon): the VP1 ray (x axis) wins.
+    const east = projectAssistantPoint("two-point", guides, {}, { x: 10, y: 1 }, begin);
     expect(east?.x).toBeCloseTo(10, 6);
     expect(east?.y).toBeCloseTo(0, 6);
-    // Along +y: the VP2 ray wins.
-    const south = projectAssistantPoint("two-point", vps, {}, { x: 1, y: 10 }, begin);
-    expect(south?.x).toBeCloseTo(0, 6);
-    expect(south?.y).toBeCloseTo(10, 6);
-    // A locked VP sticks even when the other rail is nearer (anti-flicker).
-    const locked = projectAssistantPoint("two-point", vps, {}, { x: 1, y: 10 }, { ...begin, rayVp: { x: -100, y: 0 } });
+    // Vertical: straight above the origin snaps back onto x=0.
+    const north = projectAssistantPoint("two-point", guides, {}, { x: 1, y: -10 }, begin);
+    expect(north?.x).toBeCloseTo(0, 6);
+    // A locked rail sticks even when another rail is nearer (anti-flicker).
+    const locked = projectAssistantPoint("two-point", guides, {}, { x: 1, y: -10 }, { ...begin, twoPointLock: 0 });
     expect(locked?.y).toBeCloseTo(0, 6);
-    // No stroke origin: no ray to lock onto.
-    expect(projectAssistantPoint("two-point", vps, {}, { x: 10, y: 1 })).toBeNull();
-    // Both vanishing points on the stroke origin: degenerate.
+    const lockedVertical = projectAssistantPoint("two-point", guides, {}, { x: 10, y: -10 }, { ...begin, twoPointLock: 2 });
+    expect(lockedVertical?.x).toBeCloseTo(0, 6);
+    // Legacy rayVp lock still pins VP1 (backward compat).
+    const legacy = projectAssistantPoint("two-point", guides, {}, { x: 1, y: -10 }, { ...begin, rayVp: { x: -100, y: 0 } });
+    expect(legacy?.y).toBeCloseTo(0, 6);
+    // Outside the vision band: free (no snap).
+    expect(projectAssistantPoint("two-point", guides, {}, { x: 0, y: 200 }, { strokeBegin: { x: 0, y: 200 } })).toBeNull();
+    // No stroke origin: no rail to lock onto.
+    expect(projectAssistantPoint("two-point", guides, {}, { x: 10, y: 1 })).toBeNull();
+    // Coincident VPs: degenerate horizon.
     const stacked = [
+      { x: 0, y: 0 },
       { x: 0, y: 0 },
       { x: 0, y: 0 },
     ];
     expect(projectAssistantPoint("two-point", stacked, {}, { x: 10, y: 1 }, begin)).toBeNull();
-    expect(defaultAssistantHandles("two-point", { x: 1, y: 2 }, { x: 3, y: 4 })).toEqual([
-      { x: 1, y: 2 },
-      { x: 3, y: 4 },
+    // Three clicks, not drag.
+    expect(defaultAssistantHandles("two-point", { x: 1, y: 2 }, { x: 3, y: 4 })).toBeNull();
+    // Horizon line only.
+    const horizon = assistantGuidePolylines("two-point", guides, {});
+    expect(horizon).toHaveLength(1);
+    // Legacy 2-handle VPs upgrade with center = midpoint.
+    expect(upgradeLegacyTwoPointHandles([{ x: -100, y: 0 }, { x: 0, y: -100 }])).toEqual([
+      { x: -100, y: 0 },
+      { x: 0, y: -100 },
+      { x: -50, y: -50 },
     ]);
-    const fans = assistantGuidePolylines("two-point", vps, {});
-    expect(fans).toHaveLength(8);
+    expect(upgradeLegacyTwoPointHandles([{ x: 5, y: 5 }])).toBeNull();
+    expect(upgradeLegacyTwoPointHandles([{ x: 0, y: 0 }, { x: 0, y: 0 }])).toBeNull();
   });
 
   it("snaps perspective-ellipse strokes to the inscribed curve", () => {
@@ -775,6 +792,13 @@ describe("GnumarusAssistants", () => {
     ): ReturnType<typeof parseAssistant> => parseAssistant({ id: "a1", name: "A1", type, handles });
     expect(parse("perspective", [{ x: 0, y: 0 }, { x: 1, y: 1 }])).toBeNull();
     expect(parse("two-point", [{ x: 0, y: 0 }])).toBeNull();
+    // Legacy 2-handle two-point VPs upgrade with center = midpoint.
+    expect(
+      parse("two-point", [
+        { x: -100, y: 0 },
+        { x: 0, y: -100 },
+      ]),
+    ).not.toBeNull();
     // New counts: perspective-ellipse needs 4 (6 is legacy), fisheye needs 3 (2 is legacy).
     expect(
       parse("perspective-ellipse", [

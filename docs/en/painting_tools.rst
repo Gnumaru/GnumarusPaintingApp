@@ -105,17 +105,16 @@ and the temporary vanishes on release), spline (nearest
 point on the Catmull-Rom curve through the four drag points),
 perspective (8x8 perspective grid, nearest family through the stroke start; lines converge to the vanishing points, so the opposite corner grows under strong perspective; illegal concave quads draw the outer
 triangle plus spokes instead and snap nowhere),
-two-point (nearest vanishing-point ray, pinned for the whole stroke),
+two-point (three clicks: two vanishing points plus center of vision; nearest of the two VP rays or the vertical through the stroke start, pinned for the whole stroke, only inside the cone of vision),
 perspective-ellipse (quad only; inscribed ellipse always touches each side,
 plus diameters and perspective midlines; illegal concave quads draw the outer
 triangle plus spokes instead and snap nowhere) and
 fisheye-point (three clicks like ellipse; temporary shares the base
 diameter, central strip first then neighbor strips). Drag on the canvas
-to draw the selected guide (ellipse/fisheye guides use three clicks: two for
-a diameter, a third rim point completing the rotated shape), drag a
+to draw the selected guide (ellipse/fisheye/two-point guides use three clicks: two points plus a third completing the shape), drag a
 handle to move it, drag the guide itself to move the whole assistant.
 ``Delete`` removes the selected assistant, ``Esc`` cancels the gesture
-(including a half-built ellipse).
+(including a half-built ellipse/two-point).
 New guides are auto-named after their kind with a per-kind counter
 (``Ruler 1``, ``Ruler 2``, ``Ellipse 1``, ...).
 Guides ignore frames and layers — they stay visible on every frame and
