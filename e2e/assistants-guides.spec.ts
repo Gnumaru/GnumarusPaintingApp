@@ -507,6 +507,21 @@ test("two-point locks strokes to the chosen ray @recent", async ({ page }) => {
   expect(await readPixel(page, 44, 27)).toEqual({ r: 0, g: 0, b: 0, a: 0 });
 });
 
+test("two-point shows pending handles while building @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  await selectTool(page, "Assistants");
+  await selectAssistantKind(page, "two-point");
+  const p1 = await layerScreenTarget(page, 30, 20);
+  await page.mouse.click(p1.x, p1.y);
+  await expect(page.locator('gnumarus-shell [data-testid="assistant-handle"]')).toHaveCount(1);
+  const p2 = await layerScreenTarget(page, 30, 44);
+  await page.mouse.click(p2.x, p2.y);
+  await expect(page.locator('gnumarus-shell [data-testid="assistant-handle"]')).toHaveCount(2);
+  expect(await assistantTypes(page)).toEqual([]);
+});
+
 test("two-point vertical rail through the stroke start @recent", async ({ page }) => {
   await page.goto("/");
   await page.waitForSelector("gnumarus-shell canvas");

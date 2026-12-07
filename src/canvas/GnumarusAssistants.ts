@@ -787,35 +787,6 @@ export function fisheyeTemporaryFrame(
   );
 }
 
-/** Two-point local frame: horizon unit dir, origin = projection of the center handle onto the horizon, size = cone radius (geometric mean); null when degenerate. Own math (Krita idea). */
-export function twoPointLocalFrame(
-  vp1: { x: number; y: number },
-  vp2: { x: number; y: number },
-  center: { x: number; y: number },
-): { ux: number; uy: number; ox: number; oy: number; size: number } | null {
-  const dx = vp2.x - vp1.x;
-  const dy = vp2.y - vp1.y;
-  const length = Math.hypot(dx, dy);
-  if (!(length > 1e-9) || !Number.isFinite(length)) {
-    return null;
-  }
-  const ux = dx / length;
-  const uy = dy / length;
-  const t = (center.x - vp1.x) * ux + (center.y - vp1.y) * uy;
-  const ox = vp1.x + t * ux;
-  const oy = vp1.y + t * uy;
-  const xa = (vp1.x - ox) * ux + (vp1.y - oy) * uy;
-  const xb = (vp2.x - ox) * ux + (vp2.y - oy) * uy;
-  if (!(xa * xb < 0) || !Number.isFinite(xa) || !Number.isFinite(xb)) {
-    return null;
-  }
-  const size = Math.sqrt(-xa * xb);
-  if (!(size > 1e-9) || !Number.isFinite(size)) {
-    return null;
-  }
-  return { ux, uy, ox, oy, size };
-}
-
 /** Upgrade legacy 2-handle two-point VPs [vp1,vp2] to [vp1,vp2,midpoint]; null when degenerate. */
 export function upgradeLegacyTwoPointHandles(
   handles: readonly GnumarusAssistantHandle[],
@@ -1505,8 +1476,9 @@ export function projectAssistantPoint(
     case "two-point": {
       // Nearest of the three rails through the stroke origin: ray VP1,
       // ray VP2, or vertical through the origin perpendicular to the
-      // horizon (Krita-style, third handle = center of vision). Only strokes
-      // starting inside the vision band snap (free otherwise). A locked rail
+      // horizon (Krita-style). Always snaps when stroking (direction-locked,
+      // no cutoff, like the other directional guides); the third handle
+      // (center of vision) will drive the future grid. A locked rail
       // (twoPointLock, chosen by the engine on the first off-origin dab)
       // wins for the whole stroke so painting never jumps rails mid-stroke.
       if (handles.length !== 3) {
@@ -1514,27 +1486,22 @@ export function projectAssistantPoint(
       }
       const first = handles[0];
       const second = handles[1];
-      const center = handles[2];
-      if (first === undefined || second === undefined || center === undefined) {
+      if (first === undefined || second === undefined) {
         return null;
       }
-      const frame = twoPointLocalFrame(first, second, center);
-      if (frame === null) {
+      const ux = second.x - first.x;
+      const uy = second.y - first.y;
+      const lengthSquared = ux * ux + uy * uy;
+      if (!(lengthSquared > 1e-12)) {
         return null;
       }
+      const length = Math.sqrt(lengthSquared);
+      const locked = context.twoPointLock;
+      const vertical: { x: number; y: number } = { x: -uy / length, y: ux / length };
       const begin = context.strokeBegin;
       if (begin === undefined) {
         return null;
       }
-      // Band gate: stroke must start within the cone of vision.
-      const bdx = begin.x - frame.ox;
-      const bdy = begin.y - frame.oy;
-      const by = -bdx * frame.uy + bdy * frame.ux;
-      if (!(Math.abs(by) <= frame.size + 1e-9)) {
-        return null;
-      }
-      const locked = context.twoPointLock;
-      const vertical: { x: number; y: number } = { x: -frame.uy, y: frame.ux };
       if (locked === 0) {
         return projectOnLineThrough(begin, { x: first.x - begin.x, y: first.y - begin.y }, pt);
       }

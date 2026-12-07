@@ -283,7 +283,6 @@ import {
   parseAssistant,
   projectAssistantPoint,
   shouldBreakSnapJump,
-  twoPointLocalFrame,
   type GnumarusAssistant,
   type GnumarusAssistantHandle,
   type GnumarusAssistantSnapContext,
@@ -11696,11 +11695,7 @@ export class GnumarusCanvasEngine {
     if (Math.hypot(p2.x - p1.x, p2.y - p1.y) < 1) {
       return null;
     }
-    if (type === "two-point") {
-      if (twoPointLocalFrame(p1, p2, p3) === null) {
-        return null;
-      }
-    } else if (ellipseFrameFromHandles([p1, p2, p3]) === null) {
+    if (type !== "two-point" && ellipseFrameFromHandles([p1, p2, p3]) === null) {
       return null;
     }
     const id = `a${this.assistantCounter}`;
@@ -12002,6 +11997,17 @@ export class GnumarusCanvasEngine {
         }
       }
     }
+    // Pending 3-click points (not a committed assistant yet): handle dots so
+    // the clicked VPs stay visible after the line becomes infinite.
+    if (this.assistantClickBuild !== null && showHandles) {
+      for (const point of this.assistantClickBuild.points) {
+        const client = this.assistantToClient(point);
+        if (client !== null) {
+          drawHandle(client, false);
+          drawn = true;
+        }
+      }
+    }
     // In-progress draw (not a committed assistant yet): dashed guides.
     if (this.assistantDraw !== null) {
       const draft = defaultAssistantHandles(this.assistantDraw.type, { x: this.assistantDraw.x0, y: this.assistantDraw.y0 }, { x: this.assistantDraw.x1, y: this.assistantDraw.y1 });
@@ -12209,18 +12215,13 @@ export class GnumarusCanvasEngine {
           }
           const vp1 = assistant.handles[0];
           const vp2 = assistant.handles[1];
-          const center = assistant.handles[2];
-          if (vp1 === undefined || vp2 === undefined || center === undefined) {
+          if (vp1 === undefined || vp2 === undefined) {
             continue;
           }
-          const frame = twoPointLocalFrame(vp1, vp2, center);
-          if (frame === null) {
-            continue;
-          }
-          const bdx = mouseProject.x - frame.ox;
-          const bdy = mouseProject.y - frame.oy;
-          const by = -bdx * frame.uy + bdy * frame.ux;
-          if (!(Math.abs(by) <= frame.size + 1e-9)) {
+          const hx = vp2.x - vp1.x;
+          const hy = vp2.y - vp1.y;
+          const hlen = Math.hypot(hx, hy);
+          if (!(hlen > 1e-9)) {
             continue;
           }
           const far = 1e6;
@@ -12231,11 +12232,11 @@ export class GnumarusCanvasEngine {
           } else if (lockIndex === 1) {
             rails.push({ dx: vp2.x - mouseProject.x, dy: vp2.y - mouseProject.y });
           } else if (lockIndex === 2) {
-            rails.push({ dx: -frame.uy, dy: frame.ux });
+            rails.push({ dx: -hy / hlen, dy: hx / hlen });
           } else {
             rails.push({ dx: vp1.x - mouseProject.x, dy: vp1.y - mouseProject.y });
             rails.push({ dx: vp2.x - mouseProject.x, dy: vp2.y - mouseProject.y });
-            rails.push({ dx: -frame.uy, dy: frame.ux });
+            rails.push({ dx: -hy / hlen, dy: hx / hlen });
           }
           for (const rail of rails) {
             const length = Math.hypot(rail.dx, rail.dy);

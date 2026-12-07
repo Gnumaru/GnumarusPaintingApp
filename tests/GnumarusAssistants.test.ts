@@ -645,8 +645,9 @@ describe("GnumarusAssistants", () => {
     // Legacy rayVp lock still pins VP1 (backward compat).
     const legacy = projectAssistantPoint("two-point", guides, {}, { x: 1, y: -10 }, { ...begin, rayVp: { x: -100, y: 0 } });
     expect(legacy?.y).toBeCloseTo(0, 6);
-    // Outside the vision band: free (no snap).
-    expect(projectAssistantPoint("two-point", guides, {}, { x: 0, y: 200 }, { strokeBegin: { x: 0, y: 200 } })).toBeNull();
+    // No band gate: far strokes still snap (direction-locked, no cutoff).
+    // Point == origin snaps to itself.
+    expect(projectAssistantPoint("two-point", guides, {}, { x: 0, y: 200 }, { strokeBegin: { x: 0, y: 200 } })).toEqual({ x: 0, y: 200 });
     // No stroke origin: no rail to lock onto.
     expect(projectAssistantPoint("two-point", guides, {}, { x: 10, y: 1 })).toBeNull();
     // Coincident VPs: degenerate horizon.
