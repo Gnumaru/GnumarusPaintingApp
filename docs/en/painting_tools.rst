@@ -105,7 +105,8 @@ and the temporary vanishes on release), spline (nearest
 point on the Catmull-Rom curve through the four drag points),
 perspective (nearest grid family through the stroke start),
 two-point (nearest vanishing-point ray, pinned for the whole stroke),
-perspective-ellipse (mapped curve on a perspective quad) and
+perspective-ellipse (quad only; inscribed ellipse always touches each side,
+plus diameters and perspective midlines) and
 fisheye-point (three clicks like ellipse; temporary shares the base
 diameter, central strip first then neighbor strips). Drag on the canvas
 to draw the selected guide (ellipse/fisheye guides use three clicks: two for

@@ -1094,6 +1094,11 @@ function parseAssistantMeta(value: unknown): GnumarusAssistantMeta | null {
     }
     handles = upgraded;
   }
+  // Legacy 6-handle perspective ellipses (quad + center + edge) drop to the
+  // quad; ellipse is always inscribed now. Old quads open identically.
+  if (value.type === "perspective-ellipse" && handles.length === 6) {
+    handles = handles.slice(0, 4).map((handle) => ({ ...handle }));
+  }
   // Per-type handle count from the shared table (variable-size types need 2+ points).
   const expected = assistantHandleCount(value.type as GnumarusAssistantType);
   if (expected >= 0 ? handles.length !== expected : handles.length < 2) {

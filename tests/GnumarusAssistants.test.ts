@@ -615,55 +615,63 @@ describe("GnumarusAssistants", () => {
     expect(fans).toHaveLength(8);
   });
 
-  it("snaps perspective-ellipse strokes to the mapped curve", () => {
-    // Unit square quad + centered ellipse with half-size radii.
+  it("snaps perspective-ellipse strokes to the inscribed curve", () => {
+    // Unit square quad: inscribed circle radius 20 centered (20,20) in a
+    // 40x40 square. Touch points are the side midpoints by construction.
     const guide = [
       { x: 0, y: 0 },
       { x: 40, y: 0 },
       { x: 40, y: 40 },
       { x: 0, y: 40 },
-      { x: 20, y: 20 },
-      { x: 30, y: 30 },
     ];
-    // Rightmost mapped point: uv (0.75, 0.5) -> (30, 20).
-    const right = projectAssistantPoint("perspective-ellipse", guide, {}, { x: 32, y: 20 });
-    expect(right?.x).toBeCloseTo(30, 4);
-    expect(right?.y).toBeCloseTo(20, 4);
-    // Top mapped point: uv (0.5, 0.25) -> (20, 10).
-    const top = projectAssistantPoint("perspective-ellipse", guide, {}, { x: 20, y: 8 });
-    expect(top?.x).toBeCloseTo(20, 4);
-    expect(top?.y).toBeCloseTo(10, 4);
+    // Rightmost touch point stays.
+    const right = projectAssistantPoint("perspective-ellipse", guide, {}, { x: 42, y: 20 });
+    expect(right?.x).toBeCloseTo(40, 1);
+    expect(right?.y).toBeCloseTo(20, 1);
+    // Top touch point stays.
+    const top = projectAssistantPoint("perspective-ellipse", guide, {}, { x: 20, y: -2 });
+    expect(top?.x).toBeCloseTo(20, 1);
+    expect(top?.y).toBeCloseTo(0, 1);
     // Singular quad (zero area): null.
     const flat = [
       { x: 5, y: 5 },
       { x: 5, y: 5 },
       { x: 5, y: 5 },
       { x: 5, y: 5 },
-      { x: 5, y: 5 },
-      { x: 6, y: 6 },
     ];
     expect(projectAssistantPoint("perspective-ellipse", flat, {}, { x: 9, y: 1 })).toBeNull();
-    // Zero radii: null.
-    const degenerate = [
-      { x: 0, y: 0 },
-      { x: 40, y: 0 },
-      { x: 40, y: 40 },
-      { x: 0, y: 40 },
-      { x: 20, y: 20 },
-      { x: 20, y: 20 },
-    ];
-    expect(projectAssistantPoint("perspective-ellipse", degenerate, {}, { x: 9, y: 1 })).toBeNull();
     expect(defaultAssistantHandles("perspective-ellipse", { x: 0, y: 0 }, { x: 40, y: 20 })).toEqual([
       { x: 0, y: 0 },
       { x: 40, y: 0 },
       { x: 40, y: 20 },
       { x: 0, y: 20 },
-      { x: 20, y: 10 },
-      { x: 30, y: 15 },
     ]);
     const drawn = assistantGuidePolylines("perspective-ellipse", guide, {});
-    expect(drawn).toHaveLength(2);
+    // Ellipse + quad + 2 diameters + 2 perspective midlines.
+    expect(drawn).toHaveLength(6);
     expect(drawn?.[0]).toHaveLength(64);
+    // Quad border closes.
+    expect(drawn?.[1]?.length).toBeGreaterThanOrEqual(5);
+    // Legacy 6-handle files drop to the quad.
+    const legacy = parseAssistant({
+      id: "a1",
+      name: "Perspective ellipse 1",
+      type: "perspective-ellipse",
+      handles: [
+        { x: 0, y: 0 },
+        { x: 40, y: 0 },
+        { x: 40, y: 40 },
+        { x: 0, y: 40 },
+        { x: 20, y: 20 },
+        { x: 30, y: 30 },
+      ],
+    });
+    expect(legacy?.handles).toEqual([
+      { x: 0, y: 0 },
+      { x: 40, y: 0 },
+      { x: 40, y: 40 },
+      { x: 0, y: 40 },
+    ]);
   });
 
   it("snaps fisheye strokes to temporaries sharing the base diameter", () => {
@@ -728,7 +736,7 @@ describe("GnumarusAssistants", () => {
     ): ReturnType<typeof parseAssistant> => parseAssistant({ id: "a1", name: "A1", type, handles });
     expect(parse("perspective", [{ x: 0, y: 0 }, { x: 1, y: 1 }])).toBeNull();
     expect(parse("two-point", [{ x: 0, y: 0 }])).toBeNull();
-    // New counts: perspective-ellipse needs 6 (3 is legacy), fisheye needs 3 (2 is legacy).
+    // New counts: perspective-ellipse needs 4 (6 is legacy), fisheye needs 3 (2 is legacy).
     expect(
       parse("perspective-ellipse", [
         { x: 0, y: 0 },
@@ -736,6 +744,17 @@ describe("GnumarusAssistants", () => {
         { x: 2, y: 2 },
       ]),
     ).toBeNull();
+    // Legacy 6-handle perspective-ellipse drops to the quad.
+    expect(
+      parse("perspective-ellipse", [
+        { x: 0, y: 0 },
+        { x: 40, y: 0 },
+        { x: 40, y: 40 },
+        { x: 0, y: 40 },
+        { x: 20, y: 20 },
+        { x: 30, y: 30 },
+      ]),
+    ).not.toBeNull();
     expect(parse("fisheye-point", [{ x: 0, y: 0 }])).toBeNull();
     // Legacy 2-handle fisheye upgrades to 3.
     expect(

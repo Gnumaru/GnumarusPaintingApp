@@ -1302,6 +1302,35 @@ describe("GnumarusAssistantMetas", () => {
       },
     ]);
   });
+
+  it("upgrades legacy 6-handle perspective ellipses dropping to the quad", () => {
+    const legacy = {
+      id: "a9",
+      name: "Perspective ellipse 1",
+      type: "perspective-ellipse",
+      handles: [
+        { x: 0, y: 0 },
+        { x: 40, y: 0 },
+        { x: 40, y: 40 },
+        { x: 0, y: 40 },
+        { x: 20, y: 20 },
+        { x: 30, y: 30 },
+      ],
+    };
+    expect(parseAssistantMetas(JSON.parse(JSON.stringify([legacy])))).toEqual([
+      {
+        id: "a9",
+        name: "Perspective ellipse 1",
+        type: "perspective-ellipse",
+        handles: [
+          { x: 0, y: 0 },
+          { x: 40, y: 0 },
+          { x: 40, y: 40 },
+          { x: 0, y: 40 },
+        ],
+      },
+    ]);
+  });
 });
 
 describe("GnumarusExportDialogOptions", () => {

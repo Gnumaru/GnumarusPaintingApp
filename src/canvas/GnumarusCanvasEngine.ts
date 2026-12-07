@@ -12447,6 +12447,44 @@ export class GnumarusCanvasEngine {
         }
         continue;
       }
+      // Perspective quads move by their border (the inscribed ellipse alone
+      // would hide the grab area); fisheye moves by its diameter and walls.
+      if (assistant.type === "perspective-ellipse" && assistant.handles.length === 4) {
+        const quad = assistant.handles.map((handle) => this.assistantToClient(handle));
+        if (quad.every((point): point is { x: number; y: number } => point !== null)) {
+          const [p0, p1, p2, p3] = quad as [{ x: number; y: number }, { x: number; y: number }, { x: number; y: number }, { x: number; y: number }];
+          if (
+            GnumarusCanvasEngine.distanceToSegment(px, py, p0.x, p0.y, p1.x, p1.y) <= radius ||
+            GnumarusCanvasEngine.distanceToSegment(px, py, p1.x, p1.y, p2.x, p2.y) <= radius ||
+            GnumarusCanvasEngine.distanceToSegment(px, py, p2.x, p2.y, p3.x, p3.y) <= radius ||
+            GnumarusCanvasEngine.distanceToSegment(px, py, p3.x, p3.y, p0.x, p0.y) <= radius
+          ) {
+            return { id: assistant.id, handle: null };
+          }
+        }
+      }
+      if (assistant.type === "fisheye-point" && assistant.handles.length === 3) {
+        const frame = ellipseFrameFromHandles(assistant.handles);
+        if (frame !== null) {
+          const h0 = this.assistantToClient(assistant.handles[0] as { x: number; y: number });
+          const h1 = this.assistantToClient(assistant.handles[1] as { x: number; y: number });
+          const perpX = -frame.uy;
+          const perpY = frame.ux;
+          const wall0a = this.assistantToClient({ x: (assistant.handles[0] as { x: number; y: number }).x - perpX * frame.b, y: (assistant.handles[0] as { x: number; y: number }).y - perpY * frame.b });
+          const wall0b = this.assistantToClient({ x: (assistant.handles[0] as { x: number; y: number }).x + perpX * frame.b, y: (assistant.handles[0] as { x: number; y: number }).y + perpY * frame.b });
+          const wall1a = this.assistantToClient({ x: (assistant.handles[1] as { x: number; y: number }).x - perpX * frame.b, y: (assistant.handles[1] as { x: number; y: number }).y - perpY * frame.b });
+          const wall1b = this.assistantToClient({ x: (assistant.handles[1] as { x: number; y: number }).x + perpX * frame.b, y: (assistant.handles[1] as { x: number; y: number }).y + perpY * frame.b });
+          if (h0 !== null && h1 !== null) {
+            if (
+              GnumarusCanvasEngine.distanceToSegment(px, py, h0.x, h0.y, h1.x, h1.y) <= radius ||
+              (wall0a !== null && wall0b !== null && GnumarusCanvasEngine.distanceToSegment(px, py, wall0a.x, wall0a.y, wall0b.x, wall0b.y) <= radius) ||
+              (wall1a !== null && wall1b !== null && GnumarusCanvasEngine.distanceToSegment(px, py, wall1a.x, wall1a.y, wall1b.x, wall1b.y) <= radius)
+            ) {
+              return { id: assistant.id, handle: null };
+            }
+          }
+        }
+      }
       const guided = this.snapPointToAssistantList([assistant], { x: px, y: py }, true);
       if (guided !== null && Math.hypot(guided.x - px, guided.y - py) <= radius) {
         return { id: assistant.id, handle: null };

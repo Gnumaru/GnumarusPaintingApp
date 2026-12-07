@@ -106,7 +106,8 @@ concêntrica (nunca gruda na base: o início do traço fixa uma elipse temporár
 curva de Catmull-Rom pelos quatro pontos do arrasto), perspectiva
 (família da grade mais próxima desde o início do traço), dois pontos
 (raio do ponto de fuga mais próximo, travado no traço todo),
-elipse em perspectiva (curva mapeada no quad em perspectiva) e
+elipse em perspectiva (só o quad; elipse inscrita sempre toca cada lado,
+mais diâmetros e meios em perspectiva) e
 ponto fisheye (três cliques como elipse; temporária compartilha o
 diâmetro da base, faixa central e depois vizinhas). Arraste no
 canvas para desenhar a guia selecionada (guias de elipse/fisheye usam três cliques: dois para

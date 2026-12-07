@@ -510,11 +510,11 @@ test("perspective ellipse snaps strokes to the mapped curve @recent", async ({ p
     root.__gnumarus?.engine?.setZoom(8);
   });
   await runAction(page, "tool-brush");
-  // Quad corners map UV (0.75, 0.5) to project (9, 0.5): one pixel left
-  // of the dot, so the dab visibly moves.
-  await paintDot(page, "#ff0000", 42, 32);
-  expect(await readPixel(page, 41, 32)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
-  expect(await readPixel(page, 42, 32)).toEqual({ r: 0, g: 0, b: 0, a: 0 });
+  // Inscribed ellipse touches the right side at (50,32): one pixel outside
+  // snaps back onto the touch point.
+  await paintDot(page, "#ff0000", 51, 32);
+  expect(await readPixel(page, 50, 32)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
+  expect(await readPixel(page, 51, 32)).toEqual({ r: 0, g: 0, b: 0, a: 0 });
 });
 
 test("mixed assistants survive save and reopen @recent", async ({ page }) => {

@@ -186,7 +186,8 @@ export function assistantHandleCount(type: GnumarusAssistantType): number {
       // [p1,p2,p3]: p1-p2 one diameter, p3 rim point (3 clicks, rotated).
       return 3;
     case "perspective-ellipse":
-      return 6;
+      // Quad corners only; ellipse is always inscribed (touches each side).
+      return 4;
     case "spline":
       return -1; // variable (2+)
     case "perspective":
@@ -276,6 +277,22 @@ export function parseAssistant(value: unknown): GnumarusAssistant | null {
       snapping: entry["snapping"] !== false,
       solo: entry["solo"] === true,
       handles: upgraded,
+      options: {},
+    };
+  }
+  // Legacy 6-handle perspective ellipses (quad + center + edge) drop to the
+  // quad; ellipse is always inscribed now. Old quads open identically.
+  if (type === "perspective-ellipse" && Array.isArray(entry["handles"]) && entry["handles"].length === 6) {
+    const quad = (entry["handles"] as GnumarusAssistantHandle[]).slice(0, 4).map((handle) => ({ x: handle.x, y: handle.y }));
+    return {
+      id: entry["id"] as string,
+      name: entry["name"] as string,
+      type,
+      visible: entry["visible"] !== false,
+      locked: entry["locked"] === true,
+      snapping: entry["snapping"] !== false,
+      solo: entry["solo"] === true,
+      handles: quad,
       options: {},
     };
   }
@@ -511,21 +528,16 @@ export function defaultAssistantHandles(
       ];
     }
     case "perspective-ellipse": {
-      // Quad corners from the bbox diagonal plus a medium centered ellipse
-      // (center + quarter-size edge, in project space).
+      // Quad corners only from the bbox diagonal; ellipse is always inscribed.
       const left = Math.min(from.x, to.x);
       const right = Math.max(from.x, to.x);
       const top = Math.min(from.y, to.y);
       const bottom = Math.max(from.y, to.y);
-      const cx = (left + right) / 2;
-      const cy = (top + bottom) / 2;
       return [
         { x: left, y: top },
         { x: right, y: top },
         { x: right, y: bottom },
         { x: left, y: bottom },
-        { x: cx, y: cy },
-        { x: cx + Math.abs(right - left) / 4, y: cy + Math.abs(bottom - top) / 4 },
       ];
     }
     default:
@@ -908,49 +920,202 @@ function quadCorners(handles: readonly GnumarusAssistantHandle[]): {
   return { c0, c1, c2, c3 };
 }
 
-/**
- * Bilinear patch over the quad corners (unit square: c0=(0,0), c1=(1,0),
- * c2=(1,1), c3=(0,1)).
- */
-function bilinearPoint(
-  c0: { x: number; y: number },
-  c1: { x: number; y: number },
-  c2: { x: number; y: number },
-  c3: { x: number; y: number },
-  u: number,
-  v: number,
-): { x: number; y: number } {
-  const w0 = (1 - u) * (1 - v);
-  const w1 = u * (1 - v);
-  const w2 = u * v;
-  const w3 = (1 - u) * v;
+/** Solve A*x=b (n x n) via Gauss-Jordan with partial pivot; null when singular. */
+function solveLinearSystem(matrix: number[][], vector: number[]): number[] | null {
+  const n = vector.length;
+  if (matrix.length !== n || matrix.some((row) => row.length !== n)) {
+    return null;
+  }
+  const augmented: number[][] = matrix.map((row, index) => [...row, vector[index] as number]);
+  for (let column = 0; column < n; column += 1) {
+    let pivot = column;
+    let best = Math.abs(augmented[pivot]?.[column] ?? 0);
+    for (let row = column + 1; row < n; row += 1) {
+      const candidate = Math.abs(augmented[row]?.[column] ?? 0);
+      if (candidate > best) {
+        best = candidate;
+        pivot = row;
+      }
+    }
+    if (!(best > 1e-12)) {
+      return null;
+    }
+    if (pivot !== column) {
+      const upper = augmented[column] as number[];
+      augmented[column] = augmented[pivot] as number[];
+      augmented[pivot] = upper;
+    }
+    const divisor = augmented[column]?.[column] as number;
+    for (let index = column; index <= n; index += 1) {
+      augmented[column]![index]! /= divisor;
+    }
+    for (let row = 0; row < n; row += 1) {
+      if (row === column) {
+        continue;
+      }
+      const factor = augmented[row]?.[column] as number;
+      if (factor !== 0) {
+        for (let index = column; index <= n; index += 1) {
+          augmented[row]![index]! -= factor * (augmented[column]?.[index] as number);
+        }
+      }
+    }
+  }
+  return augmented.map((row) => row[n] as number);
+}
+
+/** 3x3 homography mapping unit (0,0),(1,0),(1,1),(0,1) to c0,c1,c2,c3; null when degenerate. */
+export function squareToQuadHomography(corners: {
+  c0: { x: number; y: number };
+  c1: { x: number; y: number };
+  c2: { x: number; y: number };
+  c3: { x: number; y: number };
+}): number[][] | null {
+  const { c0, c1, c2, c3 } = corners;
+  const pairs: Array<[{ x: number; y: number }, { x: number; y: number }]> = [
+    [{ x: 0, y: 0 }, c0],
+    [{ x: 1, y: 0 }, c1],
+    [{ x: 1, y: 1 }, c2],
+    [{ x: 0, y: 1 }, c3],
+  ];
+  const rows: number[][] = [];
+  const rhs: number[] = [];
+  for (const [unit, doc] of pairs) {
+    rows.push([unit.x, unit.y, 1, 0, 0, 0, -doc.x * unit.x, -doc.x * unit.y]);
+    rhs.push(doc.x);
+    rows.push([0, 0, 0, unit.x, unit.y, 1, -doc.y * unit.x, -doc.y * unit.y]);
+    rhs.push(doc.y);
+  }
+  const solved = solveLinearSystem(rows, rhs);
+  if (solved === null || solved.length !== 8 || solved.some((value) => !Number.isFinite(value))) {
+    return null;
+  }
+  return [
+    [solved[0] as number, solved[1] as number, solved[2] as number],
+    [solved[3] as number, solved[4] as number, solved[5] as number],
+    [solved[6] as number, solved[7] as number, 1],
+  ];
+}
+
+/** Apply a 3x3 homography to unit (u,v); null when w vanishes. */
+function applyHomography(h: number[][], u: number, v: number): { x: number; y: number } | null {
+  const w = (h[2]?.[0] as number) * u + (h[2]?.[1] as number) * v + (h[2]?.[2] as number);
+  if (!(Math.abs(w) > 1e-12)) {
+    return null;
+  }
   return {
-    x: c0.x * w0 + c1.x * w1 + c2.x * w2 + c3.x * w3,
-    y: c0.y * w0 + c1.y * w1 + c2.y * w2 + c3.y * w3,
+    x: ((h[0]?.[0] as number) * u + (h[0]?.[1] as number) * v + (h[0]?.[2] as number)) / w,
+    y: ((h[1]?.[0] as number) * u + (h[1]?.[1] as number) * v + (h[1]?.[2] as number)) / w,
   };
 }
 
-/**
- * Affine coordinates of a project point in the (c0, u=c1-c0, v=c3-c0) frame;
- * null when the frame is singular. The frame is affine (not bilinear), so
- * this is a plain 2x2 inverse — cheap and exact.
- */
-function affineUv(
-  c0: { x: number; y: number },
-  u: { x: number; y: number },
-  v: { x: number; y: number },
-  pt: { x: number; y: number },
-): { u: number; v: number } | null {
-  const det = u.x * v.y - u.y * v.x;
-  if (!(Math.abs(det) > 0)) {
+/** Inscribed-ellipse frame (center/orientation/semi-axes) for a quad; null when the perspective circle is not an ellipse. */
+export function perspectiveEllipseFrame(
+  corners: { c0: { x: number; y: number }; c1: { x: number; y: number }; c2: { x: number; y: number }; c3: { x: number; y: number } },
+): { cx: number; cy: number; ux: number; uy: number; a: number; b: number } | null {
+  const h = squareToQuadHomography(corners);
+  if (h === null) {
     return null;
   }
-  const dx = pt.x - c0.x;
-  const dy = pt.y - c0.y;
-  return {
-    u: (dx * v.y - dy * v.x) / det,
-    v: (u.x * dy - u.y * dx) / det,
-  };
+  // Circle (x-0.5)^2 + (y-0.5)^2 = 0.25  <=>  x^2 + y^2 - x - y + 0.25 = 0.
+  const a0 = 1;
+  const b0 = 0;
+  const c0 = 1;
+  const d0 = -1;
+  const e0 = -1;
+  const f0 = 0.25;
+  // C' = H^-T * C * H^-1 (3x3 conic transform).
+  const det =
+    (h[0]?.[0] as number) * ((h[1]?.[1] as number) * (h[2]?.[2] as number) - (h[1]?.[2] as number) * (h[2]?.[1] as number)) -
+    (h[0]?.[1] as number) * ((h[1]?.[0] as number) * (h[2]?.[2] as number) - (h[1]?.[2] as number) * (h[2]?.[0] as number)) +
+    (h[0]?.[2] as number) * ((h[1]?.[0] as number) * (h[2]?.[1] as number) - (h[1]?.[1] as number) * (h[2]?.[0] as number));
+  if (!(Math.abs(det) > 1e-12) || !Number.isFinite(det)) {
+    return null;
+  }
+  const inv: number[][] = [
+    [
+      ((h[1]?.[1] as number) * (h[2]?.[2] as number) - (h[1]?.[2] as number) * (h[2]?.[1] as number)) / det,
+      ((h[0]?.[2] as number) * (h[2]?.[1] as number) - (h[0]?.[1] as number) * (h[2]?.[2] as number)) / det,
+      ((h[0]?.[1] as number) * (h[1]?.[2] as number) - (h[0]?.[2] as number) * (h[1]?.[1] as number)) / det,
+    ],
+    [
+      ((h[1]?.[2] as number) * (h[2]?.[0] as number) - (h[1]?.[0] as number) * (h[2]?.[2] as number)) / det,
+      ((h[0]?.[0] as number) * (h[2]?.[2] as number) - (h[0]?.[2] as number) * (h[2]?.[0] as number)) / det,
+      ((h[0]?.[2] as number) * (h[1]?.[0] as number) - (h[0]?.[0] as number) * (h[1]?.[2] as number)) / det,
+    ],
+    [
+      ((h[1]?.[0] as number) * (h[2]?.[1] as number) - (h[1]?.[1] as number) * (h[2]?.[0] as number)) / det,
+      ((h[0]?.[1] as number) * (h[2]?.[0] as number) - (h[0]?.[0] as number) * (h[2]?.[1] as number)) / det,
+      ((h[0]?.[0] as number) * (h[1]?.[1] as number) - (h[0]?.[1] as number) * (h[1]?.[0] as number)) / det,
+    ],
+  ];
+  const circle: number[][] = [
+    [a0, b0 / 2, d0 / 2],
+    [b0 / 2, c0, e0 / 2],
+    [d0 / 2, e0 / 2, f0],
+  ];
+  // tmp = C * H^-1 ; out = H^-T * tmp.
+  const tmp: number[][] = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
+  for (let row = 0; row < 3; row += 1) {
+    for (let column = 0; column < 3; column += 1) {
+      tmp[row]![column]! =
+        (circle[row]?.[0] as number) * (inv[0]?.[column] as number) +
+        (circle[row]?.[1] as number) * (inv[1]?.[column] as number) +
+        (circle[row]?.[2] as number) * (inv[2]?.[column] as number);
+    }
+  }
+  const out: number[][] = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
+  for (let row = 0; row < 3; row += 1) {
+    for (let column = 0; column < 3; column += 1) {
+      out[row]![column]! =
+        (inv[0]?.[row] as number) * (tmp[0]?.[column] as number) +
+        (inv[1]?.[row] as number) * (tmp[1]?.[column] as number) +
+        (inv[2]?.[row] as number) * (tmp[2]?.[column] as number);
+    }
+  }
+  const a = out[0]?.[0] as number;
+  const b = 2 * (out[0]?.[1] as number);
+  const c = out[1]?.[1] as number;
+  const d = 2 * (out[0]?.[2] as number);
+  const e = 2 * (out[1]?.[2] as number);
+  const f = out[2]?.[2] as number;
+  if (![a, b, c, d, e, f].every((value) => Number.isFinite(value))) {
+    return null;
+  }
+  if (!(b * b - 4 * a * c < 0)) {
+    return null;
+  }
+  const denom = 4 * a * c - b * b;
+  if (!(Math.abs(denom) > 1e-12)) {
+    return null;
+  }
+  const cx = (b * e - 2 * c * d) / denom;
+  const cy = (b * d - 2 * a * e) / denom;
+  if (!Number.isFinite(cx) || !Number.isFinite(cy)) {
+    return null;
+  }
+  const angle = Math.atan2(b, a - c) / 2;
+  const ux = Math.cos(angle);
+  const uy = Math.sin(angle);
+  const cos2 = ux * ux;
+  const sin2 = uy * uy;
+  const sincos = ux * uy;
+  const aprime = a * cos2 + b * sincos + c * sin2;
+  const cprime = a * sin2 - b * sincos + c * cos2;
+  const translated =
+    a * cx * cx + b * cx * cy + c * cy * cy + d * cx + e * cy + f;
+  if (!(Number.isFinite(translated) && Number.isFinite(aprime) && Number.isFinite(cprime))) {
+    return null;
+  }
+  if (!((aprime > 0 && cprime > 0) || (aprime < 0 && cprime < 0))) {
+    return null;
+  }
+  const raSquared = -translated / aprime;
+  const rbSquared = -translated / cprime;
+  if (!(raSquared > 1e-12 && rbSquared > 1e-12)) {
+    return null;
+  }
+  return { cx, cy, ux, uy, a: Math.sqrt(raSquared), b: Math.sqrt(rbSquared) };
 }
 
 /**
@@ -1151,43 +1316,31 @@ export function projectAssistantPoint(
       return d1 <= d2 ? fromFirst : fromSecond;
     }
     case "perspective-ellipse": {
-      // Ellipse in quad-local UV mapped through the bilinear patch.
-      if (handles.length !== 6) {
+      // Inscribed ellipse: perspective image of the unit circle (always
+      // touches each side at the perspective midlines). No stroke origin
+      // needed; static like ellipse.
+      if (handles.length !== 4) {
         return null;
       }
-      const corners = quadCorners(handles.slice(0, 4));
-      const centerP = handles[4];
-      const edgeP = handles[5];
-      if (corners === null || centerP === undefined || edgeP === undefined) {
+      const corners = quadCorners(handles);
+      if (corners === null) {
         return null;
       }
-      const u = { x: corners.c1.x - corners.c0.x, y: corners.c1.y - corners.c0.y };
-      const v = { x: corners.c3.x - corners.c0.x, y: corners.c3.y - corners.c0.y };
-      const centerUv = affineUv(corners.c0, u, v, centerP);
-      const edgeUv = affineUv(corners.c0, u, v, edgeP);
-      if (centerUv === null || edgeUv === null) {
+      const h = squareToQuadHomography(corners);
+      if (h === null) {
         return null;
       }
-      const ru = Math.abs(edgeUv.u - centerUv.u);
-      const rv = Math.abs(edgeUv.v - centerUv.v);
-      if (!(ru > 0) || !(rv > 0)) {
-        return null;
-      }
-      // Coarse sweep over the mapped curve, then local angle refinement.
+      // Coarse sweep over the unit circle mapped through H, then refinement.
       let bestAngle = 0;
       let bestDistance = Number.POSITIVE_INFINITY;
       let best: { x: number; y: number } | null = null;
       const samples = 64;
       for (let index = 0; index < samples; index += 1) {
         const angle = (index / samples) * Math.PI * 2;
-        const candidate = bilinearPoint(
-          corners.c0,
-          corners.c1,
-          corners.c2,
-          corners.c3,
-          centerUv.u + ru * Math.cos(angle),
-          centerUv.v + rv * Math.sin(angle),
-        );
+        const candidate = applyHomography(h, 0.5 + 0.5 * Math.cos(angle), 0.5 + 0.5 * Math.sin(angle));
+        if (candidate === null) {
+          continue;
+        }
         const distance = Math.hypot(pt.x - candidate.x, pt.y - candidate.y);
         if (distance < bestDistance) {
           bestDistance = distance;
@@ -1203,14 +1356,10 @@ export function projectAssistantPoint(
         step /= 4;
         for (let delta = -4; delta <= 4; delta += 1) {
           const angle = bestAngle + delta * step;
-          const candidate = bilinearPoint(
-            corners.c0,
-            corners.c1,
-            corners.c2,
-            corners.c3,
-            centerUv.u + ru * Math.cos(angle),
-            centerUv.v + rv * Math.sin(angle),
-          );
+          const candidate = applyHomography(h, 0.5 + 0.5 * Math.cos(angle), 0.5 + 0.5 * Math.sin(angle));
+          if (candidate === null) {
+            continue;
+          }
           const distance = Math.hypot(pt.x - candidate.x, pt.y - candidate.y);
           if (distance < bestDistance) {
             bestDistance = distance;
@@ -1491,43 +1640,57 @@ export function assistantGuidePolylines(
       return lines;
     }
     case "perspective-ellipse": {
-      if (handles.length !== 6) {
+      if (handles.length !== 4) {
         return null;
       }
-      const corners = quadCorners(handles.slice(0, 4));
-      const centerP = handles[4];
-      const edgeP = handles[5];
-      if (corners === null || centerP === undefined || edgeP === undefined) {
+      const corners = quadCorners(handles);
+      if (corners === null) {
         return null;
       }
-      const u = { x: corners.c1.x - corners.c0.x, y: corners.c1.y - corners.c0.y };
-      const v = { x: corners.c3.x - corners.c0.x, y: corners.c3.y - corners.c0.y };
-      const centerUv = affineUv(corners.c0, u, v, centerP);
-      const edgeUv = affineUv(corners.c0, u, v, edgeP);
-      if (centerUv === null || edgeUv === null) {
+      const h = squareToQuadHomography(corners);
+      if (h === null) {
         return null;
       }
-      const ru = Math.abs(edgeUv.u - centerUv.u);
-      const rv = Math.abs(edgeUv.v - centerUv.v);
-      if (!(ru > 0) || !(rv > 0)) {
-        return null;
-      }
+      // Inscribed ellipse: unit circle mapped through H (always touches).
       const curve: Array<{ x: number; y: number }> = [];
       for (let index = 0; index < 64; index += 1) {
         const angle = (index / 64) * Math.PI * 2;
-        curve.push(
-          bilinearPoint(
-            corners.c0,
-            corners.c1,
-            corners.c2,
-            corners.c3,
-            centerUv.u + ru * Math.cos(angle),
-            centerUv.v + rv * Math.sin(angle),
-          ),
-        );
+        const mapped = applyHomography(h, 0.5 + 0.5 * Math.cos(angle), 0.5 + 0.5 * Math.sin(angle));
+        if (mapped === null) {
+          return null;
+        }
+        curve.push(mapped);
       }
       const { c0, c1, c2, c3 } = corners;
-      return [curve, [c0, c1, c2, c3, c0]];
+      const quad: Array<{ x: number; y: number }> = [c0, c1, c2, c3, c0];
+      const out: Array<Array<{ x: number; y: number }>> = [curve, quad];
+      // Diameters over the inscribed ellipse axes (Krita-style pair).
+      const frame = perspectiveEllipseFrame(corners);
+      if (frame !== null) {
+        const perpX = -frame.uy;
+        const perpY = frame.ux;
+        out.push([
+          { x: frame.cx - frame.ux * frame.a, y: frame.cy - frame.uy * frame.a },
+          { x: frame.cx + frame.ux * frame.a, y: frame.cy + frame.uy * frame.a },
+        ]);
+        out.push([
+          { x: frame.cx - perpX * frame.b, y: frame.cy - perpY * frame.b },
+          { x: frame.cx + perpX * frame.b, y: frame.cy + perpY * frame.b },
+        ]);
+      }
+      // Perspective midlines joining opposite sides (correct middle per
+      // perspective, not half the document length).
+      const midTopBottom0 = applyHomography(h, 0.5, 0);
+      const midTopBottom1 = applyHomography(h, 0.5, 1);
+      if (midTopBottom0 !== null && midTopBottom1 !== null) {
+        out.push([midTopBottom0, midTopBottom1]);
+      }
+      const midLeftRight0 = applyHomography(h, 0, 0.5);
+      const midLeftRight1 = applyHomography(h, 1, 0.5);
+      if (midLeftRight0 !== null && midLeftRight1 !== null) {
+        out.push([midLeftRight0, midLeftRight1]);
+      }
+      return out;
     }
     case "fisheye-point": {
       // Base ellipse plus short walls through h0/h1, perpendicular to the
