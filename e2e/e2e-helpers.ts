@@ -829,6 +829,7 @@ export const DRAWER_FOR_TOOL: Record<string, string> = {
   "Rectangular selection": "selection",
   "Elliptical selection": "selection",
   "Freehand lasso": "selection",
+  "Polygonal lasso": "selection",
   "Color selection": "selection",
   "Destructive selection transform": "destructive",
   "Destructive selection 3D rotation": "destructive",

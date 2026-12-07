@@ -65,7 +65,10 @@ pincel — tamanho, ponta, texturas, dinâmicas, cola e simetria valem;
 a pressão final vem do clique que confirma. Cada clique da linha
 pinta o segmento anterior e já arma o próximo; ``Enter`` ou ``Esc``
 encerra o encadeamento (segmentos pintados já confirmaram seus
-próprios desfazer, então encerrar nunca descarta tinta). As barras
+próprios desfazer, então encerrar nunca descarta tinta). Segurar
+``Shift`` no próximo clique fixa o segmento em passos de 15 graus ao
+redor da âncora (a elástica e a confirmação concordam; com um segmento
+armado, ``Shift`` significa cola, não redimensionar o pincel). As barras
 delas mostram as mesmas opções de pincel (menos o estabilizador).
 Os contornos de **retângulo/elipse/polígono** também pintam com o
 preset ativo do pincel (mesmas linhas menos o estabilizador, mais um
@@ -80,7 +83,8 @@ Resposta ao vivo
 
 A prévia da ponta segue o mouse, as prévias de forma são pixel a pixel
 iguais ao resultado, e ``Shift+arrastar`` redimensiona a ferramenta
-ativa ao vivo. ``Esc`` cancela o traço ou gesto em curso.
+ativa ao vivo (exceção: com um segmento de linha armado, ``Shift``
+fixa o segmento em 15 graus em vez de redimensionar). ``Esc`` cancela o traço ou gesto em curso.
 
 Assistentes
 -----------

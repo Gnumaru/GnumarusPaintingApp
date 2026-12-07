@@ -7,6 +7,7 @@ Ferramentas
 Cinco ferramentas dividem a gaveta: **retangular** e **elíptica**
 (arraste; ``Shift`` soma, ``Ctrl+Shift`` intersecta, ``Alt+Shift``
 subtrai, formas pendentes mostram alças), **laço**, **laço poligonal**
+(segurar ``Shift`` fixa cada aresta em passos de 15 graus)
 e **seleção por cor** (limiar mais contíguo). ``R``/``V`` pulam para
 as ferramentas de seleção.
 

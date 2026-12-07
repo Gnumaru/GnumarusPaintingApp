@@ -940,6 +940,28 @@ export function constrainSquareDrag(x0: number, y0: number, x1: number, y1: numb
 }
 
 /**
+ * Snap a drag endpoint to multiples of `step` radians around its start,
+ * keeping the drag length (used for Shift-constrained strokes: knife,
+ * line and polygonal lasso all snap to 15 degrees by default).
+ */
+export function snapToAngleStep(
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number,
+  step: number = Math.PI / 12,
+): { x: number; y: number } {
+  const dx = x1 - x0;
+  const dy = y1 - y0;
+  const length = Math.hypot(dx, dy);
+  if (!(length > 1e-9) || !(step > 0)) {
+    return { x: x1, y: y1 };
+  }
+  const snapped = Math.round(Math.atan2(dy, dx) / step) * step;
+  return { x: x0 + Math.cos(snapped) * length, y: y0 + Math.sin(snapped) * length };
+}
+
+/**
  * Couple a resize drag to a uniform scale that preserves the start
  * proportions (Alt-drag on transform handles): among the adjusted axes,
  * the one with the largest change relative to its start scale drives and

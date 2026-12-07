@@ -923,3 +923,54 @@ test("bucket, line and filled shapes clip to the floating selection", async ({ p
   await page.keyboard.press("Control+z");
   expect(await readPixel(page, 32, 32)).toEqual({ r: 0, g: 0, b: 0, a: 0 });
 });
+
+test("polygonal lasso snaps edges to 15 degrees while Shift is held @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  await selectTool(page, "Polygonal lasso");
+  const pathD = (): Promise<string | null> =>
+    page.locator('gnumarus-shell [data-testid="lasso-preview"]').getAttribute("d");
+  const segmentAngle = (d: string | null): number | null => {
+    if (d === null) {
+      return null;
+    }
+    const nums = d.split(/[ML]/).filter((part) => part.length > 0).map((part) => part.split(",").map(Number));
+    if (nums.length < 2) {
+      return null;
+    }
+    const first = nums[nums.length - 2] as [number, number] | undefined;
+    const last = nums[nums.length - 1] as [number, number] | undefined;
+    if (first === undefined || last === undefined || first.some((v) => !Number.isFinite(v)) || last.some((v) => !Number.isFinite(v))) {
+      return null;
+    }
+    return (Math.atan2(last[1] as number - (first[1] as number), (last[0] as number) - (first[0] as number)) * 180) / Math.PI;
+  };
+  const first = await layerScreenTarget(page, 16, 32);
+  await page.mouse.click(first.x, first.y);
+  await page.keyboard.down("Shift");
+  // ~9.5deg snaps up to 15deg in the rubber-band preview.
+  const hover = await layerScreenTarget(page, 40, 36);
+  await page.mouse.move(hover.x, hover.y);
+  await expect.poll(async () => segmentAngle(await pathD())).not.toBeNull();
+  const previewAngle = segmentAngle(await pathD());
+  expect(previewAngle).not.toBeNull();
+  expect(Math.abs(previewAngle as number)).toBeGreaterThan(10);
+  expect(Math.abs(previewAngle as number)).toBeLessThan(20);
+  // Committing keeps the snapped vertex: the next edge starts from it.
+  await page.mouse.click(hover.x, hover.y);
+  const moved = await layerScreenTarget(page, 56, 40);
+  await page.mouse.move(moved.x, moved.y);
+  await expect.poll(async () => segmentAngle(await pathD())).not.toBeNull();
+  // First edge runs at ~15deg; the pending edge leaves it near-horizontal.
+  const d = await pathD();
+  const nums = (d ?? "").split(/[ML]/).filter((part) => part.length > 0).map((part) => part.split(",").map(Number));
+  expect(nums.length).toBe(3);
+  const angle01 = (Math.atan2((nums[1] as number[])[1] as number - (nums[0] as number[])[1] as number, (nums[1] as number[])[0] as number - (nums[0] as number[])[0] as number) * 180) / Math.PI;
+  expect(Math.abs(angle01)).toBeGreaterThan(10);
+  expect(Math.abs(angle01)).toBeLessThan(20);
+  const angle12 = (Math.atan2((nums[2] as number[])[1] as number - (nums[1] as number[])[1] as number, (nums[2] as number[])[0] as number - (nums[1] as number[])[0] as number) * 180) / Math.PI;
+  expect(Math.abs(angle12)).toBeLessThan(5);
+  await page.keyboard.up("Shift");
+  await page.keyboard.press("Escape");
+});

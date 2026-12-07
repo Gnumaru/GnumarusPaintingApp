@@ -215,6 +215,7 @@ import {
   clipSegmentToRect,
   constrainSquareDrag,
   parseWrapMode,
+  snapToAngleStep,
   wrapLayerPixel,
   wrapTileOffsets,
   wrapTileShift,
@@ -23992,12 +23993,18 @@ export class GnumarusCanvasEngine {
         if (pixel !== null) {
           const ax = this.lineAnchor.x;
           const ay = this.lineAnchor.y;
+          // Shift snaps the rubber band to 15° steps, mirroring the commit.
+          let end = { x: pixel.x, y: pixel.y };
+          if (this.shortcutHeldKeys.has("Shift")) {
+            const snapped = snapToAngleStep(ax, ay, pixel.x, pixel.y);
+            end = { x: Math.round(snapped.x), y: Math.round(snapped.y) };
+          }
           const brushKey = this.brushStrokePreviewKey();
-          key = `line|${ax}|${ay}|${pixel.x}|${pixel.y}|${brushKey}`;
+          key = `line|${ax}|${ay}|${end.x}|${end.y}|${brushKey}`;
           paint = (tex, zeros) => {
             this.paintPreviewBrushStroke(tex, zeros, layer.lockedChannels, [
               { x: ax, y: ay },
-              { x: pixel.x, y: pixel.y },
+              { x: end.x, y: end.y },
             ]);
           };
         }
@@ -24697,7 +24704,29 @@ export class GnumarusCanvasEngine {
         };
         const vertices = this.polyLassoPath.map((point) => toClient(point.x, point.y));
         if (mouse !== null && this.polyLassoPath.length > 0) {
-          const cursor = rel(mouse.x, mouse.y);
+          let cursor = rel(mouse.x, mouse.y);
+          if (this.shortcutHeldKeys.has("Shift")) {
+            // Shift snaps the pending edge to 15° steps, mirroring the commit.
+            const last = this.polyLassoPath[this.polyLassoPath.length - 1];
+            const project = screenToProject(
+              mouse.x,
+              mouse.y,
+              { left: rect.left, top: rect.top, width: rect.width, height: rect.height },
+              this.viewTransform(),
+            );
+            const mapped = project === null ? null : projectToLayerImageFloat(project.x, project.y, layer.width, layer.height, layer.transform);
+            if (last !== undefined && mapped !== null) {
+              const snapped = snapToAngleStep(last.x, last.y, mapped.x, mapped.y);
+              const back = layerImageToProject(snapped.x, snapped.y, layer.width, layer.height, layer.transform);
+              const screen = projectToScreen(
+                back.x,
+                back.y,
+                { left: rect.left, top: rect.top, width: rect.width, height: rect.height },
+                this.viewTransform(),
+              );
+              cursor = { x: screen.x - rect.left, y: screen.y - rect.top };
+            }
+          }
           vertices.push(`${cursor.x},${cursor.y}`);
         }
         this.previewSvg.style.display = "block";
@@ -26627,6 +26656,7 @@ export class GnumarusCanvasEngine {
       if (
         event.button === 0 &&
         (this.tool === "brush" || this.tool === "line" || this.tool === "curve" || this.tool === "shading" || this.tool === "blur" || this.tool === "clone" || this.tool === "recolor" || this.tool === "jumble" || this.tool === "rectangle" || this.tool === "ellipseShape" || this.tool === "polygon") &&
+        !(this.tool === "line" && this.lineAnchor !== null) &&
         this.gestureModifiersSatisfied("view-live-resize", event)
       ) {
         // Shift+Left-drag resizes the active paint tool's brush size from
@@ -26635,7 +26665,8 @@ export class GnumarusCanvasEngine {
         // the host element, starving canvas listeners and breaking pointer
         // capture. Absolute positioning stays.)
         // Line, curve, shading, blur, clone, recolor, jumble and shapes paint with the brush engine, so they resize the
-        // brush size just like the brush tool.
+        // brush size just like the brush tool. Exception: once a line segment
+        // is armed, Shift means 15° angle snap (like the panel knife), not resize.
         const startSize = this.brushSize;
         this.sizeDrag = { tool: this.tool, startClientX: event.clientX, startSize };
         canvas.setPointerCapture(event.pointerId);
@@ -26856,8 +26887,14 @@ export class GnumarusCanvasEngine {
         }
         const path = this.polyLassoPath ?? [];
         const last = path[path.length - 1];
-        if (last === undefined || Math.abs(point.x - last.x) + Math.abs(point.y - last.y) > 1e-9) {
-          path.push({ x: point.x, y: point.y });
+        let next = { x: point.x, y: point.y };
+        if (event.shiftKey && last !== undefined) {
+          // Shift snaps the edge to 15° steps around the previous vertex.
+          const snapped = snapToAngleStep(last.x, last.y, point.x, point.y);
+          next = { x: snapped.x, y: snapped.y };
+        }
+        if (last === undefined || Math.abs(next.x - last.x) + Math.abs(next.y - last.y) > 1e-9) {
+          path.push(next);
         }
         this.polyLassoPath = path;
         this.lastMouseClient = { x: event.clientX, y: event.clientY };
@@ -27299,7 +27336,15 @@ export class GnumarusCanvasEngine {
           this.updatePreviews();
           return;
         }
-        this.commitLineTo(pixel.x, pixel.y, this.pointerStrokePressure(event), event.clientX, event.clientY);
+        let endX = pixel.x;
+        let endY = pixel.y;
+        if (event.shiftKey) {
+          // Shift snaps the segment to 15° steps around the anchor.
+          const snapped = snapToAngleStep(this.lineAnchor.x, this.lineAnchor.y, pixel.x, pixel.y);
+          endX = Math.round(snapped.x);
+          endY = Math.round(snapped.y);
+        }
+        this.commitLineTo(endX, endY, this.pointerStrokePressure(event), event.clientX, event.clientY);
         return;
       }
       if (this.tool === "curve") {
@@ -27854,19 +27899,8 @@ export class GnumarusCanvasEngine {
             end = constrainSquareDrag(this.panelDrag.x0, this.panelDrag.y0, target.x, target.y);
           } else if (this.panelDrag.mode === "knife" && event.shiftKey) {
             // Shift snaps the cut angle to 15° steps, keeping the drag length.
-            const dx = target.x - this.panelDrag.x0;
-            const dy = target.y - this.panelDrag.y0;
-            const length = Math.hypot(dx, dy);
-            if (length > 1e-9) {
-              const step = Math.PI / 12;
-              const snapped = Math.round(Math.atan2(dy, dx) / step) * step;
-              end = {
-                x1: this.panelDrag.x0 + Math.cos(snapped) * length,
-                y1: this.panelDrag.y0 + Math.sin(snapped) * length,
-              };
-            } else {
-              end = { x1: target.x, y1: target.y };
-            }
+            const snapped = snapToAngleStep(this.panelDrag.x0, this.panelDrag.y0, target.x, target.y);
+            end = { x1: snapped.x, y1: snapped.y };
           }
           this.panelDrag.x1 = end.x1;
           this.panelDrag.y1 = end.y1;
@@ -28504,6 +28538,13 @@ export class GnumarusCanvasEngine {
         this.beginPanelTempSelect();
         return;
       }
+      if (event.key === "Shift" && !event.repeat && !inField) {
+        // Shift alone toggles 15° snapping previews (line, polygonal lasso,
+        // comic-panel knife): refresh the rubber band without moving the mouse.
+        if (this.tool === "line" || this.tool === "polylasso" || this.tool === "panel") {
+          this.updatePreviews();
+        }
+      }
       if (!event.ctrlKey && !event.altKey && !event.metaKey && !inField) {
         if (this.hasFloatingSelection() && (this.matchesShortcut("edit-merge-floating", event) || this.matchesShortcut("edit-confirm", event) || this.matchesShortcut("edit-cancel", event))) {
           if (this.denyEditsLocked()) {
@@ -28887,6 +28928,9 @@ export class GnumarusCanvasEngine {
         this.tileModShift = event.shiftKey;
         this.tileModCtrl = event.ctrlKey || event.metaKey;
         if (this.tool === "tilebrush") {
+          this.updatePreviews();
+        }
+        if (event.key === "Shift" && (this.tool === "line" || this.tool === "polylasso" || this.tool === "panel")) {
           this.updatePreviews();
         }
       }

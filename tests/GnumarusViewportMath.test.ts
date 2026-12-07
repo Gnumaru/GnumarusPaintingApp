@@ -8,6 +8,7 @@ import {
   clipPolylineToRect,
   clipSegmentToRect,
   constrainSquareDrag,
+  snapToAngleStep,
   growTextureBoxForPlacement,
   hitGrowBoxHandles,
   hitQuadHandles,
@@ -609,6 +610,36 @@ describe("constrainSquareDrag", () => {
     expect(constrainSquareDrag(5, 5, 5, 5)).toEqual({ x1: 5, y1: 5 });
     expect(constrainSquareDrag(5, 5, 5, 9)).toEqual({ x1: 5, y1: 9 });
     expect(constrainSquareDrag(5, 5, 9, 5)).toEqual({ x1: 9, y1: 5 });
+  });
+});
+
+describe("snapToAngleStep", () => {
+  it("snaps to 15-degree multiples keeping the drag length", () => {
+    const snapped = snapToAngleStep(0, 0, 100, 10);
+    const length = Math.hypot(100, 10);
+    expect(snapped.x).toBeCloseTo(length, 9);
+    expect(snapped.y).toBeCloseTo(0, 9);
+    const tipped = snapToAngleStep(0, 0, 100, 30);
+    const angle = (Math.atan2(tipped.y, tipped.x) * 180) / Math.PI;
+    expect(angle).toBeCloseTo(15, 9);
+    expect(Math.hypot(tipped.x, tipped.y)).toBeCloseTo(Math.hypot(100, 30), 9);
+  });
+
+  it("rounds to the nearest step on either side", () => {
+    // Just above the 7.5° midpoint snaps up to 15°, just below snaps to 0°.
+    const up = snapToAngleStep(0, 0, Math.cos((8 * Math.PI) / 180), Math.sin((8 * Math.PI) / 180));
+    expect((Math.atan2(up.y, up.x) * 180) / Math.PI).toBeCloseTo(15, 6);
+    const down = snapToAngleStep(0, 0, Math.cos((7 * Math.PI) / 180), Math.sin((7 * Math.PI) / 180));
+    expect((Math.atan2(down.y, down.x) * 180) / Math.PI).toBeCloseTo(0, 6);
+    // Straight up snaps to 90°.
+    const vertical = snapToAngleStep(5, 5, 5, -40);
+    expect(vertical.x).toBeCloseTo(5, 9);
+    expect(vertical.y).toBeCloseTo(-40, 9);
+  });
+
+  it("leaves degenerate drags untouched", () => {
+    expect(snapToAngleStep(3, 3, 3, 3)).toEqual({ x: 3, y: 3 });
+    expect(snapToAngleStep(3, 3, 3, 3, 0)).toEqual({ x: 3, y: 3 });
   });
 });
 

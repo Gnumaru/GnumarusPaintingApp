@@ -7,7 +7,8 @@ Selection tools
 Five tools share the selection drawer: **rectangular** and
 **elliptical** (drag; ``Shift`` adds, ``Ctrl+Shift`` intersects,
 ``Alt+Shift`` subtracts, pending shapes show resize handles),
-**lasso**, **polygonal lasso** and **color select** (threshold plus
+**lasso**, **polygonal lasso** (holding ``Shift`` snaps each edge to
+15-degree steps) and **color select** (threshold plus
 contiguous toggle). ``R``/``V`` jump to the selection tools.
 
 Regions

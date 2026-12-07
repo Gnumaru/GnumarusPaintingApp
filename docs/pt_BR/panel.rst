@@ -13,7 +13,8 @@ confirma no botão direito, cancela no Esc), selecione com o sub-modo
 de seleção (um clique dentro do buraco o seleciona, Apagar buraco o
 remove), e divida o buraco selecionado com a faca: arraste uma linha
 sobre ele e o buraco se divide em dois, abrindo uma sarjeta ao longo
-do corte (as duas metades herdam a moldura). Só o buraco selecionado
+do corte (as duas metades herdam a moldura; segurar ``Shift`` fixa o
+corte em passos de 15 graus mantendo o comprimento do arrasto). Só o buraco selecionado
 é cortado.
 
 A barra de opções tem o sub-modo, a cor do papel, a largura/cor da

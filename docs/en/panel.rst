@@ -13,7 +13,8 @@ right-click, cancels on Esc), pick them with the select sub-mode (a
 click inside a hole selects it, Delete hole removes it), and split the
 selected hole with the knife sub-mode: drag a line across it and the
 hole divides in two, opening a gutter along the cut (both halves keep
-the frame). Only the selected hole is ever cut.
+the frame; holding ``Shift`` snaps the cut to 15-degree steps keeping
+the drag length). Only the selected hole is ever cut.
 
 The options bar holds the sub-mode, the paper color, the default frame
 width/color for new holes (editing a selected hole restyles it

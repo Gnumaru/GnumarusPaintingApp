@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { layerPixelToScreen } from "../src/canvas/GnumarusViewportMath";
-import { getViewState, loadBlankProject, openPicker, paintedPixelCount, readPixel, selectTool, setBrushColor, shapePreviewVisible, stubProjectDirectory } from "./e2e-helpers";
+import { getViewState, layerScreenTarget, loadBlankProject, openPicker, paintedPixelCount, readPixel, selectTool, setBrushColor, shapePreviewPixels, shapePreviewVisible, stubProjectDirectory } from "./e2e-helpers";
 
 test("line tool draws two-click segments with the active brush", async ({ page }) => {
   await page.goto("/");
@@ -910,4 +910,42 @@ test("E toggles eraser and strokes can opt out of accumulation", async ({ page }
   await expect(page.locator("gnumarus-shell")).toContainText("Accumulate: off");
   await scrubBackAndForth();
   expect(await readPixel(page, 3, 4)).toEqual({ r: 0, g: 0, b: 0, a: 128 });
+});
+
+test("line tool snaps to 15-degree steps while Shift is held @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  await selectTool(page, "Line");
+  const toScreen = async (lx: number, ly: number): Promise<{ x: number; y: number }> => layerScreenTarget(page, lx, ly);
+  const start = await toScreen(16, 32);
+  await page.mouse.click(start.x, start.y);
+  await page.keyboard.down("Shift");
+  // ~7deg would stay near-horizontal only when snapped to 0deg.
+  const hover = await toScreen(56, 37);
+  await page.mouse.move(hover.x, hover.y);
+  const preview = await shapePreviewPixels(page);
+  expect(preview).not.toBeNull();
+  const painted: Array<[number, number]> = [];
+  if (preview !== null) {
+    for (let y = 0; y < preview.height; y += 1) {
+      for (let x = 0; x < preview.width; x += 1) {
+        if ((preview.buffer[(y * preview.width + x) * 4 + 3] ?? 0) > 10) {
+          painted.push([x, y]);
+        }
+      }
+    }
+  }
+  expect(painted.length).toBeGreaterThan(10);
+  const xs = painted.map(([x]) => x);
+  expect(Math.max(...xs) - Math.min(...xs)).toBeGreaterThan(15);
+  for (const [, y] of painted) {
+    expect(Math.abs(y - 32)).toBeLessThanOrEqual(9);
+  }
+  // The commit lands on the same snapped line.
+  await page.mouse.click(hover.x, hover.y);
+  await page.keyboard.up("Shift");
+  await page.keyboard.press("Escape");
+  expect((await readPixel(page, 40, 32))?.a ?? 0).toBeGreaterThan(100);
+  expect((await readPixel(page, 54, 43))?.a ?? 255).toBe(0);
 });

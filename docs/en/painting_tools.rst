@@ -63,7 +63,10 @@ textures, dynamics, snap and symmetry all apply; the committed
 pressure comes from the final click. Every line click paints the
 previous segment and arms the next one; ``Enter`` or ``Esc`` ends the
 chain (painted segments already committed their own undo entries, so
-ending never discards paint). Their bars show the same brush options
+ending never discards paint). Holding ``Shift`` for the next click
+snaps the segment to 15-degree steps around the anchor (the rubber
+band and the commit agree; once a segment is armed, ``Shift`` means
+snap, not brush-size resize). Their bars show the same brush options
 as the brush tool (minus the stabilizer).
 **Rectangle/ellipse/polygon** outlines paint with the active brush
 preset too (same rows minus the stabilizer, plus a fill toggle;
@@ -76,7 +79,8 @@ Live feedback
 
 The tip preview follows the mouse, raster shape previews match the
 commit pixel-for-pixel, and ``Shift+Left-drag`` resizes the active tool
-live. ``Esc`` cancels the in-progress stroke or gesture.
+live (exception: once a line segment is armed, ``Shift`` snaps the
+segment to 15 degrees instead of resizing). ``Esc`` cancels the in-progress stroke or gesture.
 
 Assistants
 ----------
