@@ -5,6 +5,7 @@ import {
   assistantHandleCount,
   defaultAssistantHandles,
   isAssistantTypeImplemented,
+  isDirectionLockedAssistant,
   nextAssistantName,
   parseAssistant,
   parseAssistantType,
@@ -189,6 +190,25 @@ describe("GnumarusAssistants", () => {
     expect(
       projectAssistantPoint("vanishing-point", vp, {}, { x: 10, y: 4 }, { strokeBegin: { x: 5, y: 0 } }),
     ).toEqual({ x: 10, y: 0 });
+    // Opposite side of the VP: same infinite line (t negative), still snaps.
+    expect(
+      projectAssistantPoint("vanishing-point", vp, {}, { x: -10, y: 0 }, { strokeBegin: { x: 5, y: 0 } }),
+    ).toEqual({ x: -10, y: 0 });
+    expect(
+      projectAssistantPoint("vanishing-point", vp, {}, { x: -10, y: 3 }, { strokeBegin: { x: 5, y: 0 } }),
+    ).toEqual({ x: -10, y: 0 });
+  });
+
+  it("flags direction-locked assistants (VP/perspective/two-point/fisheye)", () => {
+    expect(isDirectionLockedAssistant("vanishing-point")).toBe(true);
+    expect(isDirectionLockedAssistant("perspective")).toBe(true);
+    expect(isDirectionLockedAssistant("two-point")).toBe(true);
+    expect(isDirectionLockedAssistant("fisheye-point")).toBe(true);
+    expect(isDirectionLockedAssistant("ruler")).toBe(false);
+    expect(isDirectionLockedAssistant("parallel-ruler")).toBe(false);
+    expect(isDirectionLockedAssistant("ellipse")).toBe(false);
+    expect(isDirectionLockedAssistant("infinite-ruler")).toBe(false);
+    expect(isDirectionLockedAssistant("spline")).toBe(false);
   });
 
   it("snaps ellipse strokes to the nearest curve point", () => {

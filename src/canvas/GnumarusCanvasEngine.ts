@@ -272,6 +272,7 @@ import {
   assistantGuidePolylines,
   defaultAssistantHandles,
   isAssistantTypeImplemented,
+  isDirectionLockedAssistant,
   nextAssistantName,
   parseAssistant,
   projectAssistantPoint,
@@ -1651,6 +1652,8 @@ export class GnumarusCanvasEngine {
   private readonly previewRegionCorners: SVGCircleElement[] = [];
   /** Assistant guide polylines (one pooled path per displayed assistant). */
   private readonly previewAssistantGuides: SVGPathElement[] = [];
+  /** Dynamic vanishing-point rays (VP→cursor hover, VP→strokeBegin locked). */
+  private readonly previewAssistantDynamics: SVGPathElement[] = [];
   /** Assistant handle dots (pooled circles, only with the assistants tool). */
   private readonly previewAssistantHandles: SVGCircleElement[] = [];
   /** Floating region-name editor layer (HTML inputs above the canvas). */
@@ -11921,6 +11924,92 @@ export class GnumarusCanvasEngine {
         }
       }
     }
+    // Dynamic vanishing-point rays (Krita-style): hover shows VP→cursor so
+    // the artist can aim, stroking locks to VP→strokeBegin (same infinite
+    // line the snap projects onto, opposite side included).
+    let dynamicIndex = 0;
+    const drawDynamic = (points: Array<{ x: number; y: number }>, locked: boolean): void => {
+      let path = this.previewAssistantDynamics[dynamicIndex];
+      if (path === undefined) {
+        path = document.createElementNS("http://www.w3.org/2000/svg", "path") as SVGPathElement;
+        path.setAttribute("data-testid", "assistant-dynamic");
+        path.setAttribute("fill", "none");
+        path.setAttribute("stroke", "#ff7bff");
+        path.setAttribute("stroke-width", "1.5");
+        path.style.display = "none";
+        path.style.pointerEvents = "none";
+        this.previewSvg.appendChild(path);
+        this.previewAssistantDynamics.push(path);
+      }
+      path.setAttribute(
+        "d",
+        points.map((point, index) => `${index === 0 ? "M" : "L"}${point.x.toFixed(1)},${point.y.toFixed(1)}`).join(" "),
+      );
+      if (locked) {
+        path.removeAttribute("stroke-dasharray");
+      } else {
+        path.setAttribute("stroke-dasharray", "6 4");
+      }
+      path.style.display = "block";
+      dynamicIndex += 1;
+      drawn = true;
+    };
+    {
+      const mouseProject =
+        this.strokeStartProject !== null
+          ? this.strokeStartProject
+          : this.lastMouseClient === null
+            ? null
+            : this.clientToProject(this.lastMouseClient.x, this.lastMouseClient.y);
+      const locked = this.strokeStartProject !== null;
+      if (mouseProject !== null) {
+        const box = this.projectViewportBox();
+        for (const assistant of ordered) {
+          if (assistant.type !== "vanishing-point" || !assistant.visible || !assistant.snapping) {
+            continue;
+          }
+          const vp = assistant.handles[0];
+          if (vp === undefined) {
+            continue;
+          }
+          const dx = mouseProject.x - vp.x;
+          const dy = mouseProject.y - vp.y;
+          const length = Math.hypot(dx, dy);
+          if (!(length > 1e-9)) {
+            continue;
+          }
+          const far = 1e6;
+          const ux = dx / length;
+          const uy = dy / length;
+          const infinite = [
+            { x: vp.x - ux * far, y: vp.y - uy * far },
+            { x: vp.x + ux * far, y: vp.y + uy * far },
+          ];
+          const runs = box === null ? [infinite] : clipPolylineToRect(infinite, box);
+          for (const run of runs) {
+            const screen: Array<{ x: number; y: number }> = [];
+            let ok = true;
+            for (const point of run) {
+              const client = this.assistantToClient(point);
+              if (client === null) {
+                ok = false;
+                break;
+              }
+              screen.push(client);
+            }
+            if (ok && screen.length > 1) {
+              drawDynamic(screen, locked);
+            }
+          }
+        }
+      }
+    }
+    for (let index = dynamicIndex; index < this.previewAssistantDynamics.length; index += 1) {
+      const path = this.previewAssistantDynamics[index];
+      if (path !== undefined) {
+        path.style.display = "none";
+      }
+    }
     for (let index = guideIndex; index < this.previewAssistantGuides.length; index += 1) {
       const path = this.previewAssistantGuides[index];
       if (path !== undefined) {
@@ -12088,7 +12177,10 @@ export class GnumarusCanvasEngine {
    * assistants (screen-space threshold). Null when nothing is close enough.
    * When `screenSpace` is true the point is already in container pixels;
    * otherwise it is a project point. `strokeBegin` feeds direction-locked
-   * guides (vanishing point).
+   * guides (vanishing point). Direction-locked guides bypass the magnet
+   * threshold once the stroke has begun: the whole stroke projects onto
+   * the VP→begin ray (Krita-style lock, opposite side included via the
+   * infinite line), competing by nearest distance.
    */
   private snapPointToAssistantList(
     list: readonly GnumarusAssistant[],
@@ -12104,6 +12196,8 @@ export class GnumarusCanvasEngine {
     const base: GnumarusAssistantSnapContext = strokeBegin === undefined ? {} : { strokeBegin };
     let best: { x: number; y: number } | null = null;
     let bestDistance = threshold;
+    let bestDirectional: { x: number; y: number } | null = null;
+    let bestDirectionalDistance = Number.POSITIVE_INFINITY;
     for (const assistant of list) {
       if (!assistant.visible || !assistant.snapping || !isAssistantTypeImplemented(assistant.type)) {
         continue;
@@ -12119,12 +12213,31 @@ export class GnumarusCanvasEngine {
         continue;
       }
       const distance = Math.hypot(guided.x - point.x, guided.y - point.y);
+      if (
+        strokeBegin !== undefined &&
+        isDirectionLockedAssistant(assistant.type)
+      ) {
+        if (distance < bestDirectionalDistance) {
+          bestDirectionalDistance = distance;
+          const converted = screenSpace ? this.assistantToClient(guided) : guided;
+          if (converted === null) {
+            return null;
+          }
+          bestDirectional = converted;
+        }
+        continue;
+      }
       if (distance <= bestDistance) {
         bestDistance = distance;
         best = screenSpace ? this.assistantToClient(guided) : guided;
         if (best === null) {
           return null;
         }
+      }
+    }
+    if (bestDirectional !== null) {
+      if (best === null || bestDirectionalDistance < bestDistance) {
+        return bestDirectional;
       }
     }
     return best;
@@ -12181,6 +12294,40 @@ export class GnumarusCanvasEngine {
     // Quantize like the input path (projectToLayerPixel floors) so the
     // integer-only stroke walkers receive valid endpoints.
     return { x: Math.floor(mapped.x), y: Math.floor(mapped.y) };
+  }
+
+  /**
+   * Snap a continuous image-space point (stabilizer floats) to assistants.
+   * Same latch + guide logic as snapPaintPoint but without the integer
+   * floor, so soft-tip stabilized strokes lock to directional rays too.
+   */
+  private snapFloatPoint(tex: { width: number; height: number }, x: number, y: number): { x: number; y: number } {
+    if (!this.magnetEnabled || (this.tool !== "brush" && this.tool !== "line" && this.tool !== "curve" && this.tool !== "shading" && this.tool !== "blur" && this.tool !== "clone" && this.tool !== "recolor" && this.tool !== "jumble" && this.tool !== "rectangle" && this.tool !== "ellipseShape" && this.tool !== "polygon")) {
+      return { x, y };
+    }
+    const layer = this.activeLayer();
+    if (
+      layer === null ||
+      layer.width < 1 ||
+      layer.height < 1 ||
+      tex.width !== layer.width ||
+      tex.height !== layer.height
+    ) {
+      return { x, y };
+    }
+    const project = layerImageToProject(x, y, layer.width, layer.height, layer.transform);
+    if (this.strokeBase !== null && this.strokeStartProject === null) {
+      this.strokeStartProject = { ...project };
+    }
+    const guided = this.snapProjectPoint(project, this.strokeStartProject ?? undefined);
+    if (guided.x === project.x && guided.y === project.y) {
+      return { x, y };
+    }
+    const mapped = projectToLayerImageFloat(guided.x, guided.y, layer.width, layer.height, layer.transform);
+    if (mapped === null) {
+      return { x, y };
+    }
+    return mapped;
   }
 
   /** Advance an in-progress assistant draw/move (project pixels). */
@@ -19189,6 +19336,10 @@ export class GnumarusCanvasEngine {
     from: { x: number; y: number },
     to: { x: number; y: number },
   ): void {    // Quantize like toImagePixel for the aliased path so stabilized strokes
+    // Snap floats first so directional assistants (VP lock) work with the
+    // stabilizer on: same latch + ray logic as the integer path, no floor.
+    from = this.snapFloatPoint(tex, from.x, from.y);
+    to = this.snapFloatPoint(tex, to.x, to.y);
     // land on the same pixels as unstabilized ones (pixel x covers [x, x+1)).
     const qx0 = this.brushAntialias ? from.x : Math.floor(from.x);
     const qy0 = this.brushAntialias ? from.y : Math.floor(from.y);
@@ -23728,6 +23879,7 @@ export class GnumarusCanvasEngine {
       this.previewGrowHandles.every((handle) => handle.style.display !== "block") &&
       this.previewRegionRects.every((rect) => rect.style.display !== "block") &&
       this.previewAssistantGuides.every((path) => path.style.display !== "block") &&
+      this.previewAssistantDynamics.every((path) => path.style.display !== "block") &&
       this.previewAssistantHandles.every((dot) => dot.style.display !== "block")
     ) {
       this.previewSvg.style.display = "none";
@@ -27503,6 +27655,8 @@ export class GnumarusCanvasEngine {
         this.stabilizerTarget = { x: floatPos.x, y: floatPos.y };
         this.strokeBase = tex.buffer.slice();
         this.strokeLayerId = tex.id;
+        this.strokeStartProject = null;
+        this.assistantRayLock.clear();
         if (!this.accumulate || this.shadeModeActive()) {
           this.strokeMask = new Uint8Array(tex.width * tex.height);
         }
@@ -27533,6 +27687,8 @@ export class GnumarusCanvasEngine {
       this.lastPixel = pixel;
       this.strokeBase = tex.buffer.slice();
       this.strokeLayerId = tex.id;
+      this.strokeStartProject = null;
+      this.assistantRayLock.clear();
       if (!this.accumulate || this.shadeModeActive()) {
         this.strokeMask = new Uint8Array(tex.width * tex.height);
       }
@@ -28055,6 +28211,10 @@ export class GnumarusCanvasEngine {
         this.strokeLayerId = null;
         this.strokeMask = null;
       }
+      // Direction-locked assistants (VP latch + two-point rail) are
+      // per-stroke: clear so the next stroke latches its own origin.
+      this.strokeStartProject = null;
+      this.assistantRayLock.clear();
       this.endTransformHistorySession();
       this.endFloatingTransformHistorySession();
       this.drawing = false;

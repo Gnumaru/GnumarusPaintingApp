@@ -59,6 +59,20 @@ export function isAssistantTypeImplemented(type: GnumarusAssistantType): boolean
   return IMPLEMENTED_ASSISTANT_TYPES.has(type);
 }
 
+/**
+ * True for guides whose snap locks to the ray from the stroke origin
+ * (Krita-style: the whole stroke projects onto the VP→begin line, no
+ * magnet distance cutoff). Static guides (ruler, ellipse, ...) keep the
+ * 12px screen magnet threshold; directional ones always compete once the
+ * stroke has begun, so a drifted or opposite-side stroke still locks to
+ * the same infinite line.
+ */
+export function isDirectionLockedAssistant(type: GnumarusAssistantType): boolean {
+  return (
+    type === "vanishing-point" || type === "perspective" || type === "two-point" || type === "fisheye-point"
+  );
+}
+
 /** Every known type id (parse-time allowlist, incl. not-yet-implemented). */
 export function parseAssistantType(value: unknown): GnumarusAssistantType | null {
   switch (value) {

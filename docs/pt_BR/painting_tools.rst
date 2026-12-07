@@ -92,7 +92,8 @@ Assistentes
 **Assistentes** (gaveta visão, ``◭``) são guias no espaço do canvas
 para as quais o pincel gruda: régua (segmento), régua paralela (reta
 infinita), ponto de fuga (clique para plantar, trava o traço no raio
-desde o início), elipse (ponto mais próximo da curva), régua infinita
+desde o início — o hover mostra o raio VP→cursor ao vivo, o traço trava
+no raio VP→início na mesma reta infinita, lado oposto incluído), elipse (ponto mais próximo da curva), régua infinita
 (reta infinita com marcas nas alças, gruda além do segmento), elipse
 concêntrica (mais próximo dos 3 anéis), spline (ponto mais próximo da
 curva de Catmull-Rom pelos quatro pontos do arrasto), perspectiva
@@ -108,4 +109,6 @@ todos os quadros e sempre por cima de tudo — e nunca tocam nos pixels
 nem nas exportações. As opções da ferramenta listam todos os
 assistentes com visibilidade, trava e magnetismo por guia, além de
 apagar; a caixa do magnetismo ativa a cola para o pincel (a guia mais
-próxima dentro de 12 pixels de tela vence).
+próxima dentro de 12 pixels de tela vence, exceto os raios travados por
+direção — ponto de fuga/perspectiva/dois pontos/fisheye — que travam no
+raio do início do traço sem corte por distância).

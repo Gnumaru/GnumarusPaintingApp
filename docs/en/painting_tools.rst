@@ -88,7 +88,9 @@ Assistants
 **Assistants** (view drawer, ``◭``) are canvas-space guides that brush
 strokes snap to: ruler (clamped segment), parallel-ruler (infinite
 line), vanishing-point (click to plant, locks strokes to the ray from
-the stroke start), ellipse (nearest curve point), infinite-ruler
+the stroke start — hover shows the live VP-to-cursor ray, stroking
+locks to VP-to-start on the same infinite line, opposite side included),
+ellipse (nearest curve point), infinite-ruler
 (infinite line with handle ticks, snaps past the segment ends),
 concentric-ellipse (nearest of 3 concentric rings), spline (nearest
 point on the Catmull-Rom curve through the four drag points),
@@ -103,4 +105,6 @@ Guides ignore frames and layers — they stay visible on every frame and
 always paint above everything — and never touch pixels or exports.
 The tool options list every assistant with per-guide visibility, lock
 and magnet toggles plus delete; the magnet checkbox enables snapping
-for the brush (nearest guide within 12 screen pixels wins).
+for the brush (nearest guide within 12 screen pixels wins, except
+direction-locked vanishing-point/perspective/two-point/fisheye rays,
+which lock to the stroke-start ray with no distance cutoff).

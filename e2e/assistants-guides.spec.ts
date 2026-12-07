@@ -353,3 +353,112 @@ test("mixed assistants survive save and reopen @recent", async ({ page }) => {
     "fisheye-point",
   ]);
 });
+
+test("vanishing point locks drifted strokes to the ray (no magnet cutoff) @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  await page.locator('gnumarus-shell [aria-label="Brush options"] select#brushPreset').selectOption("Pixel Hard");
+  await selectTool(page, "Assistants");
+  await selectAssistantKind(page, "vanishing-point");
+  const vpTarget = await layerScreenTarget(page, 32, 32);
+  await page.mouse.click(vpTarget.x, vpTarget.y);
+  await runAction(page, "tool-brush");
+  await setBrushColor(page, "#ff0000");
+  // 3px downward drift over an 8px run: the old 12px-screen magnet (1.5px at
+  // zoom 8) would let this go free; the directional lock must pull it back.
+  await dragRect(page, 40, 32, 48, 35);
+  expect(await readPixel(page, 48, 32)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
+  expect(await readPixel(page, 48, 35)).toEqual({ r: 0, g: 0, b: 0, a: 0 });
+});
+
+test("vanishing point locks strokes to the opposite side of the VP @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  await page.locator('gnumarus-shell [aria-label="Brush options"] select#brushPreset').selectOption("Pixel Hard");
+  await selectTool(page, "Assistants");
+  await selectAssistantKind(page, "vanishing-point");
+  const vpTarget = await layerScreenTarget(page, 40, 32);
+  await page.mouse.click(vpTarget.x, vpTarget.y);
+  await runAction(page, "tool-brush");
+  await setBrushColor(page, "#ff0000");
+  // Start east of the VP, end west with a 1px drift: the infinite line
+  // (t negative) keeps the whole stroke on y=32.
+  await dragRect(page, 48, 32, 24, 33);
+  expect(await readPixel(page, 24, 32)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
+  expect(await readPixel(page, 24, 33)).toEqual({ r: 0, g: 0, b: 0, a: 0 });
+  expect(await readPixel(page, 32, 32)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
+});
+
+test("vanishing point shows a dynamic VP-to-cursor line @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  await page.locator('gnumarus-shell [aria-label="Brush options"] select#brushPreset').selectOption("Pixel Hard");
+  await selectTool(page, "Assistants");
+  await selectAssistantKind(page, "vanishing-point");
+  const vpTarget = await layerScreenTarget(page, 32, 32);
+  await page.mouse.click(vpTarget.x, vpTarget.y);
+  await runAction(page, "tool-brush");
+  const hover = await layerScreenTarget(page, 48, 40);
+  await page.mouse.move(hover.x, hover.y);
+  const dynamic = page.locator('gnumarus-shell [data-testid="assistant-dynamic"]');
+  await expect.poll(async () => dynamic.count()).toBeGreaterThan(0);
+  // The dynamic ray must pass through both the VP and the cursor: measure
+  // each point's distance to the drawn infinite line (container pixels).
+  const box = await page.locator("gnumarus-shell canvas").boundingBox();
+  if (box === null) {
+    throw new Error("canvas has no bounding box");
+  }
+  const toContainer = (client: { x: number; y: number }): [number, number] => [client.x - box.x, client.y - box.y];
+  const vpContainer = toContainer(vpTarget);
+  const cursorContainer = toContainer(hover);
+  const line = await page.evaluate(() => {
+    const root = document.querySelector("gnumarus-shell")?.shadowRoot;
+    const path = root?.querySelector('[data-testid="assistant-dynamic"]') as SVGPathElement | null;
+    const d = path?.getAttribute("d") ?? "";
+    const nums = d.split(/[ML]/).filter((part) => part.length > 0).map((part) => part.split(",").map(Number));
+    if (nums.length < 2) {
+      return null;
+    }
+    const first = nums[0] as [number, number] | undefined;
+    const last = nums[nums.length - 1] as [number, number] | undefined;
+    if (first === undefined || last === undefined || first.some((v) => !Number.isFinite(v)) || last.some((v) => !Number.isFinite(v))) {
+      return null;
+    }
+    return { first, last };
+  });
+  expect(line).not.toBeNull();
+  if (line !== null) {
+    const [ax, ay] = line.first;
+    const [bx, by] = line.last;
+    const length = Math.hypot(bx - ax, by - ay);
+    expect(length).toBeGreaterThan(50);
+    const distanceToLine = (px: number, py: number): number =>
+      Math.abs((by - ay) * px - (bx - ax) * py + bx * ay - by * ax) / (length === 0 ? 1 : length);
+    expect(distanceToLine(vpContainer[0], vpContainer[1])).toBeLessThan(2);
+    expect(distanceToLine(cursorContainer[0], cursorContainer[1])).toBeLessThan(2);
+  }
+});
+
+test("vanishing point latches a fresh ray per stroke @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  await page.locator('gnumarus-shell [aria-label="Brush options"] select#brushPreset').selectOption("Pixel Hard");
+  await selectTool(page, "Assistants");
+  await selectAssistantKind(page, "vanishing-point");
+  const vpTarget = await layerScreenTarget(page, 32, 32);
+  await page.mouse.click(vpTarget.x, vpTarget.y);
+  await runAction(page, "tool-brush");
+  await setBrushColor(page, "#ff0000");
+  // First stroke: horizontal ray east of the VP.
+  await dragRect(page, 40, 32, 48, 35);
+  expect(await readPixel(page, 48, 32)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
+  // Second stroke: vertical ray south of the VP must not reuse the first
+  // stroke's origin (the old endStroke never cleared the latch).
+  await dragRect(page, 32, 40, 33, 48);
+  expect(await readPixel(page, 32, 48)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
+  expect(await readPixel(page, 33, 48)).toEqual({ r: 0, g: 0, b: 0, a: 0 });
+});
