@@ -12225,26 +12225,49 @@ export class GnumarusCanvasEngine {
             continue;
           }
           const far = 1e6;
-          const rails: Array<{ dx: number; dy: number }> = [];
+          // Rays from each VP through the cursor (Krita: VP p1, mouse p2,
+          // extendSecond only) plus the infinite vertical through the cursor.
+          const rays: Array<{ x: number; y: number }> = [];
           const lockIndex = locked ? this.assistantTwoPointLock.get(assistant.id) : undefined;
           if (lockIndex === 0) {
-            rails.push({ dx: vp1.x - mouseProject.x, dy: vp1.y - mouseProject.y });
+            rays.push(vp1);
           } else if (lockIndex === 1) {
-            rails.push({ dx: vp2.x - mouseProject.x, dy: vp2.y - mouseProject.y });
-          } else if (lockIndex === 2) {
-            rails.push({ dx: -hy / hlen, dy: hx / hlen });
-          } else {
-            rails.push({ dx: vp1.x - mouseProject.x, dy: vp1.y - mouseProject.y });
-            rails.push({ dx: vp2.x - mouseProject.x, dy: vp2.y - mouseProject.y });
-            rails.push({ dx: -hy / hlen, dy: hx / hlen });
+            rays.push(vp2);
+          } else if (lockIndex !== 2) {
+            rays.push(vp1, vp2);
           }
-          for (const rail of rails) {
-            const length = Math.hypot(rail.dx, rail.dy);
+          for (const vp of rays) {
+            const dx = mouseProject.x - vp.x;
+            const dy = mouseProject.y - vp.y;
+            const length = Math.hypot(dx, dy);
             if (!(length > 1e-9)) {
               continue;
             }
-            const ux = rail.dx / length;
-            const uy = rail.dy / length;
+            const infinite = [
+              { x: vp.x, y: vp.y },
+              { x: vp.x + (dx / length) * far, y: vp.y + (dy / length) * far },
+            ];
+            const runs = box === null ? [infinite] : clipPolylineToRect(infinite, box);
+            for (const run of runs) {
+              const screen: Array<{ x: number; y: number }> = [];
+              let ok = true;
+              for (const point of run) {
+                const client = this.assistantToClient(point);
+                if (client === null) {
+                  ok = false;
+                  break;
+                }
+                screen.push(client);
+              }
+              if (ok && screen.length > 1) {
+                drawDynamic(screen, locked && lockIndex !== undefined);
+              }
+            }
+          }
+          const showVertical = lockIndex === undefined || lockIndex === 2;
+          if (showVertical) {
+            const ux = -hy / hlen;
+            const uy = hx / hlen;
             const infinite = [
               { x: mouseProject.x - ux * far, y: mouseProject.y - uy * far },
               { x: mouseProject.x + ux * far, y: mouseProject.y + uy * far },

@@ -1961,8 +1961,11 @@ export function assistantGuidePolylines(
                 const uxw = (dxl * frame.ux + dyl * px) / len;
                 const uyw = (dxl * frame.uy + dyl * py) / len;
                 const vp = xv === xa ? first : second;
+                // Ray from the VP through the offset station point (Krita
+                // crops with extendFirst=true, extendSecond=false): it ends
+                // at the VP, never crossing to the other side.
                 out.push([
-                  { x: vp.x - uxw * far, y: vp.y - uyw * far },
+                  { x: vp.x, y: vp.y },
                   { x: vp.x + uxw * far, y: vp.y + uyw * far },
                 ]);
               }
