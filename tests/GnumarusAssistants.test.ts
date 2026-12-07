@@ -660,9 +660,9 @@ describe("GnumarusAssistants", () => {
     // Three clicks, not drag.
     expect(defaultAssistantHandles("two-point", { x: 1, y: 2 }, { x: 3, y: 4 })).toBeNull();
     // Horizon plus ceiling/floor perspective grid (2 stations x 2 VPs x
-    // (i=0 plus 2x7 offsets), minus near-parallel skips).
+    // 15 offsets each: i=0 once plus 2x7; infinite lines through the VP).
     const horizon = assistantGuidePolylines("two-point", guides, {});
-    expect(horizon).toHaveLength(63);
+    expect(horizon).toHaveLength(61);
     expect(horizon?.[0]).toHaveLength(2);
     // Legacy 2-handle VPs upgrade with center = midpoint.
     expect(upgradeLegacyTwoPointHandles([{ x: -100, y: 0 }, { x: 0, y: -100 }])).toEqual([

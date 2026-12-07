@@ -1925,47 +1925,45 @@ export function assistantGuidePolylines(
       // Ceiling/floor perspective grid (Krita-style): station points above
       // and below the center of vision, fan lines to both VPs with
       // perspective-correct spacing (uniform 3D steps, own math).
+      // Local frame: horizon = x-axis, origin = center projection,
+      // VPs at (xa,0),(xb,0), stations at (0,+/-size). Offsets run
+      // parallel to the horizon; each line is infinite through the VP.
       const frame = twoPointLocalFrame(first, second, center);
       if (frame !== null) {
-        const perpX = -frame.uy;
-        const perpY = frame.ux;
         const density = 1;
-        for (const station of [
-          { x: frame.ox + perpX * frame.size, y: frame.oy + perpY * frame.size },
-          { x: frame.ox - perpX * frame.size, y: frame.oy - perpY * frame.size },
-        ]) {
-          for (const vp of [first, second]) {
-            const dx = vp.x - station.x;
-            const dy = vp.y - station.y;
-            const dist = Math.hypot(dx, dy);
-            if (!(dist > 1e-9)) {
+        const xa = (first.x - frame.ox) * frame.ux + (first.y - frame.oy) * frame.uy;
+        const xb = (second.x - frame.ox) * frame.ux + (second.y - frame.oy) * frame.uy;
+        const px = -frame.uy;
+        const py = frame.ux;
+        for (const sy of [frame.size, -frame.size]) {
+          for (const xv of [xa, xb]) {
+            const dist = Math.hypot(xv, sy);
+            if (!(dist > 1e-9) || !Number.isFinite(dist)) {
               continue;
             }
-            const angle = Math.atan2(dy, dx);
-            const interval = (frame.size * density) / Math.max(0.2, Math.abs(Math.sin(angle)));
-            if (!Number.isFinite(interval) || !(interval > 1e-9)) {
-              continue;
-            }
+            const interval = density * dist;
             for (const dir of [-1, 1]) {
               for (let index = 0; index <= 7; index += 1) {
-                const sx = station.x + perpX * interval * index * dir;
-                const sy = station.y + perpY * interval * index * dir;
-                if (!Number.isFinite(sx) || !Number.isFinite(sy)) {
+                if (index === 0 && dir === 1) {
+                  continue; // center line drawn once
+                }
+                const oxLocal = interval * index * dir;
+                const dxl = oxLocal - xv;
+                const dyl = sy;
+                const len = Math.hypot(dxl, dyl);
+                if (!(len > 1e-9) || !Number.isFinite(len)) {
                   continue;
                 }
-                const ex = vp.x - sx;
-                const ey = vp.y - sy;
-                const elen = Math.hypot(ex, ey);
-                if (!(elen > 1e-9)) {
-                  continue;
+                // Nearly parallel to the horizon: stop this direction.
+                if (Math.abs(dyl) / len < 0.00436) {
+                  break;
                 }
-                const cross = Math.abs(ex * frame.uy - ey * frame.ux) / elen;
-                if (cross < 0.00436) {
-                  continue;
-                }
+                const uxw = (dxl * frame.ux + dyl * px) / len;
+                const uyw = (dxl * frame.uy + dyl * py) / len;
+                const vp = xv === xa ? first : second;
                 out.push([
-                  { x: sx, y: sy },
-                  { x: vp.x, y: vp.y },
+                  { x: vp.x - uxw * far, y: vp.y - uyw * far },
+                  { x: vp.x + uxw * far, y: vp.y + uyw * far },
                 ]);
               }
             }
