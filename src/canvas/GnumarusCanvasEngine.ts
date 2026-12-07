@@ -275,6 +275,7 @@ import {
   DEFAULT_ASSISTANT_SNAP_DISTANCE_PX,
   defaultAssistantHandles,
   ellipseFrameFromHandles,
+  fisheyeTemporaryFrame,
   isAssistantTypeImplemented,
   isDirectionLockedAssistant,
   isRulerEndpointProjection,
@@ -11684,7 +11685,7 @@ export class GnumarusCanvasEngine {
     p2: { x: number; y: number },
     p3: { x: number; y: number },
   ): string | null {
-    if (type !== "ellipse" && type !== "concentric-ellipse") {
+    if (type !== "ellipse" && type !== "concentric-ellipse" && type !== "fisheye-point") {
       return null;
     }
     if (this.denyEditsLocked()) {
@@ -12047,7 +12048,9 @@ export class GnumarusCanvasEngine {
     if (this.assistantClickBuild !== null) {
       const pending = this.assistantClickBuild;
       if (
-        (pending.type === "ellipse" || pending.type === "concentric-ellipse") &&
+        (pending.type === "ellipse" ||
+          pending.type === "concentric-ellipse" ||
+          pending.type === "fisheye-point") &&
         pending.points.length >= 1 &&
         pending.points.length <= 2 &&
         this.lastMouseClient !== null
@@ -12282,6 +12285,44 @@ export class GnumarusCanvasEngine {
               drawDynamic(screen, true);
             }
           }
+          // Fisheye temporaries (Krita-style): same diameter as the base,
+          // second diameter from the stroke origin (central strip first,
+          // then right/left neighbor strips). Only while stroking.
+          for (const assistant of ordered) {
+            if (assistant.type !== "fisheye-point" || !assistant.visible || !assistant.snapping) {
+              continue;
+            }
+            if (soloActive && !assistant.solo) {
+              continue;
+            }
+            const temp = fisheyeTemporaryFrame(assistant.handles, origin);
+            if (temp === null) {
+              continue;
+            }
+            const perpX = -temp.uy;
+            const perpY = temp.ux;
+            const loop: Array<{ x: number; y: number }> = [];
+            for (let index = 0; index < 64; index += 1) {
+              const angle = (index / 64) * Math.PI * 2;
+              const qx = temp.a * Math.cos(angle);
+              const qy = temp.b * Math.sin(angle);
+              loop.push({ x: temp.cx + qx * temp.ux + qy * perpX, y: temp.cy + qx * temp.uy + qy * perpY });
+            }
+            loop.push({ x: temp.cx + temp.a * temp.ux, y: temp.cy + temp.a * temp.uy });
+            const screen: Array<{ x: number; y: number }> = [];
+            let ok = true;
+            for (const point of loop) {
+              const client = this.assistantToClient(point);
+              if (client === null) {
+                ok = false;
+                break;
+              }
+              screen.push(client);
+            }
+            if (ok && screen.length > 1) {
+              drawDynamic(screen, true);
+            }
+          }
         }
       }
     }
@@ -12493,7 +12534,7 @@ export class GnumarusCanvasEngine {
    * assistants (screen-space threshold). Null when nothing is close enough.
    * When `screenSpace` is true the point is already in container pixels;
    * otherwise it is a project point. `strokeBegin` feeds direction-locked
-   * guides (vanishing point, parallel ruler, concentric ellipse).
+   * guides (vanishing point, parallel ruler, concentric ellipse, fisheye).
    * Direction-locked guides bypass the magnet threshold once the stroke has
    * begun: the whole stroke projects onto the VP→begin ray, the temporary
    * parallel through the stroke origin, or the temporary concentric
@@ -27765,7 +27806,11 @@ export class GnumarusCanvasEngine {
           this.onNotice?.("edits-locked");
           return;
         }
-        if (this.assistantType === "ellipse" || this.assistantType === "concentric-ellipse") {
+        if (
+          this.assistantType === "ellipse" ||
+          this.assistantType === "concentric-ellipse" ||
+          this.assistantType === "fisheye-point"
+        ) {
           const pending = this.assistantClickBuild;
           if (pending !== null && pending.type === this.assistantType) {
             const start = this.clientToProject(event.clientX, event.clientY);

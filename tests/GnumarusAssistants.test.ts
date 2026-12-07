@@ -19,6 +19,7 @@ import {
   projectAssistantPoint,
   shouldBreakSnapJump,
   upgradeLegacyEllipseHandles,
+  upgradeLegacyFisheyeHandles,
   upgradeLegacyVanishingPointHandles,
   VANISHING_POINT_MIDDLE_OFFSET,
   VANISHING_POINT_TIP_OFFSET,
@@ -665,39 +666,59 @@ describe("GnumarusAssistants", () => {
     expect(drawn?.[0]).toHaveLength(64);
   });
 
-  it("snaps fisheye strokes to the circle through the stroke origin", () => {
+  it("snaps fisheye strokes to temporaries sharing the base diameter", () => {
+    // Base horizontal diameter (-20,0)-(20,0) with rim (0,10): center (0,0), a=20, b=10.
     const guide = [
-      { x: 0, y: 0 },
-      { x: 30, y: 0 },
+      { x: -20, y: 0 },
+      { x: 20, y: 0 },
+      { x: 0, y: 10 },
     ];
-    // Stroke starts on the +x axis: the circle has r=10 through it; the
-    // snap is the radial projection (nearest circle point).
-    const begin = { strokeBegin: { x: 10, y: 0 } };
-    const above = projectAssistantPoint("fisheye-point", guide, {}, { x: 10, y: 3 }, begin);
-    expect(above === null).toBe(false);
-    if (above !== null) {
-      // On the circle and strictly nearer than the stroke origin.
-      expect(Math.hypot(above.x, above.y)).toBeCloseTo(10, 6);
-      expect(Math.hypot(above.x - 10, above.y - 3)).toBeLessThan(3);
-    }
-    // A farther stroke origin makes a bigger circle; straight above it,
-    // the snap lands back on the origin (which is on the circle).
-    const farBegin = { strokeBegin: { x: 0, y: 20 } };
-    const far = projectAssistantPoint("fisheye-point", guide, {}, { x: 0, y: 23 }, farBegin);
-    expect(far?.x).toBeCloseTo(0, 6);
-    expect(far?.y).toBeCloseTo(20, 6);
-    // Stroke starting on the center: no circle to snap to.
+    // Stroke starts inside the central strip, off the axis: temporary shares
+    // h0-h1, second diameter from the origin. A dab on the temporary stays.
+    const begin = { strokeBegin: { x: 0, y: 5 } };
+    const onTemporary = projectAssistantPoint("fisheye-point", guide, {}, { x: 0, y: 5 }, begin);
+    expect(onTemporary?.x).toBeCloseTo(0, 6);
+    expect(onTemporary?.y).toBeCloseTo(5, 6);
+    // Off the temporary: projected back onto it, not onto the base.
+    const off = projectAssistantPoint("fisheye-point", guide, {}, { x: 5, y: 5 }, begin);
+    expect(off).not.toBeNull();
+    // Neighboring strip: start right of h1 (e.g. x=30, inside [+20,+60]).
+    // Temporary shares the displaced diameter [20,60].
+    const neighborBegin = { strokeBegin: { x: 30, y: 5 } };
+    const neighbor = projectAssistantPoint("fisheye-point", guide, {}, { x: 30, y: 5 }, neighborBegin);
+    expect(neighbor?.x).toBeCloseTo(30, 6);
+    expect(neighbor?.y).toBeCloseTo(5, 6);
+    // On the axis: no temporary (all three strips degenerate).
     expect(
-      projectAssistantPoint("fisheye-point", guide, {}, { x: 5, y: 5 }, { strokeBegin: { x: 0, y: 0 } }),
+      projectAssistantPoint("fisheye-point", guide, {}, { x: 5, y: 0 }, { strokeBegin: { x: 5, y: 0 } }),
     ).toBeNull();
-    // No stroke origin: null.
-    expect(projectAssistantPoint("fisheye-point", guide, {}, { x: 10, y: 3 })).toBeNull();
-    expect(defaultAssistantHandles("fisheye-point", { x: 1, y: 2 }, { x: 3, y: 4 })).toEqual([
-      { x: 1, y: 2 },
-      { x: 3, y: 4 },
-    ]);
+    // On a wall (x=+20): all strips degenerate.
+    expect(
+      projectAssistantPoint("fisheye-point", guide, {}, { x: 20, y: 5 }, { strokeBegin: { x: 20, y: 5 } }),
+    ).toBeNull();
+    // Far outside all strips: free.
+    expect(
+      projectAssistantPoint("fisheye-point", guide, {}, { x: 100, y: 0 }, { strokeBegin: { x: 100, y: 5 } }),
+    ).toBeNull();
+    // No stroke origin: base ellipse for hit-testing.
+    const base = projectAssistantPoint("fisheye-point", guide, {}, { x: 22, y: 0 });
+    expect(base?.x).toBeCloseTo(20, 6);
+    // Three clicks, not drag.
+    expect(defaultAssistantHandles("fisheye-point", { x: 1, y: 2 }, { x: 3, y: 4 })).toBeNull();
+    // Base ellipse plus two walls.
     const drawn = assistantGuidePolylines("fisheye-point", guide, {});
-    expect(drawn).toHaveLength(9);
+    expect(drawn).toHaveLength(3);
+    expect(drawn?.[0]).toHaveLength(64);
+    expect(drawn?.[1]).toHaveLength(2);
+    expect(drawn?.[2]).toHaveLength(2);
+    // Legacy 2-handle circles upgrade preserving the circle.
+    expect(upgradeLegacyFisheyeHandles([{ x: 0, y: 0 }, { x: 10, y: 0 }])).toEqual([
+      { x: -10, y: 0 },
+      { x: 10, y: 0 },
+      { x: 0, y: 10 },
+    ]);
+    expect(upgradeLegacyFisheyeHandles([{ x: 5, y: 5 }])).toBeNull();
+    expect(upgradeLegacyFisheyeHandles([{ x: 0, y: 0 }, { x: 0, y: 0 }])).toBeNull();
   });
 
   it("validates the phase 4 handle counts on parse", () => {
@@ -707,7 +728,7 @@ describe("GnumarusAssistants", () => {
     ): ReturnType<typeof parseAssistant> => parseAssistant({ id: "a1", name: "A1", type, handles });
     expect(parse("perspective", [{ x: 0, y: 0 }, { x: 1, y: 1 }])).toBeNull();
     expect(parse("two-point", [{ x: 0, y: 0 }])).toBeNull();
-    // New counts: perspective-ellipse needs 6 (3 is legacy), fisheye needs 2 (1 is legacy).
+    // New counts: perspective-ellipse needs 6 (3 is legacy), fisheye needs 3 (2 is legacy).
     expect(
       parse("perspective-ellipse", [
         { x: 0, y: 0 },
@@ -716,6 +737,13 @@ describe("GnumarusAssistants", () => {
       ]),
     ).toBeNull();
     expect(parse("fisheye-point", [{ x: 0, y: 0 }])).toBeNull();
+    // Legacy 2-handle fisheye upgrades to 3.
+    expect(
+      parse("fisheye-point", [
+        { x: 0, y: 0 },
+        { x: 10, y: 0 },
+      ]),
+    ).not.toBeNull();
     expect(
       parse("perspective", [
         { x: 0, y: 0 },

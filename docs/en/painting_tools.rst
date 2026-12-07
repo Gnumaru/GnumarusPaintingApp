@@ -106,8 +106,9 @@ point on the Catmull-Rom curve through the four drag points),
 perspective (nearest grid family through the stroke start),
 two-point (nearest vanishing-point ray, pinned for the whole stroke),
 perspective-ellipse (mapped curve on a perspective quad) and
-fisheye-point (circle through the stroke start). Drag on the canvas
-to draw the selected guide (ellipse guides use three clicks: two for
+fisheye-point (three clicks like ellipse; temporary shares the base
+diameter, central strip first then neighbor strips). Drag on the canvas
+to draw the selected guide (ellipse/fisheye guides use three clicks: two for
 a diameter, a third rim point completing the rotated shape), drag a
 handle to move it, drag the guide itself to move the whole assistant.
 ``Delete`` removes the selected assistant, ``Esc`` cancels the gesture

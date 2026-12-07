@@ -5,6 +5,7 @@ import {
   DEFAULT_ASSISTANT_SNAP_DISTANCE_PX,
   defaultVanishingPointHandles,
   upgradeLegacyEllipseHandles,
+  upgradeLegacyFisheyeHandles,
   type GnumarusAssistantType,
 } from "../canvas/GnumarusAssistants";
 import {
@@ -1083,6 +1084,15 @@ function parseAssistantMeta(value: unknown): GnumarusAssistantMeta | null {
       return null;
     }
     handles = defaultVanishingPointHandles(first);
+  }
+  // Legacy 2-handle fisheye circles [c,e] upgrade to [p1,p2,p3] preserving
+  // the circle; old files open identically.
+  if (value.type === "fisheye-point" && handles.length === 2) {
+    const upgraded = upgradeLegacyFisheyeHandles(handles);
+    if (upgraded === null) {
+      return null;
+    }
+    handles = upgraded;
   }
   // Per-type handle count from the shared table (variable-size types need 2+ points).
   const expected = assistantHandleCount(value.type as GnumarusAssistantType);

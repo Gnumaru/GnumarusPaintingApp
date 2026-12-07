@@ -107,8 +107,9 @@ curva de Catmull-Rom pelos quatro pontos do arrasto), perspectiva
 (família da grade mais próxima desde o início do traço), dois pontos
 (raio do ponto de fuga mais próximo, travado no traço todo),
 elipse em perspectiva (curva mapeada no quad em perspectiva) e
-ponto fisheye (círculo pelo início do traço). Arraste no
-canvas para desenhar a guia selecionada (guias de elipse usam três cliques: dois para
+ponto fisheye (três cliques como elipse; temporária compartilha o
+diâmetro da base, faixa central e depois vizinhas). Arraste no
+canvas para desenhar a guia selecionada (guias de elipse/fisheye usam três cliques: dois para
 um diâmetro, um terceiro ponto da borda completando a forma rotacionada), arraste uma alça para movê-la, arraste a guia para mover o
 assistente inteiro. ``Delete`` apaga o assistente selecionado, ``Esc``
 cancela o gesto (incluindo uma elipse pela metade). Guias novas ganham nome automático do tipo com contador

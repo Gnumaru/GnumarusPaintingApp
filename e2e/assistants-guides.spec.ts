@@ -468,35 +468,32 @@ test("two-point locks strokes to the chosen ray @recent", async ({ page }) => {
   expect(await readPixel(page, 48, 31)).toEqual({ r: 0, g: 0, b: 0, a: 0 });
 });
 
-test("fisheye snaps strokes to the circle through the stroke start @recent", async ({ page }) => {
+test("fisheye snaps to temporaries sharing the base diameter @recent", async ({ page }) => {
   await page.goto("/");
   await page.waitForSelector("gnumarus-shell canvas");
   await loadBlankProject(page, 64);
   await page.locator('gnumarus-shell [aria-label="Brush options"] select#brushPreset').selectOption("Pixel Hard");
   await selectTool(page, "Assistants");
   await selectAssistantKind(page, "fisheye-point");
-  await dragRect(page, 32, 32, 52, 32);
+  await createEllipseAssistant(page, 12, 32, 52, 32, 32, 42);
   expect(await assistantTypes(page)).toEqual(["fisheye-point"]);
-  await page.evaluate(() => {
-    const root = window as unknown as { __gnumarus?: { engine?: { setZoom(zoom: number): void } } };
-    root.__gnumarus?.engine?.setZoom(8);
+  const handles = await page.evaluate(() => {
+    const root = window as unknown as {
+      __gnumarus?: { engine?: { getAssistants(): Array<{ handles: Array<{ x: number; y: number }> }> } };
+    };
+    return root.__gnumarus?.engine?.getAssistants()?.[0]?.handles ?? [];
   });
+  expect(handles).toHaveLength(3);
   await runAction(page, "tool-brush");
-  // The circle through the stroke start sits ~1px below this row, so the
-  // stroke drops a row after the begin dabs (which stay behind).
-  await setBrushColor(page, "#ff0000");
-  await dragRect(page, 24, 11, 36, 11);
-  let dropped = 0;
-  for (let x = 26; x <= 36; x += 1) {
-    const pixel = await readPixel(page, x, 10);
-    if (pixel !== null && pixel.r === 255 && pixel.g === 0 && pixel.b === 0 && pixel.a === 255) {
-      dropped += 1;
-    }
-  }
-  expect(dropped).toBeGreaterThanOrEqual(8);
-  for (let x = 26; x <= 36; x += 1) {
-    expect(await readPixel(page, x, 11)).toEqual({ r: 0, g: 0, b: 0, a: 0 });
-  }
+  // Central strip: dot on the temporary stays, not pulled to the base rim.
+  await paintDot(page, "#ff0000", 32, 37);
+  expect(await readPixel(page, 32, 37)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
+  // Neighboring strip right of h1: same diameter, second diameter from the origin.
+  await paintDot(page, "#00ff00", 62, 37);
+  expect(await readPixel(page, 62, 37)).toEqual({ r: 0, g: 255, b: 0, a: 255 });
+  // On the diameter axis: no temporary, free painting stays.
+  await paintDot(page, "#0000ff", 40, 32);
+  expect(await readPixel(page, 40, 32)).toEqual({ r: 0, g: 0, b: 255, a: 255 });
 });
 
 test("perspective ellipse snaps strokes to the mapped curve @recent", async ({ page }) => {
@@ -549,7 +546,7 @@ test("mixed assistants survive save and reopen @recent", async ({ page }) => {
   await selectAssistantKind(page, "perspective-ellipse");
   await dragRect(page, 64, 72, 96, 104);
   await selectAssistantKind(page, "fisheye-point");
-  await dragRect(page, 104, 16, 120, 16);
+  await createEllipseAssistant(page, 96, 64, 112, 64, 104, 72);
   expect(await assistantTypes(page)).toEqual([
     "ruler",
     "parallel-ruler",

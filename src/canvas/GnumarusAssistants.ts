@@ -181,9 +181,9 @@ export function assistantHandleCount(type: GnumarusAssistantType): number {
       // Rig: center + middle/tip per arm (lever mechanics below).
       return 5;
     case "fisheye-point":
-      return 2;
     case "ellipse":
     case "concentric-ellipse":
+      // [p1,p2,p3]: p1-p2 one diameter, p3 rim point (3 clicks, rotated).
       return 3;
     case "perspective-ellipse":
       return 6;
@@ -245,6 +245,25 @@ export function parseAssistant(value: unknown): GnumarusAssistant | null {
   // Legacy single-handle vanishing points (pre-rig) expand around the center.
   if (type === "vanishing-point" && Array.isArray(entry["handles"]) && entry["handles"].length === 1) {
     const upgraded = upgradeLegacyVanishingPointHandles(entry["handles"]);
+    if (upgraded === null) {
+      return null;
+    }
+    return {
+      id: entry["id"] as string,
+      name: entry["name"] as string,
+      type,
+      visible: entry["visible"] !== false,
+      locked: entry["locked"] === true,
+      snapping: entry["snapping"] !== false,
+      solo: entry["solo"] === true,
+      handles: upgraded,
+      options: {},
+    };
+  }
+  // Legacy 2-handle fisheye circles [c,e] upgrade to [p1,p2,p3] preserving
+  // the circle; old files open identically.
+  if (type === "fisheye-point" && Array.isArray(entry["handles"]) && entry["handles"].length === 2) {
+    const upgraded = upgradeLegacyFisheyeHandles(entry["handles"] as GnumarusAssistantHandle[]);
     if (upgraded === null) {
       return null;
     }
@@ -459,6 +478,7 @@ export function defaultAssistantHandles(
       return defaultVanishingPointHandles(from);
     case "ellipse":
     case "concentric-ellipse":
+    case "fisheye-point":
       // Created by three clicks (p1, p2 = diameter ends, p3 = rim point),
       // not by drag: drag creation cannot express rotation.
       return null;
@@ -506,13 +526,6 @@ export function defaultAssistantHandles(
         { x: left, y: bottom },
         { x: cx, y: cy },
         { x: cx + Math.abs(right - left) / 4, y: cy + Math.abs(bottom - top) / 4 },
-      ];
-    }
-    case "fisheye-point": {
-      // Center plus a rim handle setting the reference circle.
-      return [
-        { x: from.x, y: from.y },
-        { x: to.x, y: to.y },
       ];
     }
     default:
@@ -682,6 +695,69 @@ export function shouldBreakSnapJump(
   const unsnappedDist = Math.hypot(ux1 - ux0, uy1 - uy0);
   const snappedDist = Math.hypot(sx1 - sx0, sy1 - sy0);
   return snappedDist > unsnappedDist + slack;
+}
+
+/** Upgrade legacy 2-handle fisheye circles [c,e] to [p1,p2,p3] preserving the circle; null when degenerate. */
+export function upgradeLegacyFisheyeHandles(
+  handles: readonly GnumarusAssistantHandle[],
+): GnumarusAssistantHandle[] | null {
+  if (handles.length !== 2) {
+    return null;
+  }
+  const center = handles[0];
+  const edge = handles[1];
+  if (center === undefined || edge === undefined) {
+    return null;
+  }
+  const dx = edge.x - center.x;
+  const dy = edge.y - center.y;
+  const radius = Math.hypot(dx, dy);
+  if (!(radius > 1e-9) || !Number.isFinite(radius)) {
+    return null;
+  }
+  const ux = dx / radius;
+  const uy = dy / radius;
+  const perpX = -uy;
+  const perpY = ux;
+  return [
+    { x: center.x - radius * ux, y: center.y - radius * uy },
+    { x: center.x + radius * ux, y: center.y + radius * uy },
+    { x: center.x + radius * perpX, y: center.y + radius * perpY },
+  ];
+}
+
+/** Temporary fisheye ellipse for a stroke origin: central strip first, then right/left neighbor strips (same width, displaced along the diameter). Null when the origin sits on a wall/axis or outside all three strips (free painting). */
+export function fisheyeTemporaryFrame(
+  handles: readonly GnumarusAssistantHandle[],
+  strokeBegin: { x: number; y: number },
+): { cx: number; cy: number; ux: number; uy: number; a: number; b: number } | null {
+  if (handles.length !== 3) {
+    return null;
+  }
+  const h0 = handles[0];
+  const h1 = handles[1];
+  if (h0 === undefined || h1 === undefined) {
+    return null;
+  }
+  const central = ellipseFrameFromHandles([h0, h1, strokeBegin]);
+  if (central !== null) {
+    return central;
+  }
+  const dx = h1.x - h0.x;
+  const dy = h1.y - h0.y;
+  const length = Math.hypot(dx, dy);
+  if (!(length > 1e-9) || !Number.isFinite(length)) {
+    return null;
+  }
+  const right = ellipseFrameFromHandles(
+    [h1, { x: 2 * h1.x - h0.x, y: 2 * h1.y - h0.y }, strokeBegin],
+  );
+  if (right !== null) {
+    return right;
+  }
+  return ellipseFrameFromHandles(
+    [{ x: 2 * h0.x - h1.x, y: 2 * h0.y - h1.y }, h0, strokeBegin],
+  );
 }
 
 /** Uniform Catmull-Rom point at t in [0, 1] between p1 and p2 (open ends). */
@@ -1146,29 +1222,27 @@ export function projectAssistantPoint(
       return best;
     }
     case "fisheye-point": {
-      // Circle through the stroke origin: the radius follows the stroke.
-      if (handles.length !== 2) {
+      // Temporary ellipse sharing the base diameter (Krita-style): central
+      // strip first, then right/left neighbor strips displaced by one width.
+      // Without a stroke there is no temporary yet: fall back to the base
+      // ellipse so hit-testing still grabs the drawn guide. Null on walls,
+      // on the axis, or outside all three strips (free painting).
+      if (handles.length !== 3) {
         return null;
       }
-      const center = handles[0];
-      if (center === undefined) {
+      const base = ellipseFrameFromHandles(handles);
+      if (base === null) {
         return null;
       }
       const begin = context.strokeBegin;
       if (begin === undefined) {
+        return nearestRotatedEllipsePoint(base, pt);
+      }
+      const temp = fisheyeTemporaryFrame(handles, begin);
+      if (temp === null) {
         return null;
       }
-      const radius = Math.hypot(begin.x - center.x, begin.y - center.y);
-      if (!(radius > 0)) {
-        return null;
-      }
-      const dx = pt.x - center.x;
-      const dy = pt.y - center.y;
-      const length = Math.hypot(dx, dy);
-      if (!(length > 0)) {
-        return null;
-      }
-      return { x: center.x + (dx / length) * radius, y: center.y + (dy / length) * radius };
+      return nearestRotatedEllipsePoint(temp, pt);
     }
     default:
       return null;
@@ -1456,35 +1530,26 @@ export function assistantGuidePolylines(
       return [curve, [c0, c1, c2, c3, c0]];
     }
     case "fisheye-point": {
-      if (handles.length !== 2) {
+      // Base ellipse plus short walls through h0/h1, perpendicular to the
+      // diameter (Krita-style strip markers, half-length b each side).
+      const frame = ellipseFrameFromHandles(handles);
+      if (frame === null) {
         return null;
       }
-      const center = handles[0];
-      const edge = handles[1];
-      if (center === undefined || edge === undefined) {
-        return null;
-      }
-      const radius = Math.hypot(edge.x - center.x, edge.y - center.y);
-      if (!(radius > 0)) {
-        return null;
-      }
-      const circle: Array<{ x: number; y: number }> = [];
-      for (let index = 0; index < 64; index += 1) {
-        const angle = (index / 64) * Math.PI * 2;
-        circle.push({ x: center.x + radius * Math.cos(angle), y: center.y + radius * Math.sin(angle) });
-      }
-      const far = 1e6;
-      const spokes: Array<Array<{ x: number; y: number }>> = [circle];
-      for (let index = 0; index < 8; index += 1) {
-        const angle = (index * Math.PI) / 8;
-        const dx = Math.cos(angle);
-        const dy = Math.sin(angle);
-        spokes.push([
-          { x: center.x - dx * far, y: center.y - dy * far },
-          { x: center.x + dx * far, y: center.y + dy * far },
-        ]);
-      }
-      return spokes;
+      const base = rotatedEllipseOutline(frame.cx, frame.cy, frame.ux, frame.uy, frame.a, frame.b);
+      const perpX = -frame.uy;
+      const perpY = frame.ux;
+      const h0 = handles[0] as GnumarusAssistantHandle;
+      const h1 = handles[1] as GnumarusAssistantHandle;
+      const wall0 = [
+        { x: h0.x - perpX * frame.b, y: h0.y - perpY * frame.b },
+        { x: h0.x + perpX * frame.b, y: h0.y + perpY * frame.b },
+      ];
+      const wall1 = [
+        { x: h1.x - perpX * frame.b, y: h1.y - perpY * frame.b },
+        { x: h1.x + perpX * frame.b, y: h1.y + perpY * frame.b },
+      ];
+      return [base, wall0, wall1];
     }
     default:
       return null;
