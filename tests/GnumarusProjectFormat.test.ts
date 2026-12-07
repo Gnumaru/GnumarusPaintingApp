@@ -1260,6 +1260,24 @@ describe("GnumarusAssistantMetas", () => {
     const bad = { ...validAssistant(), id: "a9", solo: "yes" };
     expect(parseAssistantMetas(JSON.parse(JSON.stringify([validAssistant(), bad])))).toEqual([validAssistant()]);
   });
+
+  it("upgrades legacy single-handle vanishing points to the rig", () => {
+    const legacy = { id: "a9", name: "Vanishing point 1", type: "vanishing-point", handles: [{ x: 5, y: 6 }] };
+    expect(parseAssistantMetas(JSON.parse(JSON.stringify([legacy])))).toEqual([
+      {
+        id: "a9",
+        name: "Vanishing point 1",
+        type: "vanishing-point",
+        handles: [
+          { x: 5, y: 6 },
+          { x: -27, y: 6 },
+          { x: -59, y: 6 },
+          { x: 37, y: 6 },
+          { x: 69, y: 6 },
+        ],
+      },
+    ]);
+  });
 });
 
 describe("GnumarusExportDialogOptions", () => {

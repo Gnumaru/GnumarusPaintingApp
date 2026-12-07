@@ -88,10 +88,13 @@ Assistants
 **Assistants** (view drawer, ``◭``) are canvas-space guides that brush
 strokes snap to: ruler (clamped segment, strokes stay trapped inside
 the start/end tips), parallel-ruler (infinite
-line), vanishing-point (click to plant, locks strokes to the ray from
-the stroke start — hover shows the live VP-to-cursor ray, stroking
-locks to VP-to-start on the same infinite line, opposite side included),
-ellipse (nearest curve point), infinite-ruler
+line), vanishing-point (click to plant a 5-handle rig — center plus
+middle/tip per arm with the arms drawn on top of the fan; the live
+VP-to-cursor ray aims, stroking locks to VP-to-start on the same
+infinite line, opposite side included; dragging a middle rotates its
+arm around the center, dragging a tip levers the center to the arm
+crossing, dragging the center re-extends both tips, grabbing an arm
+moves the whole rig), ellipse (nearest curve point), infinite-ruler
 (infinite line with handle ticks, snaps past the segment ends),
 concentric-ellipse (nearest of 3 concentric rings), spline (nearest
 point on the Catmull-Rom curve through the four drag points),

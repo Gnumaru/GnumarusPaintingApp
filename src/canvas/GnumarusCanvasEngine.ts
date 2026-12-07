@@ -269,6 +269,7 @@ import {
   type GnumarusStabilizerMode,
 } from "./GnumarusStabilizer";
 import {
+  applyVanishingPointHandleDrag,
   assistantGuidePolylines,
   defaultAssistantHandles,
   isAssistantTypeImplemented,
@@ -11622,8 +11623,8 @@ export class GnumarusCanvasEngine {
     if (handles === null || handles.length === 0) {
       return null;
     }
-    // Single-handle guides (vanishing point) create on click; the rest need a drag.
-    if (handles.length > 1 && Math.hypot(to.x - from.x, to.y - from.y) < 1) {
+    // The vanishing-point rig plants on click (drag ignored); the rest need a drag.
+    if (type !== "vanishing-point" && handles.length > 1 && Math.hypot(to.x - from.x, to.y - from.y) < 1) {
       return null;
     }
     const id = `a${this.assistantCounter}`;
@@ -12156,12 +12157,47 @@ export class GnumarusCanvasEngine {
       if (assistant === undefined || !assistant.visible || assistant.locked) {
         continue;
       }
+      // Vanishing-point rigs are grabbed by their structural arms
+      // (center to each tip); the 15° reference fan stays non-grabbable.
+      if (assistant.type === "vanishing-point" && assistant.handles.length === 5) {
+        const center = this.assistantToClient(assistant.handles[0] as { x: number; y: number });
+        const tipA = this.assistantToClient(assistant.handles[2] as { x: number; y: number });
+        const tipB = this.assistantToClient(assistant.handles[4] as { x: number; y: number });
+        if (center !== null && tipA !== null && tipB !== null) {
+          const nearArm =
+            GnumarusCanvasEngine.distanceToSegment(px, py, center.x, center.y, tipA.x, tipA.y) <= radius ||
+            GnumarusCanvasEngine.distanceToSegment(px, py, center.x, center.y, tipB.x, tipB.y) <= radius;
+          if (nearArm) {
+            return { id: assistant.id, handle: null };
+          }
+        }
+        continue;
+      }
       const guided = this.snapPointToAssistantList([assistant], { x: px, y: py }, true);
       if (guided !== null && Math.hypot(guided.x - px, guided.y - py) <= radius) {
         return { id: assistant.id, handle: null };
       }
     }
     return null;
+  }
+
+  /** Clamped point-to-segment distance (container px) for guide hit-testing. */
+  private static distanceToSegment(
+    px: number,
+    py: number,
+    ax: number,
+    ay: number,
+    bx: number,
+    by: number,
+  ): number {
+    const dx = bx - ax;
+    const dy = by - ay;
+    const lengthSquared = dx * dx + dy * dy;
+    if (!(lengthSquared > 0)) {
+      return Math.hypot(px - ax, py - ay);
+    }
+    const t = Math.min(1, Math.max(0, ((px - ax) * dx + (py - ay) * dy) / lengthSquared));
+    return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
   }
 
   /**
@@ -12411,7 +12447,20 @@ export class GnumarusCanvasEngine {
       } else {
         const handles = assistant.handles.map((handle) => ({ ...handle }));
         handles[gesture.handle] = { x: project.x, y: project.y };
-        this.applyAssistantHandlesSilent(gesture.id, handles);
+        if (
+          assistant.type === "vanishing-point" &&
+          handles.length === 5 &&
+          gesture.orig.handles.length === 5 &&
+          gesture.handle >= 0 &&
+          gesture.handle < 5
+        ) {
+          // Lever rig: middles rotate their arm, tips relocate the center,
+          // the center re-extends both tips (see applyVanishingPointHandleDrag).
+          const constrained = applyVanishingPointHandleDrag(gesture.orig.handles, handles, gesture.handle);
+          this.applyAssistantHandlesSilent(gesture.id, constrained);
+        } else {
+          this.applyAssistantHandlesSilent(gesture.id, handles);
+        }
       }
       this.lastMouseClient = { x: clientX, y: clientY };
       this.syncAssistantsOverlay();

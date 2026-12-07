@@ -462,3 +462,192 @@ test("vanishing point latches a fresh ray per stroke @recent", async ({ page }) 
   expect(await readPixel(page, 32, 48)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
   expect(await readPixel(page, 33, 48)).toEqual({ r: 0, g: 0, b: 0, a: 0 });
 });
+
+
+type VpAssistant = { id: string; name: string; handles: Array<{ x: number; y: number }> };
+
+async function vpAssistants(page: import("@playwright/test").Page): Promise<VpAssistant[]> {
+  return page.evaluate(() => {
+    const root = window as unknown as {
+      __gnumarus?: { engine?: { getAssistants(): Array<{ id: string; name: string; handles: Array<{ x: number; y: number }> }> } };
+    };
+    return (root.__gnumarus?.engine?.getAssistants() ?? []).map((entry) => ({ id: entry.id, name: entry.name, handles: entry.handles }));
+  });
+}
+
+async function plantVp(page: import("@playwright/test").Page): Promise<VpAssistant> {
+  await selectAssistantKind(page, "vanishing-point");
+  const center = await layerScreenTarget(page, 128, 128);
+  await page.mouse.click(center.x, center.y);
+  const assistants = await vpAssistants(page);
+  if (assistants.length !== 1 || assistants[0] === undefined) {
+    throw new Error("vanishing point was not created");
+  }
+  return assistants[0];
+}
+
+async function dragProject(page: import("@playwright/test").Page, from: { x: number; y: number }, to: { x: number; y: number }): Promise<void> {
+  // Project coords map to image pixels 1:1 on the identity layer (256px canvas: image = project + 128).
+  const fromScreen = await layerScreenTarget(page, from.x + 128, from.y + 128);
+  const toScreen = await layerScreenTarget(page, to.x + 128, to.y + 128);
+  await page.mouse.move(fromScreen.x, fromScreen.y);
+  await page.mouse.down();
+  await page.mouse.move(toScreen.x, toScreen.y, { steps: 5 });
+  await page.mouse.up();
+}
+
+
+function expectNear(actual: number | undefined, expected: number, tolerance = 1): void {
+  expect(Math.abs((actual ?? Number.NaN) - expected)).toBeLessThan(tolerance);
+}
+
+function closeHandles(handles: Array<{ x: number; y: number }> | undefined, expected: Array<{ x: number; y: number }>): void {
+  expect(handles).toHaveLength(expected.length);
+  for (let index = 0; index < expected.length; index += 1) {
+    expect(handles?.[index]?.x ?? Number.NaN).toBeCloseTo(expected[index]?.x ?? Number.NaN, 0);
+    expect(handles?.[index]?.y ?? Number.NaN).toBeCloseTo(expected[index]?.y ?? Number.NaN, 0);
+  }
+}
+
+test("vanishing point plants a 5-handle rig named after its kind @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 256);
+  await selectTool(page, "Assistants");
+  const created = await plantVp(page);
+  expect(created.name).toBe("Vanishing point 1");
+  const center = created.handles[0] as { x: number; y: number };
+  closeHandles(created.handles, [
+    center,
+    { x: center.x - 32, y: center.y },
+    { x: center.x - 64, y: center.y },
+    { x: center.x + 32, y: center.y },
+    { x: center.x + 64, y: center.y },
+  ]);
+});
+
+test("vanishing point middle drag rotates the arm around the center @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 256);
+  await selectTool(page, "Assistants");
+  const created = await plantVp(page);
+  const middle = created.handles[1] as { x: number; y: number };
+  const center = created.handles[0] as { x: number; y: number };
+  await dragProject(page, middle, { x: middle.x, y: middle.y + 32 });
+  const assistants = await vpAssistants(page);
+  const handles = assistants[0]?.handles;
+  // Center stays, middle follows the cursor.
+  expect(handles?.[0]?.x).toBeCloseTo(center.x, 0);
+  expect(handles?.[0]?.y).toBeCloseTo(center.y, 0);
+  expectNear(handles?.[1]?.x, middle.x);
+  expectNear(handles?.[1]?.y, middle.y + 32);
+  // Old middle->tip length 32 preserved along the new ray (ray + 32).
+  const tip = handles?.[2] as { x: number; y: number } | undefined;
+  const movedMiddle = handles?.[1] as { x: number; y: number } | undefined;
+  expect(tip).toBeDefined();
+  expect(movedMiddle).toBeDefined();
+  if (tip !== undefined && movedMiddle !== undefined) {
+    const ray = Math.hypot(movedMiddle.x - center.x, movedMiddle.y - center.y);
+    expect(Math.hypot(tip.x - center.x, tip.y - center.y)).toBeCloseTo(ray + 32, 0);
+    // Collinear with center and the actual middle.
+    const cross = (tip.x - center.x) * (movedMiddle.y - center.y) - (tip.y - center.y) * (movedMiddle.x - center.x);
+    expect(Math.abs(cross) / (ray + 32)).toBeLessThan(0.05);
+  }
+  // The other arm is untouched.
+  const otherMiddle = created.handles[3] as { x: number; y: number };
+  const otherTip = created.handles[4] as { x: number; y: number };
+  expect(handles?.[3]?.x).toBeCloseTo(otherMiddle.x, 0);
+  expect(handles?.[3]?.y).toBeCloseTo(otherMiddle.y, 0);
+  expect(handles?.[4]?.x).toBeCloseTo(otherTip.x, 0);
+  expect(handles?.[4]?.y).toBeCloseTo(otherTip.y, 0);
+});
+
+test("vanishing point tip drag levers the center to the arm crossing @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 256);
+  await selectTool(page, "Assistants");
+  const created = await plantVp(page);
+  const tip = created.handles[2] as { x: number; y: number };
+  const middle = created.handles[1] as { x: number; y: number };
+  const center = created.handles[0] as { x: number; y: number };
+  await dragProject(page, tip, { x: tip.x, y: tip.y + 32 });
+  const assistants = await vpAssistants(page);
+  const handles = assistants[0]?.handles;
+  // Arm A through middle->dragged tip meets arm B (horizontal) at the middle's x.
+  expect(handles?.[0]?.x).toBeCloseTo(middle.x, 0);
+  expect(handles?.[0]?.y).toBeCloseTo(center.y, 0);
+  expect(handles?.[1]?.x).toBeCloseTo(middle.x, 0);
+  expect(handles?.[1]?.y).toBeCloseTo(middle.y, 0);
+  expectNear(handles?.[2]?.x, tip.x);
+  expectNear(handles?.[2]?.y, tip.y + 32);
+  const otherMiddle = created.handles[3] as { x: number; y: number };
+  const otherTip = created.handles[4] as { x: number; y: number };
+  expect(handles?.[3]?.x).toBeCloseTo(otherMiddle.x, 0);
+  expect(handles?.[4]?.x).toBeCloseTo(otherTip.x, 0);
+});
+
+test("vanishing point center drag re-extends both tips @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 256);
+  await selectTool(page, "Assistants");
+  const created = await plantVp(page);
+  const center = created.handles[0] as { x: number; y: number };
+  const moved = { x: center.x + 10, y: center.y + 10 };
+  await dragProject(page, center, moved);
+  const assistants = await vpAssistants(page);
+  const handles = assistants[0]?.handles;
+  expectNear(handles?.[0]?.x, moved.x);
+  expectNear(handles?.[0]?.y, moved.y);
+  // Middles stay pinned; each tip lands on its new ray at ray + 32.
+  const middleA = created.handles[1] as { x: number; y: number };
+  const middleB = created.handles[3] as { x: number; y: number };
+  expect(handles?.[1]?.x).toBeCloseTo(middleA.x, 0);
+  expect(handles?.[1]?.y).toBeCloseTo(middleA.y, 0);
+  expect(handles?.[3]?.x).toBeCloseTo(middleB.x, 0);
+  expect(handles?.[3]?.y).toBeCloseTo(middleB.y, 0);
+  for (const [slot, middle] of [[2, middleA], [4, middleB]] as const) {
+    const tip = (handles as Array<{ x: number; y: number }>)[slot] as { x: number; y: number };
+    const ray = Math.hypot(middle.x - moved.x, middle.y - moved.y);
+    expect(Math.hypot(tip.x - moved.x, tip.y - moved.y)).toBeCloseTo(ray + 32, 0);
+  }
+});
+
+test("vanishing point arm grab moves the whole rig rigidly @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 256);
+  await selectTool(page, "Assistants");
+  const created = await plantVp(page);
+  const middle = created.handles[1] as { x: number; y: number };
+  const tip = created.handles[2] as { x: number; y: number };
+  // Grab the middle of arm A (no handle within 10px) and shift +10 x.
+  await dragProject(page, { x: (middle.x + tip.x) / 2, y: (middle.y + tip.y) / 2 }, { x: (middle.x + tip.x) / 2 + 10, y: (middle.y + tip.y) / 2 });
+  const assistants = await vpAssistants(page);
+  closeHandles(assistants[0]?.handles, created.handles.map((handle) => ({ x: handle.x + 10, y: handle.y })));
+});
+
+test("vanishing point rig survives save and reopen @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 256);
+  await selectTool(page, "Assistants");
+  await plantVp(page);
+  const project = await stubProjectDirectory(page);
+  await page.getByRole("button", { name: "File" }).click();
+  await page.getByRole("button", { name: "Save Project", exact: true }).click();
+  await expect(page.locator("gnumarus-shell")).toContainText("Saved to MockProject");
+  const saved = await project.writtenProject();
+  expect(saved).not.toBeNull();
+  const meta = JSON.parse(saved as string) as { assistants?: Array<{ type: string; handles: Array<{ x: number; y: number }> }> };
+  expect(meta.assistants?.[0]?.type).toBe("vanishing-point");
+  expect(meta.assistants?.[0]?.handles).toHaveLength(5);
+  await page.getByRole("button", { name: "File" }).click();
+  await page.getByRole("button", { name: "Open Project", exact: true }).click();
+  await expect(page.locator("gnumarus-shell")).toContainText("Opened MockProject");
+  const assistants = await vpAssistants(page);
+  expect(assistants).toHaveLength(1);
+  expect(assistants[0]?.handles).toHaveLength(5);
+});

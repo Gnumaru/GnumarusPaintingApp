@@ -1,16 +1,22 @@
 import { describe, expect, it } from "vitest";
 import {
+  applyVanishingPointHandleDrag,
   assistantGuideDistance,
   assistantGuidePolylines,
   assistantHandleCount,
   defaultAssistantHandles,
+  defaultVanishingPointHandles,
   isAssistantTypeImplemented,
   isDirectionLockedAssistant,
   isRulerEndpointProjection,
+  lineIntersection,
   nextAssistantName,
   parseAssistant,
   parseAssistantType,
   projectAssistantPoint,
+  upgradeLegacyVanishingPointHandles,
+  VANISHING_POINT_MIDDLE_OFFSET,
+  VANISHING_POINT_TIP_OFFSET,
 } from "../src/canvas/GnumarusAssistants";
 
 describe("GnumarusAssistants", () => {
@@ -181,7 +187,14 @@ describe("GnumarusAssistants", () => {
   });
 
   it("snaps vanishing-point strokes along the ray from the stroke start", () => {
-    const vp = [{ x: 0, y: 0 }];
+    // 5-handle rig; only the center drives the snap math.
+    const vp = [
+      { x: 0, y: 0 },
+      { x: -32, y: 0 },
+      { x: -64, y: 0 },
+      { x: 32, y: 0 },
+      { x: 64, y: 0 },
+    ];
     // No stroke origin: inert (a lone point has no ray to follow).
     expect(projectAssistantPoint("vanishing-point", vp, {}, { x: 9, y: 1 })).toBeNull();
     // On the ray through the stroke start: unchanged.
@@ -620,5 +633,120 @@ describe("GnumarusAssistants", () => {
     expect(nextAssistantName(new Set(["Ruler 1", "Ruler 2"]), "ellipse")).toBe("Ellipse 1");
     expect(nextAssistantName(new Set(["Ellipse 1"]), "vanishing-point")).toBe("Vanishing point 1");
     expect(nextAssistantName(new Set(), "two-point")).toBe("Two point 1");
+  });
+
+  it("builds a 5-handle vanishing-point rig with defaults", () => {
+    expect(assistantHandleCount("vanishing-point")).toBe(5);
+    expect(VANISHING_POINT_MIDDLE_OFFSET).toBe(32);
+    expect(VANISHING_POINT_TIP_OFFSET).toBe(64);
+    expect(defaultVanishingPointHandles({ x: 10, y: 20 })).toEqual([
+      { x: 10, y: 20 },
+      { x: -22, y: 20 },
+      { x: -54, y: 20 },
+      { x: 42, y: 20 },
+      { x: 74, y: 20 },
+    ]);
+    // Creation plants the rig on click (drag ignored).
+    expect(defaultAssistantHandles("vanishing-point", { x: 1, y: 2 }, { x: 30, y: 40 })).toEqual(
+      defaultVanishingPointHandles({ x: 1, y: 2 }),
+    );
+    // The fan plus both structural arms.
+    const polylines = assistantGuidePolylines(
+      "vanishing-point",
+      defaultVanishingPointHandles({ x: 0, y: 0 }),
+      {},
+    );
+    expect(polylines).toHaveLength(14);
+    expect(polylines?.[12]).toEqual([
+      { x: 0, y: 0 },
+      { x: -64, y: 0 },
+    ]);
+    expect(polylines?.[13]).toEqual([
+      { x: 0, y: 0 },
+      { x: 64, y: 0 },
+    ]);
+  });
+
+  it("upgrades legacy single-handle vanishing points to the rig", () => {
+    expect(upgradeLegacyVanishingPointHandles([{ x: 5, y: 6 }])).toEqual(defaultVanishingPointHandles({ x: 5, y: 6 }));
+    expect(upgradeLegacyVanishingPointHandles([])).toBeNull();
+    expect(upgradeLegacyVanishingPointHandles([{ x: 0, y: 0 }, { x: 1, y: 1 }])).toBeNull();
+    expect(upgradeLegacyVanishingPointHandles([{ x: Number.NaN, y: 0 }])).toBeNull();
+    const parsed = parseAssistant({ id: "a1", name: "VP", type: "vanishing-point", handles: [{ x: 5, y: 6 }] });
+    expect(parsed?.handles).toEqual(defaultVanishingPointHandles({ x: 5, y: 6 }));
+  });
+
+  it("computes line intersections with a parallel guard", () => {
+    expect(lineIntersection({ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 0, y: 5 }, { x: 10, y: 5 })).toBeNull();
+    expect(lineIntersection({ x: 0, y: 0 }, { x: 0, y: 0 }, { x: 1, y: 1 }, { x: 2, y: 2 })).toBeNull();
+    const crossing = lineIntersection({ x: -10, y: 0 }, { x: 10, y: 10 }, { x: -10, y: 10 }, { x: 10, y: 0 });
+    expect(crossing?.x).toBeCloseTo(0, 9);
+    expect(crossing?.y).toBeCloseTo(5, 9);
+  });
+
+  it("rotates a vanishing-point arm around the center on middle drag", () => {
+    const before = defaultVanishingPointHandles({ x: 0, y: 0 });
+    // Drag middleA straight up: arm A points up, tip follows at the same length.
+    const after = before.map((handle) => ({ ...handle }));
+    after[1] = { x: -32, y: 32 };
+    const result = applyVanishingPointHandleDrag(before, after, 1);
+    expect(result[0]).toEqual({ x: 0, y: 0 });
+    expect(result[1]).toEqual({ x: -32, y: 32 });
+    // Old middle→tip length 32 preserved along the new ray (length 32√2 + 32).
+    const expectedLength = Math.hypot(-32, 32) + 32;
+    const tip = result[2] as { x: number; y: number };
+    expect(Math.hypot(tip.x, tip.y)).toBeCloseTo(expectedLength, 6);
+    expect(tip.x / tip.y).toBeCloseTo(-1, 6);
+    // The other arm is untouched.
+    expect(result[3]).toEqual({ x: 32, y: 0 });
+    expect(result[4]).toEqual({ x: 64, y: 0 });
+  });
+
+  it("relocates the center to the arm crossing on tip drag", () => {
+    const before = defaultVanishingPointHandles({ x: 0, y: 0 });
+    // Drag tipA up: arm A tilts, the center slides to the crossing with arm B (the x-axis).
+    const after = before.map((handle) => ({ ...handle }));
+    after[2] = { x: -64, y: 32 };
+    const result = applyVanishingPointHandleDrag(before, after, 2);
+    // Arm A through (-32,0)-(-64,32) meets y=0 at x=-32: the center moves left (opposite-ish lever).
+    expect((result[0] as { x: number }).x).toBeCloseTo(-32, 6);
+    expect((result[0] as { y: number }).y).toBeCloseTo(0, 6);
+    expect(result[1]).toEqual({ x: -32, y: 0 });
+    expect(result[2]).toEqual({ x: -64, y: 32 });
+    expect(result[3]).toEqual({ x: 32, y: 0 });
+    expect(result[4]).toEqual({ x: 64, y: 0 });
+  });
+
+  it("keeps the center on parallel tip drags and degenerate middles", () => {
+    // Both arms horizontal: dragging a tip along the line never crosses.
+    const before = defaultVanishingPointHandles({ x: 0, y: 0 });
+    const along = before.map((handle) => ({ ...handle }));
+    along[2] = { x: -100, y: 0 };
+    const kept = applyVanishingPointHandleDrag(before, along, 2);
+    expect(kept[0]).toEqual({ x: 0, y: 0 });
+    expect(kept[2]).toEqual({ x: -100, y: 0 });
+    // Middle dragged onto the center: no ray to extend along, tip stays.
+    const collapsed = before.map((handle) => ({ ...handle }));
+    collapsed[1] = { x: 0, y: 0 };
+    const guarded = applyVanishingPointHandleDrag(before, collapsed, 1);
+    expect(guarded[0]).toEqual({ x: 0, y: 0 });
+    expect(guarded[1]).toEqual({ x: 0, y: 0 });
+    expect(guarded[2]).toEqual({ x: -64, y: 0 });
+  });
+
+  it("re-extends both tips on center drag preserving arm lengths", () => {
+    const before = defaultVanishingPointHandles({ x: 0, y: 0 });
+    const after = before.map((handle) => ({ ...handle }));
+    after[0] = { x: 10, y: 10 };
+    const result = applyVanishingPointHandleDrag(before, after, 0);
+    // Middles stay pinned; each tip lands on its new ray at ray + old length.
+    expect(result[1]).toEqual({ x: -32, y: 0 });
+    expect(result[3]).toEqual({ x: 32, y: 0 });
+    const tipA = result[2] as { x: number; y: number };
+    const tipB = result[4] as { x: number; y: number };
+    const rayA = Math.hypot(-32 - 10, 0 - 10);
+    const rayB = Math.hypot(32 - 10, 0 - 10);
+    expect(Math.hypot(tipA.x - 10, tipA.y - 10)).toBeCloseTo(rayA + 32, 6);
+    expect(Math.hypot(tipB.x - 10, tipB.y - 10)).toBeCloseTo(rayB + 32, 6);
   });
 });

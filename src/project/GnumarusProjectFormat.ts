@@ -2,6 +2,7 @@ import { unzipSync, zipSync } from "fflate";
 import { sanitizeTextHtml } from "../text/GnumarusTextSanitize";
 import {
   assistantHandleCount,
+  defaultVanishingPointHandles,
   type GnumarusAssistantType,
 } from "../canvas/GnumarusAssistants";
 import {
@@ -1065,7 +1066,15 @@ function parseAssistantMeta(value: unknown): GnumarusAssistantMeta | null {
   if (!Array.isArray(value.handles) || !value.handles.every(isFinitePoint)) {
     return null;
   }
-  const handles = (value.handles as Array<{ x: number; y: number }>).map((handle) => ({ ...handle }));
+  let handles = (value.handles as Array<{ x: number; y: number }>).map((handle) => ({ ...handle }));
+  // Legacy single-handle vanishing points (pre-rig) expand around the center.
+  if (value.type === "vanishing-point" && handles.length === 1) {
+    const first = handles[0];
+    if (first === undefined) {
+      return null;
+    }
+    handles = defaultVanishingPointHandles(first);
+  }
   // Per-type handle count from the shared table (variable-size types need 2+ points).
   const expected = assistantHandleCount(value.type as GnumarusAssistantType);
   if (expected >= 0 ? handles.length !== expected : handles.length < 2) {
@@ -1097,7 +1106,7 @@ function parseAssistantMeta(value: unknown): GnumarusAssistantMeta | null {
     ...(typeof value.locked === "boolean" ? { locked: value.locked } : {}),
     ...(typeof value.snapping === "boolean" ? { snapping: value.snapping } : {}),
     ...(typeof value.solo === "boolean" ? { solo: value.solo } : {}),
-    handles: (value.handles as Array<{ x: number; y: number }>).map((handle) => ({ ...handle })),
+    handles: handles.map((handle) => ({ ...handle })),
     ...(options === undefined ? {} : { options }),
   };
 }

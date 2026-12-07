@@ -154,7 +154,8 @@ export function assistantHandleCount(type: GnumarusAssistantType): number {
     case "infinite-ruler":
       return 2;
     case "vanishing-point":
-      return 1;
+      // Rig: center + middle/tip per arm (lever mechanics below).
+      return 5;
     case "fisheye-point":
       return 2;
     case "ellipse":
@@ -217,6 +218,24 @@ export function parseAssistant(value: unknown): GnumarusAssistant | null {
   if (typeof entry["name"] !== "string") {
     return null;
   }
+  // Legacy single-handle vanishing points (pre-rig) expand around the center.
+  if (type === "vanishing-point" && Array.isArray(entry["handles"]) && entry["handles"].length === 1) {
+    const upgraded = upgradeLegacyVanishingPointHandles(entry["handles"]);
+    if (upgraded === null) {
+      return null;
+    }
+    return {
+      id: entry["id"] as string,
+      name: entry["name"] as string,
+      type,
+      visible: entry["visible"] !== false,
+      locked: entry["locked"] === true,
+      snapping: entry["snapping"] !== false,
+      solo: entry["solo"] === true,
+      handles: upgraded,
+      options: {},
+    };
+  }
   if (!handlesValid(type, entry["handles"])) {
     return null;
   }
@@ -245,6 +264,145 @@ export function parseAssistant(value: unknown): GnumarusAssistant | null {
   };
 }
 
+/** Default arm offsets for a fresh vanishing-point rig: middles ±32, tips ±64 project px. */
+export const VANISHING_POINT_MIDDLE_OFFSET = 32;
+export const VANISHING_POINT_TIP_OFFSET = 64;
+
+/** Fresh 5-handle rig around a center: [center, middleA, tipA, middleB, tipB]. */
+export function defaultVanishingPointHandles(center: { x: number; y: number }): GnumarusAssistantHandle[] {
+  return [
+    { x: center.x, y: center.y },
+    { x: center.x - VANISHING_POINT_MIDDLE_OFFSET, y: center.y },
+    { x: center.x - VANISHING_POINT_TIP_OFFSET, y: center.y },
+    { x: center.x + VANISHING_POINT_MIDDLE_OFFSET, y: center.y },
+    { x: center.x + VANISHING_POINT_TIP_OFFSET, y: center.y },
+  ];
+}
+
+/** Expand a legacy single-handle vanishing point to the 5-handle rig; null when not applicable. */
+export function upgradeLegacyVanishingPointHandles(handles: unknown): GnumarusAssistantHandle[] | null {
+  if (!Array.isArray(handles) || handles.length !== 1) {
+    return null;
+  }
+  const center = handles[0] as unknown;
+  if (!isProjectPoint(center)) {
+    return null;
+  }
+  return defaultVanishingPointHandles(center);
+}
+
+/** Intersection of the infinite lines (a1,a2) and (b1,b2); null when parallel. */
+export function lineIntersection(
+  a1: { x: number; y: number },
+  a2: { x: number; y: number },
+  b1: { x: number; y: number },
+  b2: { x: number; y: number },
+): { x: number; y: number } | null {
+  const dxa = a2.x - a1.x;
+  const dya = a2.y - a1.y;
+  const dxb = b2.x - b1.x;
+  const dyb = b2.y - b1.y;
+  const denom = dxa * dyb - dya * dxb;
+  if (!(Math.abs(denom) > 1e-9)) {
+    return null;
+  }
+  const t = ((b1.x - a1.x) * dyb - (b1.y - a1.y) * dxb) / denom;
+  return { x: a1.x + t * dxa, y: a1.y + t * dya };
+}
+
+/**
+ * Lever-constraint for a vanishing-point handle drag (Krita-style rig).
+ * `before` is the rig at press time, `after` the rig with the dragged
+ * handle already at the cursor; returns the constrained rig:
+ * - middle (1/3): the arm rotates around the center, the tip follows on
+ *   the center→middle ray preserving the press-time middle→tip length
+ *   (floored at 2px so the arm never collapses);
+ * - tip (2/4): the center relocates to the crossing of the two arm lines
+ *   (parallel arms keep the old center; the untouched arm stays pinned);
+ * - center (0): both tips re-extend along the new rays preserving their
+ *   press-time middle→tip lengths (middles stay pinned like a compass).
+ */
+export function applyVanishingPointHandleDrag(
+  before: readonly GnumarusAssistantHandle[],
+  after: readonly GnumarusAssistantHandle[],
+  draggedIndex: number,
+): GnumarusAssistantHandle[] {
+  const copy = after.map((handle) => ({ ...handle }));
+  const centerBefore = before[0];
+  const middleABefore = before[1];
+  const tipABefore = before[2];
+  const middleBBefore = before[3];
+  const tipBBefore = before[4];
+  const center = copy[0];
+  const middleA = copy[1];
+  const tipA = copy[2];
+  const middleB = copy[3];
+  const tipB = copy[4];
+  if (
+    centerBefore === undefined ||
+    middleABefore === undefined ||
+    tipABefore === undefined ||
+    middleBBefore === undefined ||
+    tipBBefore === undefined ||
+    center === undefined ||
+    middleA === undefined ||
+    tipA === undefined ||
+    middleB === undefined ||
+    tipB === undefined
+  ) {
+    return copy;
+  }
+  const extendTip = (
+    pivot: { x: number; y: number },
+    middle: { x: number; y: number },
+    oldLength: number,
+  ): { x: number; y: number } | null => {
+    const dx = middle.x - pivot.x;
+    const dy = middle.y - pivot.y;
+    const ray = Math.hypot(dx, dy);
+    if (!(ray > 1e-9)) {
+      return null;
+    }
+    const length = Math.max(2, oldLength) + ray;
+    return { x: pivot.x + (dx / ray) * length, y: pivot.y + (dy / ray) * length };
+  };
+  if (draggedIndex === 1) {
+    const placed = extendTip(center, middleA, Math.hypot(tipABefore.x - middleABefore.x, tipABefore.y - middleABefore.y));
+    if (placed !== null) {
+      copy[2] = placed;
+    }
+  } else if (draggedIndex === 3) {
+    const placed = extendTip(center, middleB, Math.hypot(tipBBefore.x - middleBBefore.x, tipBBefore.y - middleBBefore.y));
+    if (placed !== null) {
+      copy[4] = placed;
+    }
+  } else if (draggedIndex === 2) {
+    if (Math.hypot(tipA.x - middleA.x, tipA.y - middleA.y) > 1e-9) {
+      const crossing = lineIntersection(middleA, tipA, middleB, tipB);
+      if (crossing !== null) {
+        copy[0] = crossing;
+      }
+    }
+  } else if (draggedIndex === 4) {
+    if (Math.hypot(tipB.x - middleB.x, tipB.y - middleB.y) > 1e-9) {
+      const crossing = lineIntersection(middleA, tipA, middleB, tipB);
+      if (crossing !== null) {
+        copy[0] = crossing;
+      }
+    }
+  } else if (draggedIndex === 0) {
+    const placedA = extendTip(center, middleA, Math.hypot(tipABefore.x - middleABefore.x, tipABefore.y - middleABefore.y));
+    if (placedA !== null) {
+      copy[2] = placedA;
+    }
+    const placedB = extendTip(center, middleB, Math.hypot(tipBBefore.x - middleBBefore.x, tipBBefore.y - middleBBefore.y));
+    if (placedB !== null) {
+      copy[4] = placedB;
+    }
+  }
+  return copy;
+}
+
 /** Default handles for a creation drag (project space); null for unimplemented types. */
 export function defaultAssistantHandles(
   type: GnumarusAssistantType,
@@ -263,8 +421,8 @@ export function defaultAssistantHandles(
         { x: to.x, y: to.y },
       ];
     case "vanishing-point":
-      // A single point: the creation click is the VP (drag ignored).
-      return [{ x: from.x, y: from.y }];
+      // Click plants the rig (drag ignored): center plus two arms.
+      return defaultVanishingPointHandles(from);
     case "ellipse":
     case "concentric-ellipse": {
       // The drag defines opposite bbox corners; handles are center + axis ends.
@@ -654,7 +812,8 @@ export function projectAssistantPoint(
     }
     case "vanishing-point": {
       // Lock the stroke to the ray through the VP established at stroke start.
-      if (handles.length !== 1) {
+      // Only the center matters; the rig arms never affect the snap math.
+      if (handles.length !== 5) {
         return null;
       }
       const vp = handles[0];
@@ -964,11 +1123,13 @@ export function assistantGuidePolylines(
       ];
     }
     case "vanishing-point": {
-      if (handles.length !== 1) {
+      if (handles.length !== 5) {
         return null;
       }
       const vp = handles[0];
-      if (vp === undefined) {
+      const tipA = handles[2];
+      const tipB = handles[4];
+      if (vp === undefined || tipA === undefined || tipB === undefined) {
         return null;
       }
       // Twelve full lines through the VP (every 15 degrees); callers clip.
@@ -983,6 +1144,15 @@ export function assistantGuidePolylines(
           { x: vp.x + dx * far, y: vp.y + dy * far },
         ]);
       }
+      // The two structural arms (center to each tip) sit on top of the fan.
+      lines.push([
+        { x: vp.x, y: vp.y },
+        { x: tipA.x, y: tipA.y },
+      ]);
+      lines.push([
+        { x: vp.x, y: vp.y },
+        { x: tipB.x, y: tipB.y },
+      ]);
       return lines;
     }
     case "ellipse": {
