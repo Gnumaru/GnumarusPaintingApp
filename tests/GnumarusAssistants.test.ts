@@ -236,12 +236,13 @@ describe("GnumarusAssistants", () => {
     ).toEqual({ x: -10, y: 0 });
   });
 
-  it("flags direction-locked assistants (VP/perspective/two-point/fisheye/parallel)", () => {
+  it("flags direction-locked assistants (VP/perspective/two-point/fisheye/parallel/concentric)", () => {
     expect(isDirectionLockedAssistant("vanishing-point")).toBe(true);
     expect(isDirectionLockedAssistant("perspective")).toBe(true);
     expect(isDirectionLockedAssistant("two-point")).toBe(true);
     expect(isDirectionLockedAssistant("fisheye-point")).toBe(true);
     expect(isDirectionLockedAssistant("parallel-ruler")).toBe(true);
+    expect(isDirectionLockedAssistant("concentric-ellipse")).toBe(true);
     expect(isDirectionLockedAssistant("ruler")).toBe(false);
     expect(isDirectionLockedAssistant("ellipse")).toBe(false);
     expect(isDirectionLockedAssistant("infinite-ruler")).toBe(false);
@@ -339,31 +340,43 @@ describe("GnumarusAssistants", () => {
     ]);
   });
 
-  it("snaps concentric-ellipse strokes to the nearest ring", () => {
-    const rings = [
+  it("snaps concentric-ellipse strokes to the temporary through the stroke start", () => {
+    // Base circle: center (0,0), radii 30 (handles: center + x-axis + y-axis).
+    const base = [
       { x: 0, y: 0 },
       { x: 30, y: 0 },
       { x: 0, y: 30 },
     ];
-    // Default 3 rings (radii 10/20/30): the nearer ring wins.
-    const inner = projectAssistantPoint("concentric-ellipse", rings, {}, { x: 14, y: 0 });
-    expect(inner?.x).toBeCloseTo(10, 6);
-    expect(inner?.y).toBeCloseTo(0, 6);
-    const outer = projectAssistantPoint("concentric-ellipse", rings, {}, { x: 26, y: 0 });
-    expect(outer?.x).toBeCloseTo(30, 6);
-    expect(outer?.y).toBeCloseTo(0, 6);
-    // rings: 1 behaves like the plain ellipse (full radii).
-    const single = projectAssistantPoint("concentric-ellipse", rings, { rings: 1 }, { x: 22, y: 0 });
-    expect(single?.x).toBeCloseTo(30, 6);
-    expect(single?.y).toBeCloseTo(0, 6);
-    // Bad ring counts fall back to the 3-ring default.
-    for (const bad of [0, -2, Number.NaN]) {
-      const fallback = projectAssistantPoint("concentric-ellipse", rings, { rings: bad }, { x: 26, y: 0 });
-      expect(fallback?.x).toBeCloseTo(30, 6);
-    }
+    // Without a stroke there is no temporary yet: base single ellipse.
+    const onBase = projectAssistantPoint("concentric-ellipse", base, {}, { x: 32, y: 0 });
+    expect(onBase?.x).toBeCloseTo(30, 6);
+    expect(onBase?.y).toBeCloseTo(0, 6);
+    // Stroke starts 5px outside the base east (35,0): temporary radius 35,
+    // same shape. A dab on the temporary stays; the base never wins.
+    const begin = { strokeBegin: { x: 35, y: 0 } };
+    const onTemporary = projectAssistantPoint("concentric-ellipse", base, {}, { x: 35, y: 0 }, begin);
+    expect(onTemporary?.x).toBeCloseTo(35, 6);
+    expect(onTemporary?.y).toBeCloseTo(0, 6);
+    // Off the temporary: projected back onto it, not onto the base.
+    const off = projectAssistantPoint("concentric-ellipse", base, {}, { x: 35, y: 7 }, begin);
+    // Temporary circle radius 35: radial projection of (35,7).
+    const length = Math.hypot(35, 7);
+    expect(off?.x).toBeCloseTo((35 * 35) / length, 4);
+    expect(off?.y).toBeCloseTo((35 * 7) / length, 4);
+    // Center is a deadzone (no radius), like the VP.
+    expect(projectAssistantPoint("concentric-ellipse", base, {}, { x: 5, y: 0 }, { strokeBegin: { x: 0, y: 0 } })).toBeNull();
     // Degenerate radii snap nowhere.
     expect(
       projectAssistantPoint("concentric-ellipse", [{ x: 0, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 5 }], {}, { x: 1, y: 1 }),
+    ).toBeNull();
+    expect(
+      projectAssistantPoint(
+        "concentric-ellipse",
+        [{ x: 0, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 5 }],
+        {},
+        { x: 1, y: 1 },
+        { strokeBegin: { x: 10, y: 0 } },
+      ),
     ).toBeNull();
     expect(
       defaultAssistantHandles("concentric-ellipse", { x: 0, y: 0 }, { x: 2, y: 4 }),
@@ -372,8 +385,9 @@ describe("GnumarusAssistants", () => {
       { x: 2, y: 2 },
       { x: 1, y: 4 },
     ]);
-    expect(assistantGuidePolylines("concentric-ellipse", rings, {}))?.toHaveLength(3);
-    expect(assistantGuidePolylines("concentric-ellipse", rings, { rings: 2 }))?.toHaveLength(2);
+    // Base renders a single ellipse (rings option is legacy, ignored).
+    expect(assistantGuidePolylines("concentric-ellipse", base, {}))?.toHaveLength(1);
+    expect(assistantGuidePolylines("concentric-ellipse", base, { rings: 2 }))?.toHaveLength(1);
   });
 
   it("snaps spline strokes to the Catmull-Rom curve", () => {
@@ -432,7 +446,7 @@ describe("GnumarusAssistants", () => {
     expect(drawnPoints[drawnPoints.length - 1]).toEqual({ x: 30, y: 0 });
   });
 
-  it("validates the phase 3 handle counts and ring options on parse", () => {
+  it("validates the phase 3 handle counts and legacy ring options on parse", () => {
     const parse = (
       type: string,
       handles: Array<{ x: number; y: number }>,
@@ -455,8 +469,9 @@ describe("GnumarusAssistants", () => {
       [{ x: 0, y: 0 }, { x: 30, y: 0 }, { x: 0, y: 30 }],
       { rings: 5 },
     );
+    // Legacy rings option still parses (old files open) but renders one base ellipse.
     expect(withRings?.options).toEqual({ rings: 5 });
-    expect(assistantGuidePolylines("concentric-ellipse", withRings?.handles ?? [], withRings?.options ?? {})).toHaveLength(5);
+    expect(assistantGuidePolylines("concentric-ellipse", withRings?.handles ?? [], withRings?.options ?? {})).toHaveLength(1);
   });
 
   it("snaps perspective strokes to the nearer grid family", () => {

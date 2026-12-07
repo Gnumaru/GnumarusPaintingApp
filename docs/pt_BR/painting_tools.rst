@@ -102,7 +102,7 @@ braço em volta do centro, arrastar uma ponta alavanca o centro para o
 cruzamento dos braços, arrastar o centro re-estende as duas pontas,
 agarrar um braço move o rig inteiro), elipse (ponto mais próximo da curva), régua infinita
 (reta infinita com marcas nas alças, gruda além do segmento), elipse
-concêntrica (mais próximo dos 3 anéis), spline (ponto mais próximo da
+concêntrica (nunca gruda na base: o início do traço fixa uma elipse temporária concêntrica de mesmo formato, o traço trava nela sem corte por distância, e a temporária some ao soltar), spline (ponto mais próximo da
 curva de Catmull-Rom pelos quatro pontos do arrasto), perspectiva
 (família da grade mais próxima desde o início do traço), dois pontos
 (raio do ponto de fuga mais próximo, travado no traço todo),
@@ -118,8 +118,8 @@ nem nas exportações. As opções da ferramenta listam todos os
 assistentes com visibilidade, trava, magnetismo e solo (★/☆) por guia, mais um
 número de distância do ímã, além de apagar; a caixa do magnetismo ativa a cola para o pincel (a guia mais
 próxima dentro da distância do ímã vence — padrão 200 pixels de tela,
-configurável 0..1000, exceto os raios travados por
-direção — ponto de fuga/régua paralela/perspectiva/dois pontos/fisheye — que travam no
+configurável 0..1000, exceto os travados por
+direção — ponto de fuga/régua paralela/elipse concêntrica/perspectiva/dois pontos/fisheye — que travam no
 raio/temporária do início do traço sem corte por distância). O solo é exclusivo
 (marcar limpa todas as outras) e de guia única: com um solo, nenhuma
 outra guia gruda — e com o magnetismo do próprio solo off, nada gruda,

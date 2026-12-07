@@ -190,7 +190,7 @@ test("infinite ruler snaps strokes beyond the segment ends @recent", async ({ pa
   expect(await readPixel(page, 56, 33)).toEqual({ r: 0, g: 0, b: 0, a: 0 });
 });
 
-test("concentric ellipse snaps strokes to the nearest ring @recent", async ({ page }) => {
+test("concentric ellipse never snaps to the base, only its temporary @recent", async ({ page }) => {
   await page.goto("/");
   await page.waitForSelector("gnumarus-shell canvas");
   await loadBlankProject(page, 64);
@@ -204,11 +204,94 @@ test("concentric ellipse snaps strokes to the nearest ring @recent", async ({ pa
     root.__gnumarus?.engine?.setZoom(8);
   });
   await runAction(page, "tool-brush");
-  // Center (32.5,32.5), radii 20: one pixel past the inner ring (r=20/3)
-  // at x=39.16 snaps back from x=40.
+  await setBrushColor(page, "#ff0000");
+  // Base circle center (32,32) radius 20. A dot 8px east of the center
+  // defines its own temporary radius 8 and must stay (old rings would
+  // pull it back to the 6.6px inner ring at x=38).
   await paintDot(page, "#ff0000", 40, 32);
-  expect(await readPixel(page, 39, 32)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
-  expect(await readPixel(page, 40, 32)).toEqual({ r: 0, g: 0, b: 0, a: 0 });
+  expect(await readPixel(page, 40, 32)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
+  expect(await readPixel(page, 38, 32)).toEqual({ r: 0, g: 0, b: 0, a: 0 });
+});
+
+test("concentric temporary restarts every stroke @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  await page.locator('gnumarus-shell [aria-label="Brush options"] select#brushPreset').selectOption("Pixel Hard");
+  await selectTool(page, "Assistants");
+  await selectAssistantKind(page, "concentric-ellipse");
+  await dragRect(page, 12, 12, 52, 52);
+  await page.evaluate(() => {
+    const root = window as unknown as { __gnumarus?: { engine?: { setZoom(zoom: number): void } } };
+    root.__gnumarus?.engine?.setZoom(8);
+  });
+  await runAction(page, "tool-brush");
+  await setBrushColor(page, "#ff0000");
+  await paintDot(page, "#ff0000", 40, 32);
+  expect(await readPixel(page, 40, 32)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
+  // A new dot further east pins a new temporary (radius 13), not the old one.
+  await paintDot(page, "#ff0000", 45, 32);
+  expect(await readPixel(page, 45, 32)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
+  expect(await readPixel(page, 40, 32)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
+});
+
+test("concentric locks drift beyond the magnet cutoff @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  await page.locator('gnumarus-shell [aria-label="Brush options"] select#brushPreset').selectOption("Pixel Hard");
+  await selectTool(page, "Assistants");
+  await selectAssistantKind(page, "concentric-ellipse");
+  await dragRect(page, 12, 12, 52, 52);
+  await selectTool(page, "Assistants");
+  await setAssistantSnapDistance(page, 12);
+  await page.evaluate(() => {
+    const root = window as unknown as { __gnumarus?: { engine?: { setZoom(zoom: number): void } } };
+    root.__gnumarus?.engine?.setZoom(8);
+  });
+  await runAction(page, "tool-brush");
+  await setBrushColor(page, "#ff0000");
+  // Start on the temporary east (40,32, radius 8) and drift 3px south:
+  // the tight 12px magnet (1.5px at zoom 8) would let this go free (painting
+  // the vertical x=40 line), but the temporary lock must pull it back, so
+  // the free endpoint stays empty.
+  await dragRect(page, 40, 32, 40, 35);
+  expect(await readPixel(page, 40, 32)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
+  expect(await readPixel(page, 40, 35)).toEqual({ r: 0, g: 0, b: 0, a: 0 });
+});
+
+test("concentric shows its temporary while stroking @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  await page.locator('gnumarus-shell [aria-label="Brush options"] select#brushPreset').selectOption("Pixel Hard");
+  await selectTool(page, "Assistants");
+  await selectAssistantKind(page, "concentric-ellipse");
+  await dragRect(page, 12, 12, 52, 52);
+  await runAction(page, "tool-brush");
+  const from = await layerScreenTarget(page, 40, 32);
+  const to = await layerScreenTarget(page, 40, 40);
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(to.x, to.y, { steps: 5 });
+  const dynamic = page.locator('gnumarus-shell [data-testid="assistant-dynamic"]');
+  await expect.poll(async () => dynamic.count()).toBeGreaterThan(0);
+  await page.mouse.up();
+  await expect
+    .poll(async () =>
+      page.evaluate(() => {
+        const root = document.querySelector("gnumarus-shell")?.shadowRoot;
+        const paths = root?.querySelectorAll('[data-testid="assistant-dynamic"]') ?? [];
+        let visible = 0;
+        paths.forEach((path) => {
+          if ((path as SVGPathElement).style.display !== "none") {
+            visible += 1;
+          }
+        });
+        return visible;
+      }),
+    )
+    .toBe(0);
 });
 
 test("spline snaps strokes to a dragged curve @recent", async ({ page }) => {

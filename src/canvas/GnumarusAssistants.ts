@@ -74,14 +74,17 @@ export function clampAssistantSnapDistance(value: number): number {
 }
 
 /**
- * True for guides whose snap locks to the ray from the stroke origin
- * (Krita-style: the whole stroke projects onto the VP→begin line, no
- * magnet distance cutoff). Static guides (ruler, ellipse, ...) keep the
- * snap-distance magnet threshold; directional ones always compete once the
- * stroke has begun, so a drifted or opposite-side stroke still locks to
- * the same infinite line. Parallel-ruler is directional too: the stroke
- * origin pins a temporary infinite ruler parallel to the base guide, and
- * the stroke locks to that temporary (never to the base itself).
+ * True for guides whose snap locks to the stroke origin
+ * (Krita-style: the whole stroke projects onto the VP→begin line or the
+ * temporary parallel/ellipse, no magnet distance cutoff). Static guides
+ * (ruler, ellipse, ...) keep the snap-distance magnet threshold;
+ * directional ones always compete once the stroke has begun, so a drifted
+ * stroke still locks to the same line/ellipse. Parallel-ruler is
+ * directional too: the stroke origin pins a temporary infinite ruler
+ * parallel to the base guide, and the stroke locks to that temporary
+ * (never to the base itself). Concentric-ellipse is the same idea for
+ * ellipses: the stroke origin pins a temporary concentric ellipse of the
+ * same shape (different radii), vanishing on release.
  */
 export function isDirectionLockedAssistant(type: GnumarusAssistantType): boolean {
   return (
@@ -89,7 +92,8 @@ export function isDirectionLockedAssistant(type: GnumarusAssistantType): boolean
     type === "perspective" ||
     type === "two-point" ||
     type === "fisheye-point" ||
-    type === "parallel-ruler"
+    type === "parallel-ruler" ||
+    type === "concentric-ellipse"
   );
 }
 
@@ -512,24 +516,10 @@ export function defaultAssistantHandles(
   }
 }
 
-/** Default ring count for concentric-ellipse (also the fallback for bad values). */
-export const DEFAULT_CONCENTRIC_RINGS = 3;
-/** Hard cap so one assistant never asks for hundreds of rendered rings. */
-export const MAX_CONCENTRIC_RINGS = 16;
-
-/** Ring count from the assistant options (integer 1..16, default 3). */
-function concentricRings(options: Readonly<Record<string, number>>): number {
-  const raw = options["rings"];
-  if (raw === undefined || !Number.isFinite(raw)) {
-    return DEFAULT_CONCENTRIC_RINGS;
-  }
-  return Math.min(MAX_CONCENTRIC_RINGS, Math.max(1, Math.floor(raw)));
-}
-
 /**
  * Nearest point on the axis-aligned ellipse (center, x/y radii), Newton-refined
  * from the parametric guess; null when degenerate. Shared by ellipse and
- * concentric-ellipse (per ring).
+ * the concentric-ellipse temporary.
  */
 function nearestEllipsePoint(
   cx: number,
@@ -782,7 +772,7 @@ function affineUv(
 export function projectAssistantPoint(
   type: GnumarusAssistantType,
   handles: readonly GnumarusAssistantHandle[],
-  options: Readonly<Record<string, number>>,
+  _options: Readonly<Record<string, number>>,
   pt: { x: number; y: number },
   context: GnumarusAssistantSnapContext = {},
 ): { x: number; y: number } | null {
@@ -887,32 +877,30 @@ export function projectAssistantPoint(
       return { x: first.x + t * ux, y: first.y + t * uy };
     }
     case "concentric-ellipse": {
-      // Nearest point across the K concentric rings (radii rx*i/K).
+      // Temporary concentric ellipse through the stroke origin (Krita-style).
+      // Without a stroke there is no temporary yet: fall back to the base
+      // single ellipse so guide hit-testing still grabs the drawn guide.
+      // Once the stroke begins, the origin pins the temporary
+      // (cx,cy,rx*s,ry*s) with s = sqrt((dx/rx)^2 + (dy/ry)^2), same shape,
+      // different radii, passing exactly through the origin (no jump on
+      // the first dab); the temporary vanishes with the stroke. Center is
+      // a deadzone (null) like the VP. Rings option is legacy: parsed but
+      // ignored (single temporary, like Krita).
       const radii = ellipseRadii(handles);
-      if (radii === null) {
+      if (radii === null || !(radii.rx > 0) || !(radii.ry > 0)) {
         return null;
       }
-      const rings = concentricRings(options);
-      let best: { x: number; y: number } | null = null;
-      let bestDistance = Number.POSITIVE_INFINITY;
-      for (let ring = 1; ring <= rings; ring += 1) {
-        const candidate = nearestEllipsePoint(
-          radii.cx,
-          radii.cy,
-          (radii.rx * ring) / rings,
-          (radii.ry * ring) / rings,
-          pt,
-        );
-        if (candidate === null) {
-          return null;
-        }
-        const distance = Math.hypot(pt.x - candidate.x, pt.y - candidate.y);
-        if (distance < bestDistance) {
-          bestDistance = distance;
-          best = candidate;
-        }
+      const begin = context.strokeBegin;
+      if (begin === undefined) {
+        return nearestEllipsePoint(radii.cx, radii.cy, radii.rx, radii.ry, pt);
       }
-      return best;
+      const dx = begin.x - radii.cx;
+      const dy = begin.y - radii.cy;
+      const scale = Math.sqrt((dx * dx) / (radii.rx * radii.rx) + (dy * dy) / (radii.ry * radii.ry));
+      if (!(scale > 1e-9) || !Number.isFinite(scale)) {
+        return null;
+      }
+      return nearestEllipsePoint(radii.cx, radii.cy, radii.rx * scale, radii.ry * scale, pt);
     }
     case "spline": {
       return nearestSplinePoint(handles, pt);
@@ -1107,7 +1095,7 @@ function ellipseOutline(
 export function assistantGuidePolylines(
   type: GnumarusAssistantType,
   handles: readonly GnumarusAssistantHandle[],
-  options: Readonly<Record<string, number>>,
+  _options: Readonly<Record<string, number>>,
 ): Array<Array<{ x: number; y: number }>> | null {
   if (!isAssistantTypeImplemented(type)) {
     return null;
@@ -1229,16 +1217,12 @@ export function assistantGuidePolylines(
       ];
     }
     case "concentric-ellipse": {
+      // Single base ellipse (Krita draws one; `rings` is legacy and ignored).
       const radii = ellipseRadii(handles);
       if (radii === null || !(radii.rx > 0) || !(radii.ry > 0)) {
         return null;
       }
-      const rings = concentricRings(options);
-      const outlines: Array<Array<{ x: number; y: number }>> = [];
-      for (let ring = 1; ring <= rings; ring += 1) {
-        outlines.push(ellipseOutline(radii.cx, radii.cy, (radii.rx * ring) / rings, (radii.ry * ring) / rings));
-      }
-      return outlines;
+      return [ellipseOutline(radii.cx, radii.cy, radii.rx, radii.ry)];
     }
     case "spline": {
       if (handles.length < 2) {

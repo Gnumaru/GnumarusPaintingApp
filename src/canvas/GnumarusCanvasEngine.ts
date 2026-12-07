@@ -12116,6 +12116,56 @@ export class GnumarusCanvasEngine {
               }
             }
           }
+          // Concentric-ellipse temporaries (Krita-style): one scaled ellipse
+          // per guide through the stroke origin, same center/shape as the
+          // base, radii scaled to pass through the origin. Only while
+          // stroking; solid like a locked ray. Vanishes with the stroke.
+          for (const assistant of ordered) {
+            if (assistant.type !== "concentric-ellipse" || !assistant.visible || !assistant.snapping) {
+              continue;
+            }
+            if (soloActive && !assistant.solo) {
+              continue;
+            }
+            const center = assistant.handles[0];
+            const xAxis = assistant.handles[1];
+            const yAxis = assistant.handles[2];
+            if (center === undefined || xAxis === undefined || yAxis === undefined) {
+              continue;
+            }
+            const rx = Math.abs(xAxis.x - center.x);
+            const ry = Math.abs(yAxis.y - center.y);
+            if (!(rx > 0) || !(ry > 0)) {
+              continue;
+            }
+            const dx = origin.x - center.x;
+            const dy = origin.y - center.y;
+            const scale = Math.sqrt((dx * dx) / (rx * rx) + (dy * dy) / (ry * ry));
+            if (!(scale > 1e-9) || !Number.isFinite(scale)) {
+              continue;
+            }
+            const tempRx = rx * scale;
+            const tempRy = ry * scale;
+            const loop: Array<{ x: number; y: number }> = [];
+            for (let index = 0; index < 64; index += 1) {
+              const angle = (index / 64) * Math.PI * 2;
+              loop.push({ x: center.x + tempRx * Math.cos(angle), y: center.y + tempRy * Math.sin(angle) });
+            }
+            loop.push({ x: center.x + tempRx, y: center.y });
+            const screen: Array<{ x: number; y: number }> = [];
+            let ok = true;
+            for (const point of loop) {
+              const client = this.assistantToClient(point);
+              if (client === null) {
+                ok = false;
+                break;
+              }
+              screen.push(client);
+            }
+            if (ok && screen.length > 1) {
+              drawDynamic(screen, true);
+            }
+          }
         }
       }
     }
@@ -12327,14 +12377,14 @@ export class GnumarusCanvasEngine {
    * assistants (screen-space threshold). Null when nothing is close enough.
    * When `screenSpace` is true the point is already in container pixels;
    * otherwise it is a project point. `strokeBegin` feeds direction-locked
-   * guides (vanishing point, parallel ruler). Direction-locked guides
-   * bypass the magnet threshold once the stroke has begun: the whole
-   * stroke projects onto the VP→begin ray or the temporary parallel
-   * through the stroke origin (Krita-style lock, opposite side included
-   * via the infinite line), competing by nearest distance. Ruler
-   * projections past the segment tips also bypass (paint path only): the
-   * stroke stays trapped at the endpoint instead of escaping far outside
-   * the limits. When any listed
+   * guides (vanishing point, parallel ruler, concentric ellipse).
+   * Direction-locked guides bypass the magnet threshold once the stroke has
+   * begun: the whole stroke projects onto the VP→begin ray, the temporary
+   * parallel through the stroke origin, or the temporary concentric
+   * ellipse through the stroke origin (Krita-style lock), competing by
+   * nearest distance. Ruler projections past the segment tips also bypass
+   * (paint path only): the stroke stays trapped at the endpoint instead of
+   * escaping far outside the limits. When any listed
    * assistant is solo, only solo ones compete (solo + snapping off snaps
    * nowhere); guide hit-testing passes single-assistant lists, so solo
    * never blocks selecting another guide.

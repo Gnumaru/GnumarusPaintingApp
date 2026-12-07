@@ -98,7 +98,10 @@ arm around the center, dragging a tip levers the center to the arm
 crossing, dragging the center re-extends both tips, grabbing an arm
 moves the whole rig), ellipse (nearest curve point), infinite-ruler
 (infinite line with handle ticks, snaps past the segment ends),
-concentric-ellipse (nearest of 3 concentric rings), spline (nearest
+concentric-ellipse (never snaps to
+the base: the stroke start pins a temporary concentric ellipse of the
+same shape, the stroke locks to that temporary with no distance cutoff,
+and the temporary vanishes on release), spline (nearest
 point on the Catmull-Rom curve through the four drag points),
 perspective (nearest grid family through the stroke start),
 two-point (nearest vanishing-point ray, pinned for the whole stroke),
@@ -115,7 +118,7 @@ The tool options list every assistant with per-guide visibility, lock,
 magnet and solo (★/☆) toggles plus a snap-distance number input
 plus delete; the magnet checkbox enables snapping for the brush (nearest
 guide within the snap distance wins — default 200 screen pixels,
-configurable 0..1000, except direction-locked vanishing-point/parallel-ruler/perspective/two-point/fisheye rays,
+configurable 0..1000, except direction-locked vanishing-point/parallel-ruler/concentric-ellipse/perspective/two-point/fisheye,
 which lock to the stroke-start ray/temporary with no distance cutoff). Solo is
 exclusive (setting it clears every other guide) and single-guide only:
 with a solo guide, no other guide snaps — and with the solo guide's own
