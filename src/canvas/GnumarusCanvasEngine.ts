@@ -281,6 +281,7 @@ import {
   nextAssistantName,
   parseAssistant,
   projectAssistantPoint,
+  shouldBreakSnapJump,
   type GnumarusAssistant,
   type GnumarusAssistantHandle,
   type GnumarusAssistantSnapContext,
@@ -16108,10 +16109,17 @@ export class GnumarusCanvasEngine {
   ): void {
     const from = this.snapPaintPoint(tex, x0, y0);
     const to = this.snapPaintPoint(tex, x1, y1);
-    x0 = from.x;
-    y0 = from.y;
-    x1 = to.x;
-    y1 = to.y;
+    if (shouldBreakSnapJump(x0, y0, x1, y1, from.x, from.y, to.x, to.y)) {
+      x0 = to.x;
+      y0 = to.y;
+      x1 = to.x;
+      y1 = to.y;
+    } else {
+      x0 = from.x;
+      y0 = from.y;
+      x1 = to.x;
+      y1 = to.y;
+    }
     if (this.strokeAnchor === null) {
       this.strokeAnchor = { x: Math.round(x0), y: Math.round(y0) };
     }
@@ -16156,6 +16164,20 @@ export class GnumarusCanvasEngine {
   ): void {
     const from = this.snapPaintPoint(tex, x0, y0);
     const to = this.snapPaintPoint(tex, x1, y1);
+    if (shouldBreakSnapJump(x0, y0, x1, y1, from.x, from.y, to.x, to.y)) {
+      // Snap discontinuity (e.g. through an ellipse center): single dab at
+      // the re-entry, no chord across the guide (mirrors break the same way).
+      this.paintBrushLineSingle(tex, locked, to.x, to.y, to.x, to.y);
+      if (this.symmetryMode === "off" || this.brushPixelPerfectActive()) {
+        return;
+      }
+      for (const mirror of mirrorSegmentEndsOnAxis(
+        to.x, to.y, to.x, to.y, this.symmetryCenter.x, this.symmetryCenter.y, this.symmetryMode,
+      )) {
+        this.paintBrushLineSingle(tex, locked, mirror.x0, mirror.y0, mirror.x1, mirror.y1);
+      }
+      return;
+    }
     x0 = from.x;
     y0 = from.y;
     x1 = to.x;
@@ -19683,8 +19705,15 @@ export class GnumarusCanvasEngine {
   ): void {    // Quantize like toImagePixel for the aliased path so stabilized strokes
     // Snap floats first so directional assistants (VP lock) work with the
     // stabilizer on: same latch + ray logic as the integer path, no floor.
+    const ux0 = from.x;
+    const uy0 = from.y;
+    const ux1 = to.x;
+    const uy1 = to.y;
     from = this.snapFloatPoint(tex, from.x, from.y);
     to = this.snapFloatPoint(tex, to.x, to.y);
+    if (shouldBreakSnapJump(ux0, uy0, ux1, uy1, from.x, from.y, to.x, to.y)) {
+      from = { ...to };
+    }
     // land on the same pixels as unstabilized ones (pixel x covers [x, x+1)).
     const qx0 = this.brushAntialias ? from.x : Math.floor(from.x);
     const qy0 = this.brushAntialias ? from.y : Math.floor(from.y);

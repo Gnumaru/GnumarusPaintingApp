@@ -659,6 +659,35 @@ export function upgradeLegacyEllipseHandles(
   ];
 }
 
+/**
+ * True when a snapped segment would paint outside the allowed path and must
+ * break into a single dab (no connecting line). Breaks only snap->snap jumps:
+ * both ends moved by snapping and the snapped span exceeds the input span by
+ * more than `slack` layer px (default 4, covering floor/Newton wobble but far
+ * below a diameter jump). Snap->free and free->snap keep their short
+ * exit/entry ticks (smooth leave/re-enter).
+ */
+export function shouldBreakSnapJump(
+  ux0: number,
+  uy0: number,
+  ux1: number,
+  uy1: number,
+  sx0: number,
+  sy0: number,
+  sx1: number,
+  sy1: number,
+  slack = 4,
+): boolean {
+  const unsnappedDist = Math.hypot(ux1 - ux0, uy1 - uy0);
+  const snappedDist = Math.hypot(sx1 - sx0, sy1 - sy0);
+  if (!(snappedDist > unsnappedDist + slack)) {
+    return false;
+  }
+  const fromSnapped = Math.hypot(sx0 - ux0, sy0 - uy0) > 1e-6;
+  const toSnapped = Math.hypot(sx1 - ux1, sy1 - uy1) > 1e-6;
+  return fromSnapped && toSnapped;
+}
+
 /** Uniform Catmull-Rom point at t in [0, 1] between p1 and p2 (open ends). */
 function catmullRomPoint(
   p0: { x: number; y: number },

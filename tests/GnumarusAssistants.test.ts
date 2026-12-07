@@ -17,6 +17,7 @@ import {
   parseAssistant,
   parseAssistantType,
   projectAssistantPoint,
+  shouldBreakSnapJump,
   upgradeLegacyEllipseHandles,
   upgradeLegacyVanishingPointHandles,
   VANISHING_POINT_MIDDLE_OFFSET,
@@ -857,5 +858,21 @@ describe("GnumarusAssistants", () => {
     const rayB = Math.hypot(32 - 10, 0 - 10);
     expect(Math.hypot(tipA.x - 10, tipA.y - 10)).toBeCloseTo(rayA + 32, 6);
     expect(Math.hypot(tipB.x - 10, tipB.y - 10)).toBeCloseTo(rayB + 32, 6);
+  });
+});
+
+describe("snap jump breaks", () => {
+  it("breaks snap-to-snap jumps but keeps smooth exits", () => {
+    // Through an ellipse center: 1px in, ~40px snapped => break (no chord).
+    expect(shouldBreakSnapJump(0, 0, 1, 0, -20, 0, 20, 0)).toBe(true);
+    // Normal along-guide step: snapped follows input => keep the segment.
+    expect(shouldBreakSnapJump(0, 0, 2, 0, 0, 0, 2, 0)).toBe(false);
+    // Snap->free exit tick (only one end snapped): keep for smooth leave.
+    expect(shouldBreakSnapJump(0, 0, 1, 0, 0, 0, 1, 0)).toBe(false);
+    expect(shouldBreakSnapJump(0, 0, 1, 0, 5, 0, 1, 0)).toBe(false);
+    // Free->free: keep.
+    expect(shouldBreakSnapJump(0, 0, 30, 0, 0, 0, 30, 0)).toBe(false);
+    // Small wobble within slack: keep.
+    expect(shouldBreakSnapJump(0, 0, 1, 0, 0, 0, 2, 0)).toBe(false);
   });
 });

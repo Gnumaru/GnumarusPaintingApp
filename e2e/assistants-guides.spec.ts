@@ -208,6 +208,26 @@ test("ellipse 3-click build cancels on Esc @recent", async ({ page }) => {
   expect(await assistantTypes(page)).toEqual([]);
 });
 
+test("ellipse stroke through the middle breaks instead of jumping @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  await page.locator('gnumarus-shell [aria-label="Brush options"] select#brushPreset').selectOption("Pixel Hard");
+  await selectTool(page, "Assistants");
+  await selectAssistantKind(page, "ellipse");
+  await createEllipseAssistant(page, 12, 32, 52, 32, 32, 52);
+  expect(await assistantTypes(page)).toEqual(["ellipse"]);
+  await runAction(page, "tool-brush");
+  await setBrushColor(page, "#ff0000");
+  // Straight diameter right-to-left through the center: the snap would jump
+  // from the rightmost to the leftmost in one input pixel; the break must
+  // leave the middle empty instead of painting the chord.
+  await dragRect(page, 52, 32, 12, 32);
+  expect(await readPixel(page, 52, 32)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
+  expect(await readPixel(page, 12, 32)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
+  expect(await readPixel(page, 32, 32)).toEqual({ r: 0, g: 0, b: 0, a: 0 });
+});
+
 test("infinite ruler snaps strokes beyond the segment ends @recent", async ({ page }) => {
   await page.goto("/");
   await page.waitForSelector("gnumarus-shell canvas");
