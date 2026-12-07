@@ -4,8 +4,10 @@ import {
   assistantGuideDistance,
   assistantGuidePolylines,
   assistantHandleCount,
+  clampAssistantSnapDistance,
   defaultAssistantHandles,
   defaultVanishingPointHandles,
+  DEFAULT_ASSISTANT_SNAP_DISTANCE_PX,
   isAssistantTypeImplemented,
   isDirectionLockedAssistant,
   isRulerEndpointProjection,
@@ -732,6 +734,15 @@ describe("GnumarusAssistants", () => {
     expect(guarded[0]).toEqual({ x: 0, y: 0 });
     expect(guarded[1]).toEqual({ x: 0, y: 0 });
     expect(guarded[2]).toEqual({ x: -64, y: 0 });
+  });
+
+  it("clamps the snap distance to 0..1000 screen px", () => {
+    expect(DEFAULT_ASSISTANT_SNAP_DISTANCE_PX).toBe(200);
+    expect(clampAssistantSnapDistance(200)).toBe(200);
+    expect(clampAssistantSnapDistance(42.7)).toBe(43);
+    expect(clampAssistantSnapDistance(-5)).toBe(0);
+    expect(clampAssistantSnapDistance(5000)).toBe(1000);
+    expect(clampAssistantSnapDistance(Number.NaN)).toBe(200);
   });
 
   it("re-extends both tips on center drag preserving arm lengths", () => {

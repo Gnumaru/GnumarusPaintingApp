@@ -1164,6 +1164,7 @@ describe("GnumarusToolOptions", () => {
       growShrinkPx: 2,
       tileTilesetId: null,
       pressureSensitivity: false,
+      assistantSnapDistance: 200,
     };
   }
 
@@ -1194,6 +1195,13 @@ describe("GnumarusToolOptions", () => {
   it("defaults a missing gap size so older snapshots still open", () => {
     const { bucketGapSize: _dropped, ...legacy } = validToolOptions();
     expect(parseToolOptions(legacy)?.bucketGapSize).toBe(0);
+  });
+
+  it("defaults a missing snap distance to 200 so older snapshots still open", () => {
+    const { assistantSnapDistance: _dropped, ...legacy } = validToolOptions();
+    expect(parseToolOptions(JSON.parse(JSON.stringify(legacy)))?.assistantSnapDistance).toBe(200);
+    const custom = { ...validToolOptions(), assistantSnapDistance: 150 };
+    expect(parseToolOptions(JSON.parse(JSON.stringify(custom)))?.assistantSnapDistance).toBe(150);
   });
 
   it("omits tool options from legacy projects", () => {

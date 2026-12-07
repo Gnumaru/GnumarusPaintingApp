@@ -271,6 +271,8 @@ import {
 import {
   applyVanishingPointHandleDrag,
   assistantGuidePolylines,
+  clampAssistantSnapDistance,
+  DEFAULT_ASSISTANT_SNAP_DISTANCE_PX,
   defaultAssistantHandles,
   isAssistantTypeImplemented,
   isDirectionLockedAssistant,
@@ -1251,6 +1253,8 @@ export class GnumarusCanvasEngine {
   private assistantType: GnumarusAssistantType = "ruler";
   /** Global magnet: paint strokes snap to visible snapping assistants. */
   private magnetEnabled = true;
+  /** Magnet reach in screen pixels around static guides (directional locks bypass it). */
+  private snapDistancePx = DEFAULT_ASSISTANT_SNAP_DISTANCE_PX;
   /** Stroke origin in project space, latched on the first snapped dab (vanishing-point lock). */
   private strokeStartProject: { x: number; y: number } | null = null;
   /** Pinned vanishing point per two-point assistant id (anti-flicker for the stroke). */
@@ -11602,6 +11606,20 @@ export class GnumarusCanvasEngine {
     this.magnetEnabled = enabled;
   }
 
+  getAssistantSnapDistance(): number {
+    return this.snapDistancePx;
+  }
+
+  setAssistantSnapDistance(distancePx: number): boolean {
+    const clamped = clampAssistantSnapDistance(distancePx);
+    if (clamped === this.snapDistancePx) {
+      return false;
+    }
+    this.snapDistancePx = clamped;
+    this.updatePreviews();
+    return true;
+  }
+
   getActiveAssistantId(): string | null {
     return this.activeAssistantId;
   }
@@ -12281,7 +12299,7 @@ export class GnumarusCanvasEngine {
     if (!(zoom > 0)) {
       return null;
     }
-    const threshold = 12 / zoom;
+    const threshold = this.snapDistancePx / zoom;
     const soloActive = !screenSpace && list.some((assistant) => assistant.solo);
     const base: GnumarusAssistantSnapContext = strokeBegin === undefined ? {} : { strokeBegin };
     let best: { x: number; y: number } | null = null;
@@ -12347,8 +12365,8 @@ export class GnumarusCanvasEngine {
 
   /**
    * Snap a texture-space stroke point to visible snapping assistants.
-   * Texture -> project (active layer transform) -> guide snap (12px
-   * screen threshold) -> texture. Identity when the magnet is off, the
+   * Texture -> project (active layer transform) -> guide snap (snap-distance
+   * setting in screen px) -> texture. Identity when the magnet is off, the
    * tool is not a paint tool (brush, line, curve, shading, blur, clone, recolor, jumble or shapes), or nothing is in range.
    */
   private snapPaintPoint(

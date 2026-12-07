@@ -2,6 +2,7 @@ import { unzipSync, zipSync } from "fflate";
 import { sanitizeTextHtml } from "../text/GnumarusTextSanitize";
 import {
   assistantHandleCount,
+  DEFAULT_ASSISTANT_SNAP_DISTANCE_PX,
   defaultVanishingPointHandles,
   type GnumarusAssistantType,
 } from "../canvas/GnumarusAssistants";
@@ -286,6 +287,7 @@ export interface GnumarusToolOptions {
   growShrinkPx: number;
   tileTilesetId: string | null;
   pressureSensitivity: boolean;
+  assistantSnapDistance: number;
 }
 
 export const GNUMARUS_APP_ID = "GnumarusPaintingAndAnimationApp";
@@ -843,6 +845,12 @@ export function parseToolOptions(value: unknown): GnumarusToolOptions | undefine
           ? value.tileTilesetId
           : missingToolOption("tileTilesetId"),
     pressureSensitivity: parseBool(value.pressureSensitivity, "pressureSensitivity"),
+    // Lenient default (not strict like its siblings): projects saved before
+    // this option existed carry no value and must still open.
+    assistantSnapDistance:
+      value.assistantSnapDistance === undefined
+        ? DEFAULT_ASSISTANT_SNAP_DISTANCE_PX
+        : parseIntIn(value.assistantSnapDistance, "assistantSnapDistance", 0, 1000),
   };
 }
 

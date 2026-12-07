@@ -59,6 +59,20 @@ export function isAssistantTypeImplemented(type: GnumarusAssistantType): boolean
   return IMPLEMENTED_ASSISTANT_TYPES.has(type);
 }
 
+/** Default snap distance in screen pixels (magnet reach around static guides). */
+export const DEFAULT_ASSISTANT_SNAP_DISTANCE_PX = 200;
+/** Snap distance bounds in screen pixels (0 = exact contact only). */
+export const MIN_ASSISTANT_SNAP_DISTANCE_PX = 0;
+export const MAX_ASSISTANT_SNAP_DISTANCE_PX = 1000;
+
+/** Clamp a snap distance to 0..1000 screen px (integers; garbage falls back to 200). */
+export function clampAssistantSnapDistance(value: number): number {
+  if (!Number.isFinite(value)) {
+    return DEFAULT_ASSISTANT_SNAP_DISTANCE_PX;
+  }
+  return Math.min(MAX_ASSISTANT_SNAP_DISTANCE_PX, Math.max(MIN_ASSISTANT_SNAP_DISTANCE_PX, Math.round(value)));
+}
+
 /**
  * True for guides whose snap locks to the ray from the stroke origin
  * (Krita-style: the whole stroke projects onto the VP→begin line, no

@@ -859,6 +859,11 @@ export async function selectTool(page: import("@playwright/test").Page, name: st
     .click();
 }
 
+export async function setAssistantSnapDistance(page: import("@playwright/test").Page, value: number): Promise<void> {
+  await selectTool(page, "Assistants");
+  await page.locator('gnumarus-shell [data-testid="tool-options"] input#assistantSnapDistance').fill(String(value));
+}
+
 export async function getCanvasBorder(page: import("@playwright/test").Page): Promise<{
   visible: boolean;
   tl: { x: number; y: number };

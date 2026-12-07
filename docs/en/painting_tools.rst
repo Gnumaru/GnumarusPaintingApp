@@ -110,9 +110,10 @@ New guides are auto-named after their kind with a per-kind counter
 Guides ignore frames and layers — they stay visible on every frame and
 always paint above everything — and never touch pixels or exports.
 The tool options list every assistant with per-guide visibility, lock,
-magnet and solo (★/☆) toggles plus delete; the magnet checkbox enables snapping
-for the brush (nearest guide within 12 screen pixels wins, except
-direction-locked vanishing-point/perspective/two-point/fisheye rays,
+magnet and solo (★/☆) toggles plus a snap-distance number input
+plus delete; the magnet checkbox enables snapping for the brush (nearest
+guide within the snap distance wins — default 200 screen pixels,
+configurable 0..1000, except direction-locked vanishing-point/perspective/two-point/fisheye rays,
 which lock to the stroke-start ray with no distance cutoff). Solo is
 exclusive (setting it clears every other guide) and single-guide only:
 with a solo guide, no other guide snaps — and with the solo guide's own

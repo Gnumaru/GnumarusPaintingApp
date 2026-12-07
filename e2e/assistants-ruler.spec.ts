@@ -5,6 +5,7 @@ import {
   paintDot,
   readPixel,
   selectTool,
+  setAssistantSnapDistance,
   setBrushColor,
   stubProjectDirectory,
 } from "./e2e-helpers";
@@ -151,6 +152,8 @@ test("solo assistant takes over snapping from the rest @recent", async ({ page }
   await selectTool(page, "Assistants");
   await dragRect(page, 12, 20, 52, 20);
   await dragRect(page, 12, 40, 52, 40);
+  // Tight magnet so the far assertions below isolate solo (not distance).
+  await setAssistantSnapDistance(page, 12);
   const ids = await page.evaluate(() => {
     const root = window as unknown as { __gnumarus?: { engine?: { getAssistants(): Array<{ id: string; name: string }> } } };
     return (root.__gnumarus?.engine?.getAssistants() ?? []).map((entry) => entry.id);
@@ -262,6 +265,8 @@ test("ruler traps strokes inside the segment tips @recent", async ({ page }) => 
   await page.locator('gnumarus-shell [aria-label="Brush options"] select#brushPreset').selectOption("Pixel Hard");
   await selectTool(page, "Assistants");
   await dragRect(page, 12, 32, 52, 32);
+  // Tight magnet so the 8px overrun only snaps via the tip clamp.
+  await setAssistantSnapDistance(page, 12);
   await runAction(page, "tool-brush");
   // Past the right tip along the axis: paint stays trapped at x=52.
   await setBrushColor(page, "#ff0000");
@@ -281,12 +286,35 @@ test("ruler keeps the magnet for perpendicular distance @recent", async ({ page 
   await page.locator('gnumarus-shell [aria-label="Brush options"] select#brushPreset').selectOption("Pixel Hard");
   await selectTool(page, "Assistants");
   await dragRect(page, 12, 32, 52, 32);
+  // Tight magnet for the distance premise below (threshold 1.5px at zoom 8).
+  await setAssistantSnapDistance(page, 12);
   await runAction(page, "tool-brush");
   // 4px above the middle (inside the segment span): too far for the 12px
   // magnet at zoom 8 (1.5px), so the dot stays free.
   await paintDot(page, "#ff0000", 32, 36);
   expect(await readPixel(page, 32, 36)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
   expect(await readPixel(page, 32, 32)).toEqual({ r: 0, g: 0, b: 0, a: 0 });
+});
+
+test("default snap distance reaches far guides and stays configurable @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  await page.locator('gnumarus-shell [aria-label="Brush options"] select#brushPreset').selectOption("Pixel Hard");
+  await selectTool(page, "Assistants");
+  await dragRect(page, 12, 32, 52, 32);
+  // Default is 200px: 19px below the ruler still snaps (threshold 25px at zoom 8).
+  await expect(page.locator('gnumarus-shell [data-testid="tool-options"] input#assistantSnapDistance')).toHaveValue("200");
+  await runAction(page, "tool-brush");
+  await paintDot(page, "#ff0000", 32, 51);
+  expect(await readPixel(page, 32, 32)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
+  expect(await readPixel(page, 32, 51)).toEqual({ r: 0, g: 0, b: 0, a: 0 });
+  // Narrowing to 12px frees the same dot live (no reload needed).
+  await setAssistantSnapDistance(page, 12);
+  await runAction(page, "tool-brush");
+  await paintDot(page, "#00ff00", 40, 51);
+  expect(await readPixel(page, 40, 51)).toEqual({ r: 0, g: 255, b: 0, a: 255 });
+  expect(await readPixel(page, 40, 32)).toEqual({ r: 0, g: 0, b: 0, a: 0 });
 });
 
 test("new assistants are named after their kind @recent", async ({ page }) => {

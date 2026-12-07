@@ -8,6 +8,8 @@ import {
   type GnumarusRegion,
 } from "../canvas/GnumarusCanvasEngine";
 import {
+  clampAssistantSnapDistance,
+  DEFAULT_ASSISTANT_SNAP_DISTANCE_PX,
   GNUMARUS_ASSISTANT_TYPES,
   isAssistantTypeImplemented,
   type GnumarusAssistantType,
@@ -2809,6 +2811,7 @@ export class GnumarusShell extends LitElement {
     growShrinkPx: { type: Number },
     assistantType: { type: String },
     magnetEnabled: { type: Boolean },
+    assistantSnapDistance: { type: Number },
     blendMode: { type: String },
     accumulate: { type: Boolean },
     lineWidth: { type: Number },
@@ -3167,6 +3170,7 @@ export class GnumarusShell extends LitElement {
   declare growShrinkPx: number;
   declare assistantType: GnumarusAssistantType;
   declare magnetEnabled: boolean;
+  declare assistantSnapDistance: number;
   declare blendMode: GnumarusBlendMode;
   declare accumulate: boolean;
   declare lineWidth: number;
@@ -3527,6 +3531,7 @@ export class GnumarusShell extends LitElement {
     this.growShrinkPx = 1;
     this.assistantType = "ruler";
     this.magnetEnabled = true;
+    this.assistantSnapDistance = DEFAULT_ASSISTANT_SNAP_DISTANCE_PX;
     this.blendMode = "normal";
     this.accumulate = true;
     this.lineWidth = 1;
@@ -8610,6 +8615,18 @@ export class GnumarusShell extends LitElement {
           />
           ${tr("opt.assistantsMagnet")}
         </label>
+        <label title=${tr("opt.assistantsSnapDistanceHint")}
+          >${tr("opt.assistantsSnapDistance")}
+          <input
+            type="number"
+            id="assistantSnapDistance${sfx}"
+            min="0"
+            max="1000"
+            step="1"
+            .value=${String(this.assistantSnapDistance)}
+            @input=${(): void => this.applyAssistantSnapDistanceFromDialog(sfx)}
+          />
+        </label>
         ${assistants.length === 0
           ? html`<span class="tool-options-empty" title=${tr("opt.assistantsEmptyHint")}>${tr("opt.assistantsEmpty")}</span>`
           : assistants.map(
@@ -8674,6 +8691,18 @@ export class GnumarusShell extends LitElement {
     this.magnetEnabled = enabled;
     this.engine?.setMagnetEnabled(enabled);
     this.refreshLayers();
+  }
+
+  private currentDialogAssistantSnapDistance(scope = ""): number {
+    const input = this.shadowRoot?.getElementById(`assistantSnapDistance${scope}`) as HTMLInputElement | null;
+    return clampAssistantSnapDistance(Number(input?.value ?? DEFAULT_ASSISTANT_SNAP_DISTANCE_PX));
+  }
+
+  private applyAssistantSnapDistanceFromDialog(scope = ""): void {
+    const distance = this.currentDialogAssistantSnapDistance(scope);
+    this.assistantSnapDistance = distance;
+    this.engine?.setAssistantSnapDistance(distance);
+    this.statusMessage = tr("status.assistantSnapDistance", { value: distance });
   }
 
   private toggleAssistantVisible(id: string): void {
@@ -15147,6 +15176,7 @@ export class GnumarusShell extends LitElement {
       growShrinkPx: this.growShrinkPx,
       tileTilesetId: this.engine?.getTileBrushTilesetId() ?? null,
       pressureSensitivity: this.pressureSensitivity,
+      assistantSnapDistance: this.assistantSnapDistance,
     };
   }
 
@@ -15223,6 +15253,8 @@ export class GnumarusShell extends LitElement {
       this.engine?.setBrushTipKind("pixel");
     }
     this.setPressureSensitivity(tools.pressureSensitivity);
+    this.assistantSnapDistance = clampAssistantSnapDistance(tools.assistantSnapDistance);
+    this.engine?.setAssistantSnapDistance(this.assistantSnapDistance);
     this.refreshLayers();
   }
 

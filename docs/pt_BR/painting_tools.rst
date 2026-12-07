@@ -113,9 +113,10 @@ cancela o gesto. Guias novas ganham nome automático do tipo com contador
 próprio (``Ruler 1``, ``Ruler 2``, ``Ellipse 1``, ...). As guias ignoram quadros e camadas — ficam visíveis em
 todos os quadros e sempre por cima de tudo — e nunca tocam nos pixels
 nem nas exportações. As opções da ferramenta listam todos os
-assistentes com visibilidade, trava, magnetismo e solo (★/☆) por guia, além de
-apagar; a caixa do magnetismo ativa a cola para o pincel (a guia mais
-próxima dentro de 12 pixels de tela vence, exceto os raios travados por
+assistentes com visibilidade, trava, magnetismo e solo (★/☆) por guia, mais um
+número de distância do ímã, além de apagar; a caixa do magnetismo ativa a cola para o pincel (a guia mais
+próxima dentro da distância do ímã vence — padrão 200 pixels de tela,
+configurável 0..1000, exceto os raios travados por
 direção — ponto de fuga/perspectiva/dois pontos/fisheye — que travam no
 raio do início do traço sem corte por distância). O solo é exclusivo
 (marcar limpa todas as outras) e de guia única: com um solo, nenhuma
