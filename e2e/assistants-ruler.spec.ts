@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import {
+  createEllipseAssistant,
   dragRect,
   loadBlankProject,
   paintDot,
@@ -326,7 +327,7 @@ test("new assistants are named after their kind @recent", async ({ page }) => {
   await dragRect(page, 12, 20, 52, 20);
   await dragRect(page, 12, 40, 52, 40);
   await page.locator('gnumarus-shell [data-testid="tool-options"] select#assistantKind').selectOption("ellipse");
-  await dragRect(page, 12, 12, 28, 28);
+  await createEllipseAssistant(page, 12, 50, 28, 50, 20, 58);
   const names = await page.evaluate(() => {
     const root = window as unknown as { __gnumarus?: { engine?: { getAssistants(): Array<{ name: string }> } } };
     return (root.__gnumarus?.engine?.getAssistants() ?? []).map((entry) => entry.name);

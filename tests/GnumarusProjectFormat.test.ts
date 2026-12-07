@@ -1286,6 +1286,22 @@ describe("GnumarusAssistantMetas", () => {
       },
     ]);
   });
+
+  it("upgrades legacy center-first ellipse handles preserving the shape", () => {
+    const legacy = { id: "a9", name: "Ellipse 1", type: "ellipse", handles: [{ x: 0, y: 0 }, { x: 20, y: 0 }, { x: 0, y: 10 }] };
+    expect(parseAssistantMetas(JSON.parse(JSON.stringify([legacy])))).toEqual([
+      {
+        id: "a9",
+        name: "Ellipse 1",
+        type: "ellipse",
+        handles: [
+          { x: -20, y: 0 },
+          { x: 20, y: 0 },
+          { x: 0, y: 10 },
+        ],
+      },
+    ]);
+  });
 });
 
 describe("GnumarusExportDialogOptions", () => {

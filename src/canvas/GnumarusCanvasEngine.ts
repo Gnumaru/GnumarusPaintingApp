@@ -274,6 +274,7 @@ import {
   clampAssistantSnapDistance,
   DEFAULT_ASSISTANT_SNAP_DISTANCE_PX,
   defaultAssistantHandles,
+  ellipseFrameFromHandles,
   isAssistantTypeImplemented,
   isDirectionLockedAssistant,
   isRulerEndpointProjection,
@@ -1677,6 +1678,8 @@ export class GnumarusCanvasEngine {
   } | null = null;
   /** In-progress assistant draw (project pixels), or null. */
   private assistantDraw: { type: GnumarusAssistantType; x0: number; y0: number; x1: number; y1: number } | null = null;
+  /** 3-click ellipse build (p1, p2 = diameter ends, p3 = rim point), or null. */
+  private assistantClickBuild: { type: GnumarusAssistantType; points: Array<{ x: number; y: number }> } | null = null;
   /** Active assistant handle-drag/move gesture, or null. */
   private assistantGesture: {
     id: string;
@@ -11532,6 +11535,7 @@ export class GnumarusCanvasEngine {
       this.activeAssistantId = null;
     }
     this.assistantDraw = null;
+    this.assistantClickBuild = null;
     this.assistantGesture = null;
     this.syncAssistantsOverlay();
     this.updatePreviews();
@@ -11579,6 +11583,7 @@ export class GnumarusCanvasEngine {
     this.renumberAssistants();
     this.activeAssistantId = null;
     this.assistantDraw = null;
+    this.assistantClickBuild = null;
     this.assistantGesture = null;
   }
 
@@ -11594,6 +11599,9 @@ export class GnumarusCanvasEngine {
   setAssistantType(type: GnumarusAssistantType): void {
     if (!isAssistantTypeImplemented(type)) {
       return;
+    }
+    if (type !== this.assistantType) {
+      this.assistantClickBuild = null;
     }
     this.assistantType = type;
   }
@@ -11658,6 +11666,52 @@ export class GnumarusCanvasEngine {
       snapping: true,
       solo: false,
       handles,
+      options: {},
+    });
+    this.activeAssistantId = id;
+    this.pushAssistantHistory(before);
+    this.syncAssistantsOverlay();
+    this.updatePreviews();
+    this.onLayersChanged?.();
+    return id;
+  }
+
+  /** Create a 3-point ellipse assistant ([p1,p2,p3]); null when rejected. */
+  createEllipseAssistant(
+    type: GnumarusAssistantType,
+    p1: { x: number; y: number },
+    p2: { x: number; y: number },
+    p3: { x: number; y: number },
+  ): string | null {
+    if (type !== "ellipse" && type !== "concentric-ellipse") {
+      return null;
+    }
+    if (this.denyEditsLocked()) {
+      return null;
+    }
+    if (Math.hypot(p2.x - p1.x, p2.y - p1.y) < 1) {
+      return null;
+    }
+    if (ellipseFrameFromHandles([p1, p2, p3]) === null) {
+      return null;
+    }
+    const id = `a${this.assistantCounter}`;
+    this.assistantCounter += 1;
+    const taken = new Set([...this.assistants.values()].map((entry) => entry.name));
+    const before = this.snapshotAssistants();
+    this.assistants.set(id, {
+      id,
+      name: nextAssistantName(taken, type),
+      type,
+      visible: true,
+      locked: false,
+      snapping: true,
+      solo: false,
+      handles: [
+        { x: p1.x, y: p1.y },
+        { x: p2.x, y: p2.y },
+        { x: p3.x, y: p3.y },
+      ],
       options: {},
     });
     this.activeAssistantId = id;
@@ -11986,6 +12040,68 @@ export class GnumarusCanvasEngine {
         }
       }
     }
+    // 3-click ellipse build (not a committed assistant yet): dashed draft.
+    // One point: axis line p1-cursor. Two points: preview ellipse with the
+    // cursor as p3 when valid, else the p1-p2 axis.
+    if (this.assistantClickBuild !== null) {
+      const pending = this.assistantClickBuild;
+      if (
+        (pending.type === "ellipse" || pending.type === "concentric-ellipse") &&
+        pending.points.length >= 1 &&
+        pending.points.length <= 2 &&
+        this.lastMouseClient !== null
+      ) {
+        const cursor = this.clientToProject(this.lastMouseClient.x, this.lastMouseClient.y);
+        const first = pending.points[0];
+        if (cursor !== null && first !== undefined) {
+          let draftProject: Array<{ x: number; y: number }> | null = null;
+          if (pending.points.length === 1) {
+            draftProject = [first, cursor];
+          } else {
+            const second = pending.points[1];
+            if (second !== undefined) {
+              const preview = assistantGuidePolylines(pending.type, [first, second, cursor], {});
+              const outline = preview?.[0];
+              draftProject = outline !== undefined && outline.length > 1 ? outline : [first, second];
+            }
+          }
+          if (draftProject !== null && draftProject.length > 1) {
+            const screen: Array<{ x: number; y: number }> = [];
+            let ok = true;
+            for (const point of draftProject) {
+              const client = this.assistantToClient(point);
+              if (client === null) {
+                ok = false;
+                break;
+              }
+              screen.push(client);
+            }
+            if (ok && screen.length > 1) {
+              let path = this.previewAssistantGuides[guideIndex];
+              if (path === undefined) {
+                path = document.createElementNS("http://www.w3.org/2000/svg", "path") as SVGPathElement;
+                path.setAttribute("data-testid", "assistant-guide");
+                path.setAttribute("fill", "none");
+                path.setAttribute("stroke", "#c678dd");
+                path.setAttribute("stroke-width", "1.5");
+                path.style.display = "none";
+                path.style.pointerEvents = "none";
+                this.previewSvg.appendChild(path);
+                this.previewAssistantGuides.push(path);
+              }
+              path.setAttribute(
+                "d",
+                screen.map((point, index) => `${index === 0 ? "M" : "L"}${point.x.toFixed(1)},${point.y.toFixed(1)}`).join(" "),
+              );
+              path.setAttribute("stroke-dasharray", "6 4");
+              path.style.display = "block";
+              guideIndex += 1;
+              drawn = true;
+            }
+          }
+        }
+      }
+    }
     // Dynamic vanishing-point rays (Krita-style): hover shows VP→cursor so
     // the artist can aim, stroking locks to VP→strokeBegin (same infinite
     // line the snap projects onto, opposite side included).
@@ -12117,8 +12233,8 @@ export class GnumarusCanvasEngine {
             }
           }
           // Concentric-ellipse temporaries (Krita-style): one scaled ellipse
-          // per guide through the stroke origin, same center/shape as the
-          // base, radii scaled to pass through the origin. Only while
+          // per guide through the stroke origin, same center/orientation/shape
+          // as the base, radii scaled to pass through the origin. Only while
           // stroking; solid like a locked ray. Vanishes with the stroke.
           for (const assistant of ordered) {
             if (assistant.type !== "concentric-ellipse" || !assistant.visible || !assistant.snapping) {
@@ -12127,31 +12243,30 @@ export class GnumarusCanvasEngine {
             if (soloActive && !assistant.solo) {
               continue;
             }
-            const center = assistant.handles[0];
-            const xAxis = assistant.handles[1];
-            const yAxis = assistant.handles[2];
-            if (center === undefined || xAxis === undefined || yAxis === undefined) {
+            const frame = ellipseFrameFromHandles(assistant.handles);
+            if (frame === null) {
               continue;
             }
-            const rx = Math.abs(xAxis.x - center.x);
-            const ry = Math.abs(yAxis.y - center.y);
-            if (!(rx > 0) || !(ry > 0)) {
-              continue;
-            }
-            const dx = origin.x - center.x;
-            const dy = origin.y - center.y;
-            const scale = Math.sqrt((dx * dx) / (rx * rx) + (dy * dy) / (ry * ry));
+            const bdx = origin.x - frame.cx;
+            const bdy = origin.y - frame.cy;
+            const bx = bdx * frame.ux + bdy * frame.uy;
+            const by = -bdx * frame.uy + bdy * frame.ux;
+            const scale = Math.sqrt((bx * bx) / (frame.a * frame.a) + (by * by) / (frame.b * frame.b));
             if (!(scale > 1e-9) || !Number.isFinite(scale)) {
               continue;
             }
-            const tempRx = rx * scale;
-            const tempRy = ry * scale;
+            const tempA = frame.a * scale;
+            const tempB = frame.b * scale;
+            const perpX = -frame.uy;
+            const perpY = frame.ux;
             const loop: Array<{ x: number; y: number }> = [];
             for (let index = 0; index < 64; index += 1) {
               const angle = (index / 64) * Math.PI * 2;
-              loop.push({ x: center.x + tempRx * Math.cos(angle), y: center.y + tempRy * Math.sin(angle) });
+              const qx = tempA * Math.cos(angle);
+              const qy = tempB * Math.sin(angle);
+              loop.push({ x: frame.cx + qx * frame.ux + qy * perpX, y: frame.cy + qx * frame.uy + qy * perpY });
             }
-            loop.push({ x: center.x + tempRx, y: center.y });
+            loop.push({ x: frame.cx + tempA * frame.ux, y: frame.cy + tempA * frame.uy });
             const screen: Array<{ x: number; y: number }> = [];
             let ok = true;
             for (const point of loop) {
@@ -12592,6 +12707,12 @@ export class GnumarusCanvasEngine {
       }
       this.assistantDraw.x1 = project.x;
       this.assistantDraw.y1 = project.y;
+      this.lastMouseClient = { x: clientX, y: clientY };
+      this.syncAssistantsOverlay();
+      this.updatePreviews();
+      return;
+    }
+    if (this.assistantClickBuild !== null) {
       this.lastMouseClient = { x: clientX, y: clientY };
       this.syncAssistantsOverlay();
       this.updatePreviews();
@@ -25798,6 +25919,7 @@ export class GnumarusCanvasEngine {
     this.regionGesture = null;
     this.regionHoverCursor = "";
     this.assistantDraw = null;
+    this.assistantClickBuild = null;
     this.assistantGesture = null;
     if (tool !== "growcrop") {
       this.growBox = null;
@@ -27606,11 +27728,81 @@ export class GnumarusCanvasEngine {
       if (this.tool === "assistants") {
         // Drag a handle to move it, drag a guide to move the whole
         // assistant, elsewhere to draw a new one of the selected kind.
+        // Ellipse guides use three clicks (p1, p2 = diameter ends, p3 = rim).
         if (event.button !== 0) {
           return;
         }
         if (this.denyEditsLocked()) {
           this.onNotice?.("edits-locked");
+          return;
+        }
+        if (this.assistantType === "ellipse" || this.assistantType === "concentric-ellipse") {
+          const pending = this.assistantClickBuild;
+          if (pending !== null && pending.type === this.assistantType) {
+            const start = this.clientToProject(event.clientX, event.clientY);
+            if (start === null) {
+              return;
+            }
+            if (pending.points.length === 1) {
+              const first = pending.points[0] as { x: number; y: number };
+              if (Math.hypot(start.x - first.x, start.y - first.y) < 1) {
+                return;
+              }
+              pending.points.push({ x: start.x, y: start.y });
+            } else {
+              const first = pending.points[0] as { x: number; y: number };
+              const second = pending.points[1] as { x: number; y: number };
+              const created = this.createEllipseAssistant(pending.type, first, second, start);
+              this.assistantClickBuild = created === null ? pending : null;
+              if (created === null) {
+                this.lastMouseClient = { x: event.clientX, y: event.clientY };
+                this.updatePreviews();
+                return;
+              }
+            }
+            this.lastMouseClient = { x: event.clientX, y: event.clientY };
+            canvas.setPointerCapture(event.pointerId);
+            this.updatePreviews();
+            return;
+          }
+          const hit = this.hitAssistant(event.clientX, event.clientY);
+          if (hit !== null) {
+            const assistant = this.assistants.get(hit.id);
+            if (assistant === undefined) {
+              return;
+            }
+            const project = this.clientToProject(event.clientX, event.clientY);
+            if (project === null) {
+              return;
+            }
+            this.activeAssistantId = hit.id;
+            this.assistantClickBuild = null;
+            this.assistantGesture = {
+              id: hit.id,
+              handle: hit.handle,
+              orig: {
+                ...assistant,
+                handles: assistant.handles.map((handle) => ({ ...handle })),
+                options: { ...assistant.options },
+              },
+              beforeAll: this.snapshotAssistants(),
+              downX: project.x,
+              downY: project.y,
+            };
+            this.lastMouseClient = { x: event.clientX, y: event.clientY };
+            canvas.setPointerCapture(event.pointerId);
+            this.updatePreviews();
+            return;
+          }
+          const start = this.clientToProject(event.clientX, event.clientY);
+          if (start === null) {
+            return;
+          }
+          this.assistantClickBuild = { type: this.assistantType, points: [{ x: start.x, y: start.y }] };
+          this.activeAssistantId = null;
+          this.lastMouseClient = { x: event.clientX, y: event.clientY };
+          canvas.setPointerCapture(event.pointerId);
+          this.updatePreviews();
           return;
         }
         const hit = this.hitAssistant(event.clientX, event.clientY);
@@ -27624,6 +27816,7 @@ export class GnumarusCanvasEngine {
             return;
           }
           this.activeAssistantId = hit.id;
+          this.assistantClickBuild = null;
           this.assistantGesture = {
             id: hit.id,
             handle: hit.handle,
@@ -27642,6 +27835,7 @@ export class GnumarusCanvasEngine {
             return;
           }
           this.activeAssistantId = null;
+          this.assistantClickBuild = null;
           this.assistantDraw = { type: this.assistantType, x0: start.x, y0: start.y, x1: start.x, y1: start.y };
         }
         this.lastMouseClient = { x: event.clientX, y: event.clientY };
@@ -28316,7 +28510,7 @@ export class GnumarusCanvasEngine {
         this.moveRegionGesture(event.clientX, event.clientY);
         return;
       }
-      if (this.assistantDraw !== null || this.assistantGesture !== null) {
+      if (this.assistantDraw !== null || this.assistantGesture !== null || this.assistantClickBuild !== null) {
         this.moveAssistantGesture(event.clientX, event.clientY);
         return;
       }
@@ -28590,6 +28784,7 @@ export class GnumarusCanvasEngine {
         const draw = this.assistantDraw;
         const gesture = this.assistantGesture;
         this.assistantDraw = null;
+        this.assistantClickBuild = null;
         this.assistantGesture = null;
         canvas.style.cursor = "";
         if (draw !== null) {
@@ -29238,7 +29433,10 @@ export class GnumarusCanvasEngine {
         if (
           this.matchesShortcut("edit-cancel", event) &&
           this.tool === "assistants" &&
-          (this.assistantDraw !== null || this.assistantGesture !== null || this.activeAssistantId !== null)
+          (this.assistantDraw !== null ||
+            this.assistantGesture !== null ||
+            this.assistantClickBuild !== null ||
+            this.activeAssistantId !== null)
         ) {
           if (this.assistantGesture !== null) {
             // Restore the pre-drag handles without history.
@@ -29249,6 +29447,7 @@ export class GnumarusCanvasEngine {
             );
           }
           this.assistantDraw = null;
+          this.assistantClickBuild = null;
           this.assistantGesture = null;
           this.activeAssistantId = null;
           this.updatePreviews();

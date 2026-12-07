@@ -96,7 +96,7 @@ VP-to-cursor ray aims, stroking locks to VP-to-start on the same
 infinite line, opposite side included; dragging a middle rotates its
 arm around the center, dragging a tip levers the center to the arm
 crossing, dragging the center re-extends both tips, grabbing an arm
-moves the whole rig), ellipse (nearest curve point), infinite-ruler
+moves the whole rig), ellipse (nearest point on the rotated curve), infinite-ruler
 (infinite line with handle ticks, snaps past the segment ends),
 concentric-ellipse (never snaps to
 the base: the stroke start pins a temporary concentric ellipse of the
@@ -107,9 +107,11 @@ perspective (nearest grid family through the stroke start),
 two-point (nearest vanishing-point ray, pinned for the whole stroke),
 perspective-ellipse (mapped curve on a perspective quad) and
 fisheye-point (circle through the stroke start). Drag on the canvas
-to draw the selected guide, drag a
+to draw the selected guide (ellipse guides use three clicks: two for
+a diameter, a third rim point completing the rotated shape), drag a
 handle to move it, drag the guide itself to move the whole assistant.
-``Delete`` removes the selected assistant, ``Esc`` cancels the gesture.
+``Delete`` removes the selected assistant, ``Esc`` cancels the gesture
+(including a half-built ellipse).
 New guides are auto-named after their kind with a per-kind counter
 (``Ruler 1``, ``Ruler 2``, ``Ellipse 1``, ...).
 Guides ignore frames and layers — they stay visible on every frame and

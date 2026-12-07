@@ -263,6 +263,16 @@ export function parseAssistant(value: unknown): GnumarusAssistant | null {
   if (!handlesValid(type, entry["handles"])) {
     return null;
   }
+  let rawHandles = (entry["handles"] as GnumarusAssistantHandle[]).map((handle) => ({ x: handle.x, y: handle.y }));
+  // Legacy center-first ellipse handles (pre-rotation, bbox drag) upgrade to
+  // [p1,p2,p3] preserving the shape; old files open identically.
+  if ((type === "ellipse" || type === "concentric-ellipse") && isLegacyEllipseHandles(rawHandles)) {
+    const upgraded = upgradeLegacyEllipseHandles(rawHandles);
+    if (upgraded === null) {
+      return null;
+    }
+    rawHandles = upgraded;
+  }
   const options: Record<string, number> = {};
   if (entry["options"] !== undefined) {
     if (typeof entry["options"] !== "object" || entry["options"] === null || Array.isArray(entry["options"])) {
@@ -283,7 +293,7 @@ export function parseAssistant(value: unknown): GnumarusAssistant | null {
     locked: entry["locked"] === true,
     snapping: entry["snapping"] !== false,
     solo: entry["solo"] === true,
-    handles: (entry["handles"] as GnumarusAssistantHandle[]).map((handle) => ({ x: handle.x, y: handle.y })),
+    handles: rawHandles,
     options,
   };
 }
@@ -448,16 +458,10 @@ export function defaultAssistantHandles(
       // Click plants the rig (drag ignored): center plus two arms.
       return defaultVanishingPointHandles(from);
     case "ellipse":
-    case "concentric-ellipse": {
-      // The drag defines opposite bbox corners; handles are center + axis ends.
-      const cx = (from.x + to.x) / 2;
-      const cy = (from.y + to.y) / 2;
-      return [
-        { x: cx, y: cy },
-        { x: cx + Math.abs(to.x - from.x) / 2, y: cy },
-        { x: cx, y: cy + Math.abs(to.y - from.y) / 2 },
-      ];
-    }
+    case "concentric-ellipse":
+      // Created by three clicks (p1, p2 = diameter ends, p3 = rim point),
+      // not by drag: drag creation cannot express rotation.
+      return null;
     case "spline": {
       // Subdivide the drag so the curve is editable right away (four
       // control points; a straight drag draws a straight spline).
@@ -547,28 +551,112 @@ function nearestEllipsePoint(
   return { x: cx + rx * Math.cos(angle), y: cy + ry * Math.sin(angle) };
 }
 
-/** Read the center + axis radii off ellipse-style handles; null when malformed. */
-function ellipseRadii(handles: readonly GnumarusAssistantHandle[]): {
+/** Rotated ellipse frame from 3-point handles [p1,p2,p3]: p1-p2 is one diameter, p3 is a rim point. Null when degenerate. */
+export function ellipseFrameFromHandles(handles: readonly GnumarusAssistantHandle[]): {
   cx: number;
   cy: number;
-  rx: number;
-  ry: number;
+  ux: number;
+  uy: number;
+  a: number;
+  b: number;
 } | null {
   if (handles.length !== 3) {
     return null;
   }
-  const center = handles[0];
-  const xAxis = handles[1];
-  const yAxis = handles[2];
-  if (center === undefined || xAxis === undefined || yAxis === undefined) {
+  const p1 = handles[0];
+  const p2 = handles[1];
+  const p3 = handles[2];
+  if (p1 === undefined || p2 === undefined || p3 === undefined) {
     return null;
   }
+  const cx = (p1.x + p2.x) / 2;
+  const cy = (p1.y + p2.y) / 2;
+  const dx = p2.x - p1.x;
+  const dy = p2.y - p1.y;
+  const length = Math.hypot(dx, dy);
+  if (!(length > 1e-9) || !Number.isFinite(length)) {
+    return null;
+  }
+  const a = length / 2;
+  const ux = dx / length;
+  const uy = dy / length;
+  const px = p3.x - cx;
+  const py = p3.y - cy;
+  // Canonical coords: x along the p1-p2 axis, y along the perpendicular.
+  const x = px * ux + py * uy;
+  const y = -px * uy + py * ux;
+  if (!(Math.abs(x) < a) || !(Math.abs(y) > 1e-9)) {
+    return null;
+  }
+  const b = Math.abs(y) / Math.sqrt(1 - (x * x) / (a * a));
+  if (!(b > 1e-9) || !Number.isFinite(b)) {
+    return null;
+  }
+  return { cx, cy, ux, uy, a, b };
+}
+
+/** Nearest point on a rotated ellipse frame; null never (frame is valid). */
+function nearestRotatedEllipsePoint(
+  frame: { cx: number; cy: number; ux: number; uy: number; a: number; b: number },
+  pt: { x: number; y: number },
+): { x: number; y: number } | null {
+  const dx = pt.x - frame.cx;
+  const dy = pt.y - frame.cy;
+  const x = dx * frame.ux + dy * frame.uy;
+  const y = -dx * frame.uy + dy * frame.ux;
+  const nearest = nearestEllipsePoint(0, 0, frame.a, frame.b, { x, y });
+  if (nearest === null) {
+    return null;
+  }
+  const perpX = -frame.uy;
+  const perpY = frame.ux;
   return {
-    cx: center.x,
-    cy: center.y,
-    rx: Math.abs(xAxis.x - center.x),
-    ry: Math.abs(yAxis.y - center.y),
+    x: frame.cx + nearest.x * frame.ux + nearest.y * perpX,
+    y: frame.cy + nearest.x * frame.uy + nearest.y * perpY,
   };
+}
+
+/** Detect the legacy axis-aligned center-first handles [c,(cx+rx,cy),(cx,cy+ry)]. */
+function isLegacyEllipseHandles(handles: readonly GnumarusAssistantHandle[]): boolean {
+  if (handles.length !== 3) {
+    return false;
+  }
+  const c = handles[0];
+  const xEnd = handles[1];
+  const yEnd = handles[2];
+  if (c === undefined || xEnd === undefined || yEnd === undefined) {
+    return false;
+  }
+  return xEnd.y === c.y && yEnd.x === c.x;
+}
+
+/** Upgrade legacy center-first handles to [p1,p2,p3] preserving the shape; null when degenerate. */
+export function upgradeLegacyEllipseHandles(
+  handles: readonly GnumarusAssistantHandle[],
+): GnumarusAssistantHandle[] | null {
+  if (!isLegacyEllipseHandles(handles)) {
+    return null;
+  }
+  const c = handles[0] as GnumarusAssistantHandle;
+  const xEnd = handles[1] as GnumarusAssistantHandle;
+  const yEnd = handles[2] as GnumarusAssistantHandle;
+  const rx = Math.abs(xEnd.x - c.x);
+  const ry = Math.abs(yEnd.y - c.y);
+  if (!(rx > 1e-9) || !(ry > 1e-9)) {
+    return null;
+  }
+  if (rx >= ry) {
+    return [
+      { x: c.x - rx, y: c.y },
+      { x: c.x + rx, y: c.y },
+      { x: c.x, y: c.y + ry },
+    ];
+  }
+  return [
+    { x: c.x, y: c.y - ry },
+    { x: c.x, y: c.y + ry },
+    { x: c.x + rx, y: c.y },
+  ];
 }
 
 /** Uniform Catmull-Rom point at t in [0, 1] between p1 and p2 (open ends). */
@@ -851,11 +939,11 @@ export function projectAssistantPoint(
       return { x: vp.x + t * ux, y: vp.y + t * uy };
     }
     case "ellipse": {
-      const radii = ellipseRadii(handles);
-      if (radii === null) {
+      const frame = ellipseFrameFromHandles(handles);
+      if (frame === null) {
         return null;
       }
-      return nearestEllipsePoint(radii.cx, radii.cy, radii.rx, radii.ry, pt);
+      return nearestRotatedEllipsePoint(frame, pt);
     }
     case "infinite-ruler": {
       // Like the ruler without clamping (same projection as parallel-ruler).
@@ -880,27 +968,31 @@ export function projectAssistantPoint(
       // Temporary concentric ellipse through the stroke origin (Krita-style).
       // Without a stroke there is no temporary yet: fall back to the base
       // single ellipse so guide hit-testing still grabs the drawn guide.
-      // Once the stroke begins, the origin pins the temporary
-      // (cx,cy,rx*s,ry*s) with s = sqrt((dx/rx)^2 + (dy/ry)^2), same shape,
-      // different radii, passing exactly through the origin (no jump on
-      // the first dab); the temporary vanishes with the stroke. Center is
-      // a deadzone (null) like the VP. Rings option is legacy: parsed but
-      // ignored (single temporary, like Krita).
-      const radii = ellipseRadii(handles);
-      if (radii === null || !(radii.rx > 0) || !(radii.ry > 0)) {
+      // Once the stroke begins, the origin pins the temporary with the same
+      // center/orientation/shape and radii scaled to pass exactly through
+      // the origin (no jump on the first dab); the temporary vanishes with
+      // the stroke. Center is a deadzone (null) like the VP. Rings option
+      // is legacy: parsed but ignored (single temporary, like Krita).
+      const frame = ellipseFrameFromHandles(handles);
+      if (frame === null) {
         return null;
       }
       const begin = context.strokeBegin;
       if (begin === undefined) {
-        return nearestEllipsePoint(radii.cx, radii.cy, radii.rx, radii.ry, pt);
+        return nearestRotatedEllipsePoint(frame, pt);
       }
-      const dx = begin.x - radii.cx;
-      const dy = begin.y - radii.cy;
-      const scale = Math.sqrt((dx * dx) / (radii.rx * radii.rx) + (dy * dy) / (radii.ry * radii.ry));
+      const bdx = begin.x - frame.cx;
+      const bdy = begin.y - frame.cy;
+      const bx = bdx * frame.ux + bdy * frame.uy;
+      const by = -bdx * frame.uy + bdy * frame.ux;
+      const scale = Math.sqrt((bx * bx) / (frame.a * frame.a) + (by * by) / (frame.b * frame.b));
       if (!(scale > 1e-9) || !Number.isFinite(scale)) {
         return null;
       }
-      return nearestEllipsePoint(radii.cx, radii.cy, radii.rx * scale, radii.ry * scale, pt);
+      return nearestRotatedEllipsePoint(
+        { cx: frame.cx, cy: frame.cy, ux: frame.ux, uy: frame.uy, a: frame.a * scale, b: frame.b * scale },
+        pt,
+      );
     }
     case "spline": {
       return nearestSplinePoint(handles, pt);
@@ -1073,17 +1165,23 @@ export function assistantGuideDistance(
   return Math.hypot(pt.x - guided.x, pt.y - guided.y);
 }
 
-/** Sampled ellipse outline in project space (64 segments). */
-function ellipseOutline(
+/** Sampled rotated ellipse outline in project space (64 segments). */
+function rotatedEllipseOutline(
   cx: number,
   cy: number,
-  rx: number,
-  ry: number,
+  ux: number,
+  uy: number,
+  a: number,
+  b: number,
 ): Array<{ x: number; y: number }> {
+  const perpX = -uy;
+  const perpY = ux;
   const points: Array<{ x: number; y: number }> = [];
   for (let index = 0; index < 64; index += 1) {
     const angle = (index / 64) * Math.PI * 2;
-    points.push({ x: cx + rx * Math.cos(angle), y: cy + ry * Math.sin(angle) });
+    const qx = a * Math.cos(angle);
+    const qy = b * Math.sin(angle);
+    points.push({ x: cx + qx * ux + qy * perpX, y: cy + qx * uy + qy * perpY });
   }
   return points;
 }
@@ -1174,11 +1272,11 @@ export function assistantGuidePolylines(
       return lines;
     }
     case "ellipse": {
-      const radii = ellipseRadii(handles);
-      if (radii === null || !(radii.rx > 0) || !(radii.ry > 0)) {
+      const frame = ellipseFrameFromHandles(handles);
+      if (frame === null) {
         return null;
       }
-      return [ellipseOutline(radii.cx, radii.cy, radii.rx, radii.ry)];
+      return [rotatedEllipseOutline(frame.cx, frame.cy, frame.ux, frame.uy, frame.a, frame.b)];
     }
     case "infinite-ruler": {
       if (handles.length !== 2) {
@@ -1218,11 +1316,11 @@ export function assistantGuidePolylines(
     }
     case "concentric-ellipse": {
       // Single base ellipse (Krita draws one; `rings` is legacy and ignored).
-      const radii = ellipseRadii(handles);
-      if (radii === null || !(radii.rx > 0) || !(radii.ry > 0)) {
+      const frame = ellipseFrameFromHandles(handles);
+      if (frame === null) {
         return null;
       }
-      return [ellipseOutline(radii.cx, radii.cy, radii.rx, radii.ry)];
+      return [rotatedEllipseOutline(frame.cx, frame.cy, frame.ux, frame.uy, frame.a, frame.b)];
     }
     case "spline": {
       if (handles.length < 2) {

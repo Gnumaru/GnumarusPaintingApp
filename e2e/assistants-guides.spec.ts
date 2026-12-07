@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import {
+  createEllipseAssistant,
   dragRect,
   layerScreenTarget,
   loadBlankProject,
@@ -161,13 +162,50 @@ test("ellipse snaps strokes to the nearest curve point @recent", async ({ page }
   await page.locator('gnumarus-shell [aria-label="Brush options"] select#brushPreset').selectOption("Pixel Hard");
   await selectTool(page, "Assistants");
   await selectAssistantKind(page, "ellipse");
-  await dragRect(page, 12, 22, 52, 42);
+  await createEllipseAssistant(page, 12, 32, 52, 32, 32, 42);
   expect(await assistantTypes(page)).toEqual(["ellipse"]);
   await runAction(page, "tool-brush");
   // Just outside the rightmost curve point: snapped back onto it.
   await paintDot(page, "#ff0000", 53, 32);
   expect(await readPixel(page, 52, 32)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
   expect(await readPixel(page, 53, 32)).toEqual({ r: 0, g: 0, b: 0, a: 0 });
+});
+
+test("ellipse snaps strokes to a rotated curve @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  await page.locator('gnumarus-shell [aria-label="Brush options"] select#brushPreset').selectOption("Pixel Hard");
+  await selectTool(page, "Assistants");
+  await selectAssistantKind(page, "ellipse");
+  // Diagonal diameter p1-p2 with an off-axis rim point: rotated ellipse.
+  await createEllipseAssistant(page, 20, 20, 44, 44, 20, 44);
+  expect(await assistantTypes(page)).toEqual(["ellipse"]);
+  const handles = await page.evaluate(() => {
+    const root = window as unknown as {
+      __gnumarus?: { engine?: { getAssistants(): Array<{ handles: Array<{ x: number; y: number }> }> } };
+    };
+    return root.__gnumarus?.engine?.getAssistants()?.[0]?.handles ?? [];
+  });
+  expect(handles).toHaveLength(3);
+  await runAction(page, "tool-brush");
+  // The third click lies on the ellipse by construction: a dot there stays.
+  await paintDot(page, "#ff0000", 20, 44);
+  expect(await readPixel(page, 20, 44)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
+});
+
+test("ellipse 3-click build cancels on Esc @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  await selectTool(page, "Assistants");
+  await selectAssistantKind(page, "ellipse");
+  const p1 = await layerScreenTarget(page, 20, 20);
+  const p2 = await layerScreenTarget(page, 44, 44);
+  await page.mouse.click(p1.x, p1.y);
+  await page.mouse.click(p2.x, p2.y);
+  await page.keyboard.press("Escape");
+  expect(await assistantTypes(page)).toEqual([]);
 });
 
 test("infinite ruler snaps strokes beyond the segment ends @recent", async ({ page }) => {
@@ -197,7 +235,7 @@ test("concentric ellipse never snaps to the base, only its temporary @recent", a
   await page.locator('gnumarus-shell [aria-label="Brush options"] select#brushPreset').selectOption("Pixel Hard");
   await selectTool(page, "Assistants");
   await selectAssistantKind(page, "concentric-ellipse");
-  await dragRect(page, 12, 12, 52, 52);
+  await createEllipseAssistant(page, 12, 32, 52, 32, 32, 52);
   expect(await assistantTypes(page)).toEqual(["concentric-ellipse"]);
   await page.evaluate(() => {
     const root = window as unknown as { __gnumarus?: { engine?: { setZoom(zoom: number): void } } };
@@ -220,7 +258,7 @@ test("concentric temporary restarts every stroke @recent", async ({ page }) => {
   await page.locator('gnumarus-shell [aria-label="Brush options"] select#brushPreset').selectOption("Pixel Hard");
   await selectTool(page, "Assistants");
   await selectAssistantKind(page, "concentric-ellipse");
-  await dragRect(page, 12, 12, 52, 52);
+  await createEllipseAssistant(page, 12, 32, 52, 32, 32, 52);
   await page.evaluate(() => {
     const root = window as unknown as { __gnumarus?: { engine?: { setZoom(zoom: number): void } } };
     root.__gnumarus?.engine?.setZoom(8);
@@ -242,7 +280,7 @@ test("concentric locks drift beyond the magnet cutoff @recent", async ({ page })
   await page.locator('gnumarus-shell [aria-label="Brush options"] select#brushPreset').selectOption("Pixel Hard");
   await selectTool(page, "Assistants");
   await selectAssistantKind(page, "concentric-ellipse");
-  await dragRect(page, 12, 12, 52, 52);
+  await createEllipseAssistant(page, 12, 32, 52, 32, 32, 52);
   await selectTool(page, "Assistants");
   await setAssistantSnapDistance(page, 12);
   await page.evaluate(() => {
@@ -267,7 +305,7 @@ test("concentric shows its temporary while stroking @recent", async ({ page }) =
   await page.locator('gnumarus-shell [aria-label="Brush options"] select#brushPreset').selectOption("Pixel Hard");
   await selectTool(page, "Assistants");
   await selectAssistantKind(page, "concentric-ellipse");
-  await dragRect(page, 12, 12, 52, 52);
+  await createEllipseAssistant(page, 12, 32, 52, 32, 32, 52);
   await runAction(page, "tool-brush");
   const from = await layerScreenTarget(page, 40, 32);
   const to = await layerScreenTarget(page, 40, 40);
@@ -452,14 +490,14 @@ test("mixed assistants survive save and reopen @recent", async ({ page }) => {
   await selectAssistantKind(page, "parallel-ruler");
   await dragRect(page, 8, 32, 56, 40);
   await selectAssistantKind(page, "ellipse");
-  await dragRect(page, 8, 48, 24, 64);
+  await createEllipseAssistant(page, 8, 56, 24, 56, 16, 64);
   await selectAssistantKind(page, "vanishing-point");
   const vp = await layerScreenTarget(page, 112, 112);
   await page.mouse.click(vp.x, vp.y);
   await selectAssistantKind(page, "infinite-ruler");
   await dragRect(page, 8, 98, 56, 98);
   await selectAssistantKind(page, "concentric-ellipse");
-  await dragRect(page, 72, 8, 88, 24);
+  await createEllipseAssistant(page, 72, 16, 88, 16, 80, 24);
   await selectAssistantKind(page, "spline");
   await dragRect(page, 72, 86, 104, 102);
   await selectAssistantKind(page, "perspective");

@@ -100,7 +100,7 @@ leque; o raio VP→cursor ao vivo mira, o traço trava no raio VP→início
 na mesma reta infinita, lado oposto incluído; arrastar um meio gira o
 braço em volta do centro, arrastar uma ponta alavanca o centro para o
 cruzamento dos braços, arrastar o centro re-estende as duas pontas,
-agarrar um braço move o rig inteiro), elipse (ponto mais próximo da curva), régua infinita
+agarrar um braço move o rig inteiro), elipse (ponto mais próximo da curva rotacionada), régua infinita
 (reta infinita com marcas nas alças, gruda além do segmento), elipse
 concêntrica (nunca gruda na base: o início do traço fixa uma elipse temporária concêntrica de mesmo formato, o traço trava nela sem corte por distância, e a temporária some ao soltar), spline (ponto mais próximo da
 curva de Catmull-Rom pelos quatro pontos do arrasto), perspectiva
@@ -108,10 +108,10 @@ curva de Catmull-Rom pelos quatro pontos do arrasto), perspectiva
 (raio do ponto de fuga mais próximo, travado no traço todo),
 elipse em perspectiva (curva mapeada no quad em perspectiva) e
 ponto fisheye (círculo pelo início do traço). Arraste no
-canvas para desenhar a guia
-selecionada, arraste uma alça para movê-la, arraste a guia para mover o
+canvas para desenhar a guia selecionada (guias de elipse usam três cliques: dois para
+um diâmetro, um terceiro ponto da borda completando a forma rotacionada), arraste uma alça para movê-la, arraste a guia para mover o
 assistente inteiro. ``Delete`` apaga o assistente selecionado, ``Esc``
-cancela o gesto. Guias novas ganham nome automático do tipo com contador
+cancela o gesto (incluindo uma elipse pela metade). Guias novas ganham nome automático do tipo com contador
 próprio (``Ruler 1``, ``Ruler 2``, ``Ellipse 1``, ...). As guias ignoram quadros e camadas — ficam visíveis em
 todos os quadros e sempre por cima de tudo — e nunca tocam nos pixels
 nem nas exportações. As opções da ferramenta listam todos os

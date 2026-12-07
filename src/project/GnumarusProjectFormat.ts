@@ -4,6 +4,7 @@ import {
   assistantHandleCount,
   DEFAULT_ASSISTANT_SNAP_DISTANCE_PX,
   defaultVanishingPointHandles,
+  upgradeLegacyEllipseHandles,
   type GnumarusAssistantType,
 } from "../canvas/GnumarusAssistants";
 import {
@@ -1087,6 +1088,26 @@ function parseAssistantMeta(value: unknown): GnumarusAssistantMeta | null {
   const expected = assistantHandleCount(value.type as GnumarusAssistantType);
   if (expected >= 0 ? handles.length !== expected : handles.length < 2) {
     return null;
+  }
+  // Legacy center-first ellipse handles (pre-rotation, bbox drag) upgrade to
+  // [p1,p2,p3] preserving the shape; old files open identically.
+  if ((value.type === "ellipse" || value.type === "concentric-ellipse") && handles.length === 3) {
+    const c = handles[0];
+    const xEnd = handles[1];
+    const yEnd = handles[2];
+    if (
+      c !== undefined &&
+      xEnd !== undefined &&
+      yEnd !== undefined &&
+      xEnd.y === c.y &&
+      yEnd.x === c.x
+    ) {
+      const upgraded = upgradeLegacyEllipseHandles(handles);
+      if (upgraded === null) {
+        return null;
+      }
+      handles = upgraded;
+    }
   }
   for (const flag of ["visible", "locked", "snapping", "solo"] as const) {
     if (value[flag] !== undefined && typeof value[flag] !== "boolean") {

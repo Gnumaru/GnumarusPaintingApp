@@ -782,6 +782,27 @@ export async function dragRect(
   await page.mouse.up();
 }
 
+/** Click one layer pixel (assistants 3-click creation). */
+export async function clickLayerPoint(page: import("@playwright/test").Page, x: number, y: number): Promise<void> {
+  const target = await layerScreenTarget(page, x, y);
+  await page.mouse.click(target.x, target.y);
+}
+
+/** Create an ellipse assistant with three clicks (p1, p2 = diameter ends, p3 = rim point). */
+export async function createEllipseAssistant(
+  page: import("@playwright/test").Page,
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+  x3: number,
+  y3: number,
+): Promise<void> {
+  await clickLayerPoint(page, x1, y1);
+  await clickLayerPoint(page, x2, y2);
+  await clickLayerPoint(page, x3, y3);
+}
+
 export async function engineBrushSize(page: import("@playwright/test").Page): Promise<number> {
   return page.evaluate(() => {
     const root = window as unknown as { __gnumarus?: { engine?: { getBrushSize(): number } } };

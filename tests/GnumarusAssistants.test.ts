@@ -8,6 +8,7 @@ import {
   defaultAssistantHandles,
   defaultVanishingPointHandles,
   DEFAULT_ASSISTANT_SNAP_DISTANCE_PX,
+  ellipseFrameFromHandles,
   isAssistantTypeImplemented,
   isDirectionLockedAssistant,
   isRulerEndpointProjection,
@@ -16,6 +17,7 @@ import {
   parseAssistant,
   parseAssistantType,
   projectAssistantPoint,
+  upgradeLegacyEllipseHandles,
   upgradeLegacyVanishingPointHandles,
   VANISHING_POINT_MIDDLE_OFFSET,
   VANISHING_POINT_TIP_OFFSET,
@@ -193,11 +195,9 @@ describe("GnumarusAssistants", () => {
       { x: 1, y: 2 },
       { x: 3, y: 4 },
     ]);
-    expect(defaultAssistantHandles("ellipse", { x: 0, y: 0 }, { x: 2, y: 4 })).toEqual([
-      { x: 1, y: 2 },
-      { x: 2, y: 2 },
-      { x: 1, y: 4 },
-    ]);
+    // Ellipse guides are built by three clicks, not by drag.
+    expect(defaultAssistantHandles("ellipse", { x: 0, y: 0 }, { x: 2, y: 4 })).toBeNull();
+    expect(defaultAssistantHandles("concentric-ellipse", { x: 0, y: 0 }, { x: 2, y: 4 })).toBeNull();
     expect(
       assistantGuidePolylines("ruler", [{ x: 1, y: 2 }, { x: 3, y: 4 }], {}),
     ).toEqual([
@@ -289,9 +289,10 @@ describe("GnumarusAssistants", () => {
     ).toBe(false);
   });
 
-  it("snaps ellipse strokes to the nearest curve point", () => {
+  it("snaps ellipse strokes to the nearest curve point, rotated", () => {
+    // Axis-aligned ellipse via 3 clicks: p1-p2 horizontal diameter, p3 rim.
     const ellipse = [
-      { x: 0, y: 0 },
+      { x: -20, y: 0 },
       { x: 20, y: 0 },
       { x: 0, y: 10 },
     ];
@@ -308,6 +309,67 @@ describe("GnumarusAssistants", () => {
     expect(top?.x).toBeCloseTo(0, 9);
     expect(top?.y).toBeCloseTo(10, 9);
     expect(assistantGuidePolylines("ellipse", ellipse, {})?.[0]).toHaveLength(64);
+    // Rotated 45 degrees: p1-p2 diagonal, p3 off-axis defines the minor.
+    const rotated = [
+      { x: 0, y: 0 },
+      { x: 20, y: 20 },
+      { x: 0, y: 20 },
+    ];
+    const frame = ellipseFrameFromHandles(rotated);
+    expect(frame).not.toBeNull();
+    if (frame !== null) {
+      expect(frame.cx).toBeCloseTo(10, 9);
+      expect(frame.cy).toBeCloseTo(10, 9);
+      expect(frame.a).toBeCloseTo(Math.hypot(20, 20) / 2, 6);
+      // The third click lies on the ellipse by construction: snapping it stays.
+      const stays = projectAssistantPoint("ellipse", rotated, {}, { x: 0, y: 20 });
+      expect(stays?.x).toBeCloseTo(0, 6);
+      expect(stays?.y).toBeCloseTo(20, 6);
+      // Far point pulls onto the rotated curve (finite, near the ellipse).
+      const far = projectAssistantPoint("ellipse", rotated, {}, { x: 30, y: 30 });
+      expect(far).not.toBeNull();
+    }
+    // Collinear third click is degenerate: no snap.
+    expect(projectAssistantPoint("ellipse", [{ x: 0, y: 0 }, { x: 20, y: 0 }, { x: 40, y: 0 }], {}, { x: 10, y: 5 })).toBeNull();
+  });
+
+  it("upgrades legacy center-first ellipse handles preserving the shape", () => {
+    // Old axis-aligned files: [center,(cx+rx,cy),(cx,cy+ry)].
+    expect(upgradeLegacyEllipseHandles([{ x: 0, y: 0 }, { x: 20, y: 0 }, { x: 0, y: 10 }])).toEqual([
+      { x: -20, y: 0 },
+      { x: 20, y: 0 },
+      { x: 0, y: 10 },
+    ]);
+    // Vertical major preserves orientation.
+    expect(upgradeLegacyEllipseHandles([{ x: 5, y: 5 }, { x: 5, y: 5 }, { x: 5, y: 5 }])).toBeNull();
+    expect(upgradeLegacyEllipseHandles([{ x: 0, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 5 }])).toBeNull();
+    // New 3-point handles are not legacy: no upgrade.
+    expect(
+      upgradeLegacyEllipseHandles([
+        { x: -20, y: 0 },
+        { x: 20, y: 0 },
+        { x: 0, y: 10 },
+      ]),
+    ).toBeNull();
+    // Legacy file parses to the rotated frame with the same radii.
+    const parsed = parseAssistant({
+      id: "a1",
+      name: "Ellipse 1",
+      type: "ellipse",
+      handles: [
+        { x: 0, y: 0 },
+        { x: 20, y: 0 },
+        { x: 0, y: 10 },
+      ],
+    });
+    expect(parsed?.handles).toEqual([
+      { x: -20, y: 0 },
+      { x: 20, y: 0 },
+      { x: 0, y: 10 },
+    ]);
+    const frame = ellipseFrameFromHandles(parsed?.handles ?? []);
+    expect(frame?.a).toBeCloseTo(20, 9);
+    expect(frame?.b).toBeCloseTo(10, 9);
   });
 
   it("projects infinite-ruler points beyond the segment ends", () => {
@@ -341,9 +403,9 @@ describe("GnumarusAssistants", () => {
   });
 
   it("snaps concentric-ellipse strokes to the temporary through the stroke start", () => {
-    // Base circle: center (0,0), radii 30 (handles: center + x-axis + y-axis).
+    // Base circle radius 30 via 3 clicks: p1-p2 diameter, p3 rim.
     const base = [
-      { x: 0, y: 0 },
+      { x: -30, y: 0 },
       { x: 30, y: 0 },
       { x: 0, y: 30 },
     ];
@@ -365,7 +427,7 @@ describe("GnumarusAssistants", () => {
     expect(off?.y).toBeCloseTo((35 * 7) / length, 4);
     // Center is a deadzone (no radius), like the VP.
     expect(projectAssistantPoint("concentric-ellipse", base, {}, { x: 5, y: 0 }, { strokeBegin: { x: 0, y: 0 } })).toBeNull();
-    // Degenerate radii snap nowhere.
+    // Degenerate diameters snap nowhere.
     expect(
       projectAssistantPoint("concentric-ellipse", [{ x: 0, y: 0 }, { x: 0, y: 0 }, { x: 0, y: 5 }], {}, { x: 1, y: 1 }),
     ).toBeNull();
@@ -378,16 +440,17 @@ describe("GnumarusAssistants", () => {
         { strokeBegin: { x: 10, y: 0 } },
       ),
     ).toBeNull();
-    expect(
-      defaultAssistantHandles("concentric-ellipse", { x: 0, y: 0 }, { x: 2, y: 4 }),
-    ).toEqual([
-      { x: 1, y: 2 },
-      { x: 2, y: 2 },
-      { x: 1, y: 4 },
-    ]);
+    // Ellipse guides are built by three clicks, not by drag.
+    expect(defaultAssistantHandles("concentric-ellipse", { x: 0, y: 0 }, { x: 2, y: 4 })).toBeNull();
     // Base renders a single ellipse (rings option is legacy, ignored).
     expect(assistantGuidePolylines("concentric-ellipse", base, {}))?.toHaveLength(1);
     expect(assistantGuidePolylines("concentric-ellipse", base, { rings: 2 }))?.toHaveLength(1);
+    // Legacy center-first handles upgrade preserving the circle.
+    expect(upgradeLegacyEllipseHandles([{ x: 0, y: 0 }, { x: 30, y: 0 }, { x: 0, y: 30 }])).toEqual([
+      { x: -30, y: 0 },
+      { x: 30, y: 0 },
+      { x: 0, y: 30 },
+    ]);
   });
 
   it("snaps spline strokes to the Catmull-Rom curve", () => {
