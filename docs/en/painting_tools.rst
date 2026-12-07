@@ -86,7 +86,8 @@ Assistants
 ----------
 
 **Assistants** (view drawer, ``◭``) are canvas-space guides that brush
-strokes snap to: ruler (clamped segment), parallel-ruler (infinite
+strokes snap to: ruler (clamped segment, strokes stay trapped inside
+the start/end tips), parallel-ruler (infinite
 line), vanishing-point (click to plant, locks strokes to the ray from
 the stroke start — hover shows the live VP-to-cursor ray, stroking
 locks to VP-to-start on the same infinite line, opposite side included),

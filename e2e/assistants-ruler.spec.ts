@@ -5,6 +5,7 @@ import {
   paintDot,
   readPixel,
   selectTool,
+  setBrushColor,
   stubProjectDirectory,
 } from "./e2e-helpers";
 
@@ -252,4 +253,38 @@ test("solo survives save and reopen @recent", async ({ page }) => {
     return (root.__gnumarus?.engine?.getAssistants() ?? []).map((entry) => entry.solo);
   });
   expect(solos).toEqual([false, true]);
+});
+
+test("ruler traps strokes inside the segment tips @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  await page.locator('gnumarus-shell [aria-label="Brush options"] select#brushPreset').selectOption("Pixel Hard");
+  await selectTool(page, "Assistants");
+  await dragRect(page, 12, 32, 52, 32);
+  await runAction(page, "tool-brush");
+  // Past the right tip along the axis: paint stays trapped at x=52.
+  await setBrushColor(page, "#ff0000");
+  await dragRect(page, 40, 32, 60, 32);
+  expect(await readPixel(page, 52, 32)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
+  expect(await readPixel(page, 60, 32)).toEqual({ r: 0, g: 0, b: 0, a: 0 });
+  // Past the left tip the other way: trapped at x=12.
+  await dragRect(page, 24, 32, 4, 32);
+  expect(await readPixel(page, 12, 32)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
+  expect(await readPixel(page, 4, 32)).toEqual({ r: 0, g: 0, b: 0, a: 0 });
+});
+
+test("ruler keeps the magnet for perpendicular distance @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  await page.locator('gnumarus-shell [aria-label="Brush options"] select#brushPreset').selectOption("Pixel Hard");
+  await selectTool(page, "Assistants");
+  await dragRect(page, 12, 32, 52, 32);
+  await runAction(page, "tool-brush");
+  // 4px above the middle (inside the segment span): too far for the 12px
+  // magnet at zoom 8 (1.5px), so the dot stays free.
+  await paintDot(page, "#ff0000", 32, 36);
+  expect(await readPixel(page, 32, 36)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
+  expect(await readPixel(page, 32, 32)).toEqual({ r: 0, g: 0, b: 0, a: 0 });
 });

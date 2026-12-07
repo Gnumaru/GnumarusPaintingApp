@@ -90,7 +90,8 @@ Assistentes
 -----------
 
 **Assistentes** (gaveta visão, ``◭``) são guias no espaço do canvas
-para as quais o pincel gruda: régua (segmento), régua paralela (reta
+para as quais o pincel gruda: régua (segmento com traço preso dentro
+das pontas inicial/final), régua paralela (reta
 infinita), ponto de fuga (clique para plantar, trava o traço no raio
 desde o início — o hover mostra o raio VP→cursor ao vivo, o traço trava
 no raio VP→início na mesma reta infinita, lado oposto incluído), elipse (ponto mais próximo da curva), régua infinita

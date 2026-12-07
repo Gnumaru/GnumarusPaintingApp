@@ -273,6 +273,7 @@ import {
   defaultAssistantHandles,
   isAssistantTypeImplemented,
   isDirectionLockedAssistant,
+  isRulerEndpointProjection,
   nextAssistantName,
   parseAssistant,
   projectAssistantPoint,
@@ -12226,7 +12227,10 @@ export class GnumarusCanvasEngine {
    * guides (vanishing point). Direction-locked guides bypass the magnet
    * threshold once the stroke has begun: the whole stroke projects onto
    * the VP→begin ray (Krita-style lock, opposite side included via the
-   * infinite line), competing by nearest distance. When any listed
+   * infinite line), competing by nearest distance. Ruler projections past
+   * the segment tips also bypass (paint path only): the stroke stays
+   * trapped at the endpoint instead of escaping far outside the limits.
+   * When any listed
    * assistant is solo, only solo ones compete (solo + snapping off snaps
    * nowhere); guide hit-testing passes single-assistant lists, so solo
    * never blocks selecting another guide.
@@ -12267,8 +12271,8 @@ export class GnumarusCanvasEngine {
       }
       const distance = Math.hypot(guided.x - point.x, guided.y - point.y);
       if (
-        strokeBegin !== undefined &&
-        isDirectionLockedAssistant(assistant.type)
+        (strokeBegin !== undefined && isDirectionLockedAssistant(assistant.type)) ||
+        (!screenSpace && isRulerEndpointProjection(assistant.type, assistant.handles, point))
       ) {
         if (distance < bestDirectionalDistance) {
           bestDirectionalDistance = distance;

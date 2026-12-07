@@ -73,6 +73,37 @@ export function isDirectionLockedAssistant(type: GnumarusAssistantType): boolean
   );
 }
 
+/**
+ * True when a ruler snap would clamp to a segment endpoint, i.e. the
+ * cursor sits beyond the start/end points along the ruler axis (t<0 or
+ * t>1). Krita-style: the stroke stays trapped inside the limits instead
+ * of escaping far past the tips. Inside the segment the normal magnet
+ * threshold still applies, so far perpendicular stays free. Degenerate
+ * (zero-length) rulers never clamp.
+ */
+export function isRulerEndpointProjection(
+  type: GnumarusAssistantType,
+  handles: readonly GnumarusAssistantHandle[],
+  pt: { x: number; y: number },
+): boolean {
+  if (type !== "ruler" || handles.length !== 2) {
+    return false;
+  }
+  const first = handles[0];
+  const second = handles[1];
+  if (first === undefined || second === undefined) {
+    return false;
+  }
+  const ux = second.x - first.x;
+  const uy = second.y - first.y;
+  const lengthSquared = ux * ux + uy * uy;
+  if (!(lengthSquared > 0)) {
+    return false;
+  }
+  const t = ((pt.x - first.x) * ux + (pt.y - first.y) * uy) / lengthSquared;
+  return t < 0 || t > 1;
+}
+
 /** Every known type id (parse-time allowlist, incl. not-yet-implemented). */
 export function parseAssistantType(value: unknown): GnumarusAssistantType | null {
   switch (value) {

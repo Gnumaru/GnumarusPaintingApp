@@ -6,6 +6,7 @@ import {
   defaultAssistantHandles,
   isAssistantTypeImplemented,
   isDirectionLockedAssistant,
+  isRulerEndpointProjection,
   nextAssistantName,
   parseAssistant,
   parseAssistantType,
@@ -227,6 +228,29 @@ describe("GnumarusAssistants", () => {
     expect(parseAssistant({ ...base, solo: false })?.solo).toBe(false);
     // Non-boolean solo is not accepted as true, but never breaks the entry.
     expect(parseAssistant({ ...base, solo: 1 })?.solo).toBe(false);
+  });
+
+  it("detects ruler projections past the segment tips", () => {
+    const ruler = [
+      { x: 0, y: 0 },
+      { x: 10, y: 0 },
+    ];
+    // Inside the segment (including the tips): magnet path, no clamp bypass.
+    expect(isRulerEndpointProjection("ruler", ruler, { x: 5, y: 3 })).toBe(false);
+    expect(isRulerEndpointProjection("ruler", ruler, { x: 0, y: 0 })).toBe(false);
+    expect(isRulerEndpointProjection("ruler", ruler, { x: 10, y: 0 })).toBe(false);
+    // Beyond either tip along the axis: trapped at the endpoint.
+    expect(isRulerEndpointProjection("ruler", ruler, { x: -4, y: 0 })).toBe(true);
+    expect(isRulerEndpointProjection("ruler", ruler, { x: 14, y: 1 })).toBe(true);
+    // Diagonal beyond the corner still counts (t outside [0,1]).
+    expect(isRulerEndpointProjection("ruler", ruler, { x: 14, y: 8 })).toBe(true);
+    // Only the clamped ruler type bypasses; infinite lines have no tips.
+    expect(isRulerEndpointProjection("parallel-ruler", ruler, { x: -4, y: 0 })).toBe(false);
+    expect(isRulerEndpointProjection("infinite-ruler", ruler, { x: 14, y: 0 })).toBe(false);
+    // Degenerate rulers never clamp.
+    expect(
+      isRulerEndpointProjection("ruler", [{ x: 5, y: 5 }, { x: 5, y: 5 }], { x: 99, y: 99 }),
+    ).toBe(false);
   });
 
   it("snaps ellipse strokes to the nearest curve point", () => {
