@@ -437,6 +437,46 @@ test("perspective snaps strokes to the nearer grid family @recent", async ({ pag
   expect(await readPixel(page, 38, 21)).toEqual({ r: 0, g: 0, b: 0, a: 0 });
 });
 
+test("perspective illegal quad draws triangle and spokes, no snap @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  await selectTool(page, "Assistants");
+  await selectAssistantKind(page, "perspective");
+  await dragRect(page, 12, 12, 50, 52);
+  expect(await assistantTypes(page)).toEqual(["perspective"]);
+  const box = await page.locator("gnumarus-shell canvas").boundingBox();
+  if (box === null) {
+    throw new Error("canvas has no bounding box");
+  }
+  const handles = await page.evaluate(() => {
+    const root = window as unknown as {
+      __gnumarus?: { engine?: { getAssistantsOverlayState(): Array<{ handles: Array<{ x: number; y: number }> }> } };
+    };
+    return root.__gnumarus?.engine?.getAssistantsOverlayState()?.[0]?.handles ?? [];
+  });
+  const target = handles[1];
+  if (target === undefined) {
+    throw new Error("perspective quad has no second handle");
+  }
+  const inside = await layerScreenTarget(page, 16, 48);
+  await page.mouse.move(box.x + target.x, box.y + target.y);
+  await page.mouse.down();
+  await page.mouse.move(inside.x, inside.y, { steps: 5 });
+  await page.mouse.up();
+  const polylines = await page.evaluate(() => {
+    const root = window as unknown as {
+      __gnumarus?: { engine?: { getAssistantsOverlayState(): Array<{ polylines: Array<Array<unknown>> }> } };
+    };
+    return root.__gnumarus?.engine?.getAssistantsOverlayState()?.[0]?.polylines.length ?? 0;
+  });
+  expect(polylines).toBe(4);
+  await runAction(page, "tool-brush");
+  await setBrushColor(page, "#ff0000");
+  await paintDot(page, "#ff0000", 32, 32);
+  expect(await readPixel(page, 32, 32)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
+});
+
 test("two-point locks strokes to the chosen ray @recent", async ({ page }) => {
   await page.goto("/");
   await page.waitForSelector("gnumarus-shell canvas");

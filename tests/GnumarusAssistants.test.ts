@@ -564,6 +564,22 @@ describe("GnumarusAssistants", () => {
       { x: 5, y: 5 },
     ];
     expect(projectAssistantPoint("perspective", flat, {}, { x: 9, y: 1 }, begin)).toBeNull();
+    // Illegal concave quad (one vertex inside the others' triangle): no snap.
+    const dented = [
+      { x: 30, y: 30 },
+      { x: 40, y: 0 },
+      { x: 40, y: 40 },
+      { x: 0, y: 40 },
+    ];
+    expect(projectAssistantPoint("perspective", dented, {}, { x: 30, y: 4 }, begin)).toBeNull();
+    // Bowtie (opposite edges cross): no snap.
+    const bowtie = [
+      { x: 0, y: 0 },
+      { x: 40, y: 40 },
+      { x: 40, y: 0 },
+      { x: 0, y: 40 },
+    ];
+    expect(projectAssistantPoint("perspective", bowtie, {}, { x: 30, y: 4 }, begin)).toBeNull();
     expect(defaultAssistantHandles("perspective", { x: 0, y: 0 }, { x: 40, y: 20 })).toEqual([
       { x: 0, y: 0 },
       { x: 40, y: 0 },
@@ -579,6 +595,11 @@ describe("GnumarusAssistants", () => {
       { x: 0, y: 40 },
       { x: 0, y: 0 },
     ]);
+    // Illegal concave quad renders the outer triangle plus spokes.
+    const dentedLines = assistantGuidePolylines("perspective", dented, {});
+    expect(dentedLines).toHaveLength(4);
+    // Bowtie renders only the (crossed) quad border.
+    expect(assistantGuidePolylines("perspective", bowtie, {})).toHaveLength(1);
   });
 
   it("snaps two-point strokes to the nearer ray, honoring the lock", () => {

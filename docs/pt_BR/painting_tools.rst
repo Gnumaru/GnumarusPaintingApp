@@ -104,7 +104,8 @@ agarrar um braço move o rig inteiro), elipse (ponto mais próximo da curva rota
 (reta infinita com marcas nas alças, gruda além do segmento), elipse
 concêntrica (nunca gruda na base: o início do traço fixa uma elipse temporária concêntrica de mesmo formato, o traço trava nela sem corte por distância, e a temporária some ao soltar), spline (ponto mais próximo da
 curva de Catmull-Rom pelos quatro pontos do arrasto), perspectiva
-(família da grade mais próxima desde o início do traço), dois pontos
+(família da grade mais próxima desde o início do traço; quad côncavo ilegal desenha o
+triângulo externo mais raios e não gruda), dois pontos
 (raio do ponto de fuga mais próximo, travado no traço todo),
 elipse em perspectiva (só o quad; elipse inscrita sempre toca cada lado,
 mais diâmetros e meios em perspectiva; quad côncavo ilegal desenha o

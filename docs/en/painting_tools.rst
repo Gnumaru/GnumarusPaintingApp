@@ -103,7 +103,8 @@ the base: the stroke start pins a temporary concentric ellipse of the
 same shape, the stroke locks to that temporary with no distance cutoff,
 and the temporary vanishes on release), spline (nearest
 point on the Catmull-Rom curve through the four drag points),
-perspective (nearest grid family through the stroke start),
+perspective (nearest grid family through the stroke start; illegal concave quads draw the outer
+triangle plus spokes instead and snap nowhere),
 two-point (nearest vanishing-point ray, pinned for the whole stroke),
 perspective-ellipse (quad only; inscribed ellipse always touches each side,
 plus diameters and perspective midlines; illegal concave quads draw the outer

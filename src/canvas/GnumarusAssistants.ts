@@ -1343,9 +1343,17 @@ export function projectAssistantPoint(
     }
     case "perspective": {
       // Nearest of the two grid families through the stroke origin.
+      // Illegal quads (bowtie, concave with a vertex inside the others'
+      // triangle) snap nowhere (free painting).
+      if (handles.length !== 4) {
+        return null;
+      }
       const corners = quadCorners(handles);
       const begin = context.strokeBegin;
       if (corners === null || begin === undefined) {
+        return null;
+      }
+      if (quadHasCrossing(corners) || quadInteriorVertexIndex(corners) !== null) {
         return null;
       }
       const u = { x: corners.c1.x - corners.c0.x, y: corners.c1.y - corners.c0.y };
@@ -1673,11 +1681,38 @@ export function assistantGuidePolylines(
       return points.length >= 2 ? [points] : null;
     }
     case "perspective": {
+      if (handles.length !== 4) {
+        return null;
+      }
       const corners = quadCorners(handles);
       if (corners === null) {
         return null;
       }
       const { c0, c1, c2, c3 } = corners;
+      const quad: Array<{ x: number; y: number }> = [c0, c1, c2, c3, c0];
+      // Illegal concave quad: outer triangle plus spokes to the interior
+      // point (same rule as perspective-ellipse).
+      const interior = quadInteriorVertexIndex(corners);
+      if (interior !== null) {
+        const points = [c0, c1, c2, c3];
+        const inner = points[interior] as { x: number; y: number };
+        const outer = [points[(interior + 1) % 4], points[(interior + 2) % 4], points[(interior + 3) % 4]] as [
+          { x: number; y: number },
+          { x: number; y: number },
+          { x: number; y: number },
+        ];
+        return [
+          [outer[0], outer[1], outer[2], outer[0]],
+          [inner, outer[0]],
+          [inner, outer[1]],
+          [inner, outer[2]],
+        ];
+      }
+      // Bowtie or singular mapping: show the quad border so handles stay
+      // draggable; no grid snap (projectAssistantPoint returns null).
+      if (quadHasCrossing(corners)) {
+        return [quad];
+      }
       const lines: Array<Array<{ x: number; y: number }>> = [
         [c0, c1, c2, c3, c0],
       ];
