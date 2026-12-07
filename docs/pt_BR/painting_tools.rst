@@ -105,7 +105,8 @@ ponto fisheye (círculo pelo início do traço). Arraste no
 canvas para desenhar a guia
 selecionada, arraste uma alça para movê-la, arraste a guia para mover o
 assistente inteiro. ``Delete`` apaga o assistente selecionado, ``Esc``
-cancela o gesto. As guias ignoram quadros e camadas — ficam visíveis em
+cancela o gesto. Guias novas ganham nome automático do tipo com contador
+próprio (``Ruler 1``, ``Ruler 2``, ``Ellipse 1``, ...). As guias ignoram quadros e camadas — ficam visíveis em
 todos os quadros e sempre por cima de tudo — e nunca tocam nos pixels
 nem nas exportações. As opções da ferramenta listam todos os
 assistentes com visibilidade, trava, magnetismo e solo (★/☆) por guia, além de

@@ -612,9 +612,13 @@ describe("GnumarusAssistants", () => {
     ).not.toBeNull();
   });
 
-  it("hands out free Assistant N names", () => {
-    expect(nextAssistantName(new Set())).toBe("Assistant 1");
-    expect(nextAssistantName(new Set(["Assistant 1", "Assistant 2"]))).toBe("Assistant 3");
-    expect(nextAssistantName(new Set(["Assistant 1", "Assistant 3"]))).toBe("Assistant 4");
+  it("hands out free per-type names", () => {
+    expect(nextAssistantName(new Set(), "ruler")).toBe("Ruler 1");
+    expect(nextAssistantName(new Set(["Ruler 1", "Ruler 2"]), "ruler")).toBe("Ruler 3");
+    expect(nextAssistantName(new Set(["Ruler 1", "Ruler 3"]), "ruler")).toBe("Ruler 2");
+    // Counters are independent per type.
+    expect(nextAssistantName(new Set(["Ruler 1", "Ruler 2"]), "ellipse")).toBe("Ellipse 1");
+    expect(nextAssistantName(new Set(["Ellipse 1"]), "vanishing-point")).toBe("Vanishing point 1");
+    expect(nextAssistantName(new Set(), "two-point")).toBe("Two point 1");
   });
 });

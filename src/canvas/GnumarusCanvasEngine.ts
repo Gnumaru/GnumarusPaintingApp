@@ -11632,7 +11632,7 @@ export class GnumarusCanvasEngine {
     const before = this.snapshotAssistants();
     this.assistants.set(id, {
       id,
-      name: nextAssistantName(taken),
+      name: nextAssistantName(taken, type),
       type,
       visible: true,
       locked: false,

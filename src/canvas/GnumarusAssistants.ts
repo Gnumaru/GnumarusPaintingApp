@@ -1184,11 +1184,28 @@ export function assistantGuidePolylines(
   }
 }
 
-/** First free "Assistant N" name for newly created assistants. */
-export function nextAssistantName(taken: ReadonlySet<string>): string {
-  let index = taken.size + 1;
+/** Canonical per-type label for auto-naming new assistants ("Ruler 1", "Ellipse 1", ...). English-only like the old "Assistant N": the engine has no locale and project files stay stable across UI languages. */
+export const ASSISTANT_TYPE_LABELS: Record<GnumarusAssistantType, string> = {
+  ruler: "Ruler",
+  "parallel-ruler": "Parallel ruler",
+  "vanishing-point": "Vanishing point",
+  ellipse: "Ellipse",
+  "infinite-ruler": "Infinite ruler",
+  "concentric-ellipse": "Concentric ellipse",
+  spline: "Spline",
+  perspective: "Perspective",
+  "two-point": "Two point",
+  "perspective-ellipse": "Perspective ellipse",
+  "fisheye-point": "Fisheye point",
+  curvilinear: "Curvilinear",
+};
+
+/** First free "<Type> N" name for newly created assistants (counter per type). */
+export function nextAssistantName(taken: ReadonlySet<string>, type: GnumarusAssistantType): string {
+  const label = ASSISTANT_TYPE_LABELS[type] ?? "Assistant";
+  let index = 1;
   for (;;) {
-    const name = `Assistant ${index}`;
+    const name = `${label} ${index}`;
     if (!taken.has(name)) {
       return name;
     }

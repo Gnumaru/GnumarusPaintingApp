@@ -288,3 +288,20 @@ test("ruler keeps the magnet for perpendicular distance @recent", async ({ page 
   expect(await readPixel(page, 32, 36)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
   expect(await readPixel(page, 32, 32)).toEqual({ r: 0, g: 0, b: 0, a: 0 });
 });
+
+test("new assistants are named after their kind @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  await selectTool(page, "Assistants");
+  await page.locator('gnumarus-shell [data-testid="tool-options"] select#assistantKind').selectOption("ruler");
+  await dragRect(page, 12, 20, 52, 20);
+  await dragRect(page, 12, 40, 52, 40);
+  await page.locator('gnumarus-shell [data-testid="tool-options"] select#assistantKind').selectOption("ellipse");
+  await dragRect(page, 12, 12, 28, 28);
+  const names = await page.evaluate(() => {
+    const root = window as unknown as { __gnumarus?: { engine?: { getAssistants(): Array<{ name: string }> } } };
+    return (root.__gnumarus?.engine?.getAssistants() ?? []).map((entry) => entry.name);
+  });
+  expect(names).toEqual(["Ruler 1", "Ruler 2", "Ellipse 1"]);
+});
