@@ -1,18 +1,21 @@
 # Importer headless checks (Godot editor-side GDScript)
 
-`flip_warning_test.gd` exercises the pure helpers in
-`../ToolGnumarusPaintAnimationPlayerImporterTool.gd` without the editor:
-
-- `_frames_have_trim`: detects sidecars whose frames carry crop offsets.
-- `_trim_draw_offset`: pins the region-offset math
-  (`ox + w/2 - fw/2`, same for `oy`) against known exporter output.
-
 Run from the repository root (`GnumarusPaintingAndAnimationApp/`):
 
 ```
 /sync/opt/godot/godot4.x86_64 --headless --script godot/tests/flip_warning_test.gd
+/sync/opt/godot/godot4.x86_64 --headless --script godot/tests/atlas_margin_test.gd
 ```
 
-Expected output: `PASS: flip-warning helpers behave` (exit code 0).
-Any `FAIL:` line (exit code 1) means the offset contract changed and the
-Godot/region import math must be re-checked against a centered Sprite2D.
+Both must print their `PASS` line and exit 0 (any `FAIL` line means exit 1).
+
+- `flip_warning_test.gd`: flip-warning helpers — detects trimmed sidecars
+  (`_frames_have_trim`) and pins the region-offset math
+  (`ox + w/2 - fw/2`, same for `oy`) against known exporter output.
+- `atlas_margin_test.gd`: AtlasTexture margin semantics against the real
+  engine classes — the virtual texture is `region.size + margin.size`
+  drawn at `margin.position`, so only `margin.size = full - crop`
+  rebuilds the pre-trim box. Uses the AntEaterEnemy sheet (96x48 frames)
+  and asserts `Sprite2D.get_rect()` centers every frame on the full box.
+  A `FAIL` here means the offset/margin contract changed and the
+  region/atlas/SpriteFrames imports must be re-checked.
