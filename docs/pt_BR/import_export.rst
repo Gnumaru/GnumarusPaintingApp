@@ -91,7 +91,15 @@ Quadros cortados mantêm a âncora: quando
 ``ox``/``oy`` são diferentes de zero, o importador define a margem do
 ``AtlasTexture`` da chave a partir do ``fw``/``fh`` do quadro, então todo
 quadro desenha centralizado na mesma caixa em vez de pular (quadros sem
-``fw``/``fh`` importam o recorte como está, com um aviso por quadro). As ações em massa de ajustar/cortar normalizam
+``fw``/``fh`` importam o recorte como está, com um aviso por quadro). A importação por região, em vez disso,
+anima ``offset`` por quadro como ``ox + w/2 - fw/2`` (idem para ``oy``),
+o que pressupõe desenho não-espelhado: o Godot espelha cada recorte em
+torno do próprio retângulo e não espelha ``offset``, então um sprite
+estaticamente virado (``flip_h``/``flip_v``) desloca os quadros cortados
+com offsets diferentes (o importador avisa quando o sprite alvo está
+virado e a folha tem corte — vire o pai para trocar a direção; as
+importações atlas/SpriteFrames preenchem todo quadro em tamanho cheio
+e não são afetadas). As ações em massa de ajustar/cortar normalizam
 antes; recarregar texturas restaura edições externas, pulando
 texturas novas (desfazível).
 

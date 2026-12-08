@@ -84,7 +84,14 @@ Trimmed frames keep their anchor: when ``ox``/``oy`` are non-zero the
 importer sets the key's ``AtlasTexture`` margin from the frame's
 ``fw``/``fh`` size, so every frame draws centered on the same box
 instead of jumping (frames without ``fw``/``fh`` import the crop
-rect as-is, with a warning per frame).
+rect as-is, with a warning per frame). The region import instead
+animates ``offset`` per frame as ``ox + w/2 - fw/2`` (``oy`` likewise),
+which assumes unflipped drawing: Godot mirrors each crop about its own
+rect and does not mirror ``offset``, so a statically flipped sprite
+drifts trimmed frames with different offsets (the importer warns when
+the target sprite is flipped and the sheet is trimmed — flip the parent
+for facing instead; atlas/SpriteFrames imports pad every frame
+full-size and are unaffected).
 Fit-all-textures and crop-all-cells batch jobs
 normalize the project first; reload-all-textures restores files edited
 externally, skipping new textures (undoable).

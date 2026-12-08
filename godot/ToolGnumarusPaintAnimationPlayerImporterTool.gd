@@ -63,7 +63,11 @@ extends Node
 ## Limitations: rotated frames have no AtlasTexture equivalent (imported
 ## unrotated with a warning — re-export without rotation to fix); frames
 ## with a crop offset but no `fw`/`fh` in the sidecar also import with
-## the crop rect as-is (re-export to get margins).
+## the crop rect as-is (re-export to get margins); a flipped target
+## sprite (flip_h/flip_v) drifts trimmed region offsets (Godot mirrors
+## each crop about its own rect and does not mirror offset — drive facing
+## from a parent scale instead; atlas/SpriteFrames imports pad every
+## frame full-size and are unaffected).
 
 @export_tool_button('generate anim names enum') var m_tool_get_anim_names_from_json: Callable = tool_get_anim_names_from_json
 @export_tool_button('clear imported anims') var m_tool_clear_imported_anims: Callable = tool_clear_imported_anims
@@ -314,6 +318,8 @@ func execute_region_import() -> int:
 	m_sprite_path = get_path_to(v_sprite)
 	notify_property_list_changed()
 	v_sprite.region_enabled = true
+	if (v_sprite.flip_h or v_sprite.flip_v) and _frames_have_trim(v_frames):
+		push_warning('sprite "%s" is flipped (flip_h=%s, flip_v=%s): region offsets assume unflipped drawing (Godot mirrors each crop about its own rect and does not mirror offset), so trimmed frames with different offsets will drift while flipped; drive facing from a parent scale instead (atlas/SpriteFrames imports pad every frame full-size and are unaffected)' % [v_sprite.name, str(v_sprite.flip_h), str(v_sprite.flip_v)])
 	var v_old_anim: String = v_animator.current_animation
 	var v_root: Node = v_animator.get_node_or_null(v_animator.root_node)
 	if v_root == null:
@@ -540,8 +546,15 @@ func _apply_trim_margin(p_atlas: AtlasTexture, p_rect_data: Dictionary, p_anim_n
 		push_warning('anim "%s": frame %s has a crop offset (ox=%s, oy=%s) with no full-frame size in the sidecar; key uses the crop rect as-is' % [p_anim_name, p_frame_no, p_rect_data.get('ox'), p_rect_data.get('oy')])
 
 
-func _trim_draw_offset(p_rect_data: Dictionary, p_anim_name: String, p_frame_no: int) -> Vector2:
-	## Draw offset anchoring a trimmed crop on its full box (assumes the
+## True when any sidecar frame carries a crop offset (needs anchoring).
+static func _frames_have_trim(p_frames: Dictionary) -> bool:
+	for i_key: String in p_frames.keys():
+		var v_rect: Dictionary = p_frames[i_key]
+		if float(v_rect.get('ox', 0.0)) != 0.0 or float(v_rect.get('oy', 0.0)) != 0.0:
+			return true
+	return false
+
+func _trim_draw_offset(p_rect_data: Dictionary, p_anim_name: String, p_frame_no: int) -> Vector2:	## Draw offset anchoring a trimmed crop on its full box (assumes the
 	## sprite draws centered, the Sprite2D default). Falls back to zero
 	## with the same warning the margin path emits.
 	var v_ox: float = float(p_rect_data.get('ox', 0.0))
