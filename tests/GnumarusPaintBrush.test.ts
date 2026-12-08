@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   applyPaintDualTip,
+  applyTipColorDynamics,
   airbrushDabsDue,
   blendDabAngle,
   ditherPaintColor,
@@ -8,25 +9,37 @@ import {
   clampBrushFlow,
   clampBrushHardness,
   clampBrushSpacing,
+  clampPaintCount,
   clampPaintDualScale,
   clampPaintDualStrength,
   clampPaintDynamicsAmount,
   clampPaintFuzzy,
   clampPaintGrainScale,
   clampPaintGrainStrength,
+  clampPaintJitterMin,
+  clampPaintRoundness,
+  clampPaintScatter,
+  clampTipFixedAngle,
   DEFAULT_BRUSH_FLOW,
   DEFAULT_BRUSH_HARDNESS,
   DEFAULT_BRUSH_SPACING,
   DEFAULT_AIRBRUSH_RATE,
+  DEFAULT_PAINT_COUNT,
   DEFAULT_PAINT_DUAL_SCALE,
   DEFAULT_PAINT_DUAL_STRENGTH,
   DEFAULT_PAINT_FUZZY,
   DEFAULT_PAINT_GRAIN_SCALE,
   DEFAULT_PAINT_GRAIN_STRENGTH,
+  DEFAULT_PAINT_JITTER_MIN,
+  DEFAULT_PAINT_ROUNDNESS,
+  DEFAULT_PAINT_SCATTER,
   DEFAULT_PAINT_SMUDGE_RATE,
   DEFAULT_PAINT_SMUDGE_WET,
+  DEFAULT_TIP_FIXED_ANGLE,
   effectiveSoftHardness,
   evalPressureCurve,
+  GNUMARUS_MAX_PAINT_COUNT,
+  GNUMARUS_MAX_PAINT_SCATTER,
   hashDabRandom,
   normalizePointerTilt,
   pixelSprayAllow,
@@ -44,6 +57,7 @@ import {
   parsePressureCurve,
   parseSymmetryMode,
   parseTipAngleMode,
+  resolveTipDabCount,
   rotateDabUV,
   samplePaintTipAlpha,
   clampPaintSmudgeRate,
@@ -57,6 +71,11 @@ import {
   stampPaintDabCoverage,
   strokeDabPositions,
   strokeSpeedNorm,
+  tipDabAngle,
+  tipDabRoundness,
+  tipDabScatterOffset,
+  tipDabSizeFactor,
+  tipDynamicsRandom,
   type GnumarusPaintTipImage,
 } from "../src/canvas/GnumarusPaintBrush";
 
@@ -628,5 +647,135 @@ describe("soft dab AA footprint", () => {
     expect(fringe).toBeGreaterThan(0);
     expect(fringe).toBeLessThan(255);
     expect(buffer[(10 * 16 + 8) * 4 + 3]).toBe(0);
+  });
+});
+
+describe("tip dynamics", () => {
+  it("clamps scatter, count, fixed angle, roundness and jitter floors", () => {
+    expect(DEFAULT_PAINT_SCATTER).toBe(0);
+    expect(clampPaintScatter(Number.NaN)).toBe(0);
+    expect(clampPaintScatter(-1)).toBe(0);
+    expect(clampPaintScatter(99)).toBe(GNUMARUS_MAX_PAINT_SCATTER);
+    expect(clampPaintScatter(1.5)).toBe(1.5);
+    expect(DEFAULT_PAINT_COUNT).toBe(1);
+    expect(clampPaintCount(Number.NaN)).toBe(1);
+    expect(clampPaintCount(0)).toBe(1);
+    expect(clampPaintCount(1.6)).toBe(2);
+    expect(clampPaintCount(99)).toBe(GNUMARUS_MAX_PAINT_COUNT);
+    expect(DEFAULT_TIP_FIXED_ANGLE).toBe(0);
+    expect(clampTipFixedAngle(Number.NaN)).toBe(0);
+    expect(clampTipFixedAngle(-30)).toBe(330);
+    expect(clampTipFixedAngle(720)).toBe(0);
+    expect(clampTipFixedAngle(45)).toBe(45);
+    expect(DEFAULT_PAINT_ROUNDNESS).toBe(1);
+    expect(clampPaintRoundness(Number.NaN)).toBe(1);
+    expect(clampPaintRoundness(0)).toBeCloseTo(0.05, 9);
+    expect(clampPaintRoundness(2)).toBe(1);
+    expect(DEFAULT_PAINT_JITTER_MIN).toBe(1);
+    expect(clampPaintJitterMin(Number.NaN)).toBe(1);
+    expect(clampPaintJitterMin(0)).toBeCloseTo(0.01, 9);
+    expect(clampPaintJitterMin(2)).toBe(1);
+    expect(parseTipAngleMode("fixed")).toBe("fixed");
+    expect(parseTipAngleMode("direction")).toBe("direction");
+    expect(parseTipAngleMode("diagonal")).toBe("none");
+    expect(parseTipAngleMode(undefined)).toBe("none");
+  });
+
+  it("identity settings paint exactly like the legacy path", () => {
+    for (let dab = 0; dab < 16; dab += 1) {
+      expect(resolveTipDabCount(1, 0, 7, dab)).toBe(1);
+      expect(resolveTipDabCount(5, 0, 7, dab)).toBe(5);
+      expect(tipDabScatterOffset(0, false, 10, 7, dab, 0.3)).toEqual({ x: 0, y: 0 });
+      expect(tipDabScatterOffset(0, true, 10, 7, dab, 0.3)).toEqual({ x: 0, y: 0 });
+      expect(tipDabSizeFactor(0, 1, 7, dab)).toBe(1);
+      expect(tipDabSizeFactor(0, 0.2, 7, dab)).toBe(1);
+      expect(tipDabAngle("none", 45, 0.7, 0, 7, dab)).toBe(0);
+      expect(tipDabAngle("direction", 45, 0.7, 0, 7, dab)).toBe(0.7);
+      expect(tipDabAngle("fixed", 45, 0.7, 0, 7, dab)).toBeCloseTo(Math.PI / 4, 12);
+      expect(tipDabRoundness(0.6, 0, 0.2, 7, dab)).toBeCloseTo(0.6, 12);
+      const red = { r: 255, g: 0, b: 0, a: 255 };
+      expect(applyTipColorDynamics(red, 0, 0, 0, 7, dab, false)).toBe(red);
+      expect(applyTipColorDynamics(red, 1, 1, 1, 7, dab, true)).toBe(red);
+    }
+  });
+
+  it("stays within bounds and deterministic per channel", () => {
+    for (let dab = 0; dab < 64; dab += 1) {
+      const off = tipDabScatterOffset(2, false, 10, 7, dab, 0);
+      expect(Math.sqrt(off.x * off.x + off.y * off.y)).toBeLessThanOrEqual(10 + 1e-9);
+      const disk = tipDabScatterOffset(2, true, 10, 7, dab, 0);
+      expect(Math.sqrt(disk.x * disk.x + disk.y * disk.y)).toBeLessThanOrEqual(10 + 1e-9);
+      const count = resolveTipDabCount(4, 1, 7, dab);
+      expect(count).toBeGreaterThanOrEqual(1);
+      expect(count).toBeLessThanOrEqual(8);
+      expect(Number.isInteger(count)).toBe(true);
+      const factor = tipDabSizeFactor(1, 0.5, 7, dab);
+      expect(factor).toBeGreaterThanOrEqual(0.5 - 1e-12);
+      expect(factor).toBeLessThanOrEqual(1 + 1e-12);
+      const round = tipDabRoundness(1, 1, 0.5, 7, dab);
+      expect(round).toBeGreaterThanOrEqual(0.5 - 1e-12);
+      expect(round).toBeLessThanOrEqual(1);
+      const angle = tipDabAngle("none", 0, 0, 1, 7, dab);
+      expect(Math.abs(angle)).toBeLessThanOrEqual(Math.PI + 1e-12);
+    }
+    expect(tipDabAngle("none", 0, 0, 1, 7, 3)).toBe(tipDabAngle("none", 0, 0, 1, 7, 3));
+    // Distinct channels produce distinct streams over a stroke.
+    const size: number[] = [];
+    const hue: number[] = [];
+    for (let dab = 0; dab < 32; dab += 1) {
+      size.push(tipDabSizeFactor(1, 0, 7, dab));
+      hue.push(tipDynamicsRandom(7, dab, 9917));
+    }
+    expect(new Set(size).size).toBeGreaterThan(1);
+    expect(size).not.toEqual(hue);
+    for (let dab = 0; dab < 32; dab += 1) {
+      expect(tipDynamicsRandom(7, dab, 9917)).toBeGreaterThanOrEqual(0);
+      expect(tipDynamicsRandom(7, dab, 9917)).toBeLessThan(1);
+    }
+  });
+
+  it("hue jitter wraps the wheel and saturation/lightness clamp", () => {
+    const red = { r: 255, g: 0, b: 0, a: 200 };
+    const shifted = applyTipColorDynamics(red, 1, 0, 0, 7, 3, false);
+    expect(shifted.a).toBe(200);
+    expect(shifted).not.toEqual(red);
+    // Full desaturation jitter can reach gray; alpha is always preserved.
+    for (let dab = 0; dab < 32; dab += 1) {
+      const out = applyTipColorDynamics(red, 0, 1, 1, 7, dab, false);
+      expect(out.a).toBe(200);
+      for (const channel of [out.r, out.g, out.b]) {
+        expect(channel).toBeGreaterThanOrEqual(0);
+        expect(channel).toBeLessThanOrEqual(255);
+      }
+    }
+  });
+
+  it("roundness 1 with angle 0 renders bit-identical dabs", () => {
+    const red = { r: 255, g: 0, b: 0, a: 255 };
+    const plain = new Uint8ClampedArray(32 * 32 * 4);
+    const explicit = new Uint8ClampedArray(32 * 32 * 4);
+    paintSoftDab(plain, 32, 32, 16, 16, 20, "soft", 0.5, null, red, 1);
+    paintSoftDab(explicit, 32, 32, 16, 16, 20, "soft", 0.5, null, red, 1, undefined, "normal", undefined, null, 0, undefined, "off", undefined, 1);
+    expect(explicit).toEqual(plain);
+    const maskPlain = new Uint8Array(32 * 32);
+    const maskExplicit = new Uint8Array(32 * 32);
+    stampPaintDabCoverage(maskPlain, 32, 32, 16, 16, 20, "soft", 0.5, null, 1);
+    stampPaintDabCoverage(maskExplicit, 32, 32, 16, 16, 20, "soft", 0.5, null, 1, undefined, undefined, 0, "off", undefined, 1);
+    expect(maskExplicit).toEqual(maskPlain);
+  });
+
+  it("roundness below 1 flattens the footprint across the angle", () => {
+    const red = { r: 255, g: 0, b: 0, a: 255 };
+    const round = new Uint8ClampedArray(32 * 32 * 4);
+    const flat = new Uint8ClampedArray(32 * 32 * 4);
+    paintSoftDab(round, 32, 32, 16.5, 16.5, 20, "soft", 1, null, red, 1);
+    paintSoftDab(flat, 32, 32, 16.5, 16.5, 20, "soft", 1, null, red, 1, undefined, "normal", undefined, null, 0, undefined, "off", undefined, 0.4);
+    const alphaAt = (buffer: Uint8ClampedArray, x: number, y: number): number =>
+      buffer[(y * 32 + x) * 4 + 3] ?? 0;
+    // Far along +x both dabs paint; far along +y only the round one does.
+    expect(alphaAt(round, 25, 16)).toBeGreaterThan(0);
+    expect(alphaAt(flat, 25, 16)).toBeGreaterThan(0);
+    expect(alphaAt(round, 16, 25)).toBeGreaterThan(0);
+    expect(alphaAt(flat, 16, 25)).toBe(0);
   });
 });

@@ -15042,6 +15042,22 @@ export class GnumarusShell extends LitElement {
   }
 
   /** Snapshot the current brush state as a preset object. */
+  /** Tip dynamics carried for presets/tool-options round-trips (no UI yet). */
+  private paintScatter = 0;
+  private paintScatterBothAxes = false;
+  private paintCount = 1;
+  private paintCountJitter = 0;
+  private tipFixedAngle = 0;
+  private paintAngleJitter = 0;
+  private paintRoundness = 1;
+  private paintRoundnessJitter = 0;
+  private paintRoundnessMin = 1;
+  private paintSizeJitter = 0;
+  private paintSizeMin = 1;
+  private paintHueJitter = 0;
+  private paintSatJitter = 0;
+  private paintBrightJitter = 0;
+
   private currentBrushPreset(name: string): GnumarusBrushPreset {
     return {
       version: 1,
@@ -15061,6 +15077,20 @@ export class GnumarusShell extends LitElement {
       tiltSizeAmount: this.tiltSizeAmount,
       speedFadeAmount: this.speedFadeAmount,
       tipAngleMode: this.tipAngleMode,
+      paintScatter: this.paintScatter,
+      paintScatterBothAxes: this.paintScatterBothAxes,
+      paintCount: this.paintCount,
+      paintCountJitter: this.paintCountJitter,
+      tipFixedAngle: this.tipFixedAngle,
+      paintAngleJitter: this.paintAngleJitter,
+      paintRoundness: this.paintRoundness,
+      paintRoundnessJitter: this.paintRoundnessJitter,
+      paintRoundnessMin: this.paintRoundnessMin,
+      paintSizeJitter: this.paintSizeJitter,
+      paintSizeMin: this.paintSizeMin,
+      paintHueJitter: this.paintHueJitter,
+      paintSatJitter: this.paintSatJitter,
+      paintBrightJitter: this.paintBrightJitter,
       airbrushRate: this.airbrushRate,
       smudgeRate: this.smudgeRate,
       smudgeWet: this.smudgeWet,
@@ -15117,6 +15147,37 @@ export class GnumarusShell extends LitElement {
     this.engine?.setSpeedFadeAmount(preset.speedFadeAmount);
     this.tipAngleMode = preset.tipAngleMode;
     this.engine?.setTipAngleMode(preset.tipAngleMode);
+    this.paintScatter = preset.paintScatter ?? 0;
+    this.engine?.setPaintScatter(preset.paintScatter ?? 0);
+    this.paintScatterBothAxes = preset.paintScatterBothAxes ?? false;
+    this.engine?.setPaintScatterBothAxes(preset.paintScatterBothAxes ?? false);
+    this.paintCount = preset.paintCount ?? 1;
+    this.paintCountJitter = preset.paintCountJitter ?? 0;
+    this.engine?.setPaintCount(preset.paintCount ?? 1);
+    this.engine?.setPaintCountJitter(preset.paintCountJitter ?? 0);
+    this.tipFixedAngle = preset.tipFixedAngle ?? 0;
+    this.engine?.setTipFixedAngle(preset.tipFixedAngle ?? 0);
+    this.paintAngleJitter = preset.paintAngleJitter ?? 0;
+    this.engine?.setPaintAngleJitter(preset.paintAngleJitter ?? 0);
+    this.paintRoundness = preset.paintRoundness ?? 1;
+    this.paintRoundnessJitter = preset.paintRoundnessJitter ?? 0;
+    this.paintRoundnessMin = preset.paintRoundnessMin ?? 1;
+    this.engine?.setPaintRoundness(
+      preset.paintRoundness ?? 1,
+      preset.paintRoundnessJitter ?? 0,
+      preset.paintRoundnessMin ?? 1,
+    );
+    this.paintSizeJitter = preset.paintSizeJitter ?? 0;
+    this.paintSizeMin = preset.paintSizeMin ?? 1;
+    this.engine?.setPaintSizeJitter(preset.paintSizeJitter ?? 0, preset.paintSizeMin ?? 1);
+    this.paintHueJitter = preset.paintHueJitter ?? 0;
+    this.paintSatJitter = preset.paintSatJitter ?? 0;
+    this.paintBrightJitter = preset.paintBrightJitter ?? 0;
+    this.engine?.setPaintColorJitter(
+      preset.paintHueJitter ?? 0,
+      preset.paintSatJitter ?? 0,
+      preset.paintBrightJitter ?? 0,
+    );
     this.airbrushRate = preset.airbrushRate;
     this.engine?.setAirbrushRate(preset.airbrushRate);
     this.smudgeRate = preset.smudgeRate;
@@ -15206,6 +15267,20 @@ export class GnumarusShell extends LitElement {
         tiltSizeAmount: this.tiltSizeAmount,
         speedFadeAmount: this.speedFadeAmount,
         tipAngleMode: this.tipAngleMode,
+        paintScatter: this.paintScatter,
+        paintScatterBothAxes: this.paintScatterBothAxes,
+        paintCount: this.paintCount,
+        paintCountJitter: this.paintCountJitter,
+        tipFixedAngle: this.tipFixedAngle,
+        paintAngleJitter: this.paintAngleJitter,
+        paintRoundness: this.paintRoundness,
+        paintRoundnessJitter: this.paintRoundnessJitter,
+        paintRoundnessMin: this.paintRoundnessMin,
+        paintSizeJitter: this.paintSizeJitter,
+        paintSizeMin: this.paintSizeMin,
+        paintHueJitter: this.paintHueJitter,
+        paintSatJitter: this.paintSatJitter,
+        paintBrightJitter: this.paintBrightJitter,
         airbrushRate: this.airbrushRate,
         smudgeRate: this.smudgeRate,
         smudgeWet: this.smudgeWet,

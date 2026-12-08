@@ -16,6 +16,7 @@ import {
   type GnumarusPixelWriteGate,
   type GnumarusRgba,
 } from "./GnumarusPixelBuffer";
+import { hslToRgb01, rgb01ToHsl } from "../color/GnumarusColorModels";
 import { wrapLayerPixel, type GnumarusWrapMode } from "./GnumarusViewportMath";
 
 /** Paint tip kind: binary pixel stamps, soft round, or image alpha mask. */
@@ -316,6 +317,7 @@ export function paintSoftDab(  buffer: Uint8ClampedArray,
   smudge?: GnumarusPaintSmudge | null,
   wrap: GnumarusWrapMode = "off",
   gate: GnumarusPixelWriteGate | undefined = undefined,
+  tipRoundness = 1,
 ): void {
   if (!(diameter > 0) || !(alpha > 0)) {
     return;
@@ -364,6 +366,11 @@ export function paintSoftDab(  buffer: Uint8ClampedArray,
   const hasAngle = Math.abs(tipAngle) > 1e-9;
   const cosA = hasAngle ? Math.cos(tipAngle) : 1;
   const sinA = hasAngle ? Math.sin(tipAngle) : 0;
+  // Elliptical footprint (tip dynamics roundness): 1 keeps the exact
+  // legacy round path below; anything less squashes the dab across the
+  // tip angle. A non-finite value clamps back to round, never to zero.
+  const roundClamped = clampPaintRoundness(tipRoundness);
+  const hasSquash = roundClamped < 1 - 1e-9;
   const hardClamped = effectiveSoftHardness(hardness, diameter);
   const isHardDisk = !useImage && hardClamped >= 1 - 1e-9;
   const lut = useImage || isHardDisk ? null : softCoverageLut(hardClamped);
@@ -381,7 +388,7 @@ export function paintSoftDab(  buffer: Uint8ClampedArray,
   const dualTip = hasDual && dual !== undefined && dual !== null ? dual.tip : null;
   const useWrap = wrap !== "off";
   const simpleBlit =
-    !useWrap && !useImage && !hasGrain && !hasDual && !hasAngle &&
+    !useWrap && !useImage && !hasGrain && !hasDual && !hasAngle && !hasSquash &&
     (smudge === undefined || smudge === null) && blend === "normal" &&
     (locked === undefined || (locked.r !== true && locked.g !== true && locked.b !== true && locked.a !== true));
   if (simpleBlit) {
@@ -460,8 +467,14 @@ export function paintSoftDab(  buffer: Uint8ClampedArray,
       }
       const u = (x + 0.5 - centerX) * radiusInv;
       const v = (y + 0.5 - centerY) * radiusInv;
-      const su = (x + 0.5 - centerX) * fallInv;
-      const sv = (y + 0.5 - centerY) * fallInv;
+      let su = (x + 0.5 - centerX) * fallInv;
+      let sv = (y + 0.5 - centerY) * fallInv;
+      if (hasAngle || hasSquash) {
+        const ru = su * cosA + sv * sinA;
+        const rv = sv * cosA - su * sinA;
+        su = ru;
+        sv = hasSquash ? rv / roundClamped : rv;
+      }
       const sq = su * su + sv * sv;
       let coverage: number;
       if (sq < 1) {
@@ -486,9 +499,11 @@ export function paintSoftDab(  buffer: Uint8ClampedArray,
       }
       let lu = u;
       let lv = v;
-      if (hasAngle) {
-        lu = u * cosA + v * sinA;
-        lv = v * cosA - u * sinA;
+      if (hasAngle || hasSquash) {
+        const ru = u * cosA + v * sinA;
+        const rv = v * cosA - u * sinA;
+        lu = ru;
+        lv = hasSquash ? rv / roundClamped : rv;
       }
       if (useImage && tipImage !== null) {
         coverage *= samplePaintTipAlpha(tipImage, lu, lv);
@@ -536,6 +551,7 @@ export function stampPaintDabCoverage(
   tipAngle = 0,
   wrap: GnumarusWrapMode = "off",
   gate: GnumarusPixelWriteGate | undefined = undefined,
+  tipRoundness = 1,
 ): void {
   if (!(diameter > 0) || !(alpha > 0)) {
     return;
@@ -562,6 +578,11 @@ export function stampPaintDabCoverage(
   const hasAngle = Math.abs(tipAngle) > 1e-9;
   const cosA = hasAngle ? Math.cos(tipAngle) : 1;
   const sinA = hasAngle ? Math.sin(tipAngle) : 0;
+  // Elliptical footprint (tip dynamics roundness): 1 keeps the exact
+  // legacy round path below; anything less squashes the dab across the
+  // tip angle. A non-finite value clamps back to round, never to zero.
+  const roundClamped = clampPaintRoundness(tipRoundness);
+  const hasSquash = roundClamped < 1 - 1e-9;
   const hardClamped = effectiveSoftHardness(hardness, diameter);
   const isHardDisk = !useImage && hardClamped >= 1 - 1e-9;
   const lut = useImage || isHardDisk ? null : softCoverageLut(hardClamped);
@@ -594,8 +615,14 @@ export function stampPaintDabCoverage(
       }
       const u = (x + 0.5 - centerX) * radiusInv;
       const v = (y + 0.5 - centerY) * radiusInv;
-      const su = (x + 0.5 - centerX) * fallInv;
-      const sv = (y + 0.5 - centerY) * fallInv;
+      let su = (x + 0.5 - centerX) * fallInv;
+      let sv = (y + 0.5 - centerY) * fallInv;
+      if (hasAngle || hasSquash) {
+        const ru = su * cosA + sv * sinA;
+        const rv = sv * cosA - su * sinA;
+        su = ru;
+        sv = hasSquash ? rv / roundClamped : rv;
+      }
       const sq = su * su + sv * sv;
       let coverage: number;
       if (sq < 1) {
@@ -620,9 +647,11 @@ export function stampPaintDabCoverage(
       }
       let lu = u;
       let lv = v;
-      if (hasAngle) {
-        lu = u * cosA + v * sinA;
-        lv = v * cosA - u * sinA;
+      if (hasAngle || hasSquash) {
+        const ru = u * cosA + v * sinA;
+        const rv = v * cosA - u * sinA;
+        lu = ru;
+        lv = hasSquash ? rv / roundClamped : rv;
       }
       if (useImage && tipImage !== null) {
         coverage *= samplePaintTipAlpha(tipImage, lu, lv);
@@ -1043,12 +1072,18 @@ export function paintSpeedFlowGain(velocity: number, fade: number): number {
   return 1 - clampPaintDynamicsAmount(fade) * vel;
 }
 
-/** Tip rotation mode: none, or follow the stroke direction. */
-export type GnumarusTipAngleMode = "none" | "direction";
+/** Tip rotation mode: none, follow the stroke direction, or a fixed angle. */
+export type GnumarusTipAngleMode = "none" | "direction" | "fixed";
 
-/** Parse a tip rotation mode, defaulting to none. */
+/** Parse a tip rotation mode, defaulting to none for missing or invalid input. */
 export function parseTipAngleMode(value: unknown): GnumarusTipAngleMode {
-  return value === "direction" ? "direction" : "none";
+  if (value === "direction") {
+    return "direction";
+  }
+  if (value === "fixed") {
+    return "fixed";
+  }
+  return "none";
 }
 
 /** Rotate a normalized tip offset by -angle (dab space into tip space). */
@@ -1072,6 +1107,287 @@ export function blendDabAngle(previous: number, next: number, t: number): number
     delta += Math.PI * 2;
   }
   return previous + delta * clamped;
+}
+
+/* ------------------------------------------------------------------ */
+/* Tip dynamics: per-dab Scatter / Count / Size / Angle / Roundness /   */
+/* Hue-Saturation-Brightness jitter (idea-level parity with Photopea's  */
+/* Shape/Scatter/Color Dynamics panels; own implementation). Every      */
+/* parameter defaults to identity, so presets stored without them      */
+/* paint exactly like before. Randomness is hash-based (no RNG state):  */
+/* `tipDynamicsRandom` xors a per-channel constant into the seed so no  */
+/* new channel can ever collide with the legacy fuzzy indices          */
+/* (`dabIndex * 2 + 0..3` under the raw seed).                         */
+/* ------------------------------------------------------------------ */
+
+/** Scatter reach as a fraction of the dab diameter (0 = off). Default 0. */
+export const DEFAULT_PAINT_SCATTER = 0;
+/** Maximum scatter: dabs wander up to two diameters from the trajectory. */
+export const GNUMARUS_MAX_PAINT_SCATTER = 4;
+
+export function clampPaintScatter(value: unknown): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) {
+    return DEFAULT_PAINT_SCATTER;
+  }
+  return Math.min(GNUMARUS_MAX_PAINT_SCATTER, Math.max(0, value));
+}
+
+/** Extra dabs stamped per spacing step (1 = off). Default 1. */
+export const DEFAULT_PAINT_COUNT = 1;
+/** Hard cap: a spacing step never stamps more dabs than this. */
+export const GNUMARUS_MAX_PAINT_COUNT = 32;
+
+export function clampPaintCount(value: unknown): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) {
+    return DEFAULT_PAINT_COUNT;
+  }
+  return Math.min(GNUMARUS_MAX_PAINT_COUNT, Math.max(1, Math.round(value)));
+}
+
+/** Fixed tip angle in degrees (used when the angle mode is "fixed"). */
+export const DEFAULT_TIP_FIXED_ANGLE = 0;
+
+export function clampTipFixedAngle(value: unknown): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) {
+    return DEFAULT_TIP_FIXED_ANGLE;
+  }
+  let degrees = value % 360;
+  if (degrees < 0) {
+    degrees += 360;
+  }
+  return degrees === 360 ? 0 : degrees;
+}
+
+/** Roundness of the dab footprint (1 = round). Default 1. */
+export const DEFAULT_PAINT_ROUNDNESS = 1;
+/** Flattest footprint allowed (a 5% sliver reads as a line). */
+export const GNUMARUS_MIN_PAINT_ROUNDNESS = 0.05;
+
+export function clampPaintRoundness(value: unknown): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) {
+    return DEFAULT_PAINT_ROUNDNESS;
+  }
+  return Math.min(1, Math.max(GNUMARUS_MIN_PAINT_ROUNDNESS, value));
+}
+
+/**
+ * Floor for jittered minimums (size and roundness): 1 keeps the authored
+ * value as the floor (Photoshop's "100%" = jitter does nothing until the
+ * floor is lowered). Default 1.
+ */
+export const DEFAULT_PAINT_JITTER_MIN = 1;
+
+export function clampPaintJitterMin(value: unknown): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) {
+    return DEFAULT_PAINT_JITTER_MIN;
+  }
+  return Math.min(1, Math.max(0.01, value));
+}
+
+/** Hash-channel ids for the tip-dynamics streams (legacy fuzzy keeps 0..3). */
+export const GNUMARUS_TIP_CHANNEL_SCATTER_X = 11;
+export const GNUMARUS_TIP_CHANNEL_SCATTER_Y = 12;
+export const GNUMARUS_TIP_CHANNEL_COUNT = 13;
+export const GNUMARUS_TIP_CHANNEL_ANGLE = 14;
+export const GNUMARUS_TIP_CHANNEL_SIZE = 15;
+export const GNUMARUS_TIP_CHANNEL_ROUNDNESS = 16;
+export const GNUMARUS_TIP_CHANNEL_HUE = 17;
+export const GNUMARUS_TIP_CHANNEL_SATURATION = 18;
+export const GNUMARUS_TIP_CHANNEL_BRIGHTNESS = 19;
+
+/** Coerce an unknown dynamics input to a finite number (fallback 0). */
+function finiteDynamics(value: unknown): number {
+  return typeof value === "number" && Number.isFinite(value) ? value : 0;
+}
+
+/** Per-channel deterministic 0..1 sample for one dab (no shared RNG state). */
+export function tipDynamicsRandom(seed: number, dabIndex: number, channel: number): number {
+  const mixed = (Math.floor(seed) | 0) ^ Math.imul(Math.floor(channel) | 0, 0x85ebca6b);
+  return hashDabRandom(mixed, dabIndex);
+}
+
+/**
+ * Dabs stamped for one spacing step: `count` when the jitter is off,
+ * otherwise `count * (1 +/- jitter)` rounded, clamped to 1..32.
+ */
+export function resolveTipDabCount(
+  count: unknown,
+  jitter: unknown,
+  seed: number,
+  dabIndex: number,
+): number {
+  const base = clampPaintCount(count);
+  const amount = clampPaintDynamicsAmount(finiteDynamics(jitter));
+  if (!(amount > 0) || base <= 1) {
+    return base;
+  }
+  const sample = tipDynamicsRandom(seed, dabIndex, GNUMARUS_TIP_CHANNEL_COUNT);
+  return Math.min(
+    GNUMARUS_MAX_PAINT_COUNT,
+    Math.max(1, Math.round(base * (1 + amount * (sample * 2 - 1)))),
+  );
+}
+
+/**
+ * Scatter offset for one dab: up to `scatter * diameter / 2` from the
+ * trajectory point. With both axes off the offset runs perpendicular to
+ * the stroke (foliage/pelo keeps the line); with both axes on it fills a
+ * uniform disk. Zero scatter returns the origin exactly.
+ */
+export function tipDabScatterOffset(
+  scatter: unknown,
+  bothAxes: unknown,
+  diameter: number,
+  seed: number,
+  dabIndex: number,
+  strokeAngle: number,
+): { x: number; y: number } {
+  const amount = clampPaintScatter(scatter);
+  if (!(amount > 0) || !(diameter > 0)) {
+    return { x: 0, y: 0 };
+  }
+  const reach = (amount * diameter) / 2;
+  if (bothAxes === true) {
+    const angle =
+      tipDynamicsRandom(seed, dabIndex, GNUMARUS_TIP_CHANNEL_SCATTER_X) * Math.PI * 2;
+    const radius =
+      reach * Math.sqrt(tipDynamicsRandom(seed, dabIndex, GNUMARUS_TIP_CHANNEL_SCATTER_Y));
+    return { x: Math.cos(angle) * radius, y: Math.sin(angle) * radius };
+  }
+  const base = Number.isFinite(strokeAngle) ? strokeAngle : 0;
+  const perpendicular = base + Math.PI / 2;
+  const distance =
+    (tipDynamicsRandom(seed, dabIndex, GNUMARUS_TIP_CHANNEL_SCATTER_X) * 2 - 1) * reach;
+  return { x: Math.cos(perpendicular) * distance, y: Math.sin(perpendicular) * distance };
+}
+
+/**
+ * Size multiplier for one dab: 1 when the jitter is off, otherwise between
+ * `minimum` and full size scaled by the jitter
+ * (`1 - jitter * (1 - (min + (1 - min) * rand))`).
+ */
+export function tipDabSizeFactor(
+  jitter: unknown,
+  minimum: unknown,
+  seed: number,
+  dabIndex: number,
+): number {
+  const amount = clampPaintDynamicsAmount(finiteDynamics(jitter));
+  if (!(amount > 0)) {
+    return 1;
+  }
+  const floor = clampPaintJitterMin(minimum);
+  const sample = tipDynamicsRandom(seed, dabIndex, GNUMARUS_TIP_CHANNEL_SIZE);
+  return 1 - amount * (1 - (floor + (1 - floor) * sample));
+}
+
+/**
+ * Tip rotation for one dab in radians: the mode's base angle (none = 0,
+ * direction = stroke angle, fixed = fixed degrees) plus up to +/-180 deg
+ * of jitter. Zero jitter returns the base angle exactly.
+ */
+export function tipDabAngle(
+  mode: GnumarusTipAngleMode,
+  fixedDegrees: unknown,
+  directionAngle: number,
+  jitter: unknown,
+  seed: number,
+  dabIndex: number,
+): number {
+  const direction = Number.isFinite(directionAngle) ? directionAngle : 0;
+  const base =
+    mode === "fixed"
+      ? (clampTipFixedAngle(fixedDegrees) * Math.PI) / 180
+      : mode === "direction"
+        ? direction
+        : 0;
+  const amount = clampPaintDynamicsAmount(finiteDynamics(jitter));
+  if (!(amount > 0)) {
+    return base;
+  }
+  const sample = tipDynamicsRandom(seed, dabIndex, GNUMARUS_TIP_CHANNEL_ANGLE);
+  return base + (sample * 2 - 1) * Math.PI * amount;
+}
+
+/**
+ * Footprint roundness for one dab: the authored roundness when the jitter
+ * is off, otherwise scaled toward the minimum the same way size is.
+ */
+export function tipDabRoundness(
+  roundness: unknown,
+  jitter: unknown,
+  minimum: unknown,
+  seed: number,
+  dabIndex: number,
+): number {
+  const base = clampPaintRoundness(roundness);
+  const amount = clampPaintDynamicsAmount(finiteDynamics(jitter));
+  if (!(amount > 0)) {
+    return base;
+  }
+  const floor = clampPaintJitterMin(minimum);
+  const sample = tipDynamicsRandom(seed, dabIndex, GNUMARUS_TIP_CHANNEL_ROUNDNESS);
+  const scaled = base * (1 - amount * (1 - (floor + (1 - floor) * sample)));
+  return Math.min(1, Math.max(GNUMARUS_MIN_PAINT_ROUNDNESS, scaled));
+}
+
+/**
+ * Per-dab color variation in HSL: hue shifts up to +/-180 deg (wrapped),
+ * saturation and lightness up to +/-100% (clamped). Identity (same object
+ * values) when every jitter is off or the dab erases.
+ */
+export function applyTipColorDynamics(
+  color: GnumarusRgba,
+  hueJitter: unknown,
+  saturationJitter: unknown,
+  brightnessJitter: unknown,
+  seed: number,
+  dabIndex: number,
+  isEraser: boolean,
+): GnumarusRgba {
+  const hueAmount = clampPaintDynamicsAmount(finiteDynamics(hueJitter));
+  const satAmount = clampPaintDynamicsAmount(finiteDynamics(saturationJitter));
+  const brightAmount = clampPaintDynamicsAmount(finiteDynamics(brightnessJitter));
+  if (isEraser || (!(hueAmount > 0) && !(satAmount > 0) && !(brightAmount > 0))) {
+    return color;
+  }
+  const hsl = rgb01ToHsl(color.r / 255, color.g / 255, color.b / 255);
+  let hue = hsl.h;
+  let saturation = hsl.s;
+  let lightness = hsl.l;
+  if (hueAmount > 0) {
+    hue +=
+      (tipDynamicsRandom(seed, dabIndex, GNUMARUS_TIP_CHANNEL_HUE) * 2 - 1) * 180 * hueAmount;
+    hue = ((hue % 360) + 360) % 360;
+  }
+  if (satAmount > 0) {
+    saturation = Math.min(
+      1,
+      Math.max(
+        0,
+        saturation +
+          (tipDynamicsRandom(seed, dabIndex, GNUMARUS_TIP_CHANNEL_SATURATION) * 2 - 1) * satAmount,
+      ),
+    );
+  }
+  if (brightAmount > 0) {
+    lightness = Math.min(
+      1,
+      Math.max(
+        0,
+        lightness +
+          (tipDynamicsRandom(seed, dabIndex, GNUMARUS_TIP_CHANNEL_BRIGHTNESS) * 2 - 1) *
+            brightAmount,
+      ),
+    );
+  }
+  const rgb = hslToRgb01(hue, saturation, lightness);
+  return {
+    r: Math.round(rgb.r * 255),
+    g: Math.round(rgb.g * 255),
+    b: Math.round(rgb.b * 255),
+    a: color.a,
+  };
 }
 
 /** Dry/wet smear dynamics: pick up canvas paint into the dab. */

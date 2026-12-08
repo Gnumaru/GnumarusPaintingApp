@@ -252,3 +252,106 @@ describe("GnumarusBrushPresets", () => {
     expect(() => parseBrushPresetList("[{}]")).toThrow(GnumarusBrushPresetError);
   });
 });
+
+describe("tip dynamics preset fields", () => {
+  it("old JSON without the fields parses with identity dynamics", () => {
+    const first = BUILT_IN_BRUSH_PRESETS[0];
+    if (first === undefined) {
+      throw new Error("missing built-in preset");
+    }
+    const base = JSON.parse(serializeBrushPreset(first)) as Record<string, unknown>;
+    for (const field of [
+      "paintScatter",
+      "paintScatterBothAxes",
+      "paintCount",
+      "paintCountJitter",
+      "tipFixedAngle",
+      "paintAngleJitter",
+      "paintRoundness",
+      "paintRoundnessJitter",
+      "paintRoundnessMin",
+      "paintSizeJitter",
+      "paintSizeMin",
+      "paintHueJitter",
+      "paintSatJitter",
+      "paintBrightJitter",
+    ]) {
+      delete base[field];
+    }
+    const parsed = parseBrushPreset(JSON.stringify(base));
+    expect(parsed.paintScatter).toBe(0);
+    expect(parsed.paintScatterBothAxes).toBe(false);
+    expect(parsed.paintCount).toBe(1);
+    expect(parsed.paintCountJitter).toBe(0);
+    expect(parsed.tipFixedAngle).toBe(0);
+    expect(parsed.paintAngleJitter).toBe(0);
+    expect(parsed.paintRoundness).toBe(1);
+    expect(parsed.paintRoundnessJitter).toBe(0);
+    expect(parsed.paintRoundnessMin).toBe(1);
+    expect(parsed.paintSizeJitter).toBe(0);
+    expect(parsed.paintSizeMin).toBe(1);
+    expect(parsed.paintHueJitter).toBe(0);
+    expect(parsed.paintSatJitter).toBe(0);
+    expect(parsed.paintBrightJitter).toBe(0);
+    expect(parsed.tipAngleMode).toBe("none");
+  });
+
+  it("every built-in carries identity dynamics", () => {
+    for (const preset of BUILT_IN_BRUSH_PRESETS) {
+      expect(preset.paintScatter).toBe(0);
+      expect(preset.paintScatterBothAxes).toBe(false);
+      expect(preset.paintCount).toBe(1);
+      expect(preset.paintCountJitter).toBe(0);
+      expect(preset.tipFixedAngle).toBe(0);
+      expect(preset.paintAngleJitter).toBe(0);
+      expect(preset.paintRoundness).toBe(1);
+      expect(preset.paintRoundnessJitter).toBe(0);
+      expect(preset.paintRoundnessMin).toBe(1);
+      expect(preset.paintSizeJitter).toBe(0);
+      expect(preset.paintSizeMin).toBe(1);
+      expect(preset.paintHueJitter).toBe(0);
+      expect(preset.paintSatJitter).toBe(0);
+      expect(preset.paintBrightJitter).toBe(0);
+    }
+  });
+
+  it("round-trips non-default dynamics and the fixed angle mode", () => {
+    const first = BUILT_IN_BRUSH_PRESETS[0];
+    if (first === undefined) {
+      throw new Error("missing built-in preset");
+    }
+    const edited = {
+      ...first,
+      tipAngleMode: "fixed" as const,
+      tipFixedAngle: 45,
+      paintScatter: 1.5,
+      paintScatterBothAxes: true,
+      paintCount: 4,
+      paintCountJitter: 0.5,
+      paintAngleJitter: 0.25,
+      paintRoundness: 0.6,
+      paintRoundnessJitter: 0.5,
+      paintRoundnessMin: 0.3,
+      paintSizeJitter: 0.5,
+      paintSizeMin: 0.4,
+      paintHueJitter: 0.2,
+      paintSatJitter: 0.3,
+      paintBrightJitter: 0.4,
+    };
+    const parsed = parseBrushPreset(serializeBrushPreset(edited));
+    expect(parsed).toEqual(edited);
+    const base = JSON.parse(serializeBrushPreset(first)) as Record<string, unknown>;
+    expect(parseBrushPreset(JSON.stringify({ ...base, tipAngleMode: "fixed" })).tipAngleMode).toBe(
+      "fixed",
+    );
+    expect(() => parseBrushPreset(JSON.stringify({ ...base, paintScatter: 99 }))).toThrow(
+      GnumarusBrushPresetError,
+    );
+    expect(() => parseBrushPreset(JSON.stringify({ ...base, paintCount: 0 }))).toThrow(
+      GnumarusBrushPresetError,
+    );
+    expect(() => parseBrushPreset(JSON.stringify({ ...base, tipAngleMode: "diagonal" }))).toThrow(
+      GnumarusBrushPresetError,
+    );
+  });
+});

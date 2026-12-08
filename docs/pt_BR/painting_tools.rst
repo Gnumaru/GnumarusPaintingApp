@@ -47,6 +47,32 @@ ponto, granulação de papel ancorada (escala/força), jitter
 determinístico, rotação da ponta (nenhuma ou seguindo o traço),
 aerógrafo temporizado e esfuminho coletor (taxa + umidade).
 
+Dinâmicas da ponta (só no preset, sem painel ainda)
+-------------------------------------------------------
+
+Todo preset também guarda dinâmicas por ponto, todas desligadas por
+padrão para presets antigos pintarem exatamente como antes (sem painel
+ainda; os presets carregam os valores para um futuro painel de opções):
+
+* **Espalhamento** (0..4 diâmetros) desloca cada ponto da trajetória —
+  perpendicular ao traço por padrão, preenchendo um disco uniforme com
+  Ambos os eixos ligado.
+* **Contagem** (1..32, mais jitter de contagem) carimba vários pontos
+  por passo de espaçamento, cada um com seu próprio sorteio de
+  espalhamento/tamanho/cor.
+* **Jitter de tamanho** escala cada ponto entre o tamanho cheio e o
+  diâmetro mínimo; **ângulo** soma um ângulo fixo mais até ±180° de
+  jitter; **arredondamento** achata pontas suaves/de imagem até uma
+  fatia de 5% (pontas de pixel mantêm a forma nesta versão).
+* **Dinâmicas de cor** deslocam matiz (±180°, com volta), saturação e
+  brilho (±100%, com limite) por ponto em HSL; pontos de borracha nunca
+  variam, e traços sem acumulação caem para pintura ponto a ponto quando
+  a cor varia (uma máscara de união só repinta uma cor).
+* Arredondamento ignora pontas de pixel nesta versão, mistura de
+  frente/fundo espera uma segunda cor no motor, e traços pixel-perfect
+  e de sombra por paleta pulam as dinâmicas novas. Todo sorteio é por
+  hash, então desfazer + repintar repete os mesmos pontos.
+
 Mesclagem, acumulação, simetria, repetição
 ------------------------------------------
 

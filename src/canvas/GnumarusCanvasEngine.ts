@@ -132,30 +132,41 @@ import {
 } from "./GnumarusPixelPerfect";
 import {
   airbrushDabsDue,
+  applyTipColorDynamics,
   clampAirbrushRate,
   clampBrushFlow,
-  DEFAULT_AIRBRUSH_RATE,
   clampBrushHardness,
   clampBrushSpacing,
+  clampPaintCount,
   clampPaintDualScale,
   clampPaintDualStrength,
   clampPaintDynamicsAmount,
   clampPaintFuzzy,
   clampPaintGrainScale,
   clampPaintGrainStrength,
+  clampPaintJitterMin,
+  clampPaintRoundness,
+  clampPaintScatter,
   clampPaintSmudgeRate,
   clampPaintSmudgeWet,
+  clampTipFixedAngle,
+  DEFAULT_AIRBRUSH_RATE,
   DEFAULT_BRUSH_FLOW,
   DEFAULT_BRUSH_HARDNESS,
   DEFAULT_BRUSH_SPACING,
+  DEFAULT_PAINT_COUNT,
   DEFAULT_PAINT_DUAL_SCALE,
   DEFAULT_PAINT_DUAL_STRENGTH,
   DEFAULT_PAINT_DYNAMICS_AMOUNT,
   DEFAULT_PAINT_FUZZY,
   DEFAULT_PAINT_GRAIN_SCALE,
   DEFAULT_PAINT_GRAIN_STRENGTH,
+  DEFAULT_PAINT_JITTER_MIN,
+  DEFAULT_PAINT_ROUNDNESS,
+  DEFAULT_PAINT_SCATTER,
   DEFAULT_PAINT_SMUDGE_RATE,
   DEFAULT_PAINT_SMUDGE_WET,
+  DEFAULT_TIP_FIXED_ANGLE,
   blendDabAngle,
   ditherPaintColor,
   evalPressureCurve,
@@ -173,8 +184,15 @@ import {
   parseTipAngleMode,
   mirrorSegmentEndsOnAxis,
   pixelSprayAllow,
+  resolveTipDabCount,
   samplePaintTipAlpha,
   smoothStrokeVelocity,
+  tipDabAngle,
+  tipDabRoundness,
+  tipDabScatterOffset,
+  tipDabSizeFactor,
+  tipDynamicsRandom,
+  GNUMARUS_TIP_CHANNEL_ANGLE,
   effectiveSoftHardness,
   softCoverageLut,
   softDabGain,
@@ -1608,6 +1626,26 @@ export class GnumarusCanvasEngine {
   private smudgeRate = DEFAULT_PAINT_SMUDGE_RATE;
   private smudgeWet = DEFAULT_PAINT_SMUDGE_WET;
   private tipAngleMode: GnumarusTipAngleMode = "none";
+  /**
+   * Tip dynamics (own idea-level reimplementation of scatter/count/size/
+   * angle/roundness/HSB jitter): every amount defaults to identity, so
+   * presets stored without them paint exactly like before. No UI wires
+   * these yet; presets carry the values for a future tool-options panel.
+   */
+  private tipFixedAngle = DEFAULT_TIP_FIXED_ANGLE;
+  private paintAngleJitter = DEFAULT_PAINT_DYNAMICS_AMOUNT;
+  private paintScatter = DEFAULT_PAINT_SCATTER;
+  private paintScatterBothAxes = false;
+  private paintCount = DEFAULT_PAINT_COUNT;
+  private paintCountJitter = DEFAULT_PAINT_DYNAMICS_AMOUNT;
+  private paintSizeJitter = DEFAULT_PAINT_DYNAMICS_AMOUNT;
+  private paintSizeMin = DEFAULT_PAINT_JITTER_MIN;
+  private paintRoundness = DEFAULT_PAINT_ROUNDNESS;
+  private paintRoundnessJitter = DEFAULT_PAINT_DYNAMICS_AMOUNT;
+  private paintRoundnessMin = DEFAULT_PAINT_JITTER_MIN;
+  private paintHueJitter = DEFAULT_PAINT_DYNAMICS_AMOUNT;
+  private paintSatJitter = DEFAULT_PAINT_DYNAMICS_AMOUNT;
+  private paintBrightJitter = DEFAULT_PAINT_DYNAMICS_AMOUNT;
   private strokeDabAngle = 0;
   private strokeLastMoveT = 0;
   private strokeLastMovePos: { x: number; y: number } | null = null;
@@ -14926,6 +14964,208 @@ export class GnumarusCanvasEngine {
     return true;
   }
 
+  getTipFixedAngle(): number {
+    return this.tipFixedAngle;
+  }
+
+  setTipFixedAngle(value: number): boolean {
+    const clamped = clampTipFixedAngle(value);
+    if (clamped === this.tipFixedAngle) {
+      return false;
+    }
+    this.tipFixedAngle = clamped;
+    this.emitStats();
+    this.updatePreviews();
+    return true;
+  }
+
+  getPaintAngleJitter(): number {
+    return this.paintAngleJitter;
+  }
+
+  setPaintAngleJitter(value: number): boolean {
+    const clamped = clampPaintDynamicsAmount(value);
+    if (clamped === this.paintAngleJitter) {
+      return false;
+    }
+    this.paintAngleJitter = clamped;
+    this.emitStats();
+    this.updatePreviews();
+    return true;
+  }
+
+  getPaintScatter(): number {
+    return this.paintScatter;
+  }
+
+  setPaintScatter(value: number): boolean {
+    const clamped = clampPaintScatter(value);
+    if (clamped === this.paintScatter) {
+      return false;
+    }
+    this.paintScatter = clamped;
+    this.emitStats();
+    this.updatePreviews();
+    return true;
+  }
+
+  getPaintScatterBothAxes(): boolean {
+    return this.paintScatterBothAxes;
+  }
+
+  setPaintScatterBothAxes(enabled: boolean): boolean {
+    const next = enabled === true;
+    if (next === this.paintScatterBothAxes) {
+      return false;
+    }
+    this.paintScatterBothAxes = next;
+    this.emitStats();
+    this.updatePreviews();
+    return true;
+  }
+
+  getPaintCount(): number {
+    return this.paintCount;
+  }
+
+  setPaintCount(value: number): boolean {
+    const clamped = clampPaintCount(value);
+    if (clamped === this.paintCount) {
+      return false;
+    }
+    this.paintCount = clamped;
+    this.emitStats();
+    this.updatePreviews();
+    return true;
+  }
+
+  getPaintCountJitter(): number {
+    return this.paintCountJitter;
+  }
+
+  setPaintCountJitter(value: number): boolean {
+    const clamped = clampPaintDynamicsAmount(value);
+    if (clamped === this.paintCountJitter) {
+      return false;
+    }
+    this.paintCountJitter = clamped;
+    this.emitStats();
+    this.updatePreviews();
+    return true;
+  }
+
+  getPaintSizeJitter(): number {
+    return this.paintSizeJitter;
+  }
+
+  getPaintSizeMin(): number {
+    return this.paintSizeMin;
+  }
+
+  setPaintSizeJitter(jitter: number, minimum: number): boolean {
+    const clampedJitter = clampPaintDynamicsAmount(jitter);
+    const clampedMin = clampPaintJitterMin(minimum);
+    if (clampedJitter === this.paintSizeJitter && clampedMin === this.paintSizeMin) {
+      return false;
+    }
+    this.paintSizeJitter = clampedJitter;
+    this.paintSizeMin = clampedMin;
+    this.emitStats();
+    this.updatePreviews();
+    return true;
+  }
+
+  getPaintRoundness(): number {
+    return this.paintRoundness;
+  }
+
+  getPaintRoundnessJitter(): number {
+    return this.paintRoundnessJitter;
+  }
+
+  getPaintRoundnessMin(): number {
+    return this.paintRoundnessMin;
+  }
+
+  setPaintRoundness(roundness: number, jitter: number, minimum: number): boolean {
+    const clampedRound = clampPaintRoundness(roundness);
+    const clampedJitter = clampPaintDynamicsAmount(jitter);
+    const clampedMin = clampPaintJitterMin(minimum);
+    if (
+      clampedRound === this.paintRoundness &&
+      clampedJitter === this.paintRoundnessJitter &&
+      clampedMin === this.paintRoundnessMin
+    ) {
+      return false;
+    }
+    this.paintRoundness = clampedRound;
+    this.paintRoundnessJitter = clampedJitter;
+    this.paintRoundnessMin = clampedMin;
+    this.emitStats();
+    this.updatePreviews();
+    return true;
+  }
+
+  getPaintHueJitter(): number {
+    return this.paintHueJitter;
+  }
+
+  getPaintSatJitter(): number {
+    return this.paintSatJitter;
+  }
+
+  getPaintBrightJitter(): number {
+    return this.paintBrightJitter;
+  }
+
+  setPaintColorJitter(hue: number, saturation: number, brightness: number): boolean {
+    const clampedHue = clampPaintDynamicsAmount(hue);
+    const clampedSat = clampPaintDynamicsAmount(saturation);
+    const clampedBright = clampPaintDynamicsAmount(brightness);
+    if (
+      clampedHue === this.paintHueJitter &&
+      clampedSat === this.paintSatJitter &&
+      clampedBright === this.paintBrightJitter
+    ) {
+      return false;
+    }
+    this.paintHueJitter = clampedHue;
+    this.paintSatJitter = clampedSat;
+    this.paintBrightJitter = clampedBright;
+    this.emitStats();
+    this.updatePreviews();
+    return true;
+  }
+
+  /**
+   * Whether any tip-dynamics amount is off identity: the pixel-tip path
+   * takes the exact legacy delegation when this is false, so old presets
+   * keep bit-identical pixels. Roundness is soft-tip-only in v1 and never
+   * arms this gate on its own.
+   */
+  private pixelTipDynamicsActive(): boolean {
+    return (
+      this.paintScatter > 0 ||
+      this.paintCount !== 1 ||
+      this.paintCountJitter > 0 ||
+      this.paintSizeJitter > 0 ||
+      this.paintAngleJitter > 0 ||
+      (this.tipAngleMode === "fixed" && this.tipFixedAngle !== 0) ||
+      this.paintHueJitter > 0 ||
+      this.paintSatJitter > 0 ||
+      this.paintBrightJitter > 0
+    );
+  }
+
+  /**
+   * Per-dab color variation is off when every HSB jitter is zero; the
+   * union-mask (non-accumulating) path can only repaint one color, so a
+   * varying color forces dab-wise direct painting for that stroke.
+   */
+  private tipColorVaries(): boolean {
+    return this.paintHueJitter > 0 || this.paintSatJitter > 0 || this.paintBrightJitter > 0;
+  }
+
   getSmudgeRate(): number {
     return this.smudgeRate;
   }
@@ -15253,10 +15493,12 @@ export class GnumarusCanvasEngine {
         } else if (this.tool === "brush" && this.brushSource === "selection" && this.selectionBrush !== null) {
           this.stampSelectionDab(tex, layer.lockedChannels, Math.round(at.x), Math.round(at.y), airbrushGate);
         } else {
-          drawBrushStamp(
-            tex.buffer, tex.width, tex.height, Math.round(at.x), Math.round(at.y),
-            this.brushSize, this.brushShape, this.pressureBrushColor(), layer.lockedChannels, this.blendMode,
-            this.wrapMode, this.maxBrushSize, airbrushGate, this.brushAngle,
+          this.stampPixelTipAirbrushDab(
+            tex,
+            layer.lockedChannels,
+            at.x,
+            at.y,
+            airbrushGate,
           );
         }
         if (this.symmetryMode !== "off") {
@@ -15277,10 +15519,12 @@ export class GnumarusCanvasEngine {
             } else if (this.tool === "brush" && this.brushSource === "selection" && this.selectionBrush !== null) {
               this.stampSelectionDab(tex, layer.lockedChannels, mirror.x0, mirror.y0, airbrushGate);
             } else {
-              drawBrushStamp(
-                tex.buffer, tex.width, tex.height, mirror.x0, mirror.y0,
-                this.brushSize, this.brushShape, this.pressureBrushColor(), layer.lockedChannels, this.blendMode,
-                this.wrapMode, this.maxBrushSize, airbrushGate, this.brushAngle,
+              this.stampPixelTipAirbrushDab(
+                tex,
+                layer.lockedChannels,
+                mirror.x0,
+                mirror.y0,
+                airbrushGate,
               );
             }
           }
@@ -16363,52 +16607,107 @@ export class GnumarusCanvasEngine {
     gate: GnumarusPixelWriteGate | undefined = undefined,
   ): void {
     const size = this.pressureBrushSize();
-    const color = this.pressureBrushColor();
-    const tipAngle = this.tipAngleMode === "direction" ? angle : 0;
+    const strokeColor = this.pressureBrushColor();
     const flowGain = paintSpeedFlowGain(this.strokeVelocity, this.speedFadeAmount);
-    const jitter: GnumarusPaintDabJitter = {
-      fuzzy: this.paintFuzzy,
-      seed: this.paintSeed,
-      dabIndex: this.strokeDabIndex,
-      grainStrength: this.paintGrainStrength,
-      grainScale: this.paintGrainScale,
-      grainSeed: this.paintSeed,
-    };
-    const offset = paintDabFuzzyOffset(jitter, size);
-    const dabSize = paintDabFuzzySize(jitter, size);
-    const dabAlpha = this.brushFlow * paintDabFuzzyAlpha(jitter) * flowGain;
-    if (!pixelSprayAllow(this.paintSeed, this.strokeSalt + this.strokeDabIndex, 0, 0, this.pixelSprayDensity)) {
-      // Pixel-spray skips whole soft dabs (per-dab decision); the dab index
-      // still advances so the pattern stays deterministic per stroke.
-      this.strokeDabIndex += 1;
-      return;
-    }
+    // Union-mask strokes repaint once with a single color, so per-dab hue
+    // variation forces dab-wise direct painting for that stroke. Identity
+    // presets never vary, keeping the legacy mask path bit-identical.
+    const directForColor = this.tipColorVaries();
+    const dabCount = resolveTipDabCount(
+      this.paintCount,
+      this.paintCountJitter,
+      this.paintSeed,
+      this.strokeDabIndex,
+    );
     const dual: GnumarusPaintDualTip | null =
       this.paintDualTip === null
         ? null
         : { tip: this.paintDualTip, scale: this.paintDualScale, strength: this.paintDualStrength };
     const smudge: GnumarusPaintSmudge | null =
       this.smudgeRate > 0 ? { rate: this.smudgeRate, wet: this.smudgeWet } : null;
-    if (!this.accumulate && this.strokeBase !== null && this.strokeMask !== null) {
-      stampPaintDabCoverage(
-        this.strokeMask, tex.width, tex.height, x + offset.x, y + offset.y, dabSize,
-        this.brushTipKind, this.brushHardness, this.paintTipImage, dabAlpha, jitter, dual, tipAngle,
-        this.wrapMode, gate,
+    for (let sub = 0; sub < dabCount; sub += 1) {
+      const dabIndex = this.strokeDabIndex + sub;
+      const jitter: GnumarusPaintDabJitter = {
+        fuzzy: this.paintFuzzy,
+        seed: this.paintSeed,
+        dabIndex,
+        grainStrength: this.paintGrainStrength,
+        grainScale: this.paintGrainScale,
+        grainSeed: this.paintSeed,
+      };
+      const fuzzyOffset = paintDabFuzzyOffset(jitter, size);
+      const scatter = tipDabScatterOffset(
+        this.paintScatter,
+        this.paintScatterBothAxes,
+        size,
+        this.paintSeed,
+        dabIndex,
+        angle,
       );
-      if (batch !== undefined) {
-        batch.dirty = this.unionDabDirty(batch.dirty, x + offset.x, y + offset.y, dabSize / 2);
-      } else {
-        const dirty = this.unionDabDirty(null, x + offset.x, y + offset.y, dabSize / 2);
-        this.repaintFromMask(tex, this.strokeBase, this.strokeMask, locked, color, dirty);
+      const centerX = x + fuzzyOffset.x + scatter.x;
+      const centerY = y + fuzzyOffset.y + scatter.y;
+      // Legacy dabs keep the exact fuzzy diameter; size jitter multiplies
+      // on top (exactly 1 when off) with a 0.5px floor while active.
+      const sizeFactor = tipDabSizeFactor(
+        this.paintSizeJitter,
+        this.paintSizeMin,
+        this.paintSeed,
+        dabIndex,
+      );
+      const fuzzySize = paintDabFuzzySize(jitter, size);
+      const dabSize = sizeFactor === 1 ? fuzzySize : Math.max(0.5, fuzzySize * sizeFactor);
+      const dabAlpha = this.brushFlow * paintDabFuzzyAlpha(jitter) * flowGain;
+      if (
+        !pixelSprayAllow(this.paintSeed, this.strokeSalt + dabIndex, 0, 0, this.pixelSprayDensity)
+      ) {
+        // Pixel-spray skips whole soft dabs (per-sub-dab decision).
+        continue;
       }
-    } else {
-      paintSoftDab(
-        tex.buffer, tex.width, tex.height, x + offset.x, y + offset.y, dabSize,
-        this.brushTipKind, this.brushHardness, this.paintTipImage, color, dabAlpha,
-        locked, this.blendMode, jitter, dual, tipAngle, smudge, this.wrapMode, gate,
+      const tipAngle = tipDabAngle(
+        this.tipAngleMode,
+        this.tipFixedAngle,
+        angle,
+        this.paintAngleJitter,
+        this.paintSeed,
+        dabIndex,
       );
+      const tipRoundness = tipDabRoundness(
+        this.paintRoundness,
+        this.paintRoundnessJitter,
+        this.paintRoundnessMin,
+        this.paintSeed,
+        dabIndex,
+      );
+      const dabColor = applyTipColorDynamics(
+        strokeColor,
+        this.paintHueJitter,
+        this.paintSatJitter,
+        this.paintBrightJitter,
+        this.paintSeed,
+        dabIndex,
+        this.blendMode === "eraser",
+      );
+      if (!directForColor && !this.accumulate && this.strokeBase !== null && this.strokeMask !== null) {
+        stampPaintDabCoverage(
+          this.strokeMask, tex.width, tex.height, centerX, centerY, dabSize,
+          this.brushTipKind, this.brushHardness, this.paintTipImage, dabAlpha, jitter, dual, tipAngle,
+          this.wrapMode, gate, tipRoundness,
+        );
+        if (batch !== undefined) {
+          batch.dirty = this.unionDabDirty(batch.dirty, centerX, centerY, dabSize / 2);
+        } else {
+          const dirty = this.unionDabDirty(null, centerX, centerY, dabSize / 2);
+          this.repaintFromMask(tex, this.strokeBase, this.strokeMask, locked, strokeColor, dirty);
+        }
+      } else {
+        paintSoftDab(
+          tex.buffer, tex.width, tex.height, centerX, centerY, dabSize,
+          this.brushTipKind, this.brushHardness, this.paintTipImage, dabColor, dabAlpha,
+          locked, this.blendMode, jitter, dual, tipAngle, smudge, this.wrapMode, gate, tipRoundness,
+        );
+      }
     }
-    this.strokeDabIndex += 1;
+    this.strokeDabIndex += dabCount;
   }
 
   /**
@@ -16730,6 +17029,13 @@ export class GnumarusCanvasEngine {
       this.paintPaintSegment(tex, locked, x0, y0, x1, y1);
       return;
     }
+    // Tip dynamics for pixel tips (identity presets keep the exact legacy
+    // delegation below): scatter/count/size/color/angle vary per dab.
+    // Pixel-perfect and palette-shading strokes bypass them (documented).
+    if (this.pixelTipDynamicsActive() && !this.brushPixelPerfectActive() && !shade) {
+      this.paintPixelTipDynamicsRun(tex, locked, x0, y0, x1, y1, size, paint, gate, accumulating);
+      return;
+    }
     if (shade && this.strokeBase !== null && this.strokeMask !== null) {
       stampSegmentCoverage(
         this.strokeMask,
@@ -16803,6 +17109,215 @@ export class GnumarusCanvasEngine {
       gate,
       this.brushAngle,
     );
+  }
+
+  /**
+   * One airbrush-tick stamp for pixel tips with tip dynamics: `count`
+   * sub-dabs with scatter/size/color/angle jitter around the held point
+   * (stroke angle 0, like a direction-less dab). Identity settings keep the
+   * exact legacy single stamp and never touch the dab counter, preserving
+   * the legacy soft-jitter sequence. Airbrush stays dab-wise direct even
+   * when the stroke is non-accumulating, exactly like the legacy path.
+   */
+  private stampPixelTipAirbrushDab(
+    tex: GnumarusPaintTarget,
+    locked: GnumarusChannelLock,
+    x: number,
+    y: number,
+    gate: GnumarusPixelWriteGate | undefined,
+  ): void {
+    if (!this.pixelTipDynamicsActive()) {
+      drawBrushStamp(
+        tex.buffer, tex.width, tex.height, Math.round(x), Math.round(y),
+        this.brushSize, this.brushShape, this.pressureBrushColor(), locked, this.blendMode,
+        this.wrapMode, this.maxBrushSize, gate, this.brushAngle,
+      );
+      return;
+    }
+    const size = this.brushSize;
+    const paint = this.pressureBrushColor();
+    const dabCount = resolveTipDabCount(
+      this.paintCount,
+      this.paintCountJitter,
+      this.paintSeed,
+      this.strokeDabIndex,
+    );
+    for (let sub = 0; sub < dabCount; sub += 1) {
+      const dabIndex = this.strokeDabIndex + sub;
+      const scatter = tipDabScatterOffset(
+        this.paintScatter,
+        this.paintScatterBothAxes,
+        size,
+        this.paintSeed,
+        dabIndex,
+        0,
+      );
+      const sizeFactor = tipDabSizeFactor(
+        this.paintSizeJitter,
+        this.paintSizeMin,
+        this.paintSeed,
+        dabIndex,
+      );
+      const dabColor = applyTipColorDynamics(
+        paint,
+        this.paintHueJitter,
+        this.paintSatJitter,
+        this.paintBrightJitter,
+        this.paintSeed,
+        dabIndex,
+        this.blendMode === "eraser",
+      );
+      const jitterDegrees =
+        this.paintAngleJitter > 0
+          ? (tipDynamicsRandom(this.paintSeed, dabIndex, GNUMARUS_TIP_CHANNEL_ANGLE) * 2 - 1) *
+            180 *
+            this.paintAngleJitter
+          : 0;
+      drawBrushStamp(
+        tex.buffer,
+        tex.width,
+        tex.height,
+        x + scatter.x,
+        y + scatter.y,
+        sizeFactor === 1 ? size : Math.max(1, size * sizeFactor),
+        this.brushShape,
+        dabColor,
+        locked,
+        this.blendMode,
+        this.wrapMode,
+        this.maxBrushSize,
+        gate,
+        (this.tipAngleMode === "fixed" ? this.tipFixedAngle : this.brushAngle) + jitterDegrees,
+      );
+    }
+    this.strokeDabIndex += dabCount;
+  }
+
+  /**
+   * Pixel-tip stroke with tip dynamics: one decomposed Bresenham walk where
+   * every integer point stamps `count` dabs with scatter, size, color and
+   * angle jitter. Only reached with dynamics off identity, so the legacy
+   * drawLineSegment/stampSegmentCoverage delegation stays bit-identical.
+   * Roundness is soft-tip-only in v1 (pixel footprints keep their shape).
+   * The union-mask (non-accumulating) path repaints with the stroke color,
+   * so per-dab hue variation forces dab-wise direct painting for the run.
+   */
+  private paintPixelTipDynamicsRun(
+    tex: GnumarusPaintTarget,
+    locked: GnumarusChannelLock,
+    x0: number,
+    y0: number,
+    x1: number,
+    y1: number,
+    size: number,
+    paint: GnumarusRgba,
+    gate: GnumarusPixelWriteGate | undefined,
+    accumulating: boolean,
+  ): void {
+    const points: Array<{ x: number; y: number }> = [];
+    walkBresenhamLinePixels(
+      Math.round(x0),
+      Math.round(y0),
+      Math.round(x1),
+      Math.round(y1),
+      (x: number, y: number): void => {
+        points.push({ x, y });
+      },
+    );
+    const dx = x1 - x0;
+    const dy = y1 - y0;
+    const segmentAngle = dx === 0 && dy === 0 ? 0 : Math.atan2(dy, dx);
+    const scatterReach = (clampPaintScatter(this.paintScatter) * size) / 2;
+    const direct = accumulating || this.tipColorVaries();
+    let dirty: GnumarusDabDirtyRect | null = null;
+    for (const point of points) {
+      // Position-anchored index: a stroke replay paints the same dabs
+      // (seed only, like the soft-tip jitter, so undo + repaint matches).
+      const positionHash =
+        (Math.imul(point.x | 0, 73856093) ^ Math.imul(point.y | 0, 19349663)) | 0;
+      const dabCount = resolveTipDabCount(
+        this.paintCount,
+        this.paintCountJitter,
+        this.paintSeed,
+        positionHash,
+      );
+      for (let sub = 0; sub < dabCount; sub += 1) {
+        const dabIndex = (positionHash + Math.imul(sub, 83492791)) | 0;
+        const scatter = tipDabScatterOffset(
+          this.paintScatter,
+          this.paintScatterBothAxes,
+          size,
+          this.paintSeed,
+          dabIndex,
+          segmentAngle,
+        );
+        const cx = point.x + scatter.x;
+        const cy = point.y + scatter.y;
+        const sizeFactor = tipDabSizeFactor(
+          this.paintSizeJitter,
+          this.paintSizeMin,
+          this.paintSeed,
+          dabIndex,
+        );
+        const dabSize = sizeFactor === 1 ? size : Math.max(1, size * sizeFactor);
+        const dabColor = applyTipColorDynamics(
+          paint,
+          this.paintHueJitter,
+          this.paintSatJitter,
+          this.paintBrightJitter,
+          this.paintSeed,
+          dabIndex,
+          this.blendMode === "eraser",
+        );
+        const jitterDegrees =
+          this.paintAngleJitter > 0
+            ? (tipDynamicsRandom(this.paintSeed, dabIndex, GNUMARUS_TIP_CHANNEL_ANGLE) * 2 - 1) *
+              180 *
+              this.paintAngleJitter
+            : 0;
+        const angleDeg =
+          (this.tipAngleMode === "fixed" ? this.tipFixedAngle : this.brushAngle) + jitterDegrees;
+        if (direct) {
+          drawBrushStamp(
+            tex.buffer,
+            tex.width,
+            tex.height,
+            cx,
+            cy,
+            dabSize,
+            this.brushShape,
+            dabColor,
+            locked,
+            this.blendMode,
+            this.wrapMode,
+            this.maxBrushSize,
+            gate,
+            angleDeg,
+          );
+        } else if (this.strokeBase !== null && this.strokeMask !== null) {
+          stampSegmentCoverage(
+            this.strokeMask,
+            tex.width,
+            tex.height,
+            cx,
+            cy,
+            cx,
+            cy,
+            dabSize,
+            this.brushShape,
+            this.brushAntialias,
+            this.wrapMode,
+            this.maxBrushSize,
+            gate,
+            angleDeg,
+          );
+          dirty = this.unionDabDirty(dirty, cx, cy, dabSize / 2 + scatterReach + 1);
+        }
+      }
+    }
+    if (!direct && dirty !== null && this.strokeBase !== null && this.strokeMask !== null) {
+      this.repaintFromMask(tex, this.strokeBase, this.strokeMask, locked, paint, dirty);
+    }
   }
 
   /**

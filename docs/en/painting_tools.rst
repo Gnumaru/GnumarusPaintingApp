@@ -45,6 +45,31 @@ fractional carry, per-dab flow, anchored paper grain (scale/strength),
 deterministic fuzzy jitter, tip rotation (none or following the
 stroke), timed airbrush, and pickup smudge/mixer (rate + wetness).
 
+Tip dynamics (preset values, no panel yet)
+------------------------------------------
+
+Every preset also stores per-dab dynamics, all defaulting to off so
+older presets paint exactly like before (no panel wires them yet;
+presets carry the values for a future tool-options panel):
+
+* **Scatter** (0..4 diameters) offsets each dab from the trajectory —
+  perpendicular to the stroke by default, filling a uniform disk with
+  Both Axes on.
+* **Count** (1..32, plus count jitter) stamps several dabs per spacing
+  step, each with its own scatter/size/color draw.
+* **Size jitter** scales each dab between full size and the minimum
+  diameter; **angle** adds a fixed tip angle plus up to ±180° of
+  jitter; **roundness** squashes soft/image footprints down to a 5%
+  sliver (pixel tips keep their shape in v1).
+* **Color dynamics** shifts hue (±180°, wrapped), saturation and
+  brightness (±100%, clamped) per dab in HSL; eraser dabs never vary,
+  and non-accumulating strokes fall back to dab-wise painting when the
+  color varies (a union mask can only repaint one color).
+* Roundness ignores pixel tips in v1, foreground/background mixing
+  waits for a second engine color, and pixel-perfect plus
+  palette-shading strokes skip the new dynamics. Every stream is
+  hash-based, so undo + repaint replays the same dabs.
+
 Blend, accumulate, symmetry, wrap
 ---------------------------------
 
