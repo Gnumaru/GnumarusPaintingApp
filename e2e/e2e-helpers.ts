@@ -1834,6 +1834,29 @@ export async function selectAnimation(page: import("@playwright/test").Page, nam
   await page.locator('gnumarus-shell [data-testid="animation-select"]').selectOption(name);
 }
 
+/**
+ * Wait until the stubbed save-file picker received a blob (or time out).
+ * Export encodes on background threads, so under parallel load the blob
+ * may land a moment after the success toast is already visible; a single
+ * read would flake where polling stays green.
+ */
+async function waitForExportedBlob(page: import("@playwright/test").Page, timeoutMs = 10000): Promise<boolean> {
+  const start = Date.now();
+  for (;;) {
+    const ready = await page.evaluate(() => {
+      const root = window as unknown as { __gnumarusExportTest?: { blob: Blob | null } };
+      return root.__gnumarusExportTest?.blob != null;
+    });
+    if (ready) {
+      return true;
+    }
+    if (Date.now() - start > timeoutMs) {
+      return false;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+}
+
 export async function stubSaveFilePicker(page: import("@playwright/test").Page): Promise<void> {
   await page.evaluate(() => {
     const root = window as unknown as {
@@ -1866,6 +1889,9 @@ export async function exportedFile(page: import("@playwright/test").Page): Promi
   center: number[];
   corner: number[];
 } | null> {
+  if (!(await waitForExportedBlob(page))) {
+    return null;
+  }
   return page.evaluate(async () => {
     const root = window as unknown as {
       __gnumarusExportTest?: { fileName: string | null; blob: Blob | null };
@@ -2090,6 +2116,9 @@ export async function exportedGifBytes(page: import("@playwright/test").Page): P
   hasNetscape: boolean;
   descriptors: number;
 } | null> {
+  if (!(await waitForExportedBlob(page))) {
+    return null;
+  }
   return page.evaluate(async () => {
     const root = window as unknown as {
       __gnumarusExportTest?: { fileName: string | null; blob: Blob | null };
@@ -2185,6 +2214,9 @@ export async function exportedJxlBytes(page: import("@playwright/test").Page): P
   type: string;
   bytes: number[];
 } | null> {
+  if (!(await waitForExportedBlob(page))) {
+    return null;
+  }
   return page.evaluate(async () => {
     const root = window as unknown as {
       __gnumarusExportTest?: { fileName: string | null; blob: Blob | null };
@@ -2325,6 +2357,9 @@ export async function exportedSheetPixels(page: import("@playwright/test").Page)
   height: number;
   cells: number[][];
 } | null> {
+  if (!(await waitForExportedBlob(page))) {
+    return null;
+  }
   return page.evaluate(async () => {
     const root = window as unknown as {
       __gnumarusExportTest?: { fileName: string | null; blob: Blob | null };

@@ -110,7 +110,9 @@ test("regions persist through save and reopen @recent", async ({ page }) => {
 test("regions capture the composited frame across layers @recent", async ({ page }) => {
   await openRegions(page);
   await page.getByRole("button", { name: "Add layer" }).click();
-  await paintLayerRect(page, "#0000ff", 10, 10, 30, 30);
+  // Blue square well inside the region: the filled rect carries the active
+  // brush outline, so keep feathered edges clear of the sampled corners.
+  await paintLayerRect(page, "#0000ff", 14, 14, 26, 26);
   await selectTool(page, "Regions");
   const a = await layerScreenTarget(page, 5, 5);
   const b = await layerScreenTarget(page, 40, 40);

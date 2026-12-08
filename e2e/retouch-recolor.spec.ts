@@ -103,11 +103,13 @@ test("recolor shares brush size and soft tip, ignoring blend and accumulate @rec
   expect(order.indexOf("recolorTolerance")).toBeLessThan(order.indexOf("brushSize"));
   await box.locator("#brushPreset").selectOption("Pixel Hard");
   await box.locator("#recolorTolerance").fill("100");
-  // Size 1 stamps a single pixel: far neighbor stays blue.
+  // Size 1 stamps a single pixel: a far neighbor stays background white
+  // (the filled blue rect carries the active brush outline, so check
+  // well clear of it).
   await box.locator("#brushSize").fill("1");
   await dotAt(page, 48, 32);
   expect(await readPixel(page, 48, 32)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
-  expect(await readPixel(page, 52, 32)).toEqual({ r: 255, g: 255, b: 255, a: 255 });
+  expect(await readPixel(page, 60, 32)).toEqual({ r: 255, g: 255, b: 255, a: 255 });
   await page.keyboard.press("Control+z");
   // Size 8 stamps the whole footprint: 3px offset lands on red.
   await box.locator("#brushSize").fill("8");

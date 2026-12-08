@@ -26,7 +26,7 @@ test("tools menu lists every tool inside drawer submenus @recent", async ({ page
   const menu = toolsMenu(page);
   // Every tool lives inside a drawer submenu now (no standalone items).
   await expect(menu.locator(".submenu-row")).toHaveCount(9);
-  await menu.locator(".submenu-row").last().hover();
+  await menu.locator(".submenu-row").nth(2).hover();
   const fillFlyout = page.locator("gnumarus-shell .submenu-flyout");
   for (const name of ["Bucket fill", "Eyedropper", "Comic panel", "Text"]) {
     await expect(fillFlyout.getByRole("button", { name, exact: true })).toBeVisible();
@@ -55,7 +55,7 @@ test("drawer submenus list every tool with tooltips @recent", async ({ page }) =
     ["3D models", ["3D model transform", "Fly camera"]],
     ["Selection", ["Rectangular selection", "Elliptical selection", "Freehand lasso", "Polygonal lasso", "Color selection", "Regions"]],
     ["Destructive", ["Destructive selection transform", "Destructive selection 3D rotation", "Crop", "Grow or Crop"]],
-    ["Transform", ["Non-destructive cell transform", "Non-destructive 3D rotation"]],
+    ["Transform", ["Non-destructive cell transform", "Non-destructive cell 3D rotation"]],
   ];
   const rows = menu.locator(".submenu-row");
   await expect(rows).toHaveCount(expected.length);
@@ -77,7 +77,7 @@ test("menu selection activates the tool @recent", async ({ page }) => {
   await loadBlankProject(page, 64);
   expect(await activeTool(page)).toBe("brush");
   await page.getByRole("button", { name: "Tools", exact: true }).click();
-  await toolsMenu(page).locator(".submenu-row").last().hover();
+  await toolsMenu(page).locator(".submenu-row").nth(2).hover();
   await page.locator("gnumarus-shell .submenu-flyout").getByRole("button", { name: "Bucket fill", exact: true }).click();
   expect(await activeTool(page)).toBe("bucket");
   await page.getByRole("button", { name: "Tools", exact: true }).click();

@@ -24,6 +24,12 @@ function dialog(page: import("@playwright/test").Page): import("@playwright/test
 async function paintRedBlock(page: import("@playwright/test").Page): Promise<void> {
   await loadBlankProject(page, 64);
   await setBrushColor(page, "#ff0000");
+  // Exact boxes: filled rects carry the active brush outline, so paint
+  // fixtures with a 1px hard tip to keep edges (and counts) deterministic.
+  const brushBox = page.locator('gnumarus-shell [data-testid="tool-options"]');
+  await brushBox.locator("#brushPreset").selectOption("Pixel Hard");
+  await brushBox.locator("#brushSize").fill("1");
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur?.());
   await paintLayerRect(page, "#ff0000", 24, 24, 39, 39);
 }
 

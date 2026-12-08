@@ -2,10 +2,20 @@ import { expect, test } from "@playwright/test";
 import { layerPixelToScreen } from "../src/canvas/GnumarusViewportMath";
 import { commitFloatingSelection, countRedIn, dragLayerBox, dragRect, fillHsAndWait, getFloatingSelection, getViewState, layerSize, loadBlankProject, paintLayerRect, readFloatingPixel, readPixel, selectTool, setMaskOption, setBrushColor } from "./e2e-helpers";
 
+async function hardPixelBrush(page: import("@playwright/test").Page): Promise<void> {
+  // Exact fixture boxes: filled rects carry the active brush outline, so
+  // paint them with a 1px hard tip to keep edges deterministic.
+  const brushBox = page.locator('gnumarus-shell [data-testid="tool-options"]');
+  await brushBox.locator("#brushPreset").selectOption("Pixel Hard");
+  await brushBox.locator("#brushSize").fill("1");
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur?.());
+}
+
 test("selection feather softens the merged edge @recent", async ({ page }) => {
   await page.goto("/");
   await page.waitForSelector("gnumarus-shell canvas");
   await loadBlankProject(page, 64);
+  await hardPixelBrush(page);
   await paintLayerRect(page, "#ff0000", 24, 24, 39, 39);
   expect(await countRedIn(page, 20, 20, 44, 44)).toBe(256);
   await page.keyboard.press("r");
@@ -33,13 +43,14 @@ test("selection feather softens the merged edge @recent", async ({ page }) => {
   expect(partial).toBeGreaterThan(0);
   expect(await readPixel(page, 32, 32)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
   await page.keyboard.press("Control+z");
-  expect(await countRedIn(page, 20, 20, 44, 44)).toBe(256 - 256);
+  expect(await countRedIn(page, 20, 20, 44, 44)).toBe(0);
 });
 
 test("selection grow expands and shrink contracts the merged area @recent", async ({ page }) => {
   await page.goto("/");
   await page.waitForSelector("gnumarus-shell canvas");
   await loadBlankProject(page, 64);
+  await hardPixelBrush(page);
   await paintLayerRect(page, "#ff0000", 24, 24, 39, 39);
   await page.keyboard.press("r");
   await dragLayerBox(page, 26, 26, 37, 37);
@@ -469,6 +480,7 @@ test("destructive transform merge grows the texture to fit @recent", async ({ pa
 test("adjust hue/saturation proportional mode and manual inputs @recent", async ({ page }) => {
   await page.goto("/");
   await page.waitForSelector("gnumarus-shell canvas");
+  await hardPixelBrush(page);
   await paintLayerRect(page, "#ff0000", 24, 24, 39, 39);
   await paintLayerRect(page, "#000000", 40, 24, 55, 39);
   await page.evaluate(() => {

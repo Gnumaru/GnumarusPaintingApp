@@ -104,6 +104,13 @@ test("browser context menu is suppressed on toolbar buttons and menus @recent", 
   });
   // Plain toolbar button without a drawer flyout.
   await page.locator('gnumarus-shell [aria-label="Bucket fill"]').click({ button: "right" });
+  // Right-clicking a drawer front opens its flyout (plus a fullscreen
+  // blocker); dismiss it with a raw click so later clicks land again.
+  // A left click fires no contextmenu, so the recording below is intact.
+  const bucketBox = await page.locator('gnumarus-shell [aria-label="Bucket fill"]').first().boundingBox();
+  if (bucketBox !== null) {
+    await page.mouse.click(bucketBox.x + bucketBox.width / 2, bucketBox.y + bucketBox.height / 2);
+  }
   // Menubar button.
   await page.getByRole("button", { name: "File" }).click({ button: "right" });
   // Layer context-menu item (menu stays open: right-click never activates).
@@ -219,6 +226,9 @@ test("raster preview matches the committed line @recent", async ({ page }) => {
   }
   await page.mouse.click(b.x, b.y);
   expect(await readBox(page, 0, 0, 63, 63)).toEqual(preview.buffer);
+  // Chained polyline: the second click commits and arms the next segment,
+  // so end the chain for the preview to hide.
+  await page.keyboard.press("Enter");
   await expect.poll(() => shapePreviewVisible(page)).toBe(false);
 });
 

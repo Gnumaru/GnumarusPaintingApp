@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { getLayers, getMatrix, getMatrixFrame, loadBlankProject, openPicker, paintCenter, readPixel, setBrushColor } from "./e2e-helpers";
+import { getLayers, getMatrix, getMatrixFrame, loadBlankProject, openPicker, paintCenter, readPixel, selectTool, setBrushColor } from "./e2e-helpers";
 
 test("F selects the bucket tool", async ({ page }) => {
   await page.goto("/");
@@ -61,7 +61,7 @@ test("eyedropper copies the clicked pixel color", async ({ page }) => {
   await page.mouse.click(cx, cy);
   expect(await readPixel(page, 32, 32)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
   await setBrushColor(page, "#0000ff");
-  await page.getByRole("button", { name: "Eyedropper" }).click();
+  await selectTool(page, "Eyedropper");
   await expect(page.locator("gnumarus-shell")).toContainText("eyedropper");
   await page.mouse.click(cx, cy);
   await expect(page.locator("gnumarus-shell")).toContainText("Eyedropper: #ff0000");
@@ -114,14 +114,14 @@ test("eyedropper copies the composited color through empty layers", async ({ pag
   await page.getByRole("button", { name: "Add layer" }).click();
   // The new top layer is active and empty: the old eyedropper would copy
   // its transparent pixel instead of the red square underneath.
-  await page.getByRole("button", { name: "Eyedropper" }).click();
+  await selectTool(page, "Eyedropper");
   await clickCenter();
   await expect(page.locator("gnumarus-shell")).toContainText("Eyedropper: #ff0000");
   // Opaque paint on the top layer wins the composite.
   await page.keyboard.press("b");
   await setBrushColor(page, "#0000ff");
   await clickCenter();
-  await page.getByRole("button", { name: "Eyedropper" }).click();
+  await selectTool(page, "Eyedropper");
   await clickCenter();
   await expect(page.locator("gnumarus-shell")).toContainText("Eyedropper: #0000ff");
 });

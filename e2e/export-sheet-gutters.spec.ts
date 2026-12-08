@@ -121,8 +121,10 @@ test("packed trimmed sheet supports extrude, padding and border @recent", async 
     frames: Record<string, { x: number; y: number; w: number; h: number; ox: number; oy: number; fw: number; fh: number }>;
   };
   // Crops keep their content size (post-rotation dims); offsets still anchor to the full frame.
-  expect(sidecar.frames["1"]).toMatchObject({ w: 56, h: 8, fw: 64, fh: 64, rotated: false });
-  expect(sidecar.frames["2"]).toMatchObject({ w: 56, h: 8, fw: 64, fh: 64, rotated: true });
+  // (The filled bars carry the active brush outline, so the crops are
+  // larger than the drag boxes: 64x25 content boxes here.)
+  expect(sidecar.frames["1"]).toMatchObject({ w: 64, h: 25, fw: 64, fh: 64, rotated: false });
+  expect(sidecar.frames["2"]).toMatchObject({ w: 64, h: 25, fw: 64, fh: 64, rotated: true });
   // Each frame's rect center carries its own paint color.
   const centers = (["1", "2"] as const).map((key) => {
     const entry = sidecar.frames[key] as { x: number; y: number; w: number; h: number };

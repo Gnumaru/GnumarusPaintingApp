@@ -21,6 +21,12 @@ function dialog(page: import("@playwright/test").Page): import("@playwright/test
 
 async function paintBlock(page: import("@playwright/test").Page, hex: string): Promise<void> {
   await loadBlankProject(page, 64);
+  // Exact boxes: filled rects carry the active brush outline, so paint
+  // fixtures with a 1px hard tip to keep edges (and counts) deterministic.
+  const brushBox = page.locator('gnumarus-shell [data-testid="tool-options"]');
+  await brushBox.locator("#brushPreset").selectOption("Pixel Hard");
+  await brushBox.locator("#brushSize").fill("1");
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur?.());
   await paintLayerRect(page, hex, 24, 24, 39, 39);
 }
 

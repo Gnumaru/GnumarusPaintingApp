@@ -21,6 +21,12 @@ async function paintAt(page: import("@playwright/test").Page, x: number, y: numb
 }
 
 async function selectBlock(page: import("@playwright/test").Page): Promise<void> {
+  // Pixel-exact boxes: filled rects carry the active brush outline, so
+  // paint them with a 1px hard tip to keep edges (and the capture) clean.
+  await selectTool(page, "Brush");
+  const brushBox = page.locator('gnumarus-shell [data-testid="tool-options"]');
+  await brushBox.locator("#brushPreset").selectOption("Pixel Hard");
+  await brushBox.locator("#brushSize").fill("1");
   await paintLayerRect(page, "#ff0000", 24, 24, 31, 39);
   await paintLayerRect(page, "#0000ff", 32, 24, 39, 39);
   await selectTool(page, "Rectangular selection");
