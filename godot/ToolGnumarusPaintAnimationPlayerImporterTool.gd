@@ -56,8 +56,10 @@ extends Node
 ## `loop`/`pingpong`), frames as AtlasTextures with the same margins.
 ## Trimmed frames keep their full size and anchor: when `ox`/`oy` are
 ## non-zero and the rect carries `fw`/`fh`, the key's AtlasTexture gets
-## `margin = Rect2(ox, oy, fw - ox - w, fh - oy - h)` so every
-## frame draws centered on the same box instead of jumping. Sidecars
+## `margin = Rect2(ox, oy, fw - w, fh - h)` so every frame draws centered
+## on the same box instead of jumping (Godot sizes the virtual texture as
+## region.size + margin.size and draws the crop at margin.position, so the
+## size must be the full pre-trim size minus the crop). Sidecars
 ## written before `fw`/`fh` existed (or frames rotated in the sheet)
 ## still import with the crop rect as-is, warned per frame.
 ## Limitations: rotated frames have no AtlasTexture equivalent (imported
@@ -541,7 +543,12 @@ func _apply_trim_margin(p_atlas: AtlasTexture, p_rect_data: Dictionary, p_anim_n
 	var v_fw: float = float(p_rect_data.get('fw', 0.0))
 	var v_fh: float = float(p_rect_data.get('fh', 0.0))
 	if v_fw > 0.0 and v_fh > 0.0 and not bool(p_rect_data.get('rotated', false)):
-		p_atlas.margin = Rect2(v_ox, v_oy, maxf(0.0, v_fw - v_ox - v_w), maxf(0.0, v_fh - v_oy - v_h))
+		# Godot sizes the virtual texture as region.size + margin.size and
+		# draws the region at margin.position, so margin.size must be the
+		# FULL pre-trim size minus the crop (not just the right/bottom
+		# remainder): otherwise the virtual box comes out short by (ox, oy)
+		# and every trimmed frame shifts by half that shortfall.
+		p_atlas.margin = Rect2(v_ox, v_oy, maxf(0.0, v_fw - v_w), maxf(0.0, v_fh - v_h))
 	else:
 		push_warning('anim "%s": frame %s has a crop offset (ox=%s, oy=%s) with no full-frame size in the sidecar; key uses the crop rect as-is' % [p_anim_name, p_frame_no, p_rect_data.get('ox'), p_rect_data.get('oy')])
 

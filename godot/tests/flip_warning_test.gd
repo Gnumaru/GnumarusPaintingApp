@@ -41,9 +41,40 @@ func _init() -> void:
 		if v_got != i_case[1]:
 			v_failures.push_back("offset %s != %s" % [str(v_got), str(i_case[1])])
 
-	v_tool.free()
 	if v_failures.is_empty():
 		print("PASS: flip-warning helpers behave")
+	else:
+		for i_failure: String in v_failures:
+			print("FAIL: " + i_failure)
+		v_tool.free()
+		quit(1)
+		return
+
+	# AtlasTexture margins must rebuild the full pre-trim box: Godot sizes
+	# the virtual texture as region.size + margin.size and draws the crop
+	# at margin.position, so margin.size is (fw - w, fh - h).
+	var v_cases_margin: Array = [
+		[{"x": 0.0, "y": 0.0, "w": 72.0, "h": 32.0, "ox": 6.0, "oy": 16.0, "fw": 96.0, "fh": 48.0, "rotated": false}, Rect2(6.0, 16.0, 24.0, 16.0)],
+		[{"x": 0.0, "y": 64.0, "w": 96.0, "h": 36.0, "ox": 0.0, "oy": 12.0, "fw": 96.0, "fh": 48.0, "rotated": false}, Rect2(0.0, 12.0, 0.0, 12.0)],
+		[{"x": 0.0, "y": 100.0, "w": 96.0, "h": 35.0, "ox": 0.0, "oy": 13.0, "fw": 96.0, "fh": 48.0, "rotated": false}, Rect2(0.0, 13.0, 0.0, 13.0)],
+		[{"x": 0.0, "y": 135.0, "w": 87.0, "h": 36.0, "ox": 9.0, "oy": 12.0, "fw": 96.0, "fh": 48.0, "rotated": false}, Rect2(9.0, 12.0, 9.0, 12.0)],
+	]
+	for i_case: Array in v_cases_margin:
+		var v_rect_data: Dictionary = i_case[0]
+		var v_want: Rect2 = i_case[1]
+		var v_atlas := AtlasTexture.new()
+		v_atlas.region = Rect2(float(v_rect_data["x"]), float(v_rect_data["y"]), float(v_rect_data["w"]), float(v_rect_data["h"]))
+		v_tool.call("_apply_trim_margin", v_atlas, v_rect_data, "t", 1)
+		if v_atlas.margin != v_want:
+			v_failures.push_back("margin %s != %s" % [str(v_atlas.margin), str(v_want)])
+			continue
+		var v_virtual := v_atlas.region.size + v_atlas.margin.size
+		if v_virtual != Vector2(float(v_rect_data["fw"]), float(v_rect_data["fh"])):
+			v_failures.push_back("virtual size %s != full %s" % [str(v_virtual), str(Vector2(float(v_rect_data["fw"]), float(v_rect_data["fh"])))])
+		# NOTE: no free() here — AtlasTexture is RefCounted, freed automatically.
+	v_tool.free()
+	if v_failures.is_empty():
+		print("PASS: atlas margins rebuild the full frame")
 		quit(0)
 	else:
 		for i_failure: String in v_failures:
