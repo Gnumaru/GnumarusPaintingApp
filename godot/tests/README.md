@@ -11,7 +11,10 @@ Both must print their `PASS` line and exit 0 (any `FAIL` line means exit 1).
 
 - `flip_warning_test.gd`: flip-warning helpers — detects trimmed sidecars
   (`_frames_have_trim`) and pins the region-offset math
-  (`ox + w/2 - fw/2`, same for `oy`) against known exporter output.
+  (`ox + w/2 - fw/2`, same for `oy`) against known exporter output;
+  pins single-frame durations (`_anim_total_secs` honors real `secs`
+  with a 0.1s visibility floor); pins AtlasTexture margins
+  (`margin.size = full - crop`) against the AntEaterEnemy sheet.
 - `atlas_margin_test.gd`: AtlasTexture margin semantics against the real
   engine classes — the virtual texture is `region.size + margin.size`
   drawn at `margin.position`, so only `margin.size = full - crop`

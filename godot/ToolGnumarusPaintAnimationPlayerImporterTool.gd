@@ -256,16 +256,11 @@ func execute() -> int:
 			var v_oy: float = float(v_rect_data.get('oy', 0.0))
 			var v_w: float = float(v_rect_data.get('w', 0.0))
 			var v_h: float = float(v_rect_data.get('h', 0.0))
-			var v_fw: float = float(v_rect_data.get('fw', 0.0))
-			var v_fh: float = float(v_rect_data.get('fh', 0.0))
 			var v_atlas := AtlasTexture.new()
 			v_atlas.atlas = v_sheet
 			v_atlas.region = Rect2(float(v_rect_data.get('x', 0.0)), float(v_rect_data.get('y', 0.0)), v_w, v_h)
 			if v_ox != 0.0 or v_oy != 0.0:
-				if v_fw > 0.0 and v_fh > 0.0 and not bool(v_rect_data.get('rotated', false)):
-					v_atlas.margin = Rect2(v_ox, v_oy, maxf(0.0, v_fw - v_ox - v_w), maxf(0.0, v_fh - v_oy - v_h))
-				else:
-					push_warning('anim "%s": frame %s has a crop offset (ox=%s, oy=%s) with no full-frame size in the sidecar; key uses the crop rect as-is' % [v_name, v_frame_no, v_rect_data.get('ox'), v_rect_data.get('oy')])
+				_apply_trim_margin(v_atlas, v_rect_data, v_name, v_frame_no)
 			v_animation.track_insert_key(v_track_idx, v_time, v_atlas)
 			v_time += v_secs
 		v_imported.push_back(v_name)
@@ -497,7 +492,9 @@ func _anim_total_secs(p_keys: Array, p_default_secs: float) -> float:
 	for i_key: Dictionary in p_keys:
 		v_total_time += float(i_key.get('secs', p_default_secs))
 	if p_keys.size() <= 1:
-		v_total_time = 0.1 # single keys need visible length, like keyframes on a reset track
+		# Single keys still need a visible length, but a real summed
+		# duration always wins over the 0.1 fallback.
+		v_total_time = maxf(v_total_time, 0.1)
 	return v_total_time
 
 

@@ -50,6 +50,18 @@ func _init() -> void:
 		quit(1)
 		return
 
+	# Single-frame durations are honored (0.1 is only a visibility floor).
+	var v_single_long: Array = [{"frame": 5, "secs": 0.5}]
+	var v_single_tiny: Array = [{"frame": 6, "secs": 0.02}]
+	var v_multi: Array = [{"frame": 3, "secs": 0.333}, {"frame": 4, "secs": 0.333}]
+	if float(v_tool.call("_anim_total_secs", v_single_long, 0.25)) != 0.5:
+		v_failures.push_back("single 0.5s frame must keep 0.5s, not 0.1s")
+	if float(v_tool.call("_anim_total_secs", v_single_tiny, 0.25)) != 0.1:
+		v_failures.push_back("single 0.02s frame must lift to the 0.1s floor")
+	var v_multi_secs: float = float(v_tool.call("_anim_total_secs", v_multi, 0.25))
+	if v_multi_secs < 0.665 or v_multi_secs > 0.667:
+		v_failures.push_back("two 0.333s frames must total ~0.666s, got %s" % str(v_multi_secs))
+
 	# AtlasTexture margins must rebuild the full pre-trim box: Godot sizes
 	# the virtual texture as region.size + margin.size and draws the crop
 	# at margin.position, so margin.size is (fw - w, fh - h).
