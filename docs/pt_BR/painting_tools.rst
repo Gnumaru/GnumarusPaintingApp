@@ -47,12 +47,14 @@ ponto, granulação de papel ancorada (escala/força), jitter
 determinístico, rotação da ponta (nenhuma ou seguindo o traço),
 aerógrafo temporizado e esfuminho coletor (taxa + umidade).
 
-Dinâmicas da ponta (só no preset, sem painel ainda)
--------------------------------------------------------
+Dinâmicas da ponta
+-------------------
 
 Todo preset também guarda dinâmicas por ponto, todas desligadas por
-padrão para presets antigos pintarem exatamente como antes (sem painel
-ainda; os presets carregam os valores para um futuro painel de opções):
+padrão para presets antigos pintarem exatamente como antes. As barras
+de pincel, linha, curva e formas editam tudo — mesmas linhas no painel
+lateral do seletor e na janela flutuante de opções (valores em % salvo
+nota; Reset reaplica o preset):
 
 * **Espalhamento** (0..4 diâmetros) desloca cada ponto da trajetória —
   perpendicular ao traço por padrão, preenchendo um disco uniforme com

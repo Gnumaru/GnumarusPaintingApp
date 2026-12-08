@@ -436,26 +436,36 @@ import {
   DEFAULT_AIRBRUSH_RATE,
   DEFAULT_BRUSH_FLOW,  DEFAULT_BRUSH_HARDNESS,
   DEFAULT_BRUSH_SPACING,
+  DEFAULT_PAINT_COUNT,
   DEFAULT_PAINT_DUAL_SCALE,
   DEFAULT_PAINT_DUAL_STRENGTH,
   DEFAULT_PAINT_DYNAMICS_AMOUNT,
   DEFAULT_PAINT_FUZZY,
   DEFAULT_PAINT_GRAIN_SCALE,
   DEFAULT_PAINT_GRAIN_STRENGTH,
+  DEFAULT_PAINT_JITTER_MIN,
+  DEFAULT_PAINT_ROUNDNESS,
+  DEFAULT_PAINT_SCATTER,
   DEFAULT_PAINT_SMUDGE_RATE,
   DEFAULT_PAINT_SMUDGE_WET,
+  DEFAULT_TIP_FIXED_ANGLE,
   clampAirbrushRate,
   clampBrushFlow,
   clampBrushHardness,
   clampBrushSpacing,
+  clampPaintCount,
   clampPaintDualScale,
   clampPaintDualStrength,
   clampPaintDynamicsAmount,
   clampPaintFuzzy,
   clampPaintGrainScale,
   clampPaintGrainStrength,
+  clampPaintJitterMin,
+  clampPaintRoundness,
+  clampPaintScatter,
   clampPaintSmudgeRate,
   clampPaintSmudgeWet,
+  clampTipFixedAngle,
   paintTipImageFromRgba,
   parseBrushTipKind,
   parsePressureCurve,
@@ -2790,6 +2800,20 @@ export class GnumarusShell extends LitElement {
     tiltSizeAmount: { type: Number },
     speedFadeAmount: { type: Number },
     tipAngleMode: { type: String },
+    paintScatter: { type: Number },
+    paintScatterBothAxes: { type: Boolean },
+    paintCount: { type: Number },
+    paintCountJitter: { type: Number },
+    tipFixedAngle: { type: Number },
+    paintAngleJitter: { type: Number },
+    paintRoundness: { type: Number },
+    paintRoundnessJitter: { type: Number },
+    paintRoundnessMin: { type: Number },
+    paintSizeJitter: { type: Number },
+    paintSizeMin: { type: Number },
+    paintHueJitter: { type: Number },
+    paintSatJitter: { type: Number },
+    paintBrightJitter: { type: Number },
     symmetryMode: { type: String },
     wrapMode: { type: String },
     grayscale: { type: String },
@@ -3151,6 +3175,20 @@ export class GnumarusShell extends LitElement {
   declare tiltSizeAmount: number;
   declare speedFadeAmount: number;
   declare tipAngleMode: GnumarusTipAngleMode;
+  declare paintScatter: number;
+  declare paintScatterBothAxes: boolean;
+  declare paintCount: number;
+  declare paintCountJitter: number;
+  declare tipFixedAngle: number;
+  declare paintAngleJitter: number;
+  declare paintRoundness: number;
+  declare paintRoundnessJitter: number;
+  declare paintRoundnessMin: number;
+  declare paintSizeJitter: number;
+  declare paintSizeMin: number;
+  declare paintHueJitter: number;
+  declare paintSatJitter: number;
+  declare paintBrightJitter: number;
   declare symmetryMode: GnumarusSymmetryMode;
   declare wrapMode: GnumarusWrapMode;
   declare grayscale: GnumarusGrayscaleMode;
@@ -3514,6 +3552,20 @@ export class GnumarusShell extends LitElement {
     this.tiltSizeAmount = DEFAULT_PAINT_DYNAMICS_AMOUNT;
     this.speedFadeAmount = DEFAULT_PAINT_DYNAMICS_AMOUNT;
     this.tipAngleMode = "none";
+    this.paintScatter = 0;
+    this.paintScatterBothAxes = false;
+    this.paintCount = 1;
+    this.paintCountJitter = 0;
+    this.tipFixedAngle = 0;
+    this.paintAngleJitter = 0;
+    this.paintRoundness = 1;
+    this.paintRoundnessJitter = 0;
+    this.paintRoundnessMin = 1;
+    this.paintSizeJitter = 0;
+    this.paintSizeMin = 1;
+    this.paintHueJitter = 0;
+    this.paintSatJitter = 0;
+    this.paintBrightJitter = 0;
     this.symmetryMode = "off";
     this.wrapMode = "off";
     this.grayscale = "none";
@@ -8524,7 +8576,173 @@ export class GnumarusShell extends LitElement {
                     <select id="tipAngleMode${sfx}" .value=${this.tipAngleMode} @change=${(): void => this.applyTipAngleModeFromDialog(sfx)}>
                       <option value="none">${tr("val.none")}</option>
                       <option value="direction">${tr("val.followDirection")}</option>
+                      <option value="fixed">${tr("val.fixed")}</option>
                     </select>
+                  </label>
+                  <label title=${tr("opt.fixedAngleHint")}
+                    >${tr("opt.fixedAngle")}
+                    <input
+                      type="number"
+                      id="tipFixedAngle${sfx}"
+                      min="0"
+                      max="360"
+                      step="1"
+                      .value=${String(this.tipFixedAngle)}
+                      @input=${(): void => this.applyTipFixedAngleFromDialog(sfx)}
+                    />
+                  </label>
+                  <label title=${tr("opt.angleJitterHint")}
+                    >${tr("opt.angleJitter")}
+                    <input
+                      type="number"
+                      id="paintAngleJitter${sfx}"
+                      min="0"
+                      max="100"
+                      step="1"
+                      .value=${String(Math.round(this.paintAngleJitter * 100))}
+                      @input=${(): void => this.applyPaintAngleJitterFromDialog(sfx)}
+                    />
+                  </label>
+                  <label title=${tr("opt.roundnessHint")}
+                    >${tr("opt.roundness")}
+                    <input
+                      type="number"
+                      id="paintRoundness${sfx}"
+                      min="5"
+                      max="100"
+                      step="1"
+                      .value=${String(Math.round(this.paintRoundness * 100))}
+                      @input=${(): void => this.applyPaintRoundnessFromDialog(sfx)}
+                    />
+                  </label>
+                  <label title=${tr("opt.roundnessJitterHint")}
+                    >${tr("opt.roundnessJitter")}
+                    <input
+                      type="number"
+                      id="paintRoundnessJitter${sfx}"
+                      min="0"
+                      max="100"
+                      step="1"
+                      .value=${String(Math.round(this.paintRoundnessJitter * 100))}
+                      @input=${(): void => this.applyPaintRoundnessFromDialog(sfx)}
+                    />
+                  </label>
+                  <label title=${tr("opt.roundnessMinHint")}
+                    >${tr("opt.roundnessMin")}
+                    <input
+                      type="number"
+                      id="paintRoundnessMin${sfx}"
+                      min="1"
+                      max="100"
+                      step="1"
+                      .value=${String(Math.round(this.paintRoundnessMin * 100))}
+                      @input=${(): void => this.applyPaintRoundnessFromDialog(sfx)}
+                    />
+                  </label>
+                  <label title=${tr("opt.sizeJitterHint")}
+                    >${tr("opt.sizeJitter")}
+                    <input
+                      type="number"
+                      id="paintSizeJitter${sfx}"
+                      min="0"
+                      max="100"
+                      step="1"
+                      .value=${String(Math.round(this.paintSizeJitter * 100))}
+                      @input=${(): void => this.applyPaintSizeJitterFromDialog(sfx)}
+                    />
+                  </label>
+                  <label title=${tr("opt.sizeMinHint")}
+                    >${tr("opt.sizeMin")}
+                    <input
+                      type="number"
+                      id="paintSizeMin${sfx}"
+                      min="1"
+                      max="100"
+                      step="1"
+                      .value=${String(Math.round(this.paintSizeMin * 100))}
+                      @input=${(): void => this.applyPaintSizeJitterFromDialog(sfx)}
+                    />
+                  </label>
+                  <label title=${tr("opt.scatterHint")}
+                    >${tr("opt.scatter")}
+                    <input
+                      type="number"
+                      id="paintScatter${sfx}"
+                      min="0"
+                      max="400"
+                      step="1"
+                      .value=${String(Math.round(this.paintScatter * 100))}
+                      @input=${(): void => this.applyPaintScatterFromDialog(sfx)}
+                    />
+                  </label>
+                  <label title=${tr("opt.scatterBothAxesHint")}
+                    ><input
+                      type="checkbox"
+                      id="paintScatterBothAxes${sfx}"
+                      .checked=${this.paintScatterBothAxes}
+                      @change=${(): void => this.applyPaintScatterBothAxesFromDialog(sfx)}
+                    />
+                    ${tr("opt.scatterBothAxes")}
+                  </label>
+                  <label title=${tr("opt.countHint")}
+                    >${tr("opt.count")}
+                    <input
+                      type="number"
+                      id="paintCount${sfx}"
+                      min="1"
+                      max="32"
+                      step="1"
+                      .value=${String(this.paintCount)}
+                      @input=${(): void => this.applyPaintCountFromDialog(sfx)}
+                    />
+                  </label>
+                  <label title=${tr("opt.countJitterHint")}
+                    >${tr("opt.countJitter")}
+                    <input
+                      type="number"
+                      id="paintCountJitter${sfx}"
+                      min="0"
+                      max="100"
+                      step="1"
+                      .value=${String(Math.round(this.paintCountJitter * 100))}
+                      @input=${(): void => this.applyPaintCountJitterFromDialog(sfx)}
+                    />
+                  </label>
+                  <label title=${tr("opt.hueJitterHint")}
+                    >${tr("opt.hueJitter")}
+                    <input
+                      type="number"
+                      id="paintHueJitter${sfx}"
+                      min="0"
+                      max="100"
+                      step="1"
+                      .value=${String(Math.round(this.paintHueJitter * 100))}
+                      @input=${(): void => this.applyPaintColorJitterFromDialog(sfx)}
+                    />
+                  </label>
+                  <label title=${tr("opt.satJitterHint")}
+                    >${tr("opt.satJitter")}
+                    <input
+                      type="number"
+                      id="paintSatJitter${sfx}"
+                      min="0"
+                      max="100"
+                      step="1"
+                      .value=${String(Math.round(this.paintSatJitter * 100))}
+                      @input=${(): void => this.applyPaintColorJitterFromDialog(sfx)}
+                    />
+                  </label>
+                  <label title=${tr("opt.brightJitterHint")}
+                    >${tr("opt.brightJitter")}
+                    <input
+                      type="number"
+                      id="paintBrightJitter${sfx}"
+                      min="0"
+                      max="100"
+                      step="1"
+                      .value=${String(Math.round(this.paintBrightJitter * 100))}
+                      @input=${(): void => this.applyPaintColorJitterFromDialog(sfx)}
+                    />
                   </label>
                   <label title=${tr("opt.airbrushHint")}
                     >${tr("opt.airbrush")}
@@ -13694,7 +13912,13 @@ export class GnumarusShell extends LitElement {
 
   /** Translated display label for a tip-angle mode. */
   private tipAngleLabel(mode: string): string {
-    return tr(mode === "direction" ? "val.followDirection" : "val.none");
+    if (mode === "direction") {
+      return tr("val.followDirection");
+    }
+    if (mode === "fixed") {
+      return tr("val.fixed");
+    }
+    return tr("val.none");
   }
 
   /** Translated display label for a symmetry mode. */
@@ -14845,7 +15069,7 @@ export class GnumarusShell extends LitElement {
     this.statusMessage = tr("status.speedFade", { value: Math.round(clamped * 100) });
   }
 
-  /** Test hook: set the tip rotation mode (none/direction). */
+  /** Test hook: set the tip rotation mode (none/direction/fixed). */
   setTipAngleMode(mode: GnumarusTipAngleMode): void {
     const parsed = parseTipAngleMode(mode);
     this.tipAngleMode = parsed;
@@ -14859,6 +15083,246 @@ export class GnumarusShell extends LitElement {
     this.tipAngleMode = mode;
     this.engine?.setTipAngleMode(mode);
     this.statusMessage = tr("status.tipRotation", { value: this.tipAngleLabel(mode) });
+  }
+
+  /** Test hook: set the fixed tip angle in degrees. */
+  setTipFixedAngle(degrees: number): void {
+    const clamped = clampTipFixedAngle(Number.isFinite(degrees) ? degrees : DEFAULT_TIP_FIXED_ANGLE);
+    this.tipFixedAngle = clamped;
+    this.engine?.setTipFixedAngle(clamped);
+    this.statusMessage = tr("status.fixedAngle", { value: clamped });
+  }
+
+  private applyTipFixedAngleFromDialog(scope = ""): void {
+    const input = this.shadowRoot?.getElementById("tipFixedAngle" + scope) as HTMLInputElement | null;
+    const raw = Number(input?.value ?? String(DEFAULT_TIP_FIXED_ANGLE));
+    const clamped = clampTipFixedAngle(Number.isFinite(raw) ? raw : DEFAULT_TIP_FIXED_ANGLE);
+    this.tipFixedAngle = clamped;
+    this.engine?.setTipFixedAngle(clamped);
+    this.statusMessage = tr("status.fixedAngle", { value: clamped });
+  }
+
+  /** Test hook: set the tip-rotation jitter (0..100 percent of ±180°). */
+  setPaintAngleJitter(percent: number): void {
+    const clamped = clampPaintDynamicsAmount(
+      Number.isFinite(percent) ? percent / 100 : DEFAULT_PAINT_DYNAMICS_AMOUNT,
+    );
+    this.paintAngleJitter = clamped;
+    this.engine?.setPaintAngleJitter(clamped);
+    this.statusMessage = tr("status.angleJitter", { value: Math.round(clamped * 100) });
+  }
+
+  private applyPaintAngleJitterFromDialog(scope = ""): void {
+    const input = this.shadowRoot?.getElementById("paintAngleJitter" + scope) as HTMLInputElement | null;
+    const raw = Number(input?.value ?? String(DEFAULT_PAINT_DYNAMICS_AMOUNT * 100));
+    const clamped = clampPaintDynamicsAmount(
+      Number.isFinite(raw) ? raw / 100 : DEFAULT_PAINT_DYNAMICS_AMOUNT,
+    );
+    this.paintAngleJitter = clamped;
+    this.engine?.setPaintAngleJitter(clamped);
+    this.statusMessage = tr("status.angleJitter", { value: Math.round(clamped * 100) });
+  }
+
+  /** Test hook: set the scatter reach (0..400 percent of the diameter). */
+  setPaintScatter(percent: number): void {
+    const clamped = clampPaintScatter(Number.isFinite(percent) ? percent / 100 : DEFAULT_PAINT_SCATTER);
+    this.paintScatter = clamped;
+    this.engine?.setPaintScatter(clamped);
+    this.statusMessage = tr("status.scatter", { value: Math.round(clamped * 100) });
+  }
+
+  private applyPaintScatterFromDialog(scope = ""): void {
+    const input = this.shadowRoot?.getElementById("paintScatter" + scope) as HTMLInputElement | null;
+    const raw = Number(input?.value ?? String(DEFAULT_PAINT_SCATTER * 100));
+    const clamped = clampPaintScatter(Number.isFinite(raw) ? raw / 100 : DEFAULT_PAINT_SCATTER);
+    this.paintScatter = clamped;
+    this.engine?.setPaintScatter(clamped);
+    this.statusMessage = tr("status.scatter", { value: Math.round(clamped * 100) });
+  }
+
+  /** Test hook: set the scatter disk mode (both axes vs perpendicular only). */
+  setPaintScatterBothAxes(enabled: boolean): void {
+    const next = enabled === true;
+    this.paintScatterBothAxes = next;
+    this.engine?.setPaintScatterBothAxes(next);
+    this.statusMessage = tr("status.scatterBothAxes", { value: this.onOffLabel(next) });
+  }
+
+  private applyPaintScatterBothAxesFromDialog(scope = ""): void {
+    const input = this.shadowRoot?.getElementById("paintScatterBothAxes" + scope) as HTMLInputElement | null;
+    const next = input?.checked ?? false;
+    this.paintScatterBothAxes = next;
+    this.engine?.setPaintScatterBothAxes(next);
+    this.statusMessage = tr("status.scatterBothAxes", { value: this.onOffLabel(next) });
+  }
+
+  /** Test hook: set the dab count per spacing step (1..32). */
+  setPaintCount(count: number): void {
+    const clamped = clampPaintCount(Number.isFinite(count) ? count : DEFAULT_PAINT_COUNT);
+    this.paintCount = clamped;
+    this.engine?.setPaintCount(clamped);
+    this.statusMessage = tr("status.count", { value: clamped });
+  }
+
+  private applyPaintCountFromDialog(scope = ""): void {
+    const input = this.shadowRoot?.getElementById("paintCount" + scope) as HTMLInputElement | null;
+    const raw = Number(input?.value ?? String(DEFAULT_PAINT_COUNT));
+    const clamped = clampPaintCount(Number.isFinite(raw) ? raw : DEFAULT_PAINT_COUNT);
+    this.paintCount = clamped;
+    this.engine?.setPaintCount(clamped);
+    this.statusMessage = tr("status.count", { value: clamped });
+  }
+
+  /** Test hook: set the count jitter (0..100 percent). */
+  setPaintCountJitter(percent: number): void {
+    const clamped = clampPaintDynamicsAmount(
+      Number.isFinite(percent) ? percent / 100 : DEFAULT_PAINT_DYNAMICS_AMOUNT,
+    );
+    this.paintCountJitter = clamped;
+    this.engine?.setPaintCountJitter(clamped);
+    this.statusMessage = tr("status.countJitter", { value: Math.round(clamped * 100) });
+  }
+
+  private applyPaintCountJitterFromDialog(scope = ""): void {
+    const input = this.shadowRoot?.getElementById("paintCountJitter" + scope) as HTMLInputElement | null;
+    const raw = Number(input?.value ?? String(DEFAULT_PAINT_DYNAMICS_AMOUNT * 100));
+    const clamped = clampPaintDynamicsAmount(
+      Number.isFinite(raw) ? raw / 100 : DEFAULT_PAINT_DYNAMICS_AMOUNT,
+    );
+    this.paintCountJitter = clamped;
+    this.engine?.setPaintCountJitter(clamped);
+    this.statusMessage = tr("status.countJitter", { value: Math.round(clamped * 100) });
+  }
+
+  /** Test hook: set footprint roundness, jitter and floor (all 0..100 percent). */
+  setPaintRoundness(percent: number, jitterPercent: number, minPercent: number): void {
+    const round = clampPaintRoundness(Number.isFinite(percent) ? percent / 100 : DEFAULT_PAINT_ROUNDNESS);
+    const jitter = clampPaintDynamicsAmount(
+      Number.isFinite(jitterPercent) ? jitterPercent / 100 : DEFAULT_PAINT_DYNAMICS_AMOUNT,
+    );
+    const minimum = clampPaintJitterMin(
+      Number.isFinite(minPercent) ? minPercent / 100 : DEFAULT_PAINT_JITTER_MIN,
+    );
+    this.paintRoundness = round;
+    this.paintRoundnessJitter = jitter;
+    this.paintRoundnessMin = minimum;
+    this.engine?.setPaintRoundness(round, jitter, minimum);
+    this.statusMessage = tr("status.roundness", {
+      value: Math.round(round * 100),
+      jitter: Math.round(jitter * 100),
+      min: Math.round(minimum * 100),
+    });
+  }
+
+  private applyPaintRoundnessFromDialog(scope = ""): void {
+    const roundInput = this.shadowRoot?.getElementById("paintRoundness" + scope) as HTMLInputElement | null;
+    const jitterInput = this.shadowRoot?.getElementById("paintRoundnessJitter" + scope) as HTMLInputElement | null;
+    const minInput = this.shadowRoot?.getElementById("paintRoundnessMin" + scope) as HTMLInputElement | null;
+    const round = clampPaintRoundness(
+      Number.isFinite(Number(roundInput?.value)) ? Number(roundInput?.value) / 100 : DEFAULT_PAINT_ROUNDNESS,
+    );
+    const jitter = clampPaintDynamicsAmount(
+      Number.isFinite(Number(jitterInput?.value))
+        ? Number(jitterInput?.value) / 100
+        : DEFAULT_PAINT_DYNAMICS_AMOUNT,
+    );
+    const minimum = clampPaintJitterMin(
+      Number.isFinite(Number(minInput?.value)) ? Number(minInput?.value) / 100 : DEFAULT_PAINT_JITTER_MIN,
+    );
+    this.paintRoundness = round;
+    this.paintRoundnessJitter = jitter;
+    this.paintRoundnessMin = minimum;
+    this.engine?.setPaintRoundness(round, jitter, minimum);
+    this.statusMessage = tr("status.roundness", {
+      value: Math.round(round * 100),
+      jitter: Math.round(jitter * 100),
+      min: Math.round(minimum * 100),
+    });
+  }
+
+  /** Test hook: set dab-size jitter and floor (both 0..100 percent). */
+  setPaintSizeJitter(percent: number, minPercent: number): void {
+    const jitter = clampPaintDynamicsAmount(
+      Number.isFinite(percent) ? percent / 100 : DEFAULT_PAINT_DYNAMICS_AMOUNT,
+    );
+    const minimum = clampPaintJitterMin(
+      Number.isFinite(minPercent) ? minPercent / 100 : DEFAULT_PAINT_JITTER_MIN,
+    );
+    this.paintSizeJitter = jitter;
+    this.paintSizeMin = minimum;
+    this.engine?.setPaintSizeJitter(jitter, minimum);
+    this.statusMessage = tr("status.sizeJitter", {
+      value: Math.round(jitter * 100),
+      min: Math.round(minimum * 100),
+    });
+  }
+
+  private applyPaintSizeJitterFromDialog(scope = ""): void {
+    const jitterInput = this.shadowRoot?.getElementById("paintSizeJitter" + scope) as HTMLInputElement | null;
+    const minInput = this.shadowRoot?.getElementById("paintSizeMin" + scope) as HTMLInputElement | null;
+    const jitter = clampPaintDynamicsAmount(
+      Number.isFinite(Number(jitterInput?.value))
+        ? Number(jitterInput?.value) / 100
+        : DEFAULT_PAINT_DYNAMICS_AMOUNT,
+    );
+    const minimum = clampPaintJitterMin(
+      Number.isFinite(Number(minInput?.value)) ? Number(minInput?.value) / 100 : DEFAULT_PAINT_JITTER_MIN,
+    );
+    this.paintSizeJitter = jitter;
+    this.paintSizeMin = minimum;
+    this.engine?.setPaintSizeJitter(jitter, minimum);
+    this.statusMessage = tr("status.sizeJitter", {
+      value: Math.round(jitter * 100),
+      min: Math.round(minimum * 100),
+    });
+  }
+
+  /** Test hook: set hue/saturation/brightness jitter (all 0..100 percent). */
+  setPaintColorJitter(huePercent: number, satPercent: number, brightPercent: number): void {
+    const hue = clampPaintDynamicsAmount(
+      Number.isFinite(huePercent) ? huePercent / 100 : DEFAULT_PAINT_DYNAMICS_AMOUNT,
+    );
+    const sat = clampPaintDynamicsAmount(
+      Number.isFinite(satPercent) ? satPercent / 100 : DEFAULT_PAINT_DYNAMICS_AMOUNT,
+    );
+    const bright = clampPaintDynamicsAmount(
+      Number.isFinite(brightPercent) ? brightPercent / 100 : DEFAULT_PAINT_DYNAMICS_AMOUNT,
+    );
+    this.paintHueJitter = hue;
+    this.paintSatJitter = sat;
+    this.paintBrightJitter = bright;
+    this.engine?.setPaintColorJitter(hue, sat, bright);
+    this.statusMessage = tr("status.colorJitter", {
+      hue: Math.round(hue * 100),
+      sat: Math.round(sat * 100),
+      bright: Math.round(bright * 100),
+    });
+  }
+
+  private applyPaintColorJitterFromDialog(scope = ""): void {
+    const hueInput = this.shadowRoot?.getElementById("paintHueJitter" + scope) as HTMLInputElement | null;
+    const satInput = this.shadowRoot?.getElementById("paintSatJitter" + scope) as HTMLInputElement | null;
+    const brightInput = this.shadowRoot?.getElementById("paintBrightJitter" + scope) as HTMLInputElement | null;
+    const hue = clampPaintDynamicsAmount(
+      Number.isFinite(Number(hueInput?.value)) ? Number(hueInput?.value) / 100 : DEFAULT_PAINT_DYNAMICS_AMOUNT,
+    );
+    const sat = clampPaintDynamicsAmount(
+      Number.isFinite(Number(satInput?.value)) ? Number(satInput?.value) / 100 : DEFAULT_PAINT_DYNAMICS_AMOUNT,
+    );
+    const bright = clampPaintDynamicsAmount(
+      Number.isFinite(Number(brightInput?.value))
+        ? Number(brightInput?.value) / 100
+        : DEFAULT_PAINT_DYNAMICS_AMOUNT,
+    );
+    this.paintHueJitter = hue;
+    this.paintSatJitter = sat;
+    this.paintBrightJitter = bright;
+    this.engine?.setPaintColorJitter(hue, sat, bright);
+    this.statusMessage = tr("status.colorJitter", {
+      hue: Math.round(hue * 100),
+      sat: Math.round(sat * 100),
+      bright: Math.round(bright * 100),
+    });
   }
 
   /** Test hook: set the pen pressure master switch. */
@@ -15042,22 +15506,6 @@ export class GnumarusShell extends LitElement {
   }
 
   /** Snapshot the current brush state as a preset object. */
-  /** Tip dynamics carried for presets/tool-options round-trips (no UI yet). */
-  private paintScatter = 0;
-  private paintScatterBothAxes = false;
-  private paintCount = 1;
-  private paintCountJitter = 0;
-  private tipFixedAngle = 0;
-  private paintAngleJitter = 0;
-  private paintRoundness = 1;
-  private paintRoundnessJitter = 0;
-  private paintRoundnessMin = 1;
-  private paintSizeJitter = 0;
-  private paintSizeMin = 1;
-  private paintHueJitter = 0;
-  private paintSatJitter = 0;
-  private paintBrightJitter = 0;
-
   private currentBrushPreset(name: string): GnumarusBrushPreset {
     return {
       version: 1,

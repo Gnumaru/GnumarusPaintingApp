@@ -140,3 +140,83 @@ test("pixel tips scatter and replay deterministically @recent", async ({ page })
   await paintCenter(page);
   expect(await textureHash(page)).toBe(first);
 });
+
+async function engineDynamics(page: import("@playwright/test").Page): Promise<Record<string, number | string | boolean>> {
+  return page.evaluate(() => {
+    const root = window as unknown as {
+      __gnumarus?: {
+        engine?: {
+          getPaintScatter(): number;
+          getPaintCount(): number;
+          getTipAngleMode(): string;
+          getTipFixedAngle(): number;
+          getPaintRoundness(): number;
+          getPaintHueJitter(): number;
+        };
+      };
+    };
+    const engine = root.__gnumarus?.engine;
+    return {
+      scatter: engine?.getPaintScatter() ?? -1,
+      count: engine?.getPaintCount() ?? -1,
+      angleMode: engine?.getTipAngleMode() ?? "?",
+      fixedAngle: engine?.getTipFixedAngle() ?? -1,
+      roundness: engine?.getPaintRoundness() ?? -1,
+      hue: engine?.getPaintHueJitter() ?? -1,
+    };
+  });
+}
+
+test("tool options edit scatter and spread paint @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  await setBrushColor(page, "#ff0000");
+  await setPaintTip(page, "soft", 16, 100, 15);
+  await paintCenter(page);
+  const single = await paintedPixelCount(page);
+  expect(single).toBeGreaterThan(0);
+  const bar = page.locator('gnumarus-shell [data-testid="tool-options"]');
+  await bar.locator("input#paintScatter").fill("150");
+  await bar.locator("input#paintCount").fill("4");
+  expect((await engineDynamics(page)).scatter).toBe(1.5);
+  expect((await engineDynamics(page)).count).toBe(4);
+  await loadBlankProject(page, 64);
+  await setBrushColor(page, "#ff0000");
+  await setPaintTip(page, "soft", 16, 100, 15);
+  await paintCenter(page);
+  expect(await paintedPixelCount(page)).toBeGreaterThan(single);
+});
+
+test("tool options edit rotation mode, fixed angle and color jitter @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  const bar = page.locator('gnumarus-shell [data-testid="tool-options"]');
+  await bar.locator("select#tipAngleMode").selectOption("fixed");
+  await bar.locator("input#tipFixedAngle").fill("45");
+  await bar.locator("input#paintHueJitter").fill("50");
+  const state = await engineDynamics(page);
+  expect(state.angleMode).toBe("fixed");
+  expect(state.fixedAngle).toBe(45);
+  expect(state.hue).toBe(0.5);
+});
+
+test("reset restores identity dynamics in the inputs and the engine @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  const bar = page.locator('gnumarus-shell [data-testid="tool-options"]');
+  await bar.locator("input#paintScatter").fill("200");
+  await bar.locator("input#paintCount").fill("6");
+  await bar.locator("input#paintRoundness").fill("50");
+  expect((await engineDynamics(page)).scatter).toBe(2);
+  await bar.locator('[data-testid="brush-reset"]').click();
+  const state = await engineDynamics(page);
+  expect(state.scatter).toBe(0);
+  expect(state.count).toBe(1);
+  expect(state.roundness).toBe(1);
+  await expect(bar.locator("input#paintScatter")).toHaveValue("0");
+  await expect(bar.locator("input#paintCount")).toHaveValue("1");
+  await expect(bar.locator("input#paintRoundness")).toHaveValue("100");
+});

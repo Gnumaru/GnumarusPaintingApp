@@ -45,12 +45,14 @@ fractional carry, per-dab flow, anchored paper grain (scale/strength),
 deterministic fuzzy jitter, tip rotation (none or following the
 stroke), timed airbrush, and pickup smudge/mixer (rate + wetness).
 
-Tip dynamics (preset values, no panel yet)
-------------------------------------------
+Tip dynamics
+------------
 
 Every preset also stores per-dab dynamics, all defaulting to off so
-older presets paint exactly like before (no panel wires them yet;
-presets carry the values for a future tool-options panel):
+older presets paint exactly like before. The brush, line, curve and
+shape bars edit them — same rows in the picker side panel and the
+floating tool-options window (values in % unless noted; Reset
+re-applies the preset):
 
 * **Scatter** (0..4 diameters) offsets each dab from the trajectory —
   perpendicular to the stroke by default, filling a uniform disk with
