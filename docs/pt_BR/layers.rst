@@ -5,7 +5,11 @@ Painel
 ------
 
 Cada linha seleciona a camada e expõe: visibilidade, opacidade, modo
-de mesclagem (normal, multiplicar, tela, escurecer, clarear, somar),
+de mesclagem (normal, multiplicar, tela, escurecer, clarear, somar,
+diferença, exclusão, subtrair, dividir, desviar cores, queimar cores,
+queimar linear, sobrepor, luz suave, luz intensa, luz vívida, luz linear,
+luz do pino, mistura dura, cor mais escura, cor mais clara, matiz,
+saturação, cor, luminosidade, dissolver),
 travas de canal
 V/V/A/A, renomear, redimensionar e mover/excluir por linha. Selecione
 várias com ``Ctrl``/``Shift`` para excluir em massa; arraste nomes

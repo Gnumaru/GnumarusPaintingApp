@@ -5,7 +5,11 @@ Layers panel
 ------------
 
 Each row selects the layer and exposes: visibility, opacity, blend mode
-(normal, multiply, screen, darken, lighten, add), R/G/B/A channel locks,
+(normal, multiply, screen, darken, lighten, add, difference, exclusion,
+subtract, divide, color dodge, color burn, linear burn,
+overlay, soft light, hard light, vivid light, linear light, pin light,
+hard mix, darker color, lighter color, hue, saturation, color,
+luminosity, dissolve), R/G/B/A channel locks,
 rename, resize, and
 per-row move/delete. Multi-select layers with ``Ctrl``/``Shift`` for
 bulk delete; drag layer names to reparent under nesting masks.

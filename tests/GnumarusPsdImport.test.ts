@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { GnumarusPsdError, parsePsdFile } from "../src/project/GnumarusPsd";
+import { GnumarusPsdError, parsePsdBlendKey, parsePsdFile } from "../src/project/GnumarusPsd";
 
 class PsdWriter {
   private parts: Uint8Array[] = [];
@@ -103,6 +103,7 @@ interface FixtureLayer {
   opacity?: number;
   flags?: number;
   name?: string;
+  blendKey?: string;
   planes: FixturePlane[];
 }
 
@@ -125,7 +126,7 @@ function layerRecord(
   layer.planes.forEach((plane, index) => {
     writer.i16(plane.id).u32(channelLengths[index] ?? 0);
   });
-  writer.ascii("8BIM").ascii("norm");
+  writer.ascii("8BIM").ascii(layer.blendKey ?? "norm");
   writer.u8(layer.opacity ?? 255).u8(0).u8(layer.flags ?? 8).u8(0);
   const extra = new PsdWriter();
   extra.u32(0);
@@ -321,6 +322,63 @@ describe("GnumarusPsdImport", () => {
     expect(doc.layers.map((layer) => [layer.name, layer.visible])).toEqual([
       ["Solid", true],
       ["Ghost", false],
+    ]);
+  });
+
+  it("maps Photoshop blend keys onto layer blend modes", async () => {
+    expect(parsePsdBlendKey("norm")).toBe("normal");
+    expect(parsePsdBlendKey("pass")).toBe("normal");
+    expect(parsePsdBlendKey("diff")).toBe("difference");
+    expect(parsePsdBlendKey("smud")).toBe("exclusion");
+    expect(parsePsdBlendKey("fsub")).toBe("subtract");
+    expect(parsePsdBlendKey("fdiv")).toBe("divide");
+    expect(parsePsdBlendKey("div ")).toBe("color-dodge");
+    expect(parsePsdBlendKey("idiv")).toBe("color-burn");
+    expect(parsePsdBlendKey("lbrn")).toBe("linear-burn");
+    expect(parsePsdBlendKey("lddg")).toBe("add");
+    expect(parsePsdBlendKey("over")).toBe("overlay");
+    expect(parsePsdBlendKey("sLit")).toBe("soft-light");
+    expect(parsePsdBlendKey("hLit")).toBe("hard-light");
+    expect(parsePsdBlendKey("vLit")).toBe("vivid-light");
+    expect(parsePsdBlendKey("lLit")).toBe("linear-light");
+    expect(parsePsdBlendKey("pLit")).toBe("pin-light");
+    expect(parsePsdBlendKey("hMix")).toBe("hard-mix");
+    expect(parsePsdBlendKey("dkCl")).toBe("darker-color");
+    expect(parsePsdBlendKey("lgCl")).toBe("lighter-color");
+    expect(parsePsdBlendKey("hue ")).toBe("hue");
+    expect(parsePsdBlendKey("sat ")).toBe("saturation");
+    expect(parsePsdBlendKey("colr")).toBe("color");
+    expect(parsePsdBlendKey("lum ")).toBe("luminosity");
+    expect(parsePsdBlendKey("diss")).toBe("dissolve");
+    expect(parsePsdBlendKey("xxxx")).toBe("normal");
+    const file = await buildPsd({
+      width: 2,
+      height: 2,
+      layers: [
+        {
+          top: 0,
+          left: 0,
+          bottom: 2,
+          right: 2,
+          name: "Diff",
+          blendKey: "diff",
+          planes: [{ id: 0, compression: 0, payload: solidPlane(2, 2, 9) }],
+        },
+        {
+          top: 0,
+          left: 0,
+          bottom: 2,
+          right: 2,
+          name: "Hard",
+          blendKey: "hLit",
+          planes: [{ id: 0, compression: 0, payload: solidPlane(2, 2, 9) }],
+        },
+      ],
+    });
+    const doc = await parsePsdFile(file);
+    expect(doc.layers.map((layer) => [layer.name, layer.blend])).toEqual([
+      ["Hard", "hard-light"],
+      ["Diff", "difference"],
     ]);
   });
 

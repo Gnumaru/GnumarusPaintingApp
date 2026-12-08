@@ -20,6 +20,8 @@ declare module "three" {
   export const AddEquation: number;
   export const MinEquation: number;
   export const MaxEquation: number;
+  export const SubtractEquation: number;
+  export const ReverseSubtractEquation: number;
 
   export class Vector3 {
     x: number;

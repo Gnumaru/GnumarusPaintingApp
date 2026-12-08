@@ -114,7 +114,8 @@ Third-party projects
 --------------------
 
 **File > Import** reads Aseprite (tags become named animations),
-layered PSD/XCF (blend modes, masks and groups are ignored) and
+layered PSD/XCF (PSD blend modes map when the mode is supported,
+otherwise normal; XCF blend modes, masks and groups are ignored) and
 Kra/Krz, with per-file
 occupancy, corruption and cancellation handling — failed imports never
 touch the current project. Dropping a raster image file anywhere onto

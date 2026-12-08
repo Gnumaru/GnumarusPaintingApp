@@ -5022,12 +5022,45 @@ export class GnumarusShell extends LitElement {
                         }
                       }}
                     >
-                      <option value="normal">${tr("blend.normal")}</option>
-                      <option value="multiply">${tr("blend.multiply")}</option>
-                      <option value="screen">${tr("blend.screen")}</option>
-                      <option value="darken">${tr("blend.darken")}</option>
-                      <option value="lighten">${tr("blend.lighten")}</option>
-                      <option value="add">${tr("blend.add")}</option>
+                      <optgroup label=${tr("blend.group.normal")}>
+                        <option value="normal">${tr("blend.normal")}</option>
+                        <option value="dissolve">${tr("blend.dissolve")}</option>
+                      </optgroup>
+                      <optgroup label=${tr("blend.group.darken")}>
+                        <option value="darken">${tr("blend.darken")}</option>
+                        <option value="multiply">${tr("blend.multiply")}</option>
+                        <option value="color-burn">${tr("blend.color-burn")}</option>
+                        <option value="linear-burn">${tr("blend.linear-burn")}</option>
+                        <option value="darker-color">${tr("blend.darker-color")}</option>
+                      </optgroup>
+                      <optgroup label=${tr("blend.group.lighten")}>
+                        <option value="lighten">${tr("blend.lighten")}</option>
+                        <option value="screen">${tr("blend.screen")}</option>
+                        <option value="color-dodge">${tr("blend.color-dodge")}</option>
+                        <option value="add">${tr("blend.add")}</option>
+                        <option value="lighter-color">${tr("blend.lighter-color")}</option>
+                      </optgroup>
+                      <optgroup label=${tr("blend.group.contrast")}>
+                        <option value="overlay">${tr("blend.overlay")}</option>
+                        <option value="soft-light">${tr("blend.soft-light")}</option>
+                        <option value="hard-light">${tr("blend.hard-light")}</option>
+                        <option value="vivid-light">${tr("blend.vivid-light")}</option>
+                        <option value="linear-light">${tr("blend.linear-light")}</option>
+                        <option value="pin-light">${tr("blend.pin-light")}</option>
+                        <option value="hard-mix">${tr("blend.hard-mix")}</option>
+                      </optgroup>
+                      <optgroup label=${tr("blend.group.comparative")}>
+                        <option value="difference">${tr("blend.difference")}</option>
+                        <option value="exclusion">${tr("blend.exclusion")}</option>
+                        <option value="subtract">${tr("blend.subtract")}</option>
+                        <option value="divide">${tr("blend.divide")}</option>
+                      </optgroup>
+                      <optgroup label=${tr("blend.group.color")}>
+                        <option value="hue">${tr("blend.hue")}</option>
+                        <option value="saturation">${tr("blend.saturation")}</option>
+                        <option value="color">${tr("blend.color")}</option>
+                        <option value="luminosity">${tr("blend.luminosity")}</option>
+                      </optgroup>
                     </select>
                   </div>
                   <div class="layer-channels">
@@ -25193,6 +25226,7 @@ export class GnumarusShell extends LitElement {
         name: layer.name,
         visible: layer.visible,
         opacity: layer.opacity,
+        blend: layer.blend,
         lockedChannels: { r: false, g: false, b: false, a: false },
       })),
       textures: psd.textures.map((texture) => ({

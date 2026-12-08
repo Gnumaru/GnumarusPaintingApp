@@ -10459,6 +10459,14 @@ export class GnumarusCanvasEngine {
         material.blendDst = THREE.OneFactor;
         material.blendEquation = THREE.AddEquation;
         break;
+      case "subtract":
+        // out = D - S*As: ReverseSubtract with the same factors (exact for
+        // opaque backdrops; transparent texels via the discard above).
+        material.blending = THREE.CustomBlending;
+        material.blendSrc = THREE.SrcAlphaFactor;
+        material.blendDst = THREE.OneFactor;
+        material.blendEquation = THREE.ReverseSubtractEquation;
+        break;
       case "normal":
       default:
         material.blending = THREE.NormalBlending;

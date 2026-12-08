@@ -29,7 +29,34 @@ export interface GnumarusPixelWriteGate {
 }
 
 /** Per-layer compositing blend mode (paint blend modes are separate). */
-export type GnumarusLayerBlendMode = "normal" | "multiply" | "screen" | "darken" | "lighten" | "add";
+export type GnumarusLayerBlendMode =
+  | "normal"
+  | "multiply"
+  | "screen"
+  | "darken"
+  | "lighten"
+  | "add"
+  | "difference"
+  | "exclusion"
+  | "subtract"
+  | "divide"
+  | "color-dodge"
+  | "color-burn"
+  | "linear-burn"
+  | "overlay"
+  | "soft-light"
+  | "hard-light"
+  | "vivid-light"
+  | "linear-light"
+  | "pin-light"
+  | "hard-mix"
+  | "darker-color"
+  | "lighter-color"
+  | "hue"
+  | "saturation"
+  | "color"
+  | "luminosity"
+  | "dissolve";
 
 /** Parse a layer blend mode, defaulting to normal for missing or invalid input. */
 export function parseLayerBlendMode(value: unknown): GnumarusLayerBlendMode {
@@ -37,9 +64,165 @@ export function parseLayerBlendMode(value: unknown): GnumarusLayerBlendMode {
     value === "screen" ||
     value === "darken" ||
     value === "lighten" ||
-    value === "add"
+    value === "add" ||
+    value === "difference" ||
+    value === "exclusion" ||
+    value === "subtract" ||
+    value === "divide" ||
+    value === "color-dodge" ||
+    value === "color-burn" ||
+    value === "linear-burn" ||
+    value === "overlay" ||
+    value === "soft-light" ||
+    value === "hard-light" ||
+    value === "vivid-light" ||
+    value === "linear-light" ||
+    value === "pin-light" ||
+    value === "hard-mix" ||
+    value === "darker-color" ||
+    value === "lighter-color" ||
+    value === "hue" ||
+    value === "saturation" ||
+    value === "color" ||
+    value === "luminosity" ||
+    value === "dissolve"
     ? value
     : "normal";
+}
+
+/** Rec.601 luma (the app's shared luminance convention) of an sRGB byte triple. */
+function pixelLuminance601(r: number, g: number, b: number): number {
+  return 0.299 * r + 0.587 * g + 0.114 * b;
+}
+
+type RgbFloat = [number, number, number];
+
+/** Spec luminance (0..1 floats) used by the hue-family blends. */
+function specLuminance([r, g, b]: RgbFloat): number {
+  return 0.3 * r + 0.59 * g + 0.11 * b;
+}
+
+/** Pull an out-of-gamut 0..1 triple toward its own gray until it fits. */
+function clipBlendColor([r, g, b]: RgbFloat): RgbFloat {
+  const lum = specLuminance([r, g, b]);
+  const low = Math.min(r, g, b);
+  let out: RgbFloat = [r, g, b];
+  if (low < 0) {
+    const span = lum - low;
+    out =
+      span > 0
+        ? [lum + ((out[0] - lum) * lum) / span, lum + ((out[1] - lum) * lum) / span, lum + ((out[2] - lum) * lum) / span]
+        : [0, 0, 0];
+  }
+  const capped = Math.max(out[0], out[1], out[2]);
+  if (capped > 1) {
+    const span = capped - lum;
+    out =
+      span > 0
+        ? [
+            lum + ((out[0] - lum) * (1 - lum)) / span,
+            lum + ((out[1] - lum) * (1 - lum)) / span,
+            lum + ((out[2] - lum) * (1 - lum)) / span,
+          ]
+        : [1, 1, 1];
+  }
+  return out;
+}
+
+/** Shift a color to a target luminance, clipping back into gamut. */
+function setBlendLuminance(color: RgbFloat, target: number): RgbFloat {
+  const shift = target - specLuminance(color);
+  return clipBlendColor([color[0] + shift, color[1] + shift, color[2] + shift]);
+}
+
+/** Rescale a color to a target saturation, keeping its hue and channel order. */
+function setBlendSaturation([r, g, b]: RgbFloat, target: number): RgbFloat {
+  const entries: Array<{ value: number; channel: 0 | 1 | 2 }> = [
+    { value: r, channel: 0 },
+    { value: g, channel: 1 },
+    { value: b, channel: 2 },
+  ];
+  const ranked = [...entries].sort((a, z) => z.value - a.value || a.channel - z.channel);
+  const top = ranked[0] as { value: number; channel: 0 | 1 | 2 };
+  const mid = ranked[1] as { value: number; channel: 0 | 1 | 2 };
+  const low = ranked[2] as { value: number; channel: 0 | 1 | 2 };
+  if (!(top.value > low.value)) {
+    return [0, 0, 0];
+  }
+  const out: RgbFloat = [0, 0, 0];
+  out[top.channel] = target;
+  out[low.channel] = 0;
+  out[mid.channel] = ((mid.value - low.value) * target) / (top.value - low.value);
+  return out;
+}
+
+/** Saturation (max minus min channel) of a 0..1 triple. */
+function blendSaturation([r, g, b]: RgbFloat): number {
+  return Math.max(r, g, b) - Math.min(r, g, b);
+}
+
+/** toBytes helper: clamp a 0..1 float into a byte. */
+function blendFloatToByte(value: number): number {
+  return Math.min(255, Math.max(0, Math.round(value * 255)));
+}
+
+/**
+ * Deterministic per-pixel threshold in [0, 1) for dissolve: integer hash
+ * of the composited coordinates, stable across runs and machines.
+ */
+export function dissolvePixelThreshold(x: number, y: number): number {
+  let hash = (Math.imul(Math.floor(x), 374761393) + Math.imul(Math.floor(y), 668265263)) | 0;
+  hash = Math.imul(hash ^ (hash >>> 13), 1274126177);
+  hash ^= hash >>> 16;
+  return (hash >>> 0) / 4294967296;
+}
+
+/**
+ * Whole-pixel (non-separable) layer blend: returns the blended triple, or
+ * null for channel-separable modes (handled by `blendLayerChannel`).
+ * Ties keep the backdrop, matching the comparative Photoshop modes.
+ */
+export function blendWholePixel(
+  mode: GnumarusLayerBlendMode,
+  sr: number,
+  sg: number,
+  sb: number,
+  dr: number,
+  dg: number,
+  db: number,
+): [number, number, number] | null {
+  if (mode === "darker-color" || mode === "lighter-color") {
+    const srcLum = pixelLuminance601(sr, sg, sb);
+    const dstLum = pixelLuminance601(dr, dg, db);
+    const takeSrc = mode === "darker-color" ? srcLum < dstLum : srcLum > dstLum;
+    return takeSrc ? [sr, sg, sb] : [dr, dg, db];
+  }
+  if (mode === "hue" || mode === "saturation" || mode === "color" || mode === "luminosity") {
+    const source: RgbFloat = [sr / 255, sg / 255, sb / 255];
+    const backdrop: RgbFloat = [dr / 255, dg / 255, db / 255];
+    let mixed: RgbFloat;
+    if (mode === "hue") {
+      mixed = setBlendLuminance(setBlendSaturation(source, blendSaturation(backdrop)), specLuminance(backdrop));
+    } else if (mode === "saturation") {
+      mixed = setBlendLuminance(setBlendSaturation(backdrop, blendSaturation(source)), specLuminance(backdrop));
+    } else if (mode === "color") {
+      mixed = setBlendLuminance(source, specLuminance(backdrop));
+    } else {
+      mixed = setBlendLuminance(backdrop, specLuminance(source));
+    }
+    return [blendFloatToByte(mixed[0]), blendFloatToByte(mixed[1]), blendFloatToByte(mixed[2])];
+  }
+  return null;
+}
+
+/** Vivid light: color burn/dodge of the backdrop with the doubled source. */
+function vividLightChannel(src: number, dst: number): number {
+  if (src * 2 < 255) {
+    const doubled = Math.min(255, src * 2);
+    return doubled === 0 ? 0 : 255 - Math.min(255, Math.round(((255 - dst) * 255) / doubled));
+  }
+  const dodgeSrc = src * 2 - 255;
+  return dodgeSrc === 255 ? 255 : Math.min(255, Math.round((dst * 255) / (255 - dodgeSrc)));
 }
 
 /** Blend one channel pair (0..255 bytes) for a layer blend mode. */
@@ -55,6 +238,67 @@ export function blendLayerChannel(mode: GnumarusLayerBlendMode, src: number, dst
       return Math.max(src, dst);
     case "add":
       return Math.min(255, src + dst);
+    case "difference":
+      return Math.abs(src - dst);
+    case "exclusion":
+      return Math.round(src + dst - (2 * src * dst) / 255);
+    case "subtract":
+      return Math.max(0, dst - src);
+    case "divide":
+      return src === 0 ? 0 : Math.min(255, Math.round((dst * 255) / src));
+    case "color-dodge":
+      return src === 255 ? 255 : Math.min(255, Math.round((dst * 255) / (255 - src)));
+    case "color-burn":
+      return src === 0 ? 0 : 255 - Math.min(255, Math.round(((255 - dst) * 255) / src));
+    case "linear-burn":
+      return Math.max(0, src + dst - 255);
+    case "overlay":
+      // Multiply on dark backdrops, screen on light ones (split at 1/2).
+      return dst * 2 < 255
+        ? Math.round((2 * src * dst) / 255)
+        : 255 - Math.round((2 * (255 - src) * (255 - dst)) / 255);
+    case "hard-light":
+      // Overlay with source and backdrop swapped.
+      return src * 2 < 255
+        ? Math.round((2 * src * dst) / 255)
+        : 255 - Math.round((2 * (255 - src) * (255 - dst)) / 255);
+    case "soft-light": {
+      // Pegtop soft light: gentle S-curve around the backdrop.
+      const s = src / 255;
+      const d = dst / 255;
+      let mixed: number;
+      if (s <= 0.5) {
+        mixed = d - (1 - 2 * s) * d * (1 - d);
+      } else {
+        const lift = d <= 0.25 ? ((16 * d - 12) * d + 4) * d : Math.sqrt(d);
+        mixed = d + (2 * s - 1) * (lift - d);
+      }
+      return Math.min(255, Math.max(0, Math.round(mixed * 255)));
+    }
+    case "vivid-light":
+      return vividLightChannel(src, dst);
+    case "linear-light":
+      // Linear burn/dodge of the backdrop with the doubled source, which
+      // collapses to one clamp: backdrop + doubled source - full.
+      return Math.min(255, Math.max(0, dst + 2 * src - 255));
+    case "pin-light":
+      // Darken/lighten of the backdrop with the doubled source.
+      return src * 2 < 255 ? Math.min(dst, src * 2) : Math.max(dst, src * 2 - 255);
+    case "hard-mix":
+      // Posterized vivid light: channels snap to black or white.
+      return vividLightChannel(src, dst) < 128 ? 0 : 255;
+    case "darker-color":
+    case "lighter-color":
+    case "hue":
+    case "saturation":
+    case "color":
+    case "luminosity":
+      // Non-separable: whole pixels only, via blendWholePixel.
+      throw new Error(`Non-separable blend mode ${mode} needs whole pixels`);
+    case "dissolve":
+      // Stochastic dithering needs coordinates: handled with the pixel
+      // position by compositeBlendPixelOver, never per channel.
+      throw new Error(`Non-separable blend mode ${mode} needs whole pixels`);
     case "normal":
     default:
       return src;
@@ -2392,7 +2636,11 @@ export function unionDabRect(
   };
 }
 
-/** Per-pixel layer blend composite: blended color source-over the backdrop. */
+/** Per-pixel layer blend composite: blended color source-over the backdrop.
+ *
+ * `position` is the composited output coordinate, driving dissolve's
+ * deterministic dither (stable in canvas space when layers move).
+ */
 export function compositeBlendPixelOver(
   dst: Uint8ClampedArray,
   dstIndex: number,
@@ -2401,6 +2649,7 @@ export function compositeBlendPixelOver(
   opacity: number,
   blend: GnumarusLayerBlendMode,
   dstLocked: GnumarusChannelLock | undefined = undefined,
+  position: { x: number; y: number } = { x: 0, y: 0 },
 ): void {
   const srcA = (src[srcIndex + 3] / 255) * opacity;
   if (srcA <= 0) {
@@ -2413,21 +2662,32 @@ export function compositeBlendPixelOver(
     compositePixelOver(dst, dstIndex, src, srcIndex, opacity, dstLocked);
     return;
   }
-  const outR = Math.round(
-    (blendLayerChannel(blend, src[srcIndex] as number, dst[dstIndex] as number) * srcA +
-      (dst[dstIndex] as number) * inv) /
-      outA,
+  if (blend === "dissolve") {
+    // Keep or drop the whole pixel against the effective alpha, then paint
+    // it as plain source-over (no blended intermediate color).
+    if (dissolvePixelThreshold(position.x, position.y) > srcA) {
+      return;
+    }
+    compositePixelOver(dst, dstIndex, src, srcIndex, opacity, dstLocked);
+    return;
+  }
+  const whole = blendWholePixel(
+    blend,
+    src[srcIndex] as number,
+    src[srcIndex + 1] as number,
+    src[srcIndex + 2] as number,
+    dst[dstIndex] as number,
+    dst[dstIndex + 1] as number,
+    dst[dstIndex + 2] as number,
   );
-  const outG = Math.round(
-    (blendLayerChannel(blend, src[srcIndex + 1] as number, dst[dstIndex + 1] as number) * srcA +
-      (dst[dstIndex + 1] as number) * inv) /
-      outA,
-  );
-  const outB = Math.round(
-    (blendLayerChannel(blend, src[srcIndex + 2] as number, dst[dstIndex + 2] as number) * srcA +
-      (dst[dstIndex + 2] as number) * inv) /
-      outA,
-  );
+  const blendR = whole === null ? blendLayerChannel(blend, src[srcIndex] as number, dst[dstIndex] as number) : whole[0];
+  const blendG =
+    whole === null ? blendLayerChannel(blend, src[srcIndex + 1] as number, dst[dstIndex + 1] as number) : whole[1];
+  const blendB =
+    whole === null ? blendLayerChannel(blend, src[srcIndex + 2] as number, dst[dstIndex + 2] as number) : whole[2];
+  const outR = Math.round((blendR * srcA + (dst[dstIndex] as number) * inv) / outA);
+  const outG = Math.round((blendG * srcA + (dst[dstIndex + 1] as number) * inv) / outA);
+  const outB = Math.round((blendB * srcA + (dst[dstIndex + 2] as number) * inv) / outA);
   const outAlpha = Math.round(outA * 255);
   if (dstLocked === undefined || areAllChannelsUnlocked(dstLocked)) {
     dst[dstIndex] = outR;

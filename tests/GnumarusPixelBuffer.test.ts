@@ -5,6 +5,8 @@ import {
   applyAlphaPlane,
   buildShadeRemap,
   blendLayerChannel,
+  blendWholePixel,
+  dissolvePixelThreshold,
   buffersEqual,
   clampBrushSize,
   closeWallGaps,
@@ -905,6 +907,27 @@ describe("GnumarusPixelBuffer", () => {
     expect(parseLayerBlendMode("darken")).toBe("darken");
     expect(parseLayerBlendMode("lighten")).toBe("lighten");
     expect(parseLayerBlendMode("add")).toBe("add");
+    expect(parseLayerBlendMode("difference")).toBe("difference");
+    expect(parseLayerBlendMode("exclusion")).toBe("exclusion");
+    expect(parseLayerBlendMode("subtract")).toBe("subtract");
+    expect(parseLayerBlendMode("divide")).toBe("divide");
+    expect(parseLayerBlendMode("color-dodge")).toBe("color-dodge");
+    expect(parseLayerBlendMode("color-burn")).toBe("color-burn");
+    expect(parseLayerBlendMode("linear-burn")).toBe("linear-burn");
+    expect(parseLayerBlendMode("overlay")).toBe("overlay");
+    expect(parseLayerBlendMode("soft-light")).toBe("soft-light");
+    expect(parseLayerBlendMode("hard-light")).toBe("hard-light");
+    expect(parseLayerBlendMode("vivid-light")).toBe("vivid-light");
+    expect(parseLayerBlendMode("linear-light")).toBe("linear-light");
+    expect(parseLayerBlendMode("pin-light")).toBe("pin-light");
+    expect(parseLayerBlendMode("hard-mix")).toBe("hard-mix");
+    expect(parseLayerBlendMode("darker-color")).toBe("darker-color");
+    expect(parseLayerBlendMode("lighter-color")).toBe("lighter-color");
+    expect(parseLayerBlendMode("hue")).toBe("hue");
+    expect(parseLayerBlendMode("saturation")).toBe("saturation");
+    expect(parseLayerBlendMode("color")).toBe("color");
+    expect(parseLayerBlendMode("luminosity")).toBe("luminosity");
+    expect(parseLayerBlendMode("dissolve")).toBe("dissolve");
     expect(parseLayerBlendMode("normal")).toBe("normal");
     expect(parseLayerBlendMode("bogus")).toBe("normal");
     expect(parseLayerBlendMode(undefined)).toBe("normal");
@@ -920,6 +943,116 @@ describe("GnumarusPixelBuffer", () => {
     expect(blendLayerChannel("lighten", 100, 200)).toBe(200);
     expect(blendLayerChannel("add", 200, 100)).toBe(255);
     expect(blendLayerChannel("add", 10, 20)).toBe(30);
+    expect(blendLayerChannel("difference", 200, 100)).toBe(100);
+    expect(blendLayerChannel("difference", 100, 200)).toBe(100);
+    expect(blendLayerChannel("difference", 128, 128)).toBe(0);
+    expect(blendLayerChannel("exclusion", 255, 255)).toBe(0);
+    expect(blendLayerChannel("exclusion", 0, 200)).toBe(200);
+    expect(blendLayerChannel("exclusion", 128, 128)).toBe(127);
+    expect(blendLayerChannel("subtract", 200, 100)).toBe(0);
+    expect(blendLayerChannel("subtract", 100, 200)).toBe(100);
+    expect(blendLayerChannel("divide", 0, 200)).toBe(0);
+    expect(blendLayerChannel("divide", 255, 200)).toBe(200);
+    expect(blendLayerChannel("divide", 128, 128)).toBe(255);
+    expect(blendLayerChannel("divide", 255, 0)).toBe(0);
+    expect(blendLayerChannel("color-dodge", 255, 100)).toBe(255);
+    expect(blendLayerChannel("color-dodge", 0, 200)).toBe(200);
+    expect(blendLayerChannel("color-dodge", 128, 0)).toBe(0);
+    expect(blendLayerChannel("color-burn", 0, 100)).toBe(0);
+    expect(blendLayerChannel("color-burn", 255, 100)).toBe(100);
+    expect(blendLayerChannel("color-burn", 128, 128)).toBe(2);
+    expect(blendLayerChannel("linear-burn", 200, 100)).toBe(45);
+    expect(blendLayerChannel("linear-burn", 10, 20)).toBe(0);
+    expect(blendLayerChannel("overlay", 128, 128)).toBe(128);
+    expect(blendLayerChannel("overlay", 0, 255)).toBe(255);
+    expect(blendLayerChannel("overlay", 255, 0)).toBe(0);
+    expect(blendLayerChannel("hard-light", 128, 128)).toBe(128);
+    expect(blendLayerChannel("hard-light", 255, 0)).toBe(255);
+    expect(blendLayerChannel("hard-light", 0, 255)).toBe(0);
+    expect(blendLayerChannel("soft-light", 0, 255)).toBe(255);
+    expect(blendLayerChannel("soft-light", 255, 0)).toBe(0);
+    expect(blendLayerChannel("soft-light", 0, 0)).toBe(0);
+    expect(blendLayerChannel("soft-light", 255, 255)).toBe(255);
+    expect(blendLayerChannel("soft-light", 128, 128)).toBe(128);
+    expect(blendLayerChannel("vivid-light", 0, 200)).toBe(0);
+    expect(blendLayerChannel("vivid-light", 255, 100)).toBe(255);
+    expect(blendLayerChannel("vivid-light", 128, 128)).toBe(129);
+    expect(blendLayerChannel("linear-light", 0, 200)).toBe(0);
+    expect(blendLayerChannel("linear-light", 255, 100)).toBe(255);
+    expect(blendLayerChannel("linear-light", 128, 128)).toBe(129);
+    expect(blendLayerChannel("pin-light", 0, 200)).toBe(0);
+    expect(blendLayerChannel("pin-light", 255, 100)).toBe(255);
+    expect(blendLayerChannel("pin-light", 100, 150)).toBe(150);
+    expect(blendLayerChannel("pin-light", 200, 150)).toBe(150);
+    expect(blendLayerChannel("hard-mix", 0, 200)).toBe(0);
+    expect(blendLayerChannel("hard-mix", 255, 100)).toBe(255);
+    expect(blendLayerChannel("hard-mix", 128, 128)).toBe(255);
+    expect(() => blendLayerChannel("darker-color", 0, 0)).toThrow("whole pixels");
+    expect(() => blendLayerChannel("lighter-color", 0, 0)).toThrow("whole pixels");
+    expect(() => blendLayerChannel("hue", 0, 0)).toThrow("whole pixels");
+    expect(() => blendLayerChannel("saturation", 0, 0)).toThrow("whole pixels");
+    expect(() => blendLayerChannel("color", 0, 0)).toThrow("whole pixels");
+    expect(() => blendLayerChannel("luminosity", 0, 0)).toThrow("whole pixels");
+    expect(() => blendLayerChannel("dissolve", 0, 0)).toThrow("whole pixels");
+    expect(blendWholePixel("multiply", 10, 20, 30, 40, 50, 60)).toBeNull();
+    expect(blendWholePixel("darker-color", 0, 255, 0, 255, 0, 0)).toEqual([255, 0, 0]);
+    expect(blendWholePixel("lighter-color", 0, 255, 0, 255, 0, 0)).toEqual([0, 255, 0]);
+    expect(blendWholePixel("darker-color", 10, 20, 30, 10, 20, 30)).toEqual([10, 20, 30]);
+    expect(blendWholePixel("luminosity", 255, 255, 255, 255, 0, 0)).toEqual([255, 255, 255]);
+    expect(blendWholePixel("color", 255, 255, 255, 255, 0, 0)).toEqual([77, 77, 77]);
+    expect(blendWholePixel("hue", 255, 255, 255, 255, 0, 0)).toEqual([77, 77, 77]);
+    expect(blendWholePixel("saturation", 255, 0, 0, 128, 128, 128)).toEqual([128, 128, 128]);
+    expect(blendWholePixel("luminosity", 255, 0, 0, 0, 0, 255)).toEqual([54, 54, 255]);
+    expect(blendWholePixel("hue", 0, 255, 0, 255, 0, 0)).toEqual([0, 130, 0]);
+    expect(blendWholePixel("color", 0, 255, 0, 255, 0, 0)).toEqual([0, 130, 0]);
+    expect(blendWholePixel("saturation", 0, 255, 0, 255, 0, 0)).toEqual([255, 0, 0]);
+    expect(dissolvePixelThreshold(7, 3)).toBe(dissolvePixelThreshold(7, 3));
+    expect(dissolvePixelThreshold(7, 3)).toBeGreaterThanOrEqual(0);
+    expect(dissolvePixelThreshold(7, 3)).toBeLessThan(1);
+  });
+
+  it("dissolves pixels against the effective alpha at their position", () => {
+    const opaque = (r: number, g: number, b: number): Uint8ClampedArray =>
+      new Uint8ClampedArray([r, g, b, 255]);
+    const kept = { x: -1, y: -1 };
+    const dropped = { x: -1, y: -1 };
+    for (let y = 0; y < 16; y += 1) {
+      for (let x = 0; x < 16; x += 1) {
+        if (dissolvePixelThreshold(x, y) <= 0.5 && kept.x < 0) {
+          kept.x = x;
+          kept.y = y;
+        }
+        if (dissolvePixelThreshold(x, y) > 0.5 && dropped.x < 0) {
+          dropped.x = x;
+          dropped.y = y;
+        }
+      }
+    }
+    expect(kept.x).toBeGreaterThanOrEqual(0);
+    expect(dropped.x).toBeGreaterThanOrEqual(0);
+    const keepDst = opaque(0, 0, 0);
+    compositeBlendPixelOver(keepDst, 0, opaque(255, 255, 255), 0, 0.5, "dissolve", undefined, kept);
+    expect(Array.from(keepDst)).toEqual([128, 128, 128, 255]);
+    const dropDst = opaque(0, 0, 0);
+    compositeBlendPixelOver(dropDst, 0, opaque(255, 255, 255), 0, 0.5, "dissolve", undefined, dropped);
+    expect(Array.from(dropDst)).toEqual([0, 0, 0, 255]);
+    // Full opacity keeps every pixel; the dither only thins partial alpha.
+    const fullDst = opaque(0, 0, 0);
+    compositeBlendPixelOver(fullDst, 0, opaque(255, 255, 255), 0, 1, "dissolve", undefined, dropped);
+    expect(Array.from(fullDst)).toEqual([255, 255, 255, 255]);
+    let keptCount = 0;
+    const total = 64 * 64;
+    for (let y = 0; y < 64; y += 1) {
+      for (let x = 0; x < 64; x += 1) {
+        const cell = opaque(0, 0, 0);
+        compositeBlendPixelOver(cell, 0, opaque(255, 255, 255), 0, 0.5, "dissolve", undefined, { x, y });
+        if (cell[0] === 128) {
+          keptCount += 1;
+        }
+      }
+    }
+    expect(keptCount).toBeGreaterThan(total / 4);
+    expect(keptCount).toBeLessThan((3 * total) / 4);
   });
 
   it("composites blended colors with normal alpha", () => {
@@ -934,6 +1067,21 @@ describe("GnumarusPixelBuffer", () => {
     const untouched = opaque(10, 20, 30);
     compositeBlendPixelOver(untouched, 0, new Uint8ClampedArray([0, 0, 0, 0]), 0, 1, "multiply");
     expect(Array.from(untouched)).toEqual([10, 20, 30, 255]);
+    const diffed = opaque(255, 0, 0);
+    compositeBlendPixelOver(diffed, 0, opaque(0, 255, 0), 0, 1, "difference");
+    expect(Array.from(diffed)).toEqual([255, 255, 0, 255]);
+    const halved = opaque(200, 100, 50);
+    compositeBlendPixelOver(halved, 0, opaque(255, 255, 255), 0, 0.5, "subtract");
+    expect(Array.from(halved)).toEqual([100, 50, 25, 255]);
+    const burned = opaque(255, 0, 0);
+    compositeBlendPixelOver(burned, 0, opaque(128, 128, 128), 0, 1, "linear-burn");
+    expect(Array.from(burned)).toEqual([128, 0, 0, 255]);
+    const darker = opaque(255, 0, 0);
+    compositeBlendPixelOver(darker, 0, opaque(0, 255, 0), 0, 1, "darker-color");
+    expect(Array.from(darker)).toEqual([255, 0, 0, 255]);
+    const lighter = opaque(255, 0, 0);
+    compositeBlendPixelOver(lighter, 0, opaque(0, 255, 0), 0, 1, "lighter-color");
+    expect(Array.from(lighter)).toEqual([0, 255, 0, 255]);
   });
 
   it("maps pressure gain into a min/max size range", () => {

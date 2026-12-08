@@ -316,7 +316,10 @@ function compositePreparedAt(
     if (blend === "normal") {
       compositePixelOver(dst, dstIndex, layer.buffer, (sy * layer.width + sx) * 4, effectiveOpacity);
     } else {
-      compositeBlendPixelOver(dst, dstIndex, layer.buffer, (sy * layer.width + sx) * 4, effectiveOpacity, blend);
+      compositeBlendPixelOver(dst, dstIndex, layer.buffer, (sy * layer.width + sx) * 4, effectiveOpacity, blend, undefined, {
+        x,
+        y,
+      });
     }
   }
 }

@@ -18,10 +18,14 @@
  * and Pillow (flags bit 1 set means hidden), which disagrees with the
  * spec's one-line wording; visible layers in the wild keep the bit clear.
  *
- * Ignored (no equivalent in this app): layer blend modes (everything
- * composites normal), clipping layers (imported as normal layers), layer
- * and vector masks, adjustment/fill layers and group markers (they carry
- * no pixel channels, so they are skipped), guides/grids/slices/paths and
+ * Layer blend modes map from the Photoshop 4-letter key when we implement
+ * that mode (difference, exclusion, subtract, divide, color dodge, color
+ * burn, linear burn, overlay, soft light, hard light, vivid light,
+ * linear light, pin light, hard mix, darker color, lighter color, hue,
+ * saturation, color, luminosity and dissolve so far; linear dodge maps
+ * to our identical `add`); unknown or unimplemented keys composite normal, as do clipping layers (imported
+ * as normal layers), layer and vector masks, adjustment/fill layers and
+ * group markers (they carry no pixel channels, so they are skipped), guides/grids/slices/paths and
  * all other image resources and tagged blocks, color profiles, 32-bit
  * depth, PSB large documents and non-RGB/grayscale/indexed color modes.
  *
@@ -31,7 +35,10 @@
 import {
   type GnumarusTexturePixels,
 } from "../animation/GnumarusAnimationModel";
-import type { GnumarusChannelLock } from "../canvas/GnumarusPixelBuffer";
+import type {
+  GnumarusChannelLock,
+  GnumarusLayerBlendMode,
+} from "../canvas/GnumarusPixelBuffer";
 import {
   IDENTITY_LAYER_TRANSFORM,
   type GnumarusLayerTransform,
@@ -49,6 +56,7 @@ export interface GnumarusPsdLayer {
   name: string;
   visible: boolean;
   opacity: number;
+  blend: GnumarusLayerBlendMode;
   lockedChannels: GnumarusChannelLock;
 }
 
@@ -231,6 +239,65 @@ interface GnumarusPsdLayerRecord {
   opacity: number;
   flags: number;
   name: string;
+  /** Raw 4-letter Photoshop blend key (e.g. "norm", "diff", "over"). */
+  blendKey: string;
+}
+
+/**
+ * Map a Photoshop 4-letter blend key onto our layer blend modes.
+ * Only keys for implemented modes map; everything else (including
+ * future/unknown keys) composites normal, matching the old behavior.
+ */
+export function parsePsdBlendKey(key: string): GnumarusLayerBlendMode {
+  switch (key) {
+    case "diff":
+      return "difference";
+    case "smud":
+      return "exclusion";
+    case "fsub":
+      return "subtract";
+    case "fdiv":
+      return "divide";
+    case "div ":
+      return "color-dodge";
+    case "idiv":
+      return "color-burn";
+    case "lbrn":
+      return "linear-burn";
+    case "lddg":
+      // Linear dodge is identical to our add.
+      return "add";
+    case "over":
+      return "overlay";
+    case "sLit":
+      return "soft-light";
+    case "hLit":
+      return "hard-light";
+    case "vLit":
+      return "vivid-light";
+    case "lLit":
+      return "linear-light";
+    case "pLit":
+      return "pin-light";
+    case "hMix":
+      return "hard-mix";
+    case "dkCl":
+      return "darker-color";
+    case "lgCl":
+      return "lighter-color";
+    case "hue ":
+      return "hue";
+    case "sat ":
+      return "saturation";
+    case "colr":
+      return "color";
+    case "lum ":
+      return "luminosity";
+    case "diss":
+      return "dissolve";
+    default:
+      return "normal";
+  }
 }
 
 /** Decode one PackBits row; the slice must yield exactly `width` bytes. */
@@ -470,6 +537,7 @@ interface GnumarusPsdPixelLayer {
   name: string;
   opacity: number;
   visible: boolean;
+  blend: GnumarusLayerBlendMode;
   left: number;
   top: number;
   width: number;
@@ -614,7 +682,7 @@ async function parsePsdLayers(
     if (reader.ascii(4, `layer ${index + 1} blend signature`) !== "8BIM") {
       reader.fail(`layer ${index + 1} has a bad blend signature`);
     }
-    reader.skip(4, `layer ${index + 1} blend key`);
+    const blendKey = reader.ascii(4, `layer ${index + 1} blend key`);
     const opacity = reader.u8(`layer ${index + 1} opacity`);
     reader.skip(1, `layer ${index + 1} clipping`);
     const flags = reader.u8(`layer ${index + 1} flags`);
@@ -633,7 +701,7 @@ async function parsePsdLayers(
     reader.skip(blendLength, `layer ${index + 1} blending ranges`);
     const name = reader.pascalString4(`layer ${index + 1} name`);
     reader.seek(extraEnd, `layer ${index + 1} extra data end`);
-    records.push({ top, left, bottom, right, channels, opacity, flags, name });
+    records.push({ top, left, bottom, right, channels, opacity, flags, name, blendKey });
   }
   const layers: GnumarusPsdLayerData[] = [];
   for (let index = 0; index < records.length; index += 1) {
@@ -833,6 +901,7 @@ export async function parsePsdFile(bytes: Uint8Array): Promise<GnumarusPsdDocume
         name: unicodeNames?.[index] ?? entry.record.name,
         opacity: entry.record.opacity / 255,
         visible: (entry.record.flags & PSD_LAYER_FLAG_HIDDEN) === 0,
+        blend: parsePsdBlendKey(entry.record.blendKey),
         left: entry.record.left,
         top: entry.record.top,
         width,
@@ -859,6 +928,7 @@ export async function parsePsdFile(bytes: Uint8Array): Promise<GnumarusPsdDocume
       name: "Background",
       opacity: 1,
       visible: true,
+      blend: "normal",
       left: 0,
       top: 0,
       width: header.width,
@@ -878,7 +948,7 @@ export async function parsePsdFile(bytes: Uint8Array): Promise<GnumarusPsdDocume
     const textureId = `texture${index}`;
     const contentId = `content${index}`;
     const name = pixelLayer.name.trim() === "" ? `L${index + 1}` : pixelLayer.name.trim().slice(0, 64);
-    layers.push({ id: layerId, name, visible: pixelLayer.visible, opacity: pixelLayer.opacity, lockedChannels: { ...unlocked } });
+    layers.push({ id: layerId, name, visible: pixelLayer.visible, opacity: pixelLayer.opacity, blend: pixelLayer.blend, lockedChannels: { ...unlocked } });
     textures.push({
       id: textureId,
       name: `t${index + 1}`,

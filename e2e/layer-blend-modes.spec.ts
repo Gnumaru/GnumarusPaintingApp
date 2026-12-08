@@ -1,0 +1,137 @@
+import { expect, test } from "@playwright/test";
+import { loadBlankProject, paintCenter, previewRgba, setBrushColor } from "./e2e-helpers";
+
+async function redUnderGreen(page: import("@playwright/test").Page): Promise<void> {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  await setBrushColor(page, "#ff0000");
+  await page.getByRole("button", { name: "Bucket fill" }).click();
+  await paintCenter(page);
+  await page.keyboard.press("Insert");
+  await setBrushColor(page, "#00ff00");
+  await page.getByRole("button", { name: "Bucket fill" }).click();
+  await paintCenter(page);
+  await page.getByRole("button", { name: "Final preview" }).click();
+  const preview = page.locator("gnumarus-shell canvas#previewCanvas");
+  await expect(preview).toBeVisible();
+  await expect.poll(async () => previewRgba(page, 32, 32), { timeout: 10000 }).toEqual([0, 255, 0, 255]);
+}
+
+async function expectBlend(page: import("@playwright/test").Page, mode: string, rgba: number[]): Promise<void> {
+  const blend = page.locator('gnumarus-shell [data-layer-id="layer1"] select[aria-label="Blend mode"]');
+  await expect(blend).toBeVisible();
+  await blend.selectOption(mode);
+  await expect.poll(async () => previewRgba(page, 32, 32), { timeout: 10000 }).toEqual(rgba);
+}
+
+test("layer difference blend subtracts channels absolutely @recent", async ({ page }) => {
+  await redUnderGreen(page);
+  await expectBlend(page, "difference", [255, 255, 0, 255]);
+});
+
+test("layer exclusion blend softens the difference @recent", async ({ page }) => {
+  await redUnderGreen(page);
+  await expectBlend(page, "exclusion", [255, 255, 0, 255]);
+});
+
+test("layer subtract blend removes the top channels @recent", async ({ page }) => {
+  await redUnderGreen(page);
+  await expectBlend(page, "subtract", [255, 0, 0, 255]);
+});
+
+test("layer divide blend guards a zero source channel @recent", async ({ page }) => {
+  await redUnderGreen(page);
+  await expectBlend(page, "divide", [0, 0, 0, 255]);
+});
+
+test("layer color-dodge blend bleaches toward white @recent", async ({ page }) => {
+  await redUnderGreen(page);
+  await expectBlend(page, "color-dodge", [255, 255, 0, 255]);
+});
+
+test("layer color-burn blend darkens toward black @recent", async ({ page }) => {
+  await redUnderGreen(page);
+  await expectBlend(page, "color-burn", [0, 0, 0, 255]);
+});
+
+test("layer linear-burn blend shifts every channel down @recent", async ({ page }) => {
+  await redUnderGreen(page);
+  await expectBlend(page, "linear-burn", [0, 0, 0, 255]);
+});
+
+test("layer overlay blend multiplies darks and screens lights @recent", async ({ page }) => {
+  await redUnderGreen(page);
+  await expectBlend(page, "overlay", [255, 0, 0, 255]);
+});
+
+test("layer hard-light blend swaps overlay inputs @recent", async ({ page }) => {
+  await redUnderGreen(page);
+  await expectBlend(page, "hard-light", [0, 255, 0, 255]);
+});
+
+test("layer soft-light blend eases toward the backdrop @recent", async ({ page }) => {
+  await redUnderGreen(page);
+  await expectBlend(page, "soft-light", [255, 0, 0, 255]);
+});
+
+test("layer vivid-light blend burns or dodges hard @recent", async ({ page }) => {
+  await redUnderGreen(page);
+  await expectBlend(page, "vivid-light", [0, 255, 0, 255]);
+});
+
+test("layer linear-light blend shifts by the doubled source @recent", async ({ page }) => {
+  await redUnderGreen(page);
+  await expectBlend(page, "linear-light", [0, 255, 0, 255]);
+});
+
+test("layer pin-light blend swaps dark and light @recent", async ({ page }) => {
+  await redUnderGreen(page);
+  await expectBlend(page, "pin-light", [0, 255, 0, 255]);
+});
+
+test("layer hard-mix blend posterizes the vivid result @recent", async ({ page }) => {
+  await redUnderGreen(page);
+  await expectBlend(page, "hard-mix", [0, 255, 0, 255]);
+});
+
+test("layer darker-color blend keeps the dimmer pixel @recent", async ({ page }) => {
+  await redUnderGreen(page);
+  await expectBlend(page, "darker-color", [255, 0, 0, 255]);
+});
+
+test("layer lighter-color blend keeps the brighter pixel @recent", async ({ page }) => {
+  await redUnderGreen(page);
+  await expectBlend(page, "lighter-color", [0, 255, 0, 255]);
+});
+
+test("layer hue blend borrows the top hue @recent", async ({ page }) => {
+  await redUnderGreen(page);
+  await expectBlend(page, "hue", [0, 130, 0, 255]);
+});
+
+test("layer saturation blend borrows the top saturation @recent", async ({ page }) => {
+  await redUnderGreen(page);
+  await expectBlend(page, "saturation", [255, 0, 0, 255]);
+});
+
+test("layer color blend paints with the top hue @recent", async ({ page }) => {
+  await redUnderGreen(page);
+  await expectBlend(page, "color", [0, 130, 0, 255]);
+});
+
+test("layer luminosity blend keeps the top brightness @recent", async ({ page }) => {
+  await redUnderGreen(page);
+  await expectBlend(page, "luminosity", [255, 106, 106, 255]);
+});
+
+test("layer dissolve dithers against the effective alpha @recent", async ({ page }) => {
+  await redUnderGreen(page);
+  const row = page.locator('gnumarus-shell [data-layer-id="layer1"]');
+  await row.locator("select[aria-label=\"Blend mode\"]").selectOption("dissolve");
+  // Half opacity: a normal blend would mix to yellow, but dissolve either
+  // keeps the green pixel (source-over at 50%) or drops it (backdrop red).
+  // Position (32,32) hashes above 0.5, so it drops to red.
+  await row.locator("input[type=range]").fill("50");
+  await expect.poll(async () => previewRgba(page, 32, 32), { timeout: 10000 }).toEqual([255, 0, 0, 255]);
+});

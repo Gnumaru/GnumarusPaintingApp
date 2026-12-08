@@ -119,7 +119,8 @@ Projetos de terceiros
 ---------------------
 
 **Arquivo > Importar** lê Aseprite (tags viram animações nomeadas),
-PSD/XCF em camadas (mesclagens, máscaras e grupos ignorados) e Kra/Krz, com
+PSD/XCF em camadas (mesclagens do PSD mapeadas quando o modo é suportado,
+senão normal; mesclagens do XCF, máscaras e grupos ignorados) e Kra/Krz, com
 tratamento de ocupação, corrupção e cancelamento — importação falha
 nunca toca o projeto atual. Soltar um arquivo de imagem raster em
 qualquer lugar do app importa ele como textura da célula atual (uma
