@@ -1003,8 +1003,7 @@ const LAYER_FRAGMENT_SHADER = [
   "}",
 ].join("\n");
 
-export const GRID_FRAGMENT_SHADER = [
-  "precision highp float;",
+export const GRID_FRAGMENT_SHADER = [  "precision highp float;",
   "varying vec2 vUv;",
   "uniform float uLayerW;",
   "uniform float uLayerH;",
@@ -1017,6 +1016,120 @@ export const GRID_FRAGMENT_SHADER = [
   "  float line = 1.0 - min(min(g.x, g.y), 1.0);",
   "  if (line < 0.02) { discard; }",
   "  gl_FragColor = vec4(1.0, 1.0, 1.0, line * 0.45 * uOpacity);",
+  "}",
+].join("\n");
+
+/**
+ * Blend-mode composite pass (own math, no canvas help): `tSrc` is one
+ * isolated layer, `tDst` the stack so far, `uBlend` selects the mode
+ * (0 normal, 1 multiply, 2 screen, 3 darken, 4 lighten, 5 add,
+ * 6 subtract, 7 difference, 8 exclusion, 9 divide, 10 color-dodge,
+ * 11 color-burn, 12 linear-burn, 13 overlay, 14 soft-light, 15 hard-light,
+ * 16 vivid-light, 17 linear-light, 18 pin-light, 19 hard-mix,
+ * 20 darker-color, 21 lighter-color, 22 hue, 23 saturation, 24 color,
+ * 25 luminosity, 26 dissolve). Straight alpha throughout, matching the
+ * CPU composite path exactly (same formulas, same Rec.601 luma).
+ */
+const BLEND_COMPOSITE_FRAGMENT_SHADER = [
+  "precision highp float;",
+  "varying vec2 vUv;",
+  "uniform sampler2D tSrc;",
+  "uniform sampler2D tDst;",
+  "uniform int uBlend;",
+  "float blendLumW(vec3 c) { return dot(c, vec3(0.3, 0.59, 0.11)); }",
+  "float blendSatW(vec3 c) { return max(max(c.r, c.g), c.b) - min(min(c.r, c.g), c.b); }",
+  "vec3 blendClip(vec3 c) {",
+  "  float l = blendLumW(c);",
+  "  vec3 o = c;",
+  "  float n = min(min(o.r, o.g), o.b);",
+  "  if (n < 0.0) {",
+  "    float span = l - n;",
+  "    o = span > 0.0 ? l + ((o - l) * l) / span : vec3(0.0);",
+  "  }",
+  "  float x = max(max(o.r, o.g), o.b);",
+  "  if (x > 1.0) {",
+  "    float span = x - l;",
+  "    o = span > 0.0 ? l + ((o - l) * (1.0 - l)) / span : vec3(1.0);",
+  "  }",
+  "  return o;",
+  "}",
+  "vec3 blendSetLum(vec3 c, float l) { return blendClip(c + vec3(l - blendLumW(c))); }",
+  "vec3 blendSetSat(vec3 c, float s) {",
+  "  float cmax = max(max(c.r, c.g), c.b);",
+  "  float cmin = min(min(c.r, c.g), c.b);",
+  "  if (cmax <= cmin) { return vec3(0.0); }",
+  "  return ((c - cmin) * s) / (cmax - cmin);",
+  "}",
+  "float blendHash(vec2 p) {",
+  "  vec3 p3 = fract(vec3(p.xyx) * 0.1031);",
+  "  p3 += dot(p3, p3.yzx + 33.33);",
+  "  return fract((p3.x + p3.y) * p3.z);",
+  "}",
+  "vec3 blendVivid(vec3 sb, vec3 db) {",
+  "  vec3 isBurn = vec3(lessThan(2.0 * sb, vec3(1.0)));",
+  "  vec3 dbl = min(2.0 * sb, vec3(1.0));",
+  "  vec3 burn = vec3(1.0) - min((vec3(1.0) - db) / max(dbl, vec3(0.00001)), vec3(1.0));",
+  "  burn = mix(burn, vec3(0.0), vec3(lessThanEqual(dbl, vec3(0.0))));",
+  "  vec3 ds = 2.0 * sb - vec3(1.0);",
+  "  vec3 dodge = min(db / max(vec3(1.0) - ds, vec3(0.00001)), vec3(1.0));",
+  "  dodge = mix(dodge, vec3(1.0), vec3(greaterThanEqual(ds, vec3(1.0))));",
+  "  return mix(dodge, burn, isBurn);",
+  "}",
+  "void main() {",
+  "  vec4 s = texture2D(tSrc, vUv);",
+  "  vec4 d = texture2D(tDst, vUv);",
+  "  float sa = s.a;",
+  "  float da = d.a;",
+  "  vec3 sb = s.rgb;",
+  "  vec3 db = d.rgb;",
+  "  vec3 blended = sb;",
+  "  if (uBlend == 1) { blended = sb * db; }",
+  "  else if (uBlend == 2) { blended = vec3(1.0) - (vec3(1.0) - sb) * (vec3(1.0) - db); }",
+  "  else if (uBlend == 3) { blended = min(sb, db); }",
+  "  else if (uBlend == 4) { blended = max(sb, db); }",
+  "  else if (uBlend == 5) { blended = min(sb + db, vec3(1.0)); }",
+  "  else if (uBlend == 6) { blended = max(db - sb, vec3(0.0)); }",
+  "  else if (uBlend == 7) { blended = abs(sb - db); }",
+  "  else if (uBlend == 8) { blended = clamp(sb + db - 2.0 * sb * db, vec3(0.0), vec3(1.0)); }",
+  "  else if (uBlend == 9) { blended = mix(min(db / max(sb, vec3(0.00001)), vec3(1.0)), vec3(0.0), vec3(lessThanEqual(sb, vec3(0.0)))); }",
+  "  else if (uBlend == 10) { blended = mix(min(sb / max(vec3(1.0) - db, vec3(0.00001)), vec3(1.0)), vec3(1.0), vec3(greaterThanEqual(db, vec3(1.0)))); }",
+  "  else if (uBlend == 11) { blended = mix(vec3(1.0) - min((vec3(1.0) - db) / max(sb, vec3(0.00001)), vec3(1.0)), vec3(0.0), vec3(lessThanEqual(sb, vec3(0.0)))); }",
+  "  else if (uBlend == 12) { blended = max(sb + db - vec3(1.0), vec3(0.0)); }",
+  "  else if (uBlend == 13) { blended = mix(vec3(1.0) - 2.0 * (vec3(1.0) - sb) * (vec3(1.0) - db), 2.0 * sb * db, vec3(lessThan(db * 2.0, vec3(1.0)))); }",
+  "  else if (uBlend == 14) {",
+  "    vec3 sle = vec3(lessThanEqual(sb, vec3(0.5)));",
+  "    vec3 lowPart = db - (vec3(1.0) - 2.0 * sb) * db * (vec3(1.0) - db);",
+  "    vec3 dle = vec3(lessThanEqual(db, vec3(0.25)));",
+  "    vec3 lift = mix(sqrt(db), ((16.0 * db - 12.0) * db + 4.0) * db, dle);",
+  "    blended = mix(db + (2.0 * sb - 1.0) * (lift - db), lowPart, sle);",
+  "  }",
+  "  else if (uBlend == 15) { blended = mix(vec3(1.0) - 2.0 * (vec3(1.0) - sb) * (vec3(1.0) - db), 2.0 * sb * db, vec3(lessThan(sb * 2.0, vec3(1.0)))); }",
+  "  else if (uBlend == 16) { blended = blendVivid(sb, db); }",
+  "  else if (uBlend == 17) { blended = clamp(db + 2.0 * sb - vec3(1.0), vec3(0.0), vec3(1.0)); }",
+  "  else if (uBlend == 18) { blended = mix(max(db, 2.0 * sb - vec3(1.0)), min(db, 2.0 * sb), vec3(lessThan(2.0 * sb, vec3(1.0)))); }",
+  "  else if (uBlend == 19) { vec3 v = blendVivid(sb, db); blended = vec3(step(128.0, floor(v * 255.0 + 0.5))); }",
+  "  else if (uBlend == 20) { blended = mix(db, sb, vec3(lessThan(vec3(dot(sb, vec3(0.299, 0.587, 0.114))), vec3(dot(db, vec3(0.299, 0.587, 0.114)))))); }",
+  "  else if (uBlend == 21) { blended = mix(db, sb, vec3(greaterThan(vec3(dot(sb, vec3(0.299, 0.587, 0.114))), vec3(dot(db, vec3(0.299, 0.587, 0.114)))))); }",
+  "  else if (uBlend == 22) { blended = blendSetLum(blendSetSat(sb, blendSatW(db)), blendLumW(db)); }",
+  "  else if (uBlend == 23) { blended = blendSetLum(blendSetSat(db, blendSatW(sb)), blendLumW(db)); }",
+  "  else if (uBlend == 24) { blended = blendSetLum(sb, blendLumW(db)); }",
+  "  else if (uBlend == 25) { blended = blendSetLum(db, blendLumW(sb)); }",
+  "  float outA = sa + da * (1.0 - sa);",
+  "  vec3 outRGB = outA > 0.0 ? (blended * sa + db * (da * (1.0 - sa))) / outA : vec3(0.0);",
+  "  if (uBlend == 26) {",
+  "    if (blendHash(floor(gl_FragCoord.xy)) > sa) { outA = da; outRGB = db; }",
+  "  }",
+  "  gl_FragColor = vec4(outRGB, outA);",
+  "}",
+].join("\n");
+
+/** Plain texture blit for the composite result (blended over the backdrop by three.js). */
+const BLEND_BLIT_FRAGMENT_SHADER = [
+  "precision highp float;",
+  "varying vec2 vUv;",
+  "uniform sampler2D tTex;",
+  "void main() {",
+  "  gl_FragColor = texture2D(tTex, vUv);",
   "}",
 ].join("\n");
 
@@ -1131,6 +1244,21 @@ export class GnumarusCanvasEngine {
   private readonly backgroundMaterial: THREE.ShaderMaterial;
   private readonly backgroundPlane: THREE.Mesh;
   private readonly resizeObserver: ResizeObserver;
+  /** Ping-pong targets plus blit/composite scenes for the GPU blend path (complex blends only; null when unused). */
+  private blendComposite: {
+    scene: THREE.Scene;
+    blitScene: THREE.Scene;
+    camera: THREE.OrthographicCamera;
+    material: THREE.ShaderMaterial;
+    blitMaterial: THREE.ShaderMaterial;
+    targets: {
+      accumA: THREE.WebGLRenderTarget;
+      accumB: THREE.WebGLRenderTarget;
+      layer: THREE.WebGLRenderTarget;
+      width: number;
+      height: number;
+    } | null;
+  } | null = null;
   private layers: GnumarusLayer[] = [];
   private activeLayerId = "";
   private layerCounter = 1;
@@ -10402,6 +10530,42 @@ export class GnumarusCanvasEngine {
     return layer === null ? null : layer.blend;
   }
 
+  /**
+   * Test hook: composited viewport pixel at canvas coords (x, y, 0-based,
+   * top-left origin). Renders first, then reads GL synchronously, so it
+   * works with preserveDrawingBuffer disabled. Null when off-canvas.
+   */
+  readViewportPixelAt(imageX: number, imageY: number): [number, number, number, number] | null {
+    if (this.disposed) {
+      return null;
+    }
+    this.render();
+    const projected = layerImageToProject(imageX + 0.5, imageY + 0.5, this.imageWidth, this.imageHeight, {
+      ...IDENTITY_LAYER_TRANSFORM,
+    });
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    if (rect.width < 1 || rect.height < 1) {
+      return null;
+    }
+    const screen = projectToScreen(
+      projected.x,
+      projected.y,
+      { left: rect.left, top: rect.top, width: rect.width, height: rect.height },
+      this.viewTransform(),
+    );
+    const dpr = this.renderer.getPixelRatio() || 1;
+    const size = this.renderer.getDrawingBufferSize(new THREE.Vector2());
+    const gx = Math.floor((screen.x - rect.left) * dpr);
+    const gy = Math.floor((rect.height - (screen.y - rect.top)) * dpr);
+    if (gx < 0 || gy < 0 || gx >= size.x || gy >= size.y) {
+      return null;
+    }
+    const gl = this.renderer.getContext() as WebGL2RenderingContext;
+    const out = new Uint8Array(4);
+    gl.readPixels(gx, gy, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, out);
+    return [out[0] ?? 0, out[1] ?? 0, out[2] ?? 0, out[3] ?? 0];
+  }
+
   /** Set the compositing blend mode of a layer (undoable: no, like opacity). */
   setLayerBlendMode(id: string, blend: GnumarusLayerBlendMode): boolean {
     if (this.denyEditsLocked()) {
@@ -10421,6 +10585,48 @@ export class GnumarusCanvasEngine {
     this.onLayersChanged?.();
     return true;
   }
+
+  /** Layer blends exactly expressible with fixed-function factors (rest fall back to normal in the direct GPU path). */
+  private static readonly gpuExactBlend: ReadonlySet<GnumarusLayerBlendMode> = new Set<GnumarusLayerBlendMode>([
+    "normal",
+    "multiply",
+    "screen",
+    "darken",
+    "lighten",
+    "add",
+    "subtract",
+  ]);
+
+  /** Composite-shader mode index per layer blend (mirrors the uBlend chain). */
+  private static readonly blendCompositeIndex: Record<GnumarusLayerBlendMode, number> = {
+    normal: 0,
+    multiply: 1,
+    screen: 2,
+    darken: 3,
+    lighten: 4,
+    add: 5,
+    subtract: 6,
+    difference: 7,
+    exclusion: 8,
+    divide: 9,
+    "color-dodge": 10,
+    "color-burn": 11,
+    "linear-burn": 12,
+    overlay: 13,
+    "soft-light": 14,
+    "hard-light": 15,
+    "vivid-light": 16,
+    "linear-light": 17,
+    "pin-light": 18,
+    "hard-mix": 19,
+    "darker-color": 20,
+    "lighter-color": 21,
+    hue: 22,
+    saturation: 23,
+    color: 24,
+    luminosity: 25,
+    dissolve: 26,
+  };
 
   /** Map a layer blend mode onto its three.js material blending factors. */
   private applyLayerBlending(layer: GnumarusLayer): void {
@@ -30046,7 +30252,192 @@ export class GnumarusCanvasEngine {
       return;
     }
     this.flushMaskRefreshQueue();
+    if (this.needsBlendComposite()) {
+      this.renderBlendComposite();
+      return;
+    }
+    this.disposeBlendCompositeTargets();
     this.renderer.render(this.scene, this.camera);
+  }
+
+  /**
+   * Whether any visible layer needs the GPU composite path: a blend mode
+   * that fixed-function factors cannot express. Wrap paint modes are
+   * excluded (tiles bypass the composite), falling back to approximate
+   * direct blending like before.
+   */
+  private needsBlendComposite(): boolean {
+    if (this.wrapMode !== "off") {
+      return false;
+    }
+    for (const layer of this.layers) {
+      if (layer.plane.visible && !layer.isMask && !GnumarusCanvasEngine.gpuExactBlend.has(layer.blend)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /** Lazily build the composite scene, camera and shader pair. */
+  private ensureBlendComposite(): boolean {
+    if (this.blendComposite === null) {
+      const scene = new THREE.Scene();
+      const blitScene = new THREE.Scene();
+      const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+      const geometry = new THREE.PlaneGeometry(2, 2);
+      const material = new THREE.ShaderMaterial({
+        uniforms: {
+          tSrc: { value: null as unknown as THREE.Texture },
+          tDst: { value: null as unknown as THREE.Texture },
+          uBlend: { value: 0 },
+        },
+        vertexShader: LAYER_VERTEX_SHADER,
+        fragmentShader: BLEND_COMPOSITE_FRAGMENT_SHADER,
+        depthWrite: false,
+        depthTest: false,
+      });
+      material.blending = THREE.NoBlending;
+      const quad = new THREE.Mesh(geometry, material);
+      quad.matrixAutoUpdate = false;
+      quad.frustumCulled = false;
+      scene.add(quad);
+      const blitMaterial = new THREE.ShaderMaterial({
+        uniforms: { tTex: { value: null as unknown as THREE.Texture } },
+        vertexShader: LAYER_VERTEX_SHADER,
+        fragmentShader: BLEND_BLIT_FRAGMENT_SHADER,
+        transparent: true,
+        depthWrite: false,
+        depthTest: false,
+      });
+      const blitQuad = new THREE.Mesh(geometry, blitMaterial);
+      blitQuad.matrixAutoUpdate = false;
+      blitQuad.frustumCulled = false;
+      blitScene.add(blitQuad);
+      this.blendComposite = { scene, blitScene, camera, material, blitMaterial, targets: null };
+    }
+    const size = this.renderer.getDrawingBufferSize(new THREE.Vector2());
+    const composite = this.blendComposite;
+    const targets = composite.targets;
+    if (targets !== null && targets.width === size.x && targets.height === size.y) {
+      return true;
+    }
+    if (targets !== null) {
+      targets.accumA.dispose();
+      targets.accumB.dispose();
+      targets.layer.dispose();
+    }
+    if (size.x < 1 || size.y < 1) {
+      composite.targets = null;
+      return false;
+    }
+    const make = (): THREE.WebGLRenderTarget =>
+      new THREE.WebGLRenderTarget(size.x, size.y, {
+        minFilter: THREE.NearestFilter,
+        magFilter: THREE.NearestFilter,
+        depthBuffer: false,
+        stencilBuffer: false,
+      });
+    composite.targets = { accumA: make(), accumB: make(), layer: make(), width: size.x, height: size.y };
+    return true;
+  }
+
+  /** Drop the composite targets (RAM-conservative: only live while needed). */
+  private disposeBlendCompositeTargets(): void {
+    const composite = this.blendComposite;
+    if (composite === null || composite.targets === null) {
+      return;
+    }
+    composite.targets.accumA.dispose();
+    composite.targets.accumB.dispose();
+    composite.targets.layer.dispose();
+    composite.targets = null;
+  }
+
+  /**
+   * Composite every visible layer on the GPU with exact blend math:
+   * isolate each plane into a target, fold it over the accumulator with
+   * the composite shader, then blit over the background and draw the
+   * overlays. Visibility, materials and GL state are fully restored.
+   */
+  private renderBlendComposite(): void {
+    if (!this.ensureBlendComposite()) {
+      this.renderer.render(this.scene, this.camera);
+      return;
+    }
+    const composite = this.blendComposite as NonNullable<GnumarusCanvasEngine["blendComposite"]>;
+    const targets = composite.targets as NonNullable<NonNullable<GnumarusCanvasEngine["blendComposite"]>["targets"]>;
+    const savedVisible = new Map<THREE.Object3D, boolean>();
+    for (const child of this.scene.children) {
+      savedVisible.set(child, child.visible);
+    }
+    const showOnly = (target: THREE.Object3D | null, extra?: Set<THREE.Object3D>): void => {
+      for (const child of this.scene.children) {
+        child.visible = child === target || (extra !== undefined && extra.has(child) && savedVisible.get(child) === true);
+      }
+    };
+    const savedBlending = new Map<THREE.Material, number>();
+    for (const layer of this.layers) {
+      savedBlending.set(layer.material, layer.material.blending);
+      layer.material.blending = THREE.NoBlending;
+    }
+    try {
+      // Snapshot first: showOnly() below mutates visibility as it goes.
+      // Three targets: isolated layer output, accumulator, and scratch, so
+      // the composite pass never samples the texture it writes (feedback
+      // is undefined behavior on WebGL).
+      const stack = this.layers.filter((layer) => layer.plane.visible && !layer.isMask);
+      let read = targets.accumA;
+      let write = targets.accumB;
+      this.renderer.setClearColor(0x000000, 0);
+      this.renderer.setRenderTarget(read);
+      this.renderer.clear();
+      for (const layer of stack) {
+        showOnly(layer.plane);
+        this.renderer.setRenderTarget(targets.layer);
+        this.renderer.render(this.scene, this.camera);
+        composite.material.uniforms["tSrc"]!.value = targets.layer.texture;
+        composite.material.uniforms["tDst"]!.value = read.texture;
+        composite.material.uniforms["uBlend"]!.value =
+          GnumarusCanvasEngine.blendCompositeIndex[layer.blend] ?? 0;
+        this.renderer.setRenderTarget(write);
+        this.renderer.render(composite.scene, composite.camera);
+        const swap = read;
+        read = write;
+        write = swap;
+      }
+      // Backdrop, then the composite, then every overlay.
+      const background = new Set<THREE.Object3D>([this.backgroundPlane, ...this.wrapTiles]);
+      showOnly(null, background);
+      this.renderer.setClearColor(0x333333, 1);
+      this.renderer.setRenderTarget(null);
+      this.renderer.render(this.scene, this.camera);
+      const autoClear = this.renderer.autoClear;
+      this.renderer.autoClear = false;
+      composite.blitMaterial.uniforms["tTex"]!.value = read.texture;
+      this.renderer.render(composite.blitScene, composite.camera);
+      for (const child of this.scene.children) {
+        const isLayerPlane = this.layers.some((layer) => layer.plane === child);
+        child.visible = !isLayerPlane && !background.has(child) && savedVisible.get(child) === true;
+      }
+      this.renderer.render(this.scene, this.camera);
+      this.renderer.autoClear = autoClear;
+    } finally {
+      for (const child of this.scene.children) {
+        const saved = savedVisible.get(child);
+        if (saved !== undefined) {
+          child.visible = saved;
+        }
+      }
+      for (const layer of this.layers) {
+        const saved = savedBlending.get(layer.material);
+        if (saved !== undefined) {
+          layer.material.blending = saved;
+        }
+      }
+      this.renderer.setClearColor(0x333333, 1);
+      this.renderer.setRenderTarget(null);
+      this.renderer.autoClear = true;
+    }
   }
 
   private emitStats(): void {

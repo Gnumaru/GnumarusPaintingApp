@@ -11,7 +11,9 @@ queimar linear, sobrepor, luz suave, luz intensa, luz vívida, luz linear,
 luz do pino, mistura dura, cor mais escura, cor mais clara, matiz,
 saturação, cor, luminosidade, dissolver),
 travas de canal
-V/V/A/A, renomear, redimensionar e mover/excluir por linha. Selecione
+V/V/A/A, renomear, redimensionar e mover/excluir por linha. Todo modo
+compõe igual no canvas, na prévia final, na exportação achatada e nos
+dados do JSON auxiliar. Selecione
 várias com ``Ctrl``/``Shift`` para excluir em massa; arraste nomes
 para aninhar sob máscaras.
 

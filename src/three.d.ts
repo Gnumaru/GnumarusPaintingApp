@@ -6,6 +6,7 @@
  */
 declare module "three" {
   export const NearestFilter: number;
+  export const NoBlending: number;
   export const DoubleSide: number;
   export const NormalBlending: number;
   export const AdditiveBlending: number;
@@ -23,6 +24,13 @@ declare module "three" {
   export const SubtractEquation: number;
   export const ReverseSubtractEquation: number;
 
+  export class Vector2 {
+    x: number;
+    y: number;
+    constructor(x?: number, y?: number);
+    set(x: number, y: number): this;
+  }
+
   export class Vector3 {
     x: number;
     y: number;
@@ -39,6 +47,8 @@ declare module "three" {
     readonly position: Vector3;
     readonly scale: Vector3;
     readonly rotation: Vector3;
+    visible: boolean;
+    readonly children: Object3D[];
     add(object: Object3D): this;
     traverse(callback: (node: Object3D) => void): void;
   }
@@ -55,6 +65,7 @@ declare module "three" {
   }
 
   export class Scene {
+    readonly children: Object3D[];
     add(object: Object3D): void;
     remove(object: Object3D): void;
   }
@@ -130,7 +141,7 @@ declare module "three" {
   }
 
   export interface ShaderUniform {
-    value: number | boolean | DataTexture | Vector3;
+    value: number | boolean | DataTexture | Texture | Vector3;
   }
 
   export class ShaderMaterial {
@@ -150,6 +161,7 @@ declare module "three" {
       side?: number;
       transparent?: boolean;
       depthWrite?: boolean;
+      depthTest?: boolean;
     });
     dispose(): void;
   }
@@ -226,14 +238,33 @@ declare module "three" {
     canvas?: HTMLCanvasElement;
   }
 
+  export interface WebGLRenderTargetOptions {
+    minFilter?: number;
+    magFilter?: number;
+    depthBuffer?: boolean;
+    stencilBuffer?: boolean;
+  }
+
+  export class WebGLRenderTarget {
+    readonly texture: Texture;
+    width: number;
+    height: number;
+    constructor(width: number, height: number, options?: WebGLRenderTargetOptions);
+    setSize(width: number, height: number): void;
+    dispose(): void;
+  }
+
   export class WebGLRenderer {
     readonly domElement: HTMLCanvasElement;
+    autoClear: boolean;
     constructor(options?: WebGLRendererOptions);
     getContext(): WebGLRenderingContext | WebGL2RenderingContext;
     getPixelRatio(): number;
+    getDrawingBufferSize(target: Vector2): Vector2;
     setClearColor(color: number, alpha: number): void;
     setPixelRatio(ratio: number): void;
     setSize(width: number, height: number, updateStyle?: boolean): void;
+    setRenderTarget(target: WebGLRenderTarget | null): void;
     clear(): void;
     render(scene: Scene, camera: OrthographicCamera | PerspectiveCamera): void;
     dispose(): void;

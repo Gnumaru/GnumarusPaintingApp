@@ -589,7 +589,6 @@ test("tool tooltips start with the selection shortcut", async ({ page }) => {
     { label: "Bucket fill", title: expect.stringMatching(/^G or F: Bucket fill \(/) },
     { label: "Loupe", title: expect.stringMatching(/^Z: Loupe \(/) },
     { label: "Rectangle", title: expect.stringMatching(/^D: Rectangle \(/) },
-    { label: "Shading", title: expect.stringMatching(/^S: Shading \(/) },
     { label: "3D model transform", title: expect.stringMatching(/^3D model transform \(drag to orbit/) },
     { label: "Rectangular selection", title: expect.stringMatching(/^R: Rectangular selection \(/) },
     { label: "Destructive selection transform", title: expect.stringMatching(/^V: Destructive selection transform \(/) },

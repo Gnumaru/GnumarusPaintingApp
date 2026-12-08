@@ -18,11 +18,26 @@ async function redUnderGreen(page: import("@playwright/test").Page): Promise<voi
   await expect.poll(async () => previewRgba(page, 32, 32), { timeout: 10000 }).toEqual([0, 255, 0, 255]);
 }
 
-async function expectBlend(page: import("@playwright/test").Page, mode: string, rgba: number[]): Promise<void> {
+async function viewportDelta(page: import("@playwright/test").Page, x: number, y: number, rgba: number[]): Promise<number | null> {
+  const got = await page.evaluate(([px, py]: number[]) => {
+    const root = window as unknown as { __gnumarus?: { engine?: { readViewportPixelAt(x: number, y: number): number[] | null } } };
+    return root.__gnumarus?.engine?.readViewportPixelAt(px, py) ?? null;
+  }, [x, y] as [number, number]);
+  if (got === null) {
+    return null;
+  }
+  return Math.max(...rgba.map((want, index) => Math.abs(want - (got[index] ?? 0))));
+}
+
+async function expectBlend(page: import("@playwright/test").Page, mode: string, rgba: number[], viewportRgba: number[] | null = rgba): Promise<void> {
   const blend = page.locator('gnumarus-shell [data-layer-id="layer1"] select[aria-label="Blend mode"]');
   await expect(blend).toBeVisible();
   await blend.selectOption(mode);
   await expect.poll(async () => previewRgba(page, 32, 32), { timeout: 10000 }).toEqual(rgba);
+  if (viewportRgba !== null) {
+    // The GPU composite path must match the CPU preview within rounding.
+    await expect.poll(async () => viewportDelta(page, 32, 32, viewportRgba), { timeout: 10000 }).toBeLessThanOrEqual(2);
+  }
 }
 
 test("layer difference blend subtracts channels absolutely @recent", async ({ page }) => {
@@ -134,4 +149,13 @@ test("layer dissolve dithers against the effective alpha @recent", async ({ page
   // Position (32,32) hashes above 0.5, so it drops to red.
   await row.locator("input[type=range]").fill("50");
   await expect.poll(async () => previewRgba(page, 32, 32), { timeout: 10000 }).toEqual([255, 0, 0, 255]);
+  // Viewport and preview dither on different grids, so either solid wins.
+  await expect.poll(async () => {
+    const green = await viewportDelta(page, 32, 32, [0, 255, 0, 255]);
+    const red = await viewportDelta(page, 32, 32, [255, 0, 0, 255]);
+    if (green === null || red === null) {
+      return null;
+    }
+    return Math.min(green, red);
+  }, { timeout: 10000 }).toBeLessThanOrEqual(2);
 });
