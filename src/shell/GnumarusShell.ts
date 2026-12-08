@@ -2686,6 +2686,8 @@ export class GnumarusShell extends LitElement {
     exportSheetSource: { type: String },
     exportSheetAllowRotation: { type: Boolean },
     exportSheetAnimationData: { type: Boolean },
+    exportSheetAnimationNamePrefix: { type: String },
+    exportSheetAnimationNameSuffix: { type: String },
     exportSheetAnimations: { type: Array },
     exportSheetFrames: { type: String },
     exportSheetRegions: { type: Array },
@@ -3018,6 +3020,8 @@ export class GnumarusShell extends LitElement {
   declare exportSheetSource: GnumarusSheetSource;
   declare exportSheetAllowRotation: boolean;
   declare exportSheetAnimationData: boolean;
+  declare exportSheetAnimationNamePrefix: string;
+  declare exportSheetAnimationNameSuffix: string;
   declare exportSheetAnimations: string[];
   declare exportSheetFrames: string;
   declare exportSheetRegions: string[];
@@ -3413,6 +3417,8 @@ export class GnumarusShell extends LitElement {
     this.exportSheetSource = exportDefaults.sheetSource;
     this.exportSheetAllowRotation = exportDefaults.sheetAllowRotation;
     this.exportSheetAnimationData = exportDefaults.sheetAnimationData;
+    this.exportSheetAnimationNamePrefix = exportDefaults.sheetAnimationNamePrefix;
+    this.exportSheetAnimationNameSuffix = exportDefaults.sheetAnimationNameSuffix;
     this.exportSheetAnimations = [...exportDefaults.sheetAnimations];
     this.exportSheetFrames = exportDefaults.sheetFrames;
     this.exportSheetRegions = [...exportDefaults.sheetRegions];
@@ -6959,6 +6965,36 @@ export class GnumarusShell extends LitElement {
             }}
           />${tr("dialog.exportAnimationData")}</label
         >
+        <label
+          title=${tr("dialog.sheetAnimationNamePrefixTitle")}
+          ?hidden=${this.exportSheetLayout === "individual"}
+          >${tr("dialog.sheetAnimationNamePrefix")}
+          <input
+            type="text"
+            id="exportSheetAnimationPrefix"
+            data-testid="export-sheet-animation-prefix"
+            placeholder=${tr("dialog.sheetAnimationNamePrefix")}
+            .value=${this.exportSheetAnimationNamePrefix}
+            @input=${(event: Event): void => {
+              this.exportSheetAnimationNamePrefix = (event.target as HTMLInputElement).value;
+            }}
+          />
+        </label>
+        <label
+          title=${tr("dialog.sheetAnimationNameSuffixTitle")}
+          ?hidden=${this.exportSheetLayout === "individual"}
+          >${tr("dialog.sheetAnimationNameSuffix")}
+          <input
+            type="text"
+            id="exportSheetAnimationSuffix"
+            data-testid="export-sheet-animation-suffix"
+            placeholder=${tr("dialog.sheetAnimationNameSuffix")}
+            .value=${this.exportSheetAnimationNameSuffix}
+            @input=${(event: Event): void => {
+              this.exportSheetAnimationNameSuffix = (event.target as HTMLInputElement).value;
+            }}
+          />
+        </label>
         <label title=${tr("dialog.formatTitle")}
           >${tr("dialog.format")}
           <select
@@ -7369,6 +7405,12 @@ export class GnumarusShell extends LitElement {
 
   /** Front-button and flyout accessible name: the tool label, unchanged. */
   private drawerToolLabel(tool: GnumarusCanvasTool): string {
+    if (tool === "bucket") {
+      return tr("tool.bucket");
+    }
+    if (tool === "eyedropper") {
+      return tr("tool.eyedropper");
+    }
     if (tool === "ellipse") {
       return tr("tool.ellipse");
     }
@@ -15283,6 +15325,8 @@ export class GnumarusShell extends LitElement {
       sheetAllowRotation: this.exportSheetAllowRotation,
       sheetVisibleLayersOnly: this.exportSheetVisibleLayersOnly,
       sheetAnimationData: this.exportSheetAnimationData,
+      sheetAnimationNamePrefix: this.exportSheetAnimationNamePrefix,
+      sheetAnimationNameSuffix: this.exportSheetAnimationNameSuffix,
       sheetDebugCorners: this.exportSheetDebugCorners,
       sheetCount: this.exportSheetCount,
       sheetFullSize: this.exportSheetFullSize,
@@ -15325,6 +15369,8 @@ export class GnumarusShell extends LitElement {
     this.exportSheetAllowRotation = options.sheetAllowRotation;
     this.exportSheetVisibleLayersOnly = options.sheetVisibleLayersOnly;
     this.exportSheetAnimationData = options.sheetAnimationData;
+    this.exportSheetAnimationNamePrefix = options.sheetAnimationNamePrefix;
+    this.exportSheetAnimationNameSuffix = options.sheetAnimationNameSuffix;
     this.exportSheetDebugCorners = options.sheetDebugCorners;
     this.exportSheetCount = options.sheetCount;
     this.exportSheetFullSize = options.sheetFullSize;
@@ -21777,6 +21823,12 @@ export class GnumarusShell extends LitElement {
     const cleaned = asked.trim().replace(/[\\/]/g, "_");
     const stem = cleaned === "" ? base : cleaned;
     this.sheetNameStem = stem;
+    const prefixInput = this.shadowRoot?.getElementById("exportSheetAnimationPrefix") as HTMLInputElement | null;
+    this.exportSheetAnimationNamePrefix = prefixInput?.value ?? this.exportSheetAnimationNamePrefix;
+    const suffixInput = this.shadowRoot?.getElementById("exportSheetAnimationSuffix") as HTMLInputElement | null;
+    this.exportSheetAnimationNameSuffix = suffixInput?.value ?? this.exportSheetAnimationNameSuffix;
+    const namePrefix = this.exportSheetAnimationNamePrefix;
+    const nameSuffix = this.exportSheetAnimationNameSuffix;
     const names = new Set<string>();
     const select = this.shadowRoot?.getElementById("exportSheetAnimations") as HTMLSelectElement | null;
     if (select !== null) {
@@ -21792,7 +21844,7 @@ export class GnumarusShell extends LitElement {
         continue;
       }
       animations.push({
-        name: animation.name,
+        name: namePrefix + animation.name + nameSuffix,
         loop: animation.loop,
         pingpong: animation.pingpong,
         reverse: animation.reverse,

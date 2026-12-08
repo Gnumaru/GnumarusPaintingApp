@@ -50,7 +50,11 @@ segundos por quadro das animações selecionadas (valor da animação,
 senão o do próprio quadro, senão o padrão do projeto) e as flags
 booleanas ``loop``/``pingpong``/``reverse`` (a lista de quadros
 desenrolada já codifica direção e repetições) são gravados nesse
-diretório. O menu **Aparar** (padrão nenhum, oculto em quadros
+diretório. Os campos **Prefixo do nome da animação exportada** e
+**Sufixo do nome da animação exportada** (ambos vazios por padrão,
+ocultos em quadros individuais) são antepostos e pospostos a cada nome
+de animação no JSON auxiliar (tanto a chave de ``animations`` quanto o
+``name`` interno). O menu **Aparar** (padrão nenhum, oculto em quadros
 individuais) remove os pixels transparentes antes de organizar:
 uniforme corta todos os quadros na menor caixa que contém todos eles
 (mesmo tamanho e deslocamentos para todos), individual corta cada

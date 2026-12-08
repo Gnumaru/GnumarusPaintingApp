@@ -883,6 +883,8 @@ export interface GnumarusExportDialogOptions {
   sheetVisibleLayersOnly: boolean;
   sheetAnimationData: boolean;
   sheetDebugCorners: boolean;
+  sheetAnimationNamePrefix: string;
+  sheetAnimationNameSuffix: string;
   sheetCount: number;
   sheetFullSize: boolean;
   sheetFormat: string;
@@ -923,6 +925,8 @@ export const GNUMARUS_DEFAULT_EXPORT_DIALOG_OPTIONS: GnumarusExportDialogOptions
   sheetVisibleLayersOnly: true,
   sheetAnimationData: true,
   sheetDebugCorners: false,
+  sheetAnimationNamePrefix: "",
+  sheetAnimationNameSuffix: "",
   sheetCount: 2,
   sheetFullSize: false,
   sheetFormat: "image/png",
@@ -1011,6 +1015,8 @@ export function parseExportDialogOptions(value: unknown): GnumarusExportDialogOp
     sheetVisibleLayersOnly: exportBool(value.sheetVisibleLayersOnly, d.sheetVisibleLayersOnly),
     sheetAnimationData: exportBool(value.sheetAnimationData, d.sheetAnimationData),
     sheetDebugCorners: exportBool(value.sheetDebugCorners, d.sheetDebugCorners),
+    sheetAnimationNamePrefix: exportString(value.sheetAnimationNamePrefix, d.sheetAnimationNamePrefix),
+    sheetAnimationNameSuffix: exportString(value.sheetAnimationNameSuffix, d.sheetAnimationNameSuffix),
     sheetCount: exportInt(value.sheetCount, d.sheetCount),
     sheetFullSize: exportBool(value.sheetFullSize, d.sheetFullSize),
     sheetFormat: exportString(value.sheetFormat, d.sheetFormat) === "" ? d.sheetFormat : exportString(value.sheetFormat, d.sheetFormat),

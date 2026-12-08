@@ -49,6 +49,8 @@ test("export sheet tab remembers source, animations, frames, layout and data che
   await dialog.locator("select#exportSheetTrim").selectOption("individual");
   await dialog.getByRole("checkbox", { name: "Allow rotation" }).uncheck();
   await dialog.getByRole("checkbox", { name: "Export animation data" }).uncheck();
+  await dialog.locator("#exportSheetAnimationPrefix").fill("hero_");
+  await dialog.locator("#exportSheetAnimationSuffix").fill("_v2");
   await dialog.getByRole("button", { name: "Cancel" }).click();
   await expect(dialog).toBeHidden();
   dialog = await openExport(page);
@@ -60,6 +62,8 @@ test("export sheet tab remembers source, animations, frames, layout and data che
   await expect(dialog.locator("select#exportSheetTrim")).toHaveValue("individual");
   await expect(dialog.getByRole("checkbox", { name: "Allow rotation" })).not.toBeChecked();
   await expect(dialog.getByRole("checkbox", { name: "Export animation data" })).not.toBeChecked();
+  await expect(dialog.locator("#exportSheetAnimationPrefix")).toHaveValue("hero_");
+  await expect(dialog.locator("#exportSheetAnimationSuffix")).toHaveValue("_v2");
 });
 
 test("export dialog remembers the active tab", async ({ page }) => {

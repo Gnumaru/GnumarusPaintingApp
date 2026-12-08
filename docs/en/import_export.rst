@@ -46,7 +46,11 @@ name, and the selected animations'
 frame order plus per-frame seconds (animation value, else the frame's
 own, else the project default) and the boolean ``loop``/``pingpong``/
 ``reverse`` flags (the unwound frame list already encodes direction
-and repeats) are written into that directory. The
+and repeats) are written into that directory. The **Exported animation
+name prefix** and **Exported animation name suffix** fields (both empty
+by default, hidden for individual frames) are prepended and appended to
+every animation name in the JSON sidecar (both the ``animations`` key
+and its inner ``name``). The
 **Trim** dropdown (default none, hidden for individual frames) removes
 transparent pixels before arranging: uniform crops every frame to the
 smallest box holding all frames (same size and offsets for all),

@@ -723,3 +723,31 @@ test("regions scope honors visible layers only @recent", async ({ page }) => {
   const written = await project.writtenBlobs();
   expect(await sampleSheetPoint(page, written, "region-visible-sheet", 17, 17)).toEqual([255, 0, 0, 255]);
 });
+
+test("animation name prefix and suffix rename sidecar animations @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  await setEmptyCellHold(page, false);
+  await addFrames(page, 2);
+  await addAnimation(page, "walk,none,1-3");
+  await page.locator('gnumarus-shell [data-testid="anim-frame"][data-frame="0"]').click();
+  await paintCenter(page);
+  const project = await stubProjectDirectory(page, "AffixDir");
+  const dialog = await openSheetTab(page);
+  // Both fields default to empty.
+  await expect(dialog.locator("#exportSheetAnimationPrefix")).toHaveValue("");
+  await expect(dialog.locator("#exportSheetAnimationSuffix")).toHaveValue("");
+  await dialog.locator("#exportSheetAnimations").selectOption(["walk"]);
+  await dialog.locator("select#exportSheetLayout").selectOption("line");
+  await dialog.locator("#exportSheetAnimationPrefix").fill("hero_");
+  await dialog.locator("#exportSheetAnimationSuffix").fill("_v2");
+  await dialog.locator("#exportSheetOk").click();
+  await acceptSheetNameDialog(page, "affix-sheet");
+  await expect(page.locator("gnumarus-shell")).toContainText("Exported 2 files to AffixDir");
+  const written = await project.writtenBlobs();
+  const sidecar = parseSidecar(written, "affix-sheet");
+  expect(Object.keys(sidecar.animations)).toEqual(["hero_walk_v2"]);
+  expect(sidecar.animations["hero_walk_v2"]?.name).toBe("hero_walk_v2");
+  expect(sidecar.animations["hero_walk_v2"]?.frames).toHaveLength(3);
+});
