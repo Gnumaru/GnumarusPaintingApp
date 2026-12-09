@@ -8,6 +8,7 @@ import {
   clipPolylineToRect,
   clipSegmentToRect,
   constrainSquareDrag,
+  snapRotationStep,
   snapToAngleStep,
   growTextureBoxForPlacement,
   hitGrowBoxHandles,
@@ -640,6 +641,26 @@ describe("snapToAngleStep", () => {
   it("leaves degenerate drags untouched", () => {
     expect(snapToAngleStep(3, 3, 3, 3)).toEqual({ x: 3, y: 3 });
     expect(snapToAngleStep(3, 3, 3, 3, 0)).toEqual({ x: 3, y: 3 });
+  });
+});
+
+describe("snapRotationStep", () => {
+  const step = Math.PI / 12;
+  it("snaps to 15-degree multiples", () => {
+    expect(snapRotationStep(0.4)).toBeCloseTo(2 * step, 12);
+    expect(snapRotationStep(-0.1)).toBeCloseTo(0, 12);
+    expect(snapRotationStep(Math.PI)).toBeCloseTo(Math.PI, 12);
+  });
+
+  it("keeps exact multiples untouched", () => {
+    for (let k = -12; k <= 12; k += 1) {
+      expect(snapRotationStep(k * step)).toBeCloseTo(k * step, 12);
+    }
+  });
+
+  it("rejects non-finite input and non-positive steps", () => {
+    expect(snapRotationStep(Number.NaN)).toBeNaN();
+    expect(snapRotationStep(0.5, 0)).toBe(0.5);
   });
 });
 

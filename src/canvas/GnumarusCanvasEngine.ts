@@ -233,6 +233,7 @@ import {
   clipSegmentToRect,
   constrainSquareDrag,
   parseWrapMode,
+  snapRotationStep,
   snapToAngleStep,
   wrapLayerPixel,
   wrapTileOffsets,
@@ -18602,8 +18603,8 @@ export class GnumarusCanvasEngine {
     return true;
   }
 
-  /** Advance an in-progress resize/rotate/skew gesture from the cursor. Alt locks resize to a uniform scale. */
-  private updateTransformGesture(clientX: number, clientY: number, proportional: boolean): void {
+  /** Advance an in-progress resize/rotate/skew gesture from the cursor. Alt locks resize to a uniform scale. Ctrl snaps rotation to 15-degree steps. */
+  private updateTransformGesture(clientX: number, clientY: number, proportional: boolean, snapRotation: boolean): void {
     const floating = this.floating;
     if (floating === null || !floating.active || !this.floatingHomeVisible()) {
       this.resizeDrag = null;
@@ -18614,7 +18615,8 @@ export class GnumarusCanvasEngine {
     if (this.rotateDrag !== null) {
       const gesture = this.rotateDrag;
       const angle = Math.atan2(clientY - gesture.centerY, clientX - gesture.centerX);
-      floating.rotation = normalizeRotation(gesture.startRotation + (angle - gesture.grabAngle));
+      const raw = gesture.startRotation + (angle - gesture.grabAngle);
+      floating.rotation = normalizeRotation(snapRotation ? snapRotationStep(raw) : raw);
       this.lastMouseClient = { x: clientX, y: clientY };
       this.afterFloatingChange();
       return;
@@ -18914,8 +18916,8 @@ export class GnumarusCanvasEngine {
     return true;
   }
 
-  /** Advance an in-progress non-destructive layer gesture from the cursor. Alt locks resize to a uniform scale. */
-  private updateLayerGesture(clientX: number, clientY: number, proportional: boolean): void {
+  /** Advance an in-progress non-destructive layer gesture from the cursor. Alt locks resize to a uniform scale. Ctrl snaps rotation to 15-degree steps. */
+  private updateLayerGesture(clientX: number, clientY: number, proportional: boolean, snapRotation: boolean): void {
     const layer = this.activeLayer();
     if (this.layerRotateDrag !== null) {
       const gesture = this.layerRotateDrag;
@@ -18924,7 +18926,8 @@ export class GnumarusCanvasEngine {
         return;
       }
       const angle = Math.atan2(clientY - gesture.centerY, clientX - gesture.centerX);
-      this.setLayerTransform(layer.id, { rotation: gesture.startRotation + (angle - gesture.grabAngle) });
+      const raw = gesture.startRotation + (angle - gesture.grabAngle);
+      this.setLayerTransform(layer.id, { rotation: snapRotation ? snapRotationStep(raw) : raw });
       this.lastMouseClient = { x: clientX, y: clientY };
       return;
     }
@@ -29231,7 +29234,7 @@ export class GnumarusCanvasEngine {
         return;
       }
       if (this.layerResizeDrag !== null || this.layerRotateDrag !== null || this.layerSkewDrag !== null) {
-        this.updateLayerGesture(event.clientX, event.clientY, this.gestureModifiersSatisfied("view-transform-proportional", event));
+        this.updateLayerGesture(event.clientX, event.clientY, this.gestureModifiersSatisfied("view-transform-proportional", event), event.ctrlKey || event.metaKey);
         return;
       }
       if (this.layerCenterTap !== null) {
@@ -29384,7 +29387,7 @@ export class GnumarusCanvasEngine {
         return;
       }
       if (this.resizeDrag !== null || this.rotateDrag !== null || this.skewDrag !== null) {
-        this.updateTransformGesture(event.clientX, event.clientY, this.gestureModifiersSatisfied("view-transform-proportional", event));
+        this.updateTransformGesture(event.clientX, event.clientY, this.gestureModifiersSatisfied("view-transform-proportional", event), event.ctrlKey || event.metaKey);
         return;
       }
       if (this.centerTap !== null) {
@@ -30126,14 +30129,17 @@ export class GnumarusCanvasEngine {
       if (!event.repeat && !inField && modifierKey && this.gestureModifiersSatisfied("edit-temp-eyedropper", event)) {
         // The Ctrl selection modifiers belong to the selection tools;
         // summoning the eyedropper there would steal their drags. The
-        // tile brush owns Ctrl+Shift for rectangles, and the fly camera
-        // owns every unmodified key, so neither summons it either.
+        // tile brush owns Ctrl+Shift for rectangles, the fly camera
+        // owns every unmodified key, the 2D transform tools own Ctrl
+        // for rotation snapping, so none of them summons it either.
         if (
           this.tool !== "rectselect" &&
           this.tool !== "ellipse" &&
           this.tool !== "lasso" &&
           this.tool !== "polylasso" &&
           this.tool !== "colorselect" &&
+          this.tool !== "transform" &&
+          this.tool !== "destransform" &&
           this.tool !== "tilebrush" &&
           this.tool !== "flycam" &&
           this.tool !== "pan" &&

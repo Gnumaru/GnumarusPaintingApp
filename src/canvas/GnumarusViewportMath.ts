@@ -962,6 +962,19 @@ export function snapToAngleStep(
 }
 
 /**
+ * Snap a rotation to multiples of `step` radians (15 degrees by
+ * default): used for Ctrl-constrained transform-handle rotation in the
+ * 2D destructive and non-destructive tools. Snaps the total angle, so
+ * holding Ctrl from an arbitrary start jumps to the nearest step.
+ */
+export function snapRotationStep(radians: number, step: number = Math.PI / 12): number {
+  if (!Number.isFinite(radians) || !(step > 0)) {
+    return radians;
+  }
+  return Math.round(radians / step) * step;
+}
+
+/**
  * Couple a resize drag to a uniform scale that preserves the start
  * proportions (Alt-drag on transform handles): among the adjusted axes,
  * the one with the largest change relative to its start scale drives and

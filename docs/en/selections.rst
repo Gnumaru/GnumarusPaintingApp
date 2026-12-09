@@ -53,7 +53,9 @@ Transforming selections
 -----------------------
 
 With content floating, drag anchors to move, resize, rotate, skew and
-flip; the center handle resets the transform. Grabbing the pixels cuts
+flip; the center handle resets the transform. Holding ``Ctrl`` while
+dragging a corner rotate handle snaps the rotation to 15-degree
+steps. Grabbing the pixels cuts
 them out of the home layer first ("Cut selection (…)" in
 View > Undo history), every drag is one undoable step
 ("Transform selection (…kinds…)" with the changed aspects, just like

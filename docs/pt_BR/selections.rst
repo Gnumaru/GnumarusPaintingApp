@@ -53,7 +53,9 @@ Transformando seleções
 -----------------------
 
 Com conteúdo flutuante, arraste âncoras para mover, redimensionar,
-girar, inclinar e espelhar; a alça central redefine. Agarrar os pixels
+girar, inclinar e espelhar; a alça central redefine. Segurar ``Ctrl``
+ao arrastar a alça de giro do canto trava a rotação em passos de 15
+graus. Agarrar os pixels
 recorta-os da camada primeiro ("Recortar seleção (…)" em
 Exibir > Histórico de desfazer), cada arrasto é um passo desfazível
 ("Transformar seleção (…tipos…)" com os aspectos alterados, como nas

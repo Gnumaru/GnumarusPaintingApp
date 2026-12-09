@@ -6,7 +6,9 @@ Cell transform (T)
 
 The non-destructive cell transform moves, resizes, rotates, skews and
 flips the active cell around draggable anchors (center resets);
-holding ``Alt`` on a handle resizes proportionally. Every drag is one
+holding ``Alt`` on a handle resizes proportionally. Holding ``Ctrl``
+while dragging a corner rotate handle snaps the rotation to
+15-degree steps. Every drag is one
 undoable step (``Ctrl+Z``/``Ctrl+Y``, listed as "Transform cell" in
 View > Undo history) and persists across save/reopen; ``Esc`` cancels
 the in-progress drag without pushing history. Committing merges
