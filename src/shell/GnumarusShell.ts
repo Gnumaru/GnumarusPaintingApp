@@ -1678,6 +1678,12 @@ export class GnumarusShell extends LitElement {
       align-items: stretch;
       white-space: normal;
       border-bottom: none;
+      /* The window caps at 80vh while brush rows keep growing: the base
+      bar rule pins flex:none, so re-enable grow/shrink here and let the
+      rows shrink and scroll instead of clipping past the fold. */
+      flex: 1 1 auto;
+      min-height: 0;
+      overflow-y: auto;
     }
     .preview-toolbar {
       display: flex;

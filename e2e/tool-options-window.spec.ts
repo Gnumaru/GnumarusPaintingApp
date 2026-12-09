@@ -118,3 +118,35 @@ test("every tool stacks its options vertically in the window, rows stay in the b
   // The bar itself keeps the horizontal row layout.
   await expect(page.locator('gnumarus-shell [data-testid="tool-options"]')).toHaveCSS("flex-direction", "row");
 });
+
+test("tool options window scrolls to rows past the fold @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  const bar = page.locator('gnumarus-shell [data-testid="editor-options"]');
+  await bar.getByRole("button", { name: "Tool options" }).click();
+  const win = page.locator('gnumarus-shell [data-testid="tool-options-window"]');
+  await expect(win).toBeVisible();
+  // Late rows (blend mode, accumulate) exist past the tip-dynamics rows.
+  await expect(win.locator("#blendModeWindow")).toBeAttached();
+  await expect(win.locator("#accumulateWindow")).toBeAttached();
+  await expect(win).toHaveCSS("overflow-y", "auto");
+  // Shrink below content height (mimics the native resize handle): the
+  // rows must scroll instead of clipping, no matter the window size.
+  const float = page.locator('gnumarus-shell [data-testid="tool-options-float"]');
+  await float.evaluate((element) => {
+    (element as HTMLElement).style.height = "220px";
+  });
+  await expect
+    .poll(async () => win.evaluate((element) => element.scrollHeight > element.clientHeight + 1))
+    .toBe(true);
+  await win.evaluate((element) => {
+    element.scrollTop = element.scrollHeight;
+  });
+  const winBox = await win.boundingBox();
+  const rowBox = await win.locator("#accumulateWindow").boundingBox();
+  if (winBox === null || rowBox === null) {
+    throw new Error("tool options window lost its bounding box");
+  }
+  expect(rowBox.y + rowBox.height).toBeLessThanOrEqual(winBox.y + winBox.height + 1);
+});
