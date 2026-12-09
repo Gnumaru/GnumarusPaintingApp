@@ -211,3 +211,23 @@ test("Control+E merges down honoring the lower layer transform", async ({ page }
   await page.keyboard.press("Control+z");
   expect((await getLayers(page)).layers.map((layer) => layer.id)).toEqual(["layer0", "layer1"]);
 });
+
+test("flycam and model rows are translated in the shortcuts editor @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await page.getByRole("button", { name: "Edit" }).click();
+  await page.getByRole("button", { name: "Settings" }).click();
+  const settings = page.locator("gnumarus-shell dialog#settingsDialog");
+  await settings.locator("select#localeSelect").selectOption("pt-BR");
+  await settings.getByRole("button", { name: "Fechar" }).click();
+  await page.getByRole("button", { name: "Editar", exact: true }).click();
+  await page.getByRole("button", { name: "Editar atalhos", exact: true }).click();
+  const dialog = page.locator("gnumarus-shell dialog#shortcutsDialog");
+  await expect(dialog).toBeVisible();
+  await dialog.locator('[data-testid="shortcut-search"]').fill("câmera de voo");
+  await expect(dialog.locator('[data-testid="shortcut-row"][data-shortcut-id="flycam-forward"]')).toContainText(
+    "Mover a câmera de voo para frente",
+  );
+  await expect(dialog).not.toContainText("Flycam Forward");
+  await page.keyboard.press("Escape");
+});

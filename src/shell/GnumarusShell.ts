@@ -3912,7 +3912,7 @@ export class GnumarusShell extends LitElement {
           </button>
           <button
             data-testid="mobile-layer-delete"
-            title=${tr("mobile.deleteLayer")}
+            title=${tr("mobile.deleteLayer", { name: layer.name })}
             aria-label=${tr("mobile.deleteLayer", { name: layer.name })}
             ?disabled=${this.layers.length <= 1}
             @click=${(): void => {
@@ -3940,7 +3940,7 @@ export class GnumarusShell extends LitElement {
       >
         <button
           data-testid="mobile-frame-delete"
-          title=${tr("mobile.deleteFrame")}
+          title=${tr("mobile.deleteFrame", { name: this.engine?.getFrameName(frame) ?? `F${frame + 1}` })}
           aria-label=${tr("mobile.deleteFrame", { name: this.engine?.getFrameName(frame) ?? `F${frame + 1}` })}
           ?disabled=${count <= 1}
           @click=${(): void => {
@@ -12539,6 +12539,26 @@ export class GnumarusShell extends LitElement {
       "view-transform-proportional": "sc.transformProportional",
       "view-drawer-flyout": "sc.drawerFlyout",
       "view-toggle-grayscale": "sc.toggleGrayscale",
+      "model-reset-view": "sc.modelResetView",
+      "flycam-forward": "sc.flycamForward",
+      "flycam-back": "sc.flycamBack",
+      "flycam-left": "sc.flycamLeft",
+      "flycam-right": "sc.flycamRight",
+      "flycam-up": "sc.flycamUp",
+      "flycam-down": "sc.flycamDown",
+      "flycam-orbit-left": "sc.flycamOrbitLeft",
+      "flycam-orbit-right": "sc.flycamOrbitRight",
+      "flycam-turn-left": "sc.flycamTurnLeft",
+      "flycam-turn-right": "sc.flycamTurnRight",
+      "flycam-pitch-up": "sc.flycamPitchUp",
+      "flycam-pitch-down": "sc.flycamPitchDown",
+      "flycam-reset": "sc.flycamReset",
+      "flycam-exit": "sc.flycamExit",
+      "action-invert": "action.invert",
+      "action-adjust": "action.adjust",
+      "action-manual": "menu.manual",
+      "action-source-code": "menu.sourceCode",
+      "action-licenses": "action.showLicenses",
     };
     const scKey = scMap[id];
     if (scKey !== undefined) {

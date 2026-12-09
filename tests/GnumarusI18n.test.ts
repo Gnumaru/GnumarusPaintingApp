@@ -31,6 +31,14 @@ describe("GnumarusI18n", () => {
     }
   });
 
+  it("keeps interpolation placeholders identical in both locales", () => {
+    const placeholders = (text: string): string[] =>
+      [...text.matchAll(/\{(\w+)\}/g)].map((match) => match[1]).sort();
+    for (const key of Object.keys(EN_STRINGS) as GnumarusMessageKey[]) {
+      expect(placeholders(PT_BR_STRINGS[key])).toEqual(placeholders(EN_STRINGS[key]));
+    }
+  });
+
   it("translates the active locale with interpolation", () => {
     setActiveLocale("en");
     expect(tr("locale.language")).toBe("Language");
