@@ -29312,10 +29312,19 @@ export class GnumarusCanvasEngine {
         const dy = event.clientY - this.transformStart.clientY;
         const vx = (cos * dx + sin * dy) / this.zoom;
         const vy = (-sin * dx + cos * dy) / this.zoom;
-        this.setLayerTransform(layer.id, {
-          x: this.transformStart.x + vx / (this.flipX ? -1 : 1),
-          y: this.transformStart.y + vy / (this.flipY ? -1 : 1),
-        });
+        // Untransformed layers move on whole pixels (quantized from the
+        // drag-start transform); any rotation, scale, skew or 3D tilt
+        // keeps the free fractional placement.
+        const rawX = this.transformStart.x + vx / (this.flipX ? -1 : 1);
+        const rawY = this.transformStart.y + vy / (this.flipY ? -1 : 1);
+        if (selectionMoveSnapsToPixels(layer.transform)) {
+          this.setLayerTransform(layer.id, {
+            x: this.transformStart.x + Math.round(rawX - this.transformStart.x),
+            y: this.transformStart.y + Math.round(rawY - this.transformStart.y),
+          });
+        } else {
+          this.setLayerTransform(layer.id, { x: rawX, y: rawY });
+        }
         return;
       }
       if (this.rotating) {

@@ -7,7 +7,10 @@ Transformar célula (T)
 A transformação não destrutiva move, redimensiona, gira, inclina e
 espelha a célula ativa por âncoras arrastáveis (o centro redefine);
 segurar ``Alt`` proporcionaliza. Segurar ``Ctrl`` ao arrastar a alça
-de giro do canto trava a rotação em passos de 15 graus. Cada arrasto é um passo desfazível
+de giro do canto trava a rotação em passos de 15 graus. Arrastar uma
+célula sem transformação move em pixels inteiros; qualquer rotação,
+escala, inclinação ou tilt 3D mantém o posicionamento fracionário
+livre. Cada arrasto é um passo desfazível
 (``Ctrl+Z``/``Ctrl+Y``, "Transformar célula" em Exibir > Histórico de
 desfazer) e persiste ao salvar/reabrir; ``Esc`` cancela o arrasto sem
 empilhar histórico. Confirmar funde o resultado; giros

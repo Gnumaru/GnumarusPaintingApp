@@ -9,6 +9,7 @@ import {
   selectionMaskTester,
   selectionMatrixDeterminant,
   selectionMoveSnapsToPixels,
+  type GnumarusMoveSnapPlacement,
 } from "../src/canvas/GnumarusSelectionTransform";
 
 const IDENTITY = {
@@ -189,30 +190,62 @@ describe("GnumarusSelectionTransform", () => {
 });
 
 describe("selectionMoveSnapsToPixels", () => {
+  const NEUTRAL: GnumarusMoveSnapPlacement = {
+    rotation: 0,
+    rotationX: 0,
+    rotationY: 0,
+    skewX: 0,
+    skewY: 0,
+    scaleX: 1,
+    scaleY: 1,
+  };
+
   it("snaps the neutral transform (position alone is free)", () => {
     expect(selectionMoveSnapsToPixels(IDENTITY)).toBe(true);
-    expect(selectionMoveSnapsToPixels({ ...IDENTITY, cx: 40, cy: 41 })).toBe(true);
+    expect(selectionMoveSnapsToPixels(NEUTRAL)).toBe(true);
   });
 
   it("keeps snapping while flipped", () => {
-    expect(selectionMoveSnapsToPixels({ ...IDENTITY, flipX: true })).toBe(true);
-    expect(selectionMoveSnapsToPixels({ ...IDENTITY, flipY: true })).toBe(true);
+    expect(selectionMoveSnapsToPixels({ ...NEUTRAL, flipX: true })).toBe(true);
+    expect(selectionMoveSnapsToPixels({ ...NEUTRAL, flipY: true })).toBe(true);
   });
 
   it("goes free on any non-neutral rotation, scale, skew or tilt", () => {
-    expect(selectionMoveSnapsToPixels({ ...IDENTITY, rotation: 0.1 })).toBe(false);
-    expect(selectionMoveSnapsToPixels({ ...IDENTITY, rotationX: 0.1 })).toBe(false);
-    expect(selectionMoveSnapsToPixels({ ...IDENTITY, rotationY: -0.1 })).toBe(false);
-    expect(selectionMoveSnapsToPixels({ ...IDENTITY, scaleX: 1.5 })).toBe(false);
-    expect(selectionMoveSnapsToPixels({ ...IDENTITY, scaleY: 0.5 })).toBe(false);
-    expect(selectionMoveSnapsToPixels({ ...IDENTITY, skewX: 0.2 })).toBe(false);
-    expect(selectionMoveSnapsToPixels({ ...IDENTITY, skewY: -0.2 })).toBe(false);
+    expect(selectionMoveSnapsToPixels({ ...NEUTRAL, rotation: 0.1 })).toBe(false);
+    expect(selectionMoveSnapsToPixels({ ...NEUTRAL, rotationX: 0.1 })).toBe(false);
+    expect(selectionMoveSnapsToPixels({ ...NEUTRAL, rotationY: -0.1 })).toBe(false);
+    expect(selectionMoveSnapsToPixels({ ...NEUTRAL, scaleX: 1.5 })).toBe(false);
+    expect(selectionMoveSnapsToPixels({ ...NEUTRAL, scaleY: 0.5 })).toBe(false);
+    expect(selectionMoveSnapsToPixels({ ...NEUTRAL, skewX: 0.2 })).toBe(false);
+    expect(selectionMoveSnapsToPixels({ ...NEUTRAL, skewY: -0.2 })).toBe(false);
   });
 
   it("ignores float dust but fails safe on non-finite values", () => {
-    expect(selectionMoveSnapsToPixels({ ...IDENTITY, rotation: 1e-12 })).toBe(true);
-    expect(selectionMoveSnapsToPixels({ ...IDENTITY, scaleX: 1 + 1e-12 })).toBe(true);
-    expect(selectionMoveSnapsToPixels({ ...IDENTITY, rotation: Number.NaN })).toBe(false);
-    expect(selectionMoveSnapsToPixels({ ...IDENTITY, scaleX: Number.POSITIVE_INFINITY })).toBe(false);
+    expect(selectionMoveSnapsToPixels({ ...NEUTRAL, rotation: 1e-12 })).toBe(true);
+    expect(selectionMoveSnapsToPixels({ ...NEUTRAL, scaleX: 1 + 1e-12 })).toBe(true);
+    expect(selectionMoveSnapsToPixels({ ...NEUTRAL, rotation: Number.NaN })).toBe(false);
+    expect(selectionMoveSnapsToPixels({ ...NEUTRAL, scaleX: Number.POSITIVE_INFINITY })).toBe(false);
+  });
+});
+
+describe("selectionMoveSnapsToPixels layer shape", () => {
+  const layerNeutral = {
+    x: 5,
+    y: -3,
+    rotation: 0,
+    flipX: false,
+    flipY: true,
+    scaleX: 1,
+    scaleY: 1,
+    skewX: 0,
+    skewY: 0,
+    rotationX: 0,
+    rotationY: 0,
+  };
+
+  it("accepts the layer transform shape (x/y instead of cx/cy)", () => {
+    expect(selectionMoveSnapsToPixels(layerNeutral)).toBe(true);
+    expect(selectionMoveSnapsToPixels({ ...layerNeutral, rotation: 0.5 })).toBe(false);
+    expect(selectionMoveSnapsToPixels({ ...layerNeutral, scaleY: 2 })).toBe(false);
   });
 });

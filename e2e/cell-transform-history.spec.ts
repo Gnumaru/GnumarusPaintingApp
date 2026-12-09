@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { getLayerTransform, loadBlankProject, stubProjectDirectory } from "./e2e-helpers";
+import { getLayerTransform, getSelectionHandle, loadBlankProject, stubProjectDirectory } from "./e2e-helpers";
 
 async function undo(page: import("@playwright/test").Page): Promise<void> {
   await page.evaluate(() => {
@@ -165,4 +165,34 @@ test("cell transform survives save and reopen @recent", async ({ page }) => {
   expect((await getLayerTransform(page)).x).toBeCloseTo(6, 6);
   await undo(page);
   expect((await getLayerTransform(page)).x).toBeCloseTo(0, 6);
+});
+
+test("non-destructive move drag snaps to whole pixels when untransformed @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  await page.keyboard.press("t");
+  const drag = async (dx: number, dy: number): Promise<void> => {
+    const grab = await getSelectionHandle(page, "center");
+    await page.mouse.move(grab.x, grab.y);
+    await page.mouse.down();
+    await page.mouse.move(grab.x + dx, grab.y + dy, { steps: 4 });
+    await page.mouse.up();
+  };
+  await drag(13, 7);
+  const snapped = await getLayerTransform(page);
+  expect(Math.abs(snapped.x - Math.round(snapped.x))).toBeLessThan(1e-6);
+  expect(Math.abs(snapped.y - Math.round(snapped.y))).toBeLessThan(1e-6);
+  expect(Math.abs(snapped.x) + Math.abs(snapped.y)).toBeGreaterThan(0);
+
+  await setTransform(page, { rotation: 0.5 });
+  const before = await getLayerTransform(page);
+  // Past the 4px tap threshold so the center tap converts to a move,
+  // but small enough to stay fractional in layer pixels.
+  await drag(6, 2);
+  const free = await getLayerTransform(page);
+  const dx = free.x - before.x;
+  const dy = free.y - before.y;
+  expect(Math.abs(dx) + Math.abs(dy)).toBeGreaterThan(0.05);
+  expect(Math.abs(dx - Math.round(dx)) + Math.abs(dy - Math.round(dy))).toBeGreaterThan(0.05);
 });

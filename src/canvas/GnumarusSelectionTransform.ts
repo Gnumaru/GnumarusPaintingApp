@@ -44,13 +44,30 @@ export interface GnumarusAffineMatrix {
 export const GNUMARUS_MAX_SELECTION_SKEW = 2;
 
 /**
- * Whether dragging a floating selection moves it on whole pixels: true
+ * Rotation/scale/skew/tilt subset shared by floating selections and
+ * layer transforms (both carry the same neutral-identity semantics).
+ */
+export interface GnumarusMoveSnapPlacement {
+  rotation: number;
+  rotationX: number;
+  rotationY: number;
+  skewX: number;
+  skewY: number;
+  scaleX: number;
+  scaleY: number;
+  /** Mirrors are accepted but ignored (see below). */
+  flipX?: boolean;
+  flipY?: boolean;
+}
+
+/**
+ * Whether dragging a selection/layer moves it on whole pixels: true
  * when every transform except the position is neutral (zero rotations
  * and skews, unit scales). Mirrors don't count: flipping maps integer
  * offsets back to integers, so pixel-exact moves stay exact while
  * flipped. Non-finite values fail safe to free movement.
  */
-export function selectionMoveSnapsToPixels(placement: GnumarusSelectionPlacement): boolean {
+export function selectionMoveSnapsToPixels(placement: GnumarusMoveSnapPlacement): boolean {
   const nearZero = (value: number): boolean => Number.isFinite(value) && Math.abs(value) <= 1e-9;
   const nearOne = (value: number): boolean => Number.isFinite(value) && Math.abs(value - 1) <= 1e-9;
   return (
