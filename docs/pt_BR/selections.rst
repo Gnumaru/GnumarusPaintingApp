@@ -26,7 +26,10 @@ Seleção flutuante
 
 Pintar dentro de uma seleção, ou movê-la, eleva o conteúdo para uma
 *seleção flutuante*: a textura original fica preservada embaixo até
-confirmar (``Enter``) ou cancelar (``Esc``, restaurando). Cada traço
+confirmar (``Enter``) ou cancelar (``Esc``, restaurando). Arrastar
+uma seleção sem rotação, escala, inclinação ou tilt 3D a move em
+pixels inteiros; qualquer uma dessas transformações mantém o
+posicionamento fracionário livre. Cada traço
 sobre ela é uma entrada de desfazer. Sem seleção flutuante, não há
 seleção.
 

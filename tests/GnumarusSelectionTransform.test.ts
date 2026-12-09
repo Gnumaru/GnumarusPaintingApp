@@ -8,6 +8,7 @@ import {
   selectionMaskAt,
   selectionMaskTester,
   selectionMatrixDeterminant,
+  selectionMoveSnapsToPixels,
 } from "../src/canvas/GnumarusSelectionTransform";
 
 const IDENTITY = {
@@ -184,5 +185,34 @@ describe("GnumarusSelectionTransform", () => {
         expect(test(x, y)).toBe(selectionMaskAt(mask, 6, 4, false, placement, x, y));
       }
     }
+  });
+});
+
+describe("selectionMoveSnapsToPixels", () => {
+  it("snaps the neutral transform (position alone is free)", () => {
+    expect(selectionMoveSnapsToPixels(IDENTITY)).toBe(true);
+    expect(selectionMoveSnapsToPixels({ ...IDENTITY, cx: 40, cy: 41 })).toBe(true);
+  });
+
+  it("keeps snapping while flipped", () => {
+    expect(selectionMoveSnapsToPixels({ ...IDENTITY, flipX: true })).toBe(true);
+    expect(selectionMoveSnapsToPixels({ ...IDENTITY, flipY: true })).toBe(true);
+  });
+
+  it("goes free on any non-neutral rotation, scale, skew or tilt", () => {
+    expect(selectionMoveSnapsToPixels({ ...IDENTITY, rotation: 0.1 })).toBe(false);
+    expect(selectionMoveSnapsToPixels({ ...IDENTITY, rotationX: 0.1 })).toBe(false);
+    expect(selectionMoveSnapsToPixels({ ...IDENTITY, rotationY: -0.1 })).toBe(false);
+    expect(selectionMoveSnapsToPixels({ ...IDENTITY, scaleX: 1.5 })).toBe(false);
+    expect(selectionMoveSnapsToPixels({ ...IDENTITY, scaleY: 0.5 })).toBe(false);
+    expect(selectionMoveSnapsToPixels({ ...IDENTITY, skewX: 0.2 })).toBe(false);
+    expect(selectionMoveSnapsToPixels({ ...IDENTITY, skewY: -0.2 })).toBe(false);
+  });
+
+  it("ignores float dust but fails safe on non-finite values", () => {
+    expect(selectionMoveSnapsToPixels({ ...IDENTITY, rotation: 1e-12 })).toBe(true);
+    expect(selectionMoveSnapsToPixels({ ...IDENTITY, scaleX: 1 + 1e-12 })).toBe(true);
+    expect(selectionMoveSnapsToPixels({ ...IDENTITY, rotation: Number.NaN })).toBe(false);
+    expect(selectionMoveSnapsToPixels({ ...IDENTITY, scaleX: Number.POSITIVE_INFINITY })).toBe(false);
   });
 });

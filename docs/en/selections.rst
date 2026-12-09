@@ -27,7 +27,9 @@ Floating selection
 Painting inside a selection, or moving it, lifts the content into a
 *floating selection*: the home texture is preserved underneath until
 you commit (``Enter``) or cancel (``Esc``, restoring the snapshot).
-Every stroke on a floating selection is a single undo entry. The
+Dragging a selection with no rotation, scale, skew or 3D tilt moves it
+in whole pixels; any such transform keeps the free fractional
+placement. Every stroke on a floating selection is a single undo entry. The
 **Deselect** state is just the absence of a floating selection.
 
 Clipboard

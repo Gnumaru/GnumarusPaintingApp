@@ -43,6 +43,27 @@ export interface GnumarusAffineMatrix {
 /** Clamp for shear factors (keeps commits bounded and far from singular). */
 export const GNUMARUS_MAX_SELECTION_SKEW = 2;
 
+/**
+ * Whether dragging a floating selection moves it on whole pixels: true
+ * when every transform except the position is neutral (zero rotations
+ * and skews, unit scales). Mirrors don't count: flipping maps integer
+ * offsets back to integers, so pixel-exact moves stay exact while
+ * flipped. Non-finite values fail safe to free movement.
+ */
+export function selectionMoveSnapsToPixels(placement: GnumarusSelectionPlacement): boolean {
+  const nearZero = (value: number): boolean => Number.isFinite(value) && Math.abs(value) <= 1e-9;
+  const nearOne = (value: number): boolean => Number.isFinite(value) && Math.abs(value - 1) <= 1e-9;
+  return (
+    nearZero(placement.rotation) &&
+    nearZero(placement.rotationX) &&
+    nearZero(placement.rotationY) &&
+    nearZero(placement.skewX) &&
+    nearZero(placement.skewY) &&
+    nearOne(placement.scaleX) &&
+    nearOne(placement.scaleY)
+  );
+}
+
 /** Smallest allowed selection dimension in pixels (no mirror-by-resize). */
 export const GNUMARUS_MIN_SELECTION_SIZE_PX = 1;
 

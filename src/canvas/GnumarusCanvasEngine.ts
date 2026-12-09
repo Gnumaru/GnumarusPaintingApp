@@ -272,6 +272,7 @@ import {
   selectionCornerBox,
   selectionLinearMatrix,
   selectionMaskTester,
+  selectionMoveSnapsToPixels,
   selectionRotate3,
   type GnumarusSelectionPlacement,
 } from "./GnumarusSelectionTransform";
@@ -1913,8 +1914,8 @@ export class GnumarusCanvasEngine {
   private colorContiguous = true;
   /** Boundary gap size (pixels) the bucket fill bridges instead of leaking through. */
   private fillGapSize = 0;
-  /** Active destructive-transform move (grab offset from the selection center). */
-  private moveDrag: { grabDX: number; grabDY: number } | null = null;
+  /** Active destructive-transform move (grab offset from the selection center, plus the drag-start center so pixel snapping quantizes the delta). */
+  private moveDrag: { grabDX: number; grabDY: number; startCx: number; startCy: number } | null = null;
   /** Active 3D model orbit/pan drag (button + last client position), if any. */
   private modelDrag: { button: 0 | 2; x: number; y: number } | null = null;
   /** Active corner/edge resize gesture. */
@@ -28993,7 +28994,12 @@ export class GnumarusCanvasEngine {
                 if (!this.materializeFloatingCut()) {
                   return;
                 }
-                this.moveDrag = { grabDX: cursor.x - floating.cx, grabDY: cursor.y - floating.cy };
+                this.moveDrag = {
+                  grabDX: cursor.x - floating.cx,
+                  grabDY: cursor.y - floating.cy,
+                  startCx: floating.cx,
+                  startCy: floating.cy,
+                };
                 this.beginFloatingTransformHistorySession();
                 this.lastMouseClient = { x: event.clientX, y: event.clientY };
                 canvas.setPointerCapture(event.pointerId);
@@ -29028,7 +29034,12 @@ export class GnumarusCanvasEngine {
         if (current === null) {
           return;
         }
-        this.moveDrag = { grabDX: cursor.x - current.cx, grabDY: cursor.y - current.cy };
+        this.moveDrag = {
+          grabDX: cursor.x - current.cx,
+          grabDY: cursor.y - current.cy,
+          startCx: current.cx,
+          startCy: current.cy,
+        };
         this.beginFloatingTransformHistorySession();
         this.lastMouseClient = { x: event.clientX, y: event.clientY };
         canvas.setPointerCapture(event.pointerId);
@@ -29395,7 +29406,14 @@ export class GnumarusCanvasEngine {
         const dy = event.clientY - this.centerTap.startClientY;
         if (dx * dx + dy * dy >= 16) {
           // Dragged: the tap becomes a move starting from the down point.
-          this.moveDrag = { grabDX: this.centerTap.grabDX, grabDY: this.centerTap.grabDY };
+          // The start center anchors pixel snapping (quantized delta).
+          const tapped = this.floating;
+          this.moveDrag = {
+            grabDX: this.centerTap.grabDX,
+            grabDY: this.centerTap.grabDY,
+            startCx: tapped === null ? 0 : tapped.cx,
+            startCy: tapped === null ? 0 : tapped.cy,
+          };
           this.centerTap = null;
           this.beginFloatingTransformHistorySession();
         } else {
@@ -29419,8 +29437,19 @@ export class GnumarusCanvasEngine {
         } else {
           const target = this.clientToLayerImageFloat(event.clientX, event.clientY);
           if (target !== null) {
-            floating.cx = target.x - this.moveDrag.grabDX;
-            floating.cy = target.y - this.moveDrag.grabDY;
+            // Untransformed selections move on whole pixels (quantized
+            // from the drag-start center, so even-sized boxes keep their
+            // half-pixel anchor); any rotation, scale, skew or 3D tilt
+            // keeps the free fractional placement.
+            const rawX = target.x - this.moveDrag.grabDX;
+            const rawY = target.y - this.moveDrag.grabDY;
+            if (selectionMoveSnapsToPixels(floating)) {
+              floating.cx = this.moveDrag.startCx + Math.round(rawX - this.moveDrag.startCx);
+              floating.cy = this.moveDrag.startCy + Math.round(rawY - this.moveDrag.startCy);
+            } else {
+              floating.cx = rawX;
+              floating.cy = rawY;
+            }
             this.lastMouseClient = { x: event.clientX, y: event.clientY };
             this.syncFloatingPlane();
             this.render();
