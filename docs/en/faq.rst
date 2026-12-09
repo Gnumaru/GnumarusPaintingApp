@@ -34,7 +34,7 @@ An import failed
 
 Corrupt, passworded or unsupported files abort before touching the
 project; the status bar names the reason. Try the import cleanup
-setting (none/fit/crop) for odd-sized textures.
+setting (none/fit/crop/crop+fit) for odd-sized textures.
 
 Where are my files?
 -------------------

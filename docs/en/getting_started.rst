@@ -25,8 +25,8 @@ Mobile interface
   background settings).
 * One finger paints; two fingers pinch-zoom and pan, and a two-finger
   twist rotates the canvas. Layers, frames, playback and project
-  settings all work; only named-animation management stays desktop-only
-  for now.
+  settings all work; export, named-animation management and the other
+  desktop panels stay desktop-only for now.
 * **Help > Mobile version** switches the desktop interface to mobile
   and back. The choice is remembered; switching never reloads the page
   and never loses work. The mobile boot project already matches the

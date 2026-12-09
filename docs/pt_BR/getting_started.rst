@@ -26,8 +26,8 @@ Interface móvel
   projeto (duração padrão do quadro mais as opções de fundo).
 * Um dedo pinta; dois dedos aproximam (pinça) e arrastam, e girar com
   dois dedos rotaciona o canvas. Camadas, quadros, reprodução e
-  configurações funcionam; só o gerenciamento de animações nomeadas
-  continua só no desktop por enquanto.
+  configurações funcionam; exportar, gerenciar animações nomeadas e os
+  demais painéis continuam só no desktop por enquanto.
 * **Ajuda > Versão móvel** alterna entre as interfaces de desktop e
   móvel. A escolha é lembrada; a troca nunca recarrega a página e
   nunca perde trabalho. O projeto inicial no móvel já nasce no tamanho

@@ -4,8 +4,8 @@ Adjustments
 Adjust colors
 -------------
 
-**Edit > Adjust colors** (also the layers-panel button) opens the
-brightness/contrast dialog: two sliders with exact numeric fields,
+**Cell menu > Adjust colors** (also the action palette) opens the
+brightness/contrast/posterize dialog: two sliders with exact numeric fields,
 live preview on release, and ``OK`` (one undo entry) / ``Apply``
 (re-base and keep editing) / ``Cancel`` (revert). With a floating
 selection, only its masked content is adjusted.
@@ -20,4 +20,4 @@ additive/proportional mode dropdowns.
 Invert
 ------
 
-**Adjust > Invert colors** needs no dialog: RGB flips, alpha stays.
+**Cell menu > Invert colors** (also the action palette) needs no dialog: RGB flips, alpha stays.

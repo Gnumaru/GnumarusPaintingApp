@@ -16,6 +16,8 @@ reports to the status bar, each row has a reset arrow):
 * Import cleanup (none/fit/crop/crop+fit) and texture cleanup alpha
   threshold, cell texture expand step, empty-cell handling.
 * Default frame duration, toast display time.
+* Save undo history with the project (off by default; capped by max
+  steps and max texture megabytes) so undo/redo stacks reload on open.
 * Allow changes while playing, wide spritesheet packs.
 * Color picker "switch out of black".
 * Language (system/English/Português) — the manual link in Help

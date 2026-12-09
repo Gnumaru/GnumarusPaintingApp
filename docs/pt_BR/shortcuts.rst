@@ -4,15 +4,16 @@ Atalhos de teclado
 Pintura
 -------
 
-* ``B`` pincel, ``N`` linha, ``C`` curva, ``G`` balde, ``F``
-  preenchimento, ``T`` transformação, ``Y`` rotação 3D, ``U`` 3D de
-  seleção
+* ``B`` pincel, ``N`` linha, ``C`` curva, ``G`` balde (``F``
+  continua funcionando com os padrões de fábrica), ``T``
+  transformação, ``Y`` rotação 3D, ``U`` 3D de seleção
 * ``R`` seleção retangular, ``O`` elipse, ``L`` laço, ``P`` laço
   poligonal, ``W`` seleção por cor
 * ``S`` sombreamento, ``I`` desfoque, ``A`` clone, ``Q`` recolorir
   (misturar, cortar, expandir-ou-cortar, regiões, transformar modelo,
-  câmera livre, texto, pincel de azulejo, pan, girar canvas e
-  conta-gotas não têm atalho — use barra, menus ou paleta)
+  câmera livre, texto, pincel de azulejo, painel, assistentes, pan,
+  girar canvas e conta-gotas não têm atalho — use barra, menus ou
+  paleta)
 * ``X`` trocar cores, ``E`` borracha, segurar ``Ctrl`` conta-gotas
   temporário, segurar ``Ctrl+Espaço`` zoom da lupa
 * ``Enter`` confirma flutuante/transformação, ``Esc`` cancela
@@ -35,9 +36,9 @@ Ações
   recortar/copiar/colar, ``Ctrl+Shift+C`` copiar fundido, ``Ctrl+E``
   fundir abaixo
 * ``Ctrl+S`` salvar, ``Ctrl+Alt+N``/``Ctrl+Alt+O`` novo/abrir
-  projeto, ``Ctrl+G`` tons de cinza, ``Ctrl+K`` paleta de ações,
-  ``0`` redefinir transformação, ``Tab`` ocultar interface, ``F``
-  balde, ``Z`` lupa
+  projeto, setas ``Ctrl+Alt`` expandem a textura da célula atual
+  para aquele lado (desfazível), ``Ctrl+G`` tons de cinza,
+  ``Ctrl+K`` paleta de ações, ``Tab`` ocultar interface, ``Z`` lupa
 
 Todas as combinações acima são o padrão de fábrica: abra **Editar >
 Editar atalhos** (ou execute a ação ``edit shortcuts``) para remapear a parte do

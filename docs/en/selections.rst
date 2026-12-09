@@ -9,7 +9,7 @@ Five tools share the selection drawer: **rectangular** and
 ``Alt+Shift`` subtracts, pending shapes show resize handles),
 **lasso**, **polygonal lasso** (holding ``Shift`` snaps each edge to
 15-degree steps) and **color select** (threshold plus
-contiguous toggle). ``R``/``V`` jump to the selection tools.
+contiguous toggle). ``R``/``O`` jump to the selection tools.
 
 Regions
 -------

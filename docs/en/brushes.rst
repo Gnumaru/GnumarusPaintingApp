@@ -49,3 +49,22 @@ A second image mask can multiply the primary dab (black blocks, white
 passes) with its own strength/size; **Clear** removes it. **Import**
 loads a PNG as the image tip (auto-fit threshold, 128 px cap) and
 archives it for reuse.
+
+Color picker and palettes
+-------------------------
+
+The custom picker edits the foreground color (the background well
+opens the same picker for the second color; ``X`` swaps). Models:
+HSL (default), OKHSL, HSV, OKHSV, ARD, RGB and CMYK — every axis
+shows its own gradient bar plus an editable numeric input, with an
+alpha axis on every model and a Hex field. The always-visible top
+section pairs a hue ring with an equilateral saturation/value
+triangle. When "Switch out of black" is on, switching models on
+black jumps to a vivid color instead of staying black.
+
+Saved swatches (up to 64: ``+`` adds the current color, ``×``
+removes) and recent colors (up to 10, one entry per finished gesture)
+persist in the browser; click applies. An arrow opens the image
+palette side panel: the 120-color reference in sheet order by
+default, hue/saturation/brightness/lightness sorting both ways, and
+raster import (alpha dropped, median-cut reduction past 256 colors).

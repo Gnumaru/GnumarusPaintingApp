@@ -33,7 +33,7 @@ Uma importação falhou
 
 Arquivos corrompidos, com senha ou sem suporte abortam antes de tocar
 o projeto; a barra de status dá o motivo. Teste a limpeza de
-importação (nenhuma/ajustar/cortar) para texturas estranhas.
+importação (nenhuma/ajustar/cortar/cortar+ajustar) para texturas estranhas.
 
 Onde estão meus arquivos?
 -------------------------

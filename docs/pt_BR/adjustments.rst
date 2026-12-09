@@ -4,8 +4,8 @@ Ajustes
 Ajustar cores
 -------------
 
-**Editar > Ajustar cores** (e o botão do painel de camadas) abre o
-diálogo de brilho/contraste: dois controles com campos numéricos,
+**Menu da célula > Ajustar cores** (e a paleta de ações) abre o
+diálogo de brilho/contraste/posterização: dois controles com campos numéricos,
 prévia ao vivo ao soltar, e ``OK`` (uma entrada de desfazer) /
 ``Aplicar`` (rebasa e continua) / ``Cancelar`` (reverte). Com seleção
 flutuante, só o conteúdo mascarado é ajustado.
@@ -20,5 +20,5 @@ aditivo/proporcional.
 Inverter
 --------
 
-**Ajustar > Inverter cores** não tem diálogo: o RGB inverte, o alfa
+**Menu da célula > Inverter cores** (e a paleta de ações) não tem diálogo: o RGB inverte, o alfa
 fica.

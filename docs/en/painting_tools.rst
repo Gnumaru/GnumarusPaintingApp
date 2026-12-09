@@ -42,8 +42,9 @@ stay exactly as before); **image** tips stamp an imported
 grayscale mask as a tintable alpha (auto-trimmed, archived as lossy JXL
 under OPFS ``brushes/``). On top of any tip: dab spacing with
 fractional carry, per-dab flow, anchored paper grain (scale/strength),
-deterministic fuzzy jitter, tip rotation (none or following the
-stroke), timed airbrush, and pickup smudge/mixer (rate + wetness).
+deterministic fuzzy jitter, tip rotation (none, following the stroke,
+or a fixed angle), timed airbrush, and pickup smudge/mixer (rate +
+wetness).
 
 Tip dynamics
 ------------

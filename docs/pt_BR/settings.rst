@@ -19,6 +19,9 @@ redefinição):
 * Limpeza de importação (nenhuma/ajustar/cortar/cortar+ajustar) e
   limiar de textura, passo de expansão de célula, células vazias.
 * Duração padrão de quadro, tempo do aviso flutuante.
+* Salvar histórico de desfazer com o projeto (desligado por padrão;
+  limitado por passos máximos e megabytes de textura) para as pilhas
+  de desfazer/refazer recarregarem ao abrir.
 * Permitir alterações tocando, pacotes largos de spritesheet.
 * Sair do preto no seletor de cores.
 * Idioma (sistema/inglês/português) — o link do manual na Ajuda segue

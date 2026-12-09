@@ -4,14 +4,15 @@ Keyboard shortcuts
 Painting
 --------
 
-* ``B`` brush, ``N`` line, ``C`` curve, ``G`` bucket, ``F`` bucket
-  fill, ``T`` transform, ``Y`` 3D rotation, ``U`` selection 3D
+* ``B`` brush, ``N`` line, ``C`` curve, ``G`` bucket (``F`` still
+  works while factory defaults are untouched), ``T`` transform,
+  ``Y`` 3D rotation, ``U`` selection 3D
 * ``R`` rectangular selection, ``O`` ellipse, ``L`` lasso,
   ``P`` polygonal lasso, ``W`` color select
 * ``S`` shading, ``I`` blur, ``A`` clone, ``Q`` recolor (jumble,
   crop, grow-or-crop, regions, model transform, fly camera, text,
-  tile brush, pan, rotate canvas and eyedropper have no shortcut —
-  run them from the toolbar, menus or palette)
+  tile brush, panel, assistants, pan, rotate canvas and eyedropper
+  have no shortcut — run them from the toolbar, menus or palette)
 * ``X`` swap colors, ``E`` toggle eraser, hold ``Ctrl`` temporary
   eyedropper, hold ``Ctrl+Space`` loupe zoom
 * ``Enter`` commit floating selection/transform, ``Esc`` cancel
@@ -32,9 +33,9 @@ Actions
 * ``Ctrl+Z``/``Ctrl+Y`` undo/redo, ``Ctrl+X/C/V`` cut/copy/paste,
   ``Ctrl+Shift+C`` copy merged, ``Ctrl+E`` merge down
 * ``Ctrl+S`` save, ``Ctrl+Alt+N``/``Ctrl+Alt+O`` new/open project,
-  ``Ctrl+G`` toggle grayscale preview, ``Ctrl+K`` action palette,
-  ``0`` reset canvas transform, ``Tab`` hide interface, ``F`` bucket,
-  ``Z`` loupe
+  ``Ctrl+Alt`` arrows expand the current cell texture toward that
+  side (undoable), ``Ctrl+G`` toggle grayscale preview,
+  ``Ctrl+K`` action palette, ``Tab`` hide interface, ``Z`` loupe
 
 Every binding above is a factory default: open **Edit > Edit shortcuts**
 (or run the ``edit shortcuts`` action) to remap the keyboard part of any

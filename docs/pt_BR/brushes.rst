@@ -49,3 +49,23 @@ Uma segunda máscara de imagem pode multiplicar o ponto principal
 (preto bloqueia, branco passa) com força/tamanho próprios; **Limpar**
 remove. **Importar** carrega um PNG como ponta (limiar de auto-ajuste,
 limite de 128 px) e o arquiva para reuso.
+
+Seletor de cores e paletas
+--------------------------
+
+O seletor próprio edita a cor de frente (o poço de fundo abre o mesmo
+seletor para a segunda cor; ``X`` troca). Modelos: HSL (padrão),
+OKHSL, HSV, OKHSV, ARD, RGB e CMYK — cada eixo mostra a própria barra
+de gradiente mais um numérico editável, com eixo de alfa em todo
+modelo e campo Hex. A seção superior sempre visível combina um anel
+de matiz com um triângulo equilátero de saturação/valor. Com "Sair do
+preto" ligado, trocar de modelo no preto salta para uma cor viva em
+vez de ficar no preto.
+
+Amostras salvas (até 64: ``+`` adiciona a cor atual, ``×`` remove) e
+cores recentes (até 10, uma por gesto concluído) persistem no
+navegador; clicar aplica. Uma seta abre o painel lateral de paleta de
+imagem: a referência de 120 cores em ordem de folha por padrão,
+ordenação de matiz/saturação/brilho/luminosidade nos dois sentidos, e
+importação de raster (alfa descartado, redução por corte de mediana
+além de 256 cores).
