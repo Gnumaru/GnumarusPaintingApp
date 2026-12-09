@@ -8366,7 +8366,7 @@ export class GnumarusShell extends LitElement {
     `;
   }
 
-  /** Brush size, tip, dynamics, pressure, AA, pixel-perfect, stabilizer, blend, accumulate. */
+  /** Brush order: stabilizer, pressure, pixel-perfect, dither, anti-aliasing, accumulate, blend, then size, shape, angle, source, tip, image/dual tips, spray, color/shade modes, flow and dynamics. */
   /**
    * Brush tip rows shared by the brush, line, curve and shading tools (all
    * paint with the active brush preset). Line/curve pass stabilizer=false:
@@ -8375,6 +8375,74 @@ export class GnumarusShell extends LitElement {
    */
   private renderBrushTipOptions(sfx: "" | "Panel" | "Window", stabilizer = true, showBlend = true, showAccumulate = true) {
     return html`
+              ${stabilizer ? this.renderStabilizerOption(sfx) : ""}
+              <label title=${tr("opt.pressureHint")}
+                >${tr("opt.pressure")}
+                <select
+                  id="pressureResponse${sfx}"
+                  .value=${this.pressureResponse}
+                  @change=${(): void => this.applyPressureResponseFromDialog(sfx)}
+                >
+                  <option value="none">${tr("val.none")}</option>
+                  <option value="size">${tr("val.size")}</option>
+                  <option value="opacity">${tr("val.opacity")}</option>
+                  <option value="size+opacity">${tr("val.sizeOpacity")}</option>
+                </select>
+              </label>
+              ${this.pressureResponse === "none"
+                ? html``
+                : html`<label title=${tr("opt.sizeCurveHint")}
+                    >${tr("opt.sizeCurve")}
+                    <select
+                      id="pressureSizeCurve${sfx}"
+                      .value=${this.pressureSizeCurve}
+                      @change=${(): void => this.applyPressureSizeCurveFromDialog(sfx)}
+                    >
+                      <option value="linear">${tr("val.linear")}</option>
+                      <option value="soft">${tr("val.soft")}</option>
+                      <option value="firm">${tr("val.firm")}</option>
+                    </select>
+                  </label>
+                  <label title=${tr("opt.alphaCurveHint")}
+                    >${tr("opt.alphaCurve")}
+                    <select
+                      id="pressureAlphaCurve${sfx}"
+                      .value=${this.pressureAlphaCurve}
+                      @change=${(): void => this.applyPressureAlphaCurveFromDialog(sfx)}
+                    >
+                      <option value="linear">${tr("val.linear")}</option>
+                      <option value="soft">${tr("val.soft")}</option>
+                      <option value="firm">${tr("val.firm")}</option>
+                    </select>
+                  </label>`}
+              <label title=${tr("opt.brushPixelPerfectHint")}
+                ><input
+                  type="checkbox"
+                  id="brushPixelPerfect${sfx}"
+                  .checked=${this.brushPixelPerfect}
+                  @change=${(): void => this.applyBrushPixelPerfectFromDialog(sfx)}
+                />
+                ${tr("opt.pixelPerfect")}
+              </label>
+              <label title=${tr("opt.ditherHint")}
+                ><input
+                  type="checkbox"
+                  id="brushDither${sfx}"
+                  .checked=${this.brushDither}
+                  @change=${(): void => this.applyBrushDitherFromDialog(sfx)}
+                />
+                ${tr("opt.dither")}
+              </label>
+              <label title=${tr("opt.brushAntialiasHint")}
+                ><input
+                  type="checkbox"
+                  id="brushAntialias${sfx}"
+                  .checked=${this.brushAntialias}
+                  @change=${(): void => this.applyBrushAntialiasFromDialog(sfx)}
+                />
+                ${tr("opt.antialias")}
+              </label>
+              ${showAccumulate ? this.renderAccumulateOption(sfx) : ""} ${showBlend ? this.renderBlendModeOption(sfx) : ""}
               <label title=${tr("opt.brushSizeHint")}
                 >${tr("opt.brushSize")}
                 <input
@@ -8444,6 +8512,52 @@ export class GnumarusShell extends LitElement {
                   <option value="image">${tr("val.image")}</option>
                 </select>
               </label>
+              ${this.brushTipKind === "image"
+                ? html`<label title=${tr("opt.imageTipHint")}
+                    >${tr("opt.imageTip")} ${this.paintTipName === "" ? tr("val.noneOption") : `(${this.paintTipName})`}
+                    <input type="file" id="paintTipImport${sfx}" accept="image/*" hidden @change=${(): void => void this.importPaintTipFromDialog(sfx)} />
+                    <button @click=${(): void => this.openPaintTipPicker(sfx)}>${tr("opt.importTip")}</button>
+                    ${this.paintTipName === ""
+                      ? html``
+                      : html`<button @click=${(): void => this.clearPaintTip()}>${tr("btn.clear")}</button>`}
+                  </label>`
+                : html``}
+              ${this.brushTipKind === "pixel"
+                ? html``
+                : html`<label title=${tr("opt.dualTipHint")}
+                >${tr("opt.dualTip")} ${this.paintDualName === "" ? tr("val.noneOption") : `(${this.paintDualName})`}
+                <input type="file" id="paintDualImport${sfx}" accept="image/*" hidden @change=${(): void => void this.importPaintDualFromDialog(sfx)} />
+                <button @click=${(): void => this.openPaintDualPicker(sfx)}>${tr("opt.importDual")}</button>
+                ${this.paintDualName === ""
+                  ? html``
+                  : html`<button @click=${(): void => this.clearPaintDual()}>${tr("btn.clear")}</button>`}
+              </label>
+              ${this.paintDualName === ""
+                ? html``
+                : html`<label title=${tr("opt.dualStrengthHint")}
+                    >${tr("opt.dualStrength")}
+                    <input
+                      type="number"
+                      id="paintDualStrength${sfx}"
+                      min="0"
+                      max="100"
+                      step="1"
+                      .value=${String(Math.round(this.paintDualStrength * 100))}
+                      @input=${(): void => this.applyPaintDualTuningFromDialog(sfx)}
+                    />
+                  </label>
+                  <label title=${tr("opt.dualSizeHint")}
+                    >${tr("opt.dualSize")}
+                    <input
+                      type="number"
+                      id="paintDualScale${sfx}"
+                      min="25"
+                      max="400"
+                      step="1"
+                      .value=${String(Math.round(this.paintDualScale * 100))}
+                      @input=${(): void => this.applyPaintDualTuningFromDialog(sfx)}
+                    />
+                  </label>`}`}
               <label title=${tr("opt.sprayHint")}
                 >${tr("opt.spray")}
                 <input
@@ -8469,15 +8583,6 @@ export class GnumarusShell extends LitElement {
                   <option value="forward">${tr("val.forward")}</option>
                   <option value="backward">${tr("val.backward")}</option>
                 </select>
-              </label>
-              <label title=${tr("opt.ditherHint")}
-                ><input
-                  type="checkbox"
-                  id="brushDither${sfx}"
-                  .checked=${this.brushDither}
-                  @change=${(): void => this.applyBrushDitherFromDialog(sfx)}
-                />
-                ${tr("opt.dither")}
               </label>
               <label title=${tr("opt.flowHint")}
                 >${tr("opt.flow")}
@@ -8786,108 +8891,7 @@ export class GnumarusShell extends LitElement {
                       @input=${(): void => this.applySmudgeFromDialog(sfx)}
                     />
                   </label>
-                  <label title=${tr("opt.dualTipHint")}
-                    >${tr("opt.dualTip")} ${this.paintDualName === "" ? tr("val.noneOption") : `(${this.paintDualName})`}
-                    <input type="file" id="paintDualImport${sfx}" accept="image/*" hidden @change=${(): void => void this.importPaintDualFromDialog(sfx)} />
-                    <button @click=${(): void => this.openPaintDualPicker(sfx)}>${tr("opt.importDual")}</button>
-                    ${this.paintDualName === ""
-                      ? html``
-                      : html`<button @click=${(): void => this.clearPaintDual()}>${tr("btn.clear")}</button>`}
-                  </label>
-                  ${this.paintDualName === ""
-                    ? html``
-                    : html`<label title=${tr("opt.dualStrengthHint")}
-                        >${tr("opt.dualStrength")}
-                        <input
-                          type="number"
-                          id="paintDualStrength${sfx}"
-                          min="0"
-                          max="100"
-                          step="1"
-                          .value=${String(Math.round(this.paintDualStrength * 100))}
-                          @input=${(): void => this.applyPaintDualTuningFromDialog(sfx)}
-                        />
-                      </label>
-                      <label title=${tr("opt.dualSizeHint")}
-                        >${tr("opt.dualSize")}
-                        <input
-                          type="number"
-                          id="paintDualScale${sfx}"
-                          min="25"
-                          max="400"
-                          step="1"
-                          .value=${String(Math.round(this.paintDualScale * 100))}
-                          @input=${(): void => this.applyPaintDualTuningFromDialog(sfx)}
-                        />
-                      </label>`}`}
-              ${this.brushTipKind === "image"
-                ? html`<label title=${tr("opt.imageTipHint")}
-                    >${tr("opt.imageTip")} ${this.paintTipName === "" ? tr("val.noneOption") : `(${this.paintTipName})`}
-                    <input type="file" id="paintTipImport${sfx}" accept="image/*" hidden @change=${(): void => void this.importPaintTipFromDialog(sfx)} />
-                    <button @click=${(): void => this.openPaintTipPicker(sfx)}>${tr("opt.importTip")}</button>
-                    ${this.paintTipName === ""
-                      ? html``
-                      : html`<button @click=${(): void => this.clearPaintTip()}>${tr("btn.clear")}</button>`}
-                  </label>`
-                : html``}
-              <label title=${tr("opt.pressureHint")}
-                >${tr("opt.pressure")}
-                <select
-                  id="pressureResponse${sfx}"
-                  .value=${this.pressureResponse}
-                  @change=${(): void => this.applyPressureResponseFromDialog(sfx)}
-                >
-                  <option value="none">${tr("val.none")}</option>
-                  <option value="size">${tr("val.size")}</option>
-                  <option value="opacity">${tr("val.opacity")}</option>
-                  <option value="size+opacity">${tr("val.sizeOpacity")}</option>
-                </select>
-              </label>
-              ${this.pressureResponse === "none"
-                ? html``
-                : html`<label title=${tr("opt.sizeCurveHint")}
-                    >${tr("opt.sizeCurve")}
-                    <select
-                      id="pressureSizeCurve${sfx}"
-                      .value=${this.pressureSizeCurve}
-                      @change=${(): void => this.applyPressureSizeCurveFromDialog(sfx)}
-                    >
-                      <option value="linear">${tr("val.linear")}</option>
-                      <option value="soft">${tr("val.soft")}</option>
-                      <option value="firm">${tr("val.firm")}</option>
-                    </select>
-                  </label>
-                  <label title=${tr("opt.alphaCurveHint")}
-                    >${tr("opt.alphaCurve")}
-                    <select
-                      id="pressureAlphaCurve${sfx}"
-                      .value=${this.pressureAlphaCurve}
-                      @change=${(): void => this.applyPressureAlphaCurveFromDialog(sfx)}
-                    >
-                      <option value="linear">${tr("val.linear")}</option>
-                      <option value="soft">${tr("val.soft")}</option>
-                      <option value="firm">${tr("val.firm")}</option>
-                    </select>
-                  </label>`}
-              <label title=${tr("opt.brushAntialiasHint")}
-                ><input
-                  type="checkbox"
-                  id="brushAntialias${sfx}"
-                  .checked=${this.brushAntialias}
-                  @change=${(): void => this.applyBrushAntialiasFromDialog(sfx)}
-                />
-                ${tr("opt.antialias")}
-              </label>
-              <label title=${tr("opt.brushPixelPerfectHint")}
-                ><input
-                  type="checkbox"
-                  id="brushPixelPerfect${sfx}"
-                  .checked=${this.brushPixelPerfect}
-                  @change=${(): void => this.applyBrushPixelPerfectFromDialog(sfx)}
-                />
-                ${tr("opt.pixelPerfect")}
-              </label>
-              ${stabilizer ? this.renderStabilizerOption(sfx) : ""} ${showBlend ? this.renderBlendModeOption(sfx) : ""} ${showAccumulate ? this.renderAccumulateOption(sfx) : ""}
+                `}
     `;
   }
 

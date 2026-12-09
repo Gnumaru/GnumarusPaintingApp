@@ -150,3 +150,58 @@ test("tool options window scrolls to rows past the fold @recent", async ({ page 
   }
   expect(rowBox.y + rowBox.height).toBeLessThanOrEqual(winBox.y + winBox.height + 1);
 });
+
+test("brush options follow the requested order and keep conditional visibility @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  const bar = page.locator('gnumarus-shell [data-testid="tool-options"]');
+  const orderIn = async (root: import("@playwright/test").Locator, ids: string[]): Promise<number[]> => {
+    const indices: number[] = [];
+    for (const id of ids) {
+      const index = await root.evaluate(
+        (scope: Element, wanted: string): number =>
+          Array.from(scope.querySelectorAll("*")).findIndex(
+            (element) => (element as HTMLElement).id === wanted,
+          ),
+        id,
+      );
+      expect(index, `missing brush option ${id}`).toBeGreaterThanOrEqual(0);
+      indices.push(index);
+    }
+    return indices;
+  };
+  // Block A between the preset row and brush size, in the requested order.
+  // DOM order matches visual order (plain flex rows), which also covers
+  // the hidden file inputs that have no bounding box.
+  const barOrder = await orderIn(bar, [
+    "brushPreset",
+    "stabilizerMode",
+    "pressureResponse",
+    "brushPixelPerfect",
+    "brushDither",
+    "brushAntialias",
+    "accumulate",
+    "blendMode",
+    "brushSize",
+  ]);
+  expect([...barOrder].sort((a, b) => a - b)).toEqual(barOrder);
+  // Block B between brush tip and pixel spray (checked with the image
+  // tip kind, the only state where all four rows exist in the DOM).
+  await bar.locator("#brushTipKind").selectOption("image");
+  const tipBlock = await orderIn(bar, ["brushTipKind", "paintTipImport", "paintDualImport", "pixelSpray"]);
+  expect([...tipBlock].sort((a, b) => a - b)).toEqual(tipBlock);
+  // Conditional visibility is unchanged: soft tips show soft rows and the
+  // dual tip but not the image tip; pixel tips hide all three; image tips
+  // show the image tip row.
+  await bar.locator("#brushTipKind").selectOption("soft");
+  await expect(bar.locator("#brushHardness")).toBeVisible();
+  await expect(bar.locator('label', { hasText: "Dual tip" })).toBeVisible();
+  await expect(bar.locator('label', { hasText: "Image tip" })).toBeHidden();
+  await bar.locator("#brushTipKind").selectOption("pixel");
+  await expect(bar.locator("#brushHardness")).toBeHidden();
+  await expect(bar.locator('label', { hasText: "Dual tip" })).toBeHidden();
+  await expect(bar.locator('label', { hasText: "Image tip" })).toBeHidden();
+  await bar.locator("#brushTipKind").selectOption("image");
+  await expect(bar.locator('label', { hasText: "Image tip" })).toBeVisible();
+});
