@@ -105,6 +105,59 @@ describe("history persistence", () => {
     expect(stroke.layerName).toBe("L1");
   });
 
+  it("round-trips an atlas-stroke with added/removed tiles", async () => {
+    const { encode, decode } = await jxlCodec();
+    const before = createPixelBuffer(4, 4);
+    const after = createPixelBuffer(4, 4);
+    for (let i = 0; i < after.length; i += 4) {
+      after[i] = 9;
+      after[i + 1] = 9;
+      after[i + 2] = 9;
+      after[i + 3] = 255;
+    }
+    const diff = computeImageDiff(before, after, 4, 4);
+    if (diff === null) {
+      throw new Error("expected a diff");
+    }
+    const entry: GnumarusHistoryEntry = {
+      type: "atlas-stroke",
+      atlasStroke: {
+        atlasId: "atlas1",
+        layerName: "L1",
+        diffs: [{ tx: 0, ty: 0, textureId: "tex1", diff }],
+        added: [{ tx: 0, ty: 0, textureId: "tex1" }],
+        removed: [],
+      },
+    };
+    expect(historyEntryTextureBytes(entry)).toBe(diff.before.byteLength + diff.after.byteLength);
+    const files = new Map<string, Uint8Array>();
+    const meta = await serializeHistoryEntry(entry, "u", 0, files, encode);
+    expect(meta.type).toBe("atlas-stroke");
+    expect(files.size).toBe(2);
+    if (meta.type !== "atlas-stroke") {
+      throw new Error("expected atlas-stroke meta");
+    }
+    expect(meta.atlasStroke.atlasId).toBe("atlas1");
+    expect(meta.atlasStroke.diffs.length).toBe(1);
+    const materialized = materializeHistoryEntry(meta, decode);
+    expect(materialized.loads.length).toBe(2);
+    const restored = materialized.entry;
+    if (restored.type !== "atlas-stroke") {
+      throw new Error("expected atlas-stroke entry");
+    }
+    expect(restored.atlasStroke.diffs.length).toBe(1);
+    expect(restored.atlasStroke.added).toEqual([{ tx: 0, ty: 0, textureId: "tex1" }]);
+    for (const load of materialized.loads) {
+      const bytes = files.get(load.path);
+      if (bytes === undefined) {
+        throw new Error(`missing file ${load.path}`);
+      }
+      await load.assign(bytes);
+    }
+    expect([...restored.atlasStroke.diffs[0]!.diff.before]).toEqual([...diff.before]);
+    expect(parseHistoryManifest({ version: 1, undo: [meta], redo: [], textures: [] })?.undo.length).toBe(1);
+  });
+
   it("tolerates stroke manifests without a layer name and rejects bad ones", async () => {
     const { encode, decode } = await jxlCodec();
     const files = new Map<string, Uint8Array>();

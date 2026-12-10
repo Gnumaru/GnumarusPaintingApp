@@ -123,6 +123,7 @@ import {
   type GnumarusExportDialogOptions,
   type GnumarusModel3dMeta,
   type GnumarusModel3dView,
+  type GnumarusAtlasMeta,
   type GnumarusPanelMeta,
   type GnumarusProjectMeta,
   type GnumarusSvgMeta,
@@ -9785,6 +9786,9 @@ export class GnumarusShell extends LitElement {
         }}>
           ${tr("action.relinkCells")}
         </button>
+        <button @click=${(): void => this.onConvertCellToAtlas()}>
+          ${tr("matrix.convertToAtlas")}
+        </button>
       </div>
     `;
   }
@@ -10256,6 +10260,9 @@ export class GnumarusShell extends LitElement {
           } else if (kind === "tilemap-paint-blocked") {
             this.statusMessage = tr("status.tilemapPaintBlocked");
             this.showToast(tr("status.paintBlockedCellType", { type: tr("dialog.kindTilemap") }));
+          } else if (kind === "atlas-paint-blocked") {
+            this.statusMessage = tr("status.atlasPaintBlocked");
+            this.showToast(tr("status.paintBlockedCellType", { type: tr("dialog.kindAtlas") }));
           } else if (kind === "tile-rot-needs-square") {
             this.statusMessage = tr("status.tileRotNeedsSquare");
           } else if (kind === "model3d-needs-cell") {
@@ -17555,6 +17562,7 @@ export class GnumarusShell extends LitElement {
     svgId: string | null;
     model3dId: string | null;
     tilemapId: string | null;
+    atlasId: string | null;
     width: number;
     height: number;
   }> {
@@ -17983,6 +17991,8 @@ export class GnumarusShell extends LitElement {
         return tr("dialog.kindModel3d");
       case "tilemap":
         return tr("dialog.kindTilemap");
+      case "atlas":
+        return tr("dialog.kindAtlas");
       case "panel":
         return tr("dialog.kindPanel");
       default:
@@ -18075,6 +18085,18 @@ export class GnumarusShell extends LitElement {
         contents: refContents(data.refs.tilemaps[tilemap.id]),
       });
     }
+    for (const atlas of data.atlases) {
+      const cells = data.usage.atlases[atlas.id] ?? [];
+      items.push({
+        kind: "atlas",
+        id: atlas.id,
+        name: atlas.name,
+        sizeBytes: atlas.sizeBytes,
+        meta: `${tr("manager.metaTiles", { count: atlas.tileCount })} · ${atlas.tileSize}×${atlas.tileSize}`,
+        usage: { count: cells.length, cells },
+        contents: refContents(data.refs.atlases[atlas.id]),
+      });
+    }
     for (const panel of data.panels) {
       const cells = data.usage.panels[panel.id] ?? [];
       items.push({
@@ -18143,6 +18165,7 @@ export class GnumarusShell extends LitElement {
       { kind: "svg", title: tr("manager.vectors") },
       { kind: "model3d", title: tr("manager.models") },
       { kind: "tilemap", title: tr("manager.tilemaps") },
+      { kind: "atlas", title: tr("manager.atlases") },
       { kind: "panel", title: tr("manager.panels") },
     ];
     return html`
@@ -18302,6 +18325,14 @@ export class GnumarusShell extends LitElement {
             <span class="picker-empty" aria-hidden="true">T</span>
             <span class="picker-name">${tr("dialog.newText")}</span>
           </button>
+          <button
+            class="picker-item"
+            data-testid="content-picker-new-atlas"
+            @click=${(): void => this.onContentPickerSelect("new-atlas")}
+          >
+            <span class="picker-empty" aria-hidden="true">▦</span>
+            <span class="picker-name">${tr("dialog.newAtlas")}</span>
+          </button>
           ${contents.map((content) => {
             const url =
               content.textId !== null
@@ -18324,9 +18355,11 @@ export class GnumarusShell extends LitElement {
                     ? tr("dialog.kindModel3d")
                     : content.tilemapId !== null
                       ? tr("dialog.kindTilemap")
-                      : content.textureId !== null
-                        ? tr("dialog.kindTexture")
-                        : tr("dialog.kindEmpty");
+                      : content.atlasId !== null
+                        ? tr("dialog.kindAtlas")
+                        : content.textureId !== null
+                          ? tr("dialog.kindTexture")
+                          : tr("dialog.kindEmpty");
             return html`
               <button
                 class="picker-item"
@@ -18424,6 +18457,26 @@ export class GnumarusShell extends LitElement {
    * Dissociate the content of every target cell (bulk menu, single menu and
    * the run-action palette share this). Single empty cell: error toast.
    */
+  /** Convert the menu target cell into a paintable texture atlas (empty or blank cells only). */
+  private onConvertCellToAtlas(): void {
+    const target = this.matrixCellTarget();
+    this.closeMatrixMenu();
+    if (target === null || this.engine === null) {
+      return;
+    }
+    if (this.denyEditWhileLocked()) {
+      return;
+    }
+    const created = this.engine.createAtlasContentForCell(target.layerId, target.frame);
+    if (created === null) {
+      this.showToast(tr("status.tileCellOccupied"));
+      return;
+    }
+    this.refreshLayers();
+    this.dirty = true;
+    this.statusMessage = tr("status.atlasCreated");
+  }
+
   private unlinkCellContent(targets: Array<{ layerId: string; frame: number }>): void {
     if (this.denyEditWhileLocked()) {
       return;
@@ -18545,6 +18598,19 @@ export class GnumarusShell extends LitElement {
       this.statusMessage = tr("status.textCreated");
       this.closeContentPicker();
       void this.openTextEditor(target.layerId, target.frame, created.contentId, created.textId);
+      return;
+    }
+    if (contentId === "new-atlas") {
+      const created = this.engine.createAtlasContentForCell(target.layerId, target.frame);
+      if (created === null) {
+        this.statusMessage = tr("status.tileCellOccupied");
+        this.closeContentPicker();
+        return;
+      }
+      this.refreshLayers();
+      this.dirty = true;
+      this.statusMessage = tr("status.atlasCreated");
+      this.closeContentPicker();
       return;
     }
     if (this.engine.associateCellContent(target.layerId, target.frame, contentId)) {
@@ -23148,6 +23214,9 @@ export class GnumarusShell extends LitElement {
     if (engine.getCellTilemapId(layerId, frame) !== null) {
       return tr("layer.kindTilemap");
     }
+    if (engine.getCellAtlasId(layerId, frame) !== null) {
+      return tr("layer.kindAtlas");
+    }
     if (engine.getCellPanelId(layerId, frame) !== null) {
       return tr("layer.kindPanel");
     }
@@ -25130,6 +25199,12 @@ export class GnumarusShell extends LitElement {
           tileHeight: tilemap.tileHeight,
           tiles: tilemap.tiles.map((tile) => ({ ...tile })),
         })),
+        atlases: (project.animation.atlases ?? []).map((atlas) => ({
+          id: atlas.id,
+          name: atlas.name,
+          tileSize: atlas.tileSize,
+          tiles: atlas.tiles.map((tile) => ({ ...tile })),
+        })),
         panels: (project.animation.panels ?? []).map((panel) => ({
           id: panel.id,
           name: panel.name,
@@ -25151,6 +25226,7 @@ export class GnumarusShell extends LitElement {
           svgId: content.svgId,
           model3dId: content.model3dId,
           tilemapId: content.tilemapId,
+          atlasId: content.atlasId ?? null,
           panelId: content.panelId ?? null,
           flyCam: content.flyCam ?? null,
           transform: { ...content.transform },
@@ -26095,6 +26171,7 @@ export class GnumarusShell extends LitElement {
       svgId: content.svgId ?? null,
       model3dId: content.model3dId ?? null,
       tilemapId: content.tilemapId ?? null,
+      atlasId: content.atlasId ?? null,
       panelId: content.panelId ?? null,
       flyCam: content.flyCam === null || content.flyCam === undefined ? null : { ...content.flyCam },
       transform: { ...content.transform },
@@ -26103,6 +26180,7 @@ export class GnumarusShell extends LitElement {
     const svgsMeta: GnumarusSvgMeta[] = [];
     const models3dMeta: GnumarusModel3dMeta[] = [];
     const tilemapsMeta: GnumarusTilemapMeta[] = [];
+    const atlasesMeta: GnumarusAtlasMeta[] = [];
     for (const text of exported.texts ?? []) {
       if (this.storageTextStorage === "html") {
         const file = textFilePath(text.id);
@@ -26160,6 +26238,14 @@ export class GnumarusShell extends LitElement {
         tiles: tilemap.tiles.map((tile) => ({ ...tile })),
       });
     }
+    for (const atlas of exported.atlases ?? []) {
+      atlasesMeta.push({
+        id: atlas.id,
+        name: atlas.name,
+        tileSize: atlas.tileSize,
+        tiles: atlas.tiles.map((tile) => ({ ...tile })),
+      });
+    }
     const panelsMeta: GnumarusPanelMeta[] = [];
     for (const panel of exported.panels ?? []) {
       panelsMeta.push({
@@ -26214,6 +26300,7 @@ export class GnumarusShell extends LitElement {
         svgs: svgsMeta,
         models3d: models3dMeta,
         tilemaps: tilemapsMeta,
+        atlases: atlasesMeta,
         panels: panelsMeta,
         contents: contentsMeta,
         cells: exported.cells.map((cell) => ({ ...cell })),

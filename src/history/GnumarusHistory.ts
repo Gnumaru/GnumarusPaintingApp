@@ -196,6 +196,23 @@ export interface GnumarusTilemapRecord {
   after: GnumarusTilePlacement[];
 }
 
+/** One tile touched by an atlas brush stroke (bbox diff in tile pixels). */
+export interface GnumarusAtlasTileDiff {
+  tx: number;
+  ty: number;
+  textureId: string;
+  diff: GnumarusImageDiff;
+}
+
+/** Atlas brush stroke: per-tile diffs plus created/removed tiles for undo. */
+export interface GnumarusAtlasStrokeRecord {
+  atlasId: string;
+  layerName?: string;
+  diffs: GnumarusAtlasTileDiff[];
+  added: Array<{ tx: number; ty: number; textureId: string }>;
+  removed: Array<{ tx: number; ty: number; textureId: string }>;
+}
+
 export interface GnumarusModelViewRecord {
   modelId: string;
   before: GnumarusModel3dView;
@@ -643,6 +660,15 @@ export function historyEntryLabelDetail(
         ? { key: "history.tilemap", params: {} }
         : { key: "history.tilemapTarget", params: { name } };
     }
+    case "atlas-stroke": {
+      const name =
+        typeof entry.atlasStroke.layerName === "string" && entry.atlasStroke.layerName.length > 0
+          ? entry.atlasStroke.layerName
+          : null;
+      return name === null
+        ? { key: "history.stroke", params: {} }
+        : { key: "history.strokeTarget", params: { name } };
+    }
     case "panel": {
       const name = lookup.panelName(entry.panel.panelId);
       return name === null
@@ -759,6 +785,7 @@ export type GnumarusHistoryEntry =
   | { type: "text"; text: GnumarusTextRecord }
   | { type: "panel"; panel: GnumarusPanelRecord }
   | { type: "tilemap"; tilemap: GnumarusTilemapRecord }
+  | { type: "atlas-stroke"; atlasStroke: GnumarusAtlasStrokeRecord }
   | { type: "model3d-view"; view: GnumarusModelViewRecord }
   | { type: "region"; region: GnumarusRegionRecord }
   | { type: "assistant"; assistant: GnumarusAssistantRecord }
@@ -937,6 +964,7 @@ export class GnumarusHistory {
     applyProjectResize?: (width: number, height: number) => boolean,
     applyAddedPanel?: (snapshot: GnumarusAddedPanelSnapshot, remove: boolean) => boolean,
     applyPanel?: (panelId: string, document: GnumarusPanelDocument) => boolean,
+    applyAtlasStroke?: (record: GnumarusAtlasStrokeRecord, side: "before" | "after") => boolean,
   ): Promise<boolean> {
     let preserved = false;
     for (;;) {
@@ -1068,6 +1096,13 @@ export class GnumarusHistory {
       }
       if (entry.type === "tilemap") {
         if (applyTilemap === undefined || !applyTilemap(entry.tilemap.tilemapId, entry.tilemap.before)) {
+          continue;
+        }
+        this.redoStack.push(entry);
+        return true;
+      }
+      if (entry.type === "atlas-stroke") {
+        if (applyAtlasStroke === undefined || !applyAtlasStroke(entry.atlasStroke, "before")) {
           continue;
         }
         this.redoStack.push(entry);
@@ -1243,6 +1278,7 @@ export class GnumarusHistory {
     applyProjectResize?: (width: number, height: number) => boolean,
     applyAddedPanel?: (snapshot: GnumarusAddedPanelSnapshot, remove: boolean) => boolean,
     applyPanel?: (panelId: string, document: GnumarusPanelDocument) => boolean,
+    applyAtlasStroke?: (record: GnumarusAtlasStrokeRecord, side: "before" | "after") => boolean,
   ): Promise<boolean> {
     let preserved = false;
     for (;;) {
@@ -1366,6 +1402,13 @@ export class GnumarusHistory {
       }
       if (entry.type === "tilemap") {
         if (applyTilemap === undefined || !applyTilemap(entry.tilemap.tilemapId, entry.tilemap.after)) {
+          continue;
+        }
+        this.undoStack.push(entry);
+        return true;
+      }
+      if (entry.type === "atlas-stroke") {
+        if (applyAtlasStroke === undefined || !applyAtlasStroke(entry.atlasStroke, "after")) {
           continue;
         }
         this.undoStack.push(entry);

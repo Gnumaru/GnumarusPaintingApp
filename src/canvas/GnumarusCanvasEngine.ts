@@ -29,6 +29,11 @@ import {
 import type { GnumarusSvgEntry } from "../vector/GnumarusSvg";
 import { tileLineCells, tileRectCells, wrappedTileBlits, type GnumarusTilePlacement, type GnumarusTileRotation } from "../tilemap/GnumarusTilemap";
 import {
+  GNUMARUS_ATLAS_MAX_TILE_INDEX,
+  GNUMARUS_ATLAS_TILE_SIZE,
+  atlasTilesInRect,
+} from "../atlas/GnumarusAtlas";
+import {
   countSvgElements,
   type GnumarusContentSnapshot,
   type GnumarusManagedUsageCell,
@@ -431,6 +436,7 @@ import {
 } from "../color/GnumarusAdjustments";
 import {
   cellTransformsEqual,
+  applyImageDiff,
   computeImageDiff,
   floatingPlacementsEqual,
   GnumarusHistory,
@@ -440,10 +446,12 @@ import {
   type GnumarusAddedPanelSnapshot,
   type GnumarusAddedTextSnapshot,
   type GnumarusAssistantSnapshot,
+  type GnumarusAtlasStrokeRecord,
   type GnumarusFitRecord,
   type GnumarusFloatingPlacement,
   type GnumarusFloatingSnapshot,
   type GnumarusHistoryEntry,
+  type GnumarusImageDiff,
   type GnumarusMergedLayerSnapshot,
   type GnumarusRegionChange,
   type GnumarusRegionSnapshot,
@@ -703,6 +711,17 @@ interface GnumarusTilemapEntry {
   revision: number;
 }
 
+/** Runtime paintable atlas: fixed-size tile grid with per-tile textures. */
+export interface GnumarusAtlasEntry {
+  id: string;
+  name: string;
+  tileSize: number;
+  /** Grid key (`tx,ty`) to texture id; only painted tiles exist. */
+  tiles: Map<string, string>;
+  /** Bumped on every edit; flattened-cache keys include it. */
+  revision: number;
+}
+
 interface GnumarusCellContent {
   id: string;
   name: string;
@@ -715,6 +734,8 @@ interface GnumarusCellContent {
   model3dId: string | null;
   /** Tilemap shown instead of a texture, text, vector or 3D model; mutually exclusive with all. */
   tilemapId: string | null;
+  /** Paintable texture atlas shown instead of every other kind; mutually exclusive with all. */
+  atlasId: string | null;
   /** Comic panel shown instead of every other kind; mutually exclusive with all. */
   panelId: string | null;
   /** Saved fly-camera pose for editing this content; null when never flown. */
@@ -769,6 +790,7 @@ export interface GnumarusAnimationMatrixView {
     svgId: string | null;
     model3dId: string | null;
     tilemapId: string | null;
+    atlasId: string | null;
     panelId: string | null;
     width: number;
     height: number;
@@ -794,9 +816,10 @@ export interface GnumarusAnimationProjectData {
   texts?: Array<{ id: string; name: string; document: GnumarusTextDocument }>;
   svgs?: Array<{ id: string; name: string; svg: string }>;
   tilemaps?: Array<{ id: string; name: string; tilesetId: string; tileWidth: number; tileHeight: number; tiles: GnumarusTilePlacement[] }>;
+  atlases?: Array<{ id: string; name: string; tileSize: number; tiles: Array<{ x: number; y: number; textureId: string }> }>;
   panels?: Array<{ id: string; name: string; document: GnumarusPanelDocument }>;
   models3d?: Array<{ id: string; name: string; ext: string; bytes: Uint8Array; view?: GnumarusModel3dView; lighting?: GnumarusModelLighting }>;
-  contents: Array<{ id: string; name: string; textureId: string | null; textId?: string | null; svgId?: string | null; model3dId?: string | null; tilemapId?: string | null; panelId?: string | null; flyCam?: GnumarusFlyPose | null; transform: GnumarusLayerTransform }>;
+  contents: Array<{ id: string; name: string; textureId: string | null; textId?: string | null; svgId?: string | null; model3dId?: string | null; tilemapId?: string | null; atlasId?: string | null; panelId?: string | null; flyCam?: GnumarusFlyPose | null; transform: GnumarusLayerTransform }>;
   cells: Array<{ layer: string; frame: number; content: string }>;
   frames: number;
   currentFrame: number;
@@ -1172,7 +1195,7 @@ export interface GnumarusEngineOptions {
   /** Fired when the crop tool resolves a drag (for status/toast display). */
   onCropOutcome?: (outcome: "cropped" | "unchanged" | "outside" | "empty", width: number, height: number) => void;
   /** Fired for user-facing notices that need a toast (blocked paint on derived cells). */
-  onNotice?: (kind: "text-paint-blocked" | "vector-paint-blocked" | "model3d-paint-blocked" | "tilemap-paint-blocked" | "panel-paint-blocked" | "panel-needs-empty-cell" | "panel-knife-needs-hole" | "panel-split" | "tile-rot-needs-square" | "model3d-needs-cell" | "region-name-taken" | "region-name-empty" | "edits-locked" | "edits-grayscale" | "edits-hidden-layer" | "edits-locked-layer") => void;
+  onNotice?: (kind: "text-paint-blocked" | "vector-paint-blocked" | "model3d-paint-blocked" | "tilemap-paint-blocked" | "atlas-paint-blocked" | "panel-paint-blocked" | "panel-needs-empty-cell" | "panel-knife-needs-hole" | "panel-split" | "tile-rot-needs-square" | "model3d-needs-cell" | "region-name-taken" | "region-name-empty" | "edits-locked" | "edits-grayscale" | "edits-hidden-layer" | "edits-locked-layer") => void;
   /** Tile-brush click outcomes for shell status/toast display. */
   onTileBrushOutcome?: (outcome: "placed" | "erased" | "no-tileset" | "occupied" | "nothing") => void;
   /** Fired when a line chain arms (status hint only, no toast). */
@@ -1344,10 +1367,14 @@ export class GnumarusCanvasEngine {
   }
   /** Tilemap entries by id (tileset + grid placements). */
   private tilemaps = new Map<string, GnumarusTilemapEntry>();
+  /** Texture-atlas entries by id (fixed-size paintable tile grids). */
+  private atlases = new Map<string, GnumarusAtlasEntry>();
   /** Raster cache by tilemap id (project-sized, keyed by content revision). */
   private tileRasters = new Map<string, { buffer: Uint8ClampedArray; width: number; height: number; key: string }>();
   private tilemapCounter = 1;
   private tilemapNameCounter = 1;
+  private atlasCounter = 1;
+  private atlasNameCounter = 1;
   /** Comic panel entries by id (knockout solid + holes; inline in project.json). */
   private panels = new Map<string, { id: string; name: string; document: GnumarusPanelDocument; revision: number }>();
   /** Raster cache by panel id (project-sized, keyed by revision). */
@@ -1881,6 +1908,14 @@ export class GnumarusCanvasEngine {
   private maskRefreshQueued = new Set<string>();
   /** Coverage mask for non-accumulating brush strokes (union semantics). */
   private strokeMask: Uint8Array | null = null;
+  /** Atlas brush stroke state (per-tile base/mask, null when not painting an atlas). */
+  private strokeAtlasId: string | null = null;
+  private strokeBaseTiles = new Map<string, Uint8ClampedArray>();
+  private strokeMaskTiles = new Map<string, Uint8Array>();
+  private strokeAtlasAdded = new Map<string, string>();
+  private strokeAtlasTouched = new Set<string>();
+  /** Project-sized compose cache per atlas (live raster buffer, same ref as layer). */
+  private atlasRasters = new Map<string, { buffer: Uint8ClampedArray; width: number; height: number }>();
   private readonly history = new GnumarusHistory(100);
   /** True while history.undo()/redo() applies entries (materialization then records nothing). */
   private applyingHistory = false;
@@ -2080,7 +2115,7 @@ export class GnumarusCanvasEngine {
   private readonly onTextEditRequested:
     | ((info: { layerId: string; frame: number; contentId: string; textId: string }) => void)
     | undefined;
-  private readonly onNotice: ((kind: "text-paint-blocked" | "vector-paint-blocked" | "model3d-paint-blocked" | "tilemap-paint-blocked" | "panel-paint-blocked" | "panel-needs-empty-cell" | "panel-knife-needs-hole" | "panel-split" | "tile-rot-needs-square" | "model3d-needs-cell" | "region-name-taken" | "region-name-empty" | "edits-locked" | "edits-grayscale" | "edits-hidden-layer" | "edits-locked-layer") => void) | undefined;
+  private readonly onNotice: ((kind: "text-paint-blocked" | "vector-paint-blocked" | "model3d-paint-blocked" | "tilemap-paint-blocked" | "atlas-paint-blocked" | "panel-paint-blocked" | "panel-needs-empty-cell" | "panel-knife-needs-hole" | "panel-split" | "tile-rot-needs-square" | "model3d-needs-cell" | "region-name-taken" | "region-name-empty" | "edits-locked" | "edits-grayscale" | "edits-hidden-layer" | "edits-locked-layer") => void) | undefined;
   private readonly onTileBrushOutcome:
     | ((outcome: "placed" | "erased" | "no-tileset" | "occupied" | "nothing") => void)
     | undefined;
@@ -2689,6 +2724,9 @@ export class GnumarusCanvasEngine {
     this.tilemapNameCounter = 1;
     this.tilemaps.clear();
     this.tileRasters.clear();
+    this.atlasCounter = 1;
+    this.atlasNameCounter = 1;
+    this.atlases.clear();
     this.panelCounter = 1;
     this.panelNameCounter = 1;
     this.panelHoleCounter = 1;
@@ -2885,6 +2923,15 @@ export class GnumarusCanvasEngine {
           textureId = null;
         } else {
           const derivedId = `tilemap:${content.tilemapId}`;
+          textures.set(derivedId, { width: raster.width, height: raster.height, buffer: raster.buffer });
+          textureId = derivedId;
+        }
+      } else if (content.atlasId !== null) {
+        const raster = this.rasterizeAtlas(content.atlasId);
+        if (raster === null) {
+          textureId = null;
+        } else {
+          const derivedId = `atlas:${content.atlasId}`;
           textures.set(derivedId, { width: raster.width, height: raster.height, buffer: raster.buffer });
           textureId = derivedId;
         }
@@ -3153,6 +3200,11 @@ export class GnumarusCanvasEngine {
     if (content.panelId !== null) {
       const size = this.panelRasterSize(content.panelId);
       return size === null ? { width: 0, height: 0 } : size;
+    }
+    if (content.atlasId !== null) {
+      // Atlas layers keep project dims (tiles live in canvas space and may
+      // extend past it); the content box drives culling/overlays instead.
+      return { width: this.imageWidth, height: this.imageHeight };
     }
     if (content.textureId === null) {
       return { width: 0, height: 0 };
@@ -4199,6 +4251,23 @@ export class GnumarusCanvasEngine {
       this.onNotice?.("tilemap-paint-blocked");
       return true;
     }
+    if (this.getCellAtlasId(layer.id, this.currentFrame) !== null) {
+      // P1 atlas: only the brush tip engine paints (all tips, no smudge,
+      // no selection-brush); every other tool keeps the blocked toast.
+      if (this.tool !== "brush") {
+        this.onNotice?.("atlas-paint-blocked");
+        return true;
+      }
+      if (this.brushSource === "selection") {
+        this.onNotice?.("atlas-paint-blocked");
+        return true;
+      }
+      if (this.smudgeRate > 0) {
+        this.onNotice?.("atlas-paint-blocked");
+        return true;
+      }
+      return false;
+    }
     if (this.getCellPanelId(layer.id, this.currentFrame) !== null) {
       this.onNotice?.("panel-paint-blocked");
       return true;
@@ -4242,6 +4311,7 @@ export class GnumarusCanvasEngine {
           svgId: content.svgId,
           model3dId: content.model3dId,
           tilemapId: content.tilemapId,
+          atlasId: content.atlasId,
           panelId: content.panelId,
           width: size.width,
           height: size.height,
@@ -4283,6 +4353,7 @@ export class GnumarusCanvasEngine {
     const contentsBySvg = new Map<string, string[]>();
     const contentsByModel = new Map<string, string[]>();
     const contentsByTilemap = new Map<string, string[]>();
+    const contentsByAtlas = new Map<string, string[]>();
     const contentsByPanel = new Map<string, string[]>();
     const link = (map: Map<string, string[]>, key: string | null, contentId: string): void => {
       if (key === null) {
@@ -4298,6 +4369,7 @@ export class GnumarusCanvasEngine {
       link(contentsBySvg, content.svgId, content.id);
       link(contentsByModel, content.model3dId, content.id);
       link(contentsByTilemap, content.tilemapId, content.id);
+      link(contentsByAtlas, content.atlasId, content.id);
       link(contentsByPanel, content.panelId, content.id);
     }
     const cellsForContents = (contentIds: string[]): GnumarusManagedUsageCell[] => {
@@ -4315,18 +4387,35 @@ export class GnumarusCanvasEngine {
     }
     const usageForTilemap = (tilemapId: string): GnumarusManagedUsageCell[] =>
       cellsForContents(contentsByTilemap.get(tilemapId) ?? []);
+    const usageForAtlas = (atlasId: string): GnumarusManagedUsageCell[] =>
+      cellsForContents(contentsByAtlas.get(atlasId) ?? []);
+    const atlasesByTile = new Map<string, string[]>();
+    for (const atlas of this.atlases.values()) {
+      for (const textureId of atlas.tiles.values()) {
+        const list = atlasesByTile.get(textureId) ?? [];
+        list.push(atlas.id);
+        atlasesByTile.set(textureId, list);
+      }
+    }
     const usageForTexture = (textureId: string): GnumarusManagedUsageCell[] => {
       const direct = cellsForContents(contentsByTexture.get(textureId) ?? []);
       for (const tilemapId of tilemapsByTileset.get(textureId) ?? []) {
         direct.push(...usageForTilemap(tilemapId));
       }
+      for (const atlasId of atlasesByTile.get(textureId) ?? []) {
+        direct.push(...usageForAtlas(atlasId));
+      }
       return direct;
     };
     const refsForTilemap = (tilemapId: string): string[] => [...(contentsByTilemap.get(tilemapId) ?? [])];
+    const refsForAtlas = (atlasId: string): string[] => [...(contentsByAtlas.get(atlasId) ?? [])];
     const refsForTexture = (textureId: string): string[] => {
       const direct = [...(contentsByTexture.get(textureId) ?? [])];
       for (const tilemapId of tilemapsByTileset.get(textureId) ?? []) {
         direct.push(...refsForTilemap(tilemapId));
+      }
+      for (const atlasId of atlasesByTile.get(textureId) ?? []) {
+        direct.push(...refsForAtlas(atlasId));
       }
       return [...new Set(direct)];
     };
@@ -4344,13 +4433,14 @@ export class GnumarusCanvasEngine {
           : content.svgId !== null ? "svg"
           : content.model3dId !== null ? "model3d"
           : content.tilemapId !== null ? "tilemap"
+          : content.atlasId !== null ? "atlas"
           : content.panelId !== null ? "panel"
           : "empty";
         return {
           id: content.id,
           name: content.name,
           kindLabel: kind,
-          refId: content.textureId ?? content.textId ?? content.svgId ?? content.model3dId ?? content.tilemapId ?? content.panelId,
+          refId: content.textureId ?? content.textId ?? content.svgId ?? content.model3dId ?? content.tilemapId ?? content.atlasId ?? content.panelId,
           sizeBytes: encoder.encode(JSON.stringify(content)).length,
         };
       }),
@@ -4381,6 +4471,13 @@ export class GnumarusCanvasEngine {
         tileCount: entry.tiles.length,
         sizeBytes: encoder.encode(JSON.stringify(entry.tiles)).length,
       })),
+      atlases: [...this.atlases.values()].map((entry) => ({
+        id: entry.id,
+        name: entry.name,
+        tileSize: entry.tileSize,
+        tileCount: entry.tiles.size,
+        sizeBytes: encoder.encode(JSON.stringify([...entry.tiles.entries()])).length,
+      })),
       panels: [...this.panels.values()].map((entry) => ({
         id: entry.id,
         name: entry.name,
@@ -4406,6 +4503,9 @@ export class GnumarusCanvasEngine {
         tilemaps: Object.fromEntries(
           [...this.tilemaps.values()].map((entry) => [entry.id, usageForTilemap(entry.id)]),
         ),
+        atlases: Object.fromEntries(
+          [...this.atlases.values()].map((entry) => [entry.id, usageForAtlas(entry.id)]),
+        ),
         panels: Object.fromEntries(
           [...this.panels.values()].map((entry) => [entry.id, cellsForContents(contentsByPanel.get(entry.id) ?? [])]),
         ),
@@ -4425,6 +4525,9 @@ export class GnumarusCanvasEngine {
         ),
         tilemaps: Object.fromEntries(
           [...this.tilemaps.values()].map((entry) => [entry.id, refsForTilemap(entry.id)]),
+        ),
+        atlases: Object.fromEntries(
+          [...this.atlases.values()].map((entry) => [entry.id, refsForAtlas(entry.id)]),
         ),
         panels: Object.fromEntries(
           [...this.panels.values()].map((entry) => [entry.id, [...(contentsByPanel.get(entry.id) ?? [])]]),
@@ -4480,6 +4583,9 @@ export class GnumarusCanvasEngine {
     if (!Number.isInteger(frame) || frame < 0 || frame >= this.frameCount) {
       return null;
     }
+    if (this.getCellAtlasId(layerId, frame) !== null) {
+      return null;
+    }
     const textureId = this.nextTextureId();
     this.textures.set(textureId, {
       id: textureId,
@@ -4496,6 +4602,7 @@ export class GnumarusCanvasEngine {
       textId: null,
       svgId: null,
       tilemapId: null,
+      atlasId: null,
       panelId: null,
       model3dId: null,
       flyCam: null,
@@ -4522,6 +4629,9 @@ export class GnumarusCanvasEngine {
     if (!Number.isInteger(frame) || frame < 0 || frame >= this.frameCount) {
       return null;
     }
+    if (this.getCellAtlasId(layerId, frame) !== null) {
+      return null;
+    }
     const contentId = this.nextContentId();
     this.contents.set(contentId, {
       id: contentId,
@@ -4530,6 +4640,7 @@ export class GnumarusCanvasEngine {
       textId: null,
       svgId: null,
       tilemapId: null,
+      atlasId: null,
       panelId: null,
       model3dId: null,
       flyCam: null,
@@ -4869,7 +4980,14 @@ export class GnumarusCanvasEngine {
     if (content.textId === textId) {
       return false;
     }
-    if (content.textureId !== null || content.svgId !== null || content.model3dId !== null) {
+    if (
+      content.textureId !== null ||
+      content.svgId !== null ||
+      content.model3dId !== null ||
+      content.tilemapId !== null ||
+      content.atlasId !== null ||
+      content.panelId !== null
+    ) {
       return false;
     }
     content.textId = textId;
@@ -4895,6 +5013,9 @@ export class GnumarusCanvasEngine {
     if (!Number.isInteger(frame) || frame < 0 || frame >= this.frameCount) {
       return null;
     }
+    if (this.getCellAtlasId(layerId, frame) !== null) {
+      return null;
+    }
     const textId = this.createTextEntry(html);
     const contentId = this.nextContentId();
     const contentName = `C${this.contentCounter - 1}`;
@@ -4905,6 +5026,7 @@ export class GnumarusCanvasEngine {
       textId,
       svgId: null,
       tilemapId: null,
+      atlasId: null,
       panelId: null,
       model3dId: null,
       flyCam: null,
@@ -4969,6 +5091,9 @@ export class GnumarusCanvasEngine {
     if (!Number.isInteger(frame) || frame < 0 || frame >= this.frameCount) {
       return null;
     }
+    if (this.getCellAtlasId(layerId, frame) !== null) {
+      return null;
+    }
     const contentId = this.nextContentId();
     this.contents.set(contentId, {
       id: contentId,
@@ -4977,6 +5102,7 @@ export class GnumarusCanvasEngine {
       textId,
       svgId: null,
       tilemapId: null,
+      atlasId: null,
       panelId: null,
       model3dId: null,
       flyCam: null,
@@ -5013,7 +5139,16 @@ export class GnumarusCanvasEngine {
     if (content !== undefined && content.textId !== null && this.texts.has(content.textId)) {
       return { contentId: content.id, textId: content.textId };
     }
-    if (content !== undefined && content.textureId === null) {
+    if (
+      content !== undefined &&
+      content.textureId === null &&
+      content.textId === null &&
+      content.svgId === null &&
+      content.model3dId === null &&
+      content.tilemapId === null &&
+      content.atlasId === null &&
+      content.panelId === null
+    ) {
       const textId = this.createTextEntry();
       content.textId = textId;
       this.recordTextCreation(textId, content.id, false, layerId, frame);
@@ -5152,6 +5287,7 @@ export class GnumarusCanvasEngine {
       textId: null,
       svgId: null,
       tilemapId: null,
+      atlasId: null,
       panelId: null,
       model3dId: null,
       flyCam: null,
@@ -5309,7 +5445,14 @@ export class GnumarusCanvasEngine {
     const contentId = this.cells.get(key);
     const content = contentId === undefined ? undefined : this.contents.get(contentId);
     if (content !== undefined) {
-      if (content.textId !== null || content.svgId !== null) {
+      if (
+        content.textId !== null ||
+        content.svgId !== null ||
+        content.model3dId !== null ||
+        content.tilemapId !== null ||
+        content.atlasId !== null ||
+        content.panelId !== null
+      ) {
         return null;
       }
       if (content.textureId !== null) {
@@ -5349,6 +5492,7 @@ export class GnumarusCanvasEngine {
       model3dId: null,
       flyCam: null,
       tilemapId: null,
+      atlasId: null,
       panelId: null,
       transform: { ...IDENTITY_LAYER_TRANSFORM },
     });
@@ -5400,7 +5544,9 @@ export class GnumarusCanvasEngine {
         content.textId !== null ||
         content.svgId !== null ||
         content.model3dId !== null ||
-        content.tilemapId !== null
+        content.tilemapId !== null ||
+        content.atlasId !== null ||
+        content.panelId !== null
       ) {
         return null;
       }
@@ -5457,6 +5603,7 @@ export class GnumarusCanvasEngine {
       model3dId: null,
       flyCam: null,
       tilemapId: null,
+      atlasId: null,
       panelId: null,
       transform: { ...IDENTITY_LAYER_TRANSFORM },
     });
@@ -5610,7 +5757,14 @@ export class GnumarusCanvasEngine {
     const contentId = this.cells.get(key);
     const content = contentId === undefined ? undefined : this.contents.get(contentId);
     if (content !== undefined) {
-      if (content.textId !== null || content.svgId !== null || content.model3dId !== null) {
+      if (
+        content.textId !== null ||
+        content.svgId !== null ||
+        content.model3dId !== null ||
+        content.tilemapId !== null ||
+        content.atlasId !== null ||
+        content.panelId !== null
+      ) {
         return null;
       }
       if (content.textureId !== null) {
@@ -5663,6 +5817,7 @@ export class GnumarusCanvasEngine {
       textId: null,
       svgId: null,
       tilemapId: null,
+      atlasId: null,
       panelId: null,
       model3dId: modelId,
       flyCam: null,
@@ -7201,6 +7356,19 @@ export class GnumarusCanvasEngine {
     return this.tilemaps.has(content.tilemapId) ? content.tilemapId : null;
   }
 
+  /** Atlas id of a cell's content, or null (read-only: never creates anything). */
+  getCellAtlasId(layerId: string, frame: number): string | null {
+    const contentId = this.cells.get(animationCellKey(layerId, frame));
+    if (contentId === undefined) {
+      return null;
+    }
+    const content = this.contents.get(contentId);
+    if (content === undefined || content.atlasId === null) {
+      return null;
+    }
+    return this.atlases.has(content.atlasId) ? content.atlasId : null;
+  }
+
   /** Comic panel id of a cell's content, or null (read-only: never creates anything). */
   getCellPanelId(layerId: string, frame: number): string | null {
     const contentId = this.cells.get(animationCellKey(layerId, frame));
@@ -7301,6 +7469,7 @@ export class GnumarusCanvasEngine {
       svgId: null,
       model3dId: null,
       tilemapId: null,
+      atlasId: null,
       panelId: null,
       flyCam: null,
       transform: { ...content.transform },
@@ -7455,6 +7624,7 @@ export class GnumarusCanvasEngine {
         svgId: null,
         model3dId: null,
         tilemapId: null,
+        atlasId: null,
         panelId: snapshot.panelId,
         flyCam: null,
         transform: { ...IDENTITY_LAYER_TRANSFORM },
@@ -7508,6 +7678,7 @@ export class GnumarusCanvasEngine {
       content.svgId === null &&
       content.model3dId === null &&
       content.tilemapId === null &&
+      content.atlasId === null &&
       content.panelId === null
     ) {
       const panelId = this.nextPanelId();
@@ -7551,6 +7722,7 @@ export class GnumarusCanvasEngine {
       svgId: null,
       model3dId: null,
       tilemapId: null,
+      atlasId: null,
       panelId,
       flyCam: null,
       transform: { ...IDENTITY_LAYER_TRANSFORM },
@@ -7811,7 +7983,8 @@ export class GnumarusCanvasEngine {
       content.textId !== null ||
       content.svgId !== null ||
       content.model3dId !== null ||
-      content.tilemapId !== null
+      content.tilemapId !== null ||
+      content.atlasId !== null
     ) {
       return "blocked";
     }
@@ -8158,6 +8331,1555 @@ export class GnumarusCanvasEngine {
    * blank textures detached like SVG imports). Returns null when the cell
    * already carries anything renderable.
    */
+  private nextAtlasId(): string {
+    return `atlas${this.atlasCounter++}`;
+  }
+
+  private nextAtlasName(): string {
+    return `AT${this.atlasNameCounter++}`;
+  }
+
+  /** All atlas entries (for debugging/inspection), sorted by name. */
+  getAtlasEntries(): GnumarusAtlasEntry[] {
+    return [...this.atlases.values()].sort((left, right) => left.name.localeCompare(right.name));
+  }
+
+  /** Atlas entry by id (null when removed). */
+  getAtlas(id: string): GnumarusAtlasEntry | null {
+    return this.atlases.get(id) ?? null;
+  }
+
+  /**
+   * Create an atlas content on a cell (picker flow): refuses occupied
+   * cells, converts blank textures like the other derived contents.
+   * Returns the content id or null.
+   */
+  createAtlasContentForCell(layerId: string, frame: number): string | null {
+    const entry = this.createAtlasForCell(layerId, frame);
+    if (entry === null) {
+      return null;
+    }
+    const contentId = this.cells.get(animationCellKey(layerId, frame));
+    return contentId ?? null;
+  }
+
+  /** Grid key for one atlas tile (`tx,ty`). */
+  atlasTileKey(tx: number, ty: number): string {
+    return `${tx},${ty}`;
+  }
+
+  /** Pixel bounds of one atlas tile in cell space. */
+  atlasTileBounds(atlas: GnumarusAtlasEntry, tx: number, ty: number): { x0: number; y0: number; x1: number; y1: number } {
+    return { x0: tx * atlas.tileSize, y0: ty * atlas.tileSize, x1: (tx + 1) * atlas.tileSize, y1: (ty + 1) * atlas.tileSize };
+  }
+
+  /**
+   * Content bounds of an atlas in cell pixels (union of all tiles), or
+   * null when empty. Layers keep project dims; this box drives the
+   * plane culling, overlays and export windows instead.
+   */
+  atlasContentBox(atlasId: string): { x0: number; y0: number; x1: number; y1: number } | null {
+    const atlas = this.atlases.get(atlasId);
+    if (atlas === undefined || atlas.tiles.size === 0) {
+      return null;
+    }
+    let minX = Number.POSITIVE_INFINITY;
+    let minY = Number.POSITIVE_INFINITY;
+    let maxX = Number.NEGATIVE_INFINITY;
+    let maxY = Number.NEGATIVE_INFINITY;
+    for (const key of atlas.tiles.keys()) {
+      const [tx, ty] = key.split(",").map((part) => Number.parseInt(part, 10));
+      if (!Number.isInteger(tx) || !Number.isInteger(ty)) {
+        continue;
+      }
+      minX = Math.min(minX, (tx as number) * atlas.tileSize);
+      minY = Math.min(minY, (ty as number) * atlas.tileSize);
+      maxX = Math.max(maxX, ((tx as number) + 1) * atlas.tileSize);
+      maxY = Math.max(maxY, ((ty as number) + 1) * atlas.tileSize);
+    }
+    if (!Number.isFinite(minX)) {
+      return null;
+    }
+    return { x0: minX, y0: minY, x1: maxX, y1: maxY };
+  }
+
+  /**
+   * Create an empty atlas content for a cell, converting a blank
+   * unshared texture (mirrors the tilemap/vector flows). Refuses cells
+   * that already hold anything else. Returns the existing atlas when
+   * the cell already is one.
+   */
+  createAtlasForCell(layerId: string, frame: number): GnumarusAtlasEntry | null {
+    const key = animationCellKey(layerId, frame);
+    const contentId = this.cells.get(key);
+    const content = contentId === undefined ? undefined : this.contents.get(contentId);
+    if (content !== undefined) {
+      if (content.atlasId !== null) {
+        return this.atlases.get(content.atlasId) ?? null;
+      }
+      if (content.textureId !== null) {
+        if (!this.isTextureBlank(content.textureId)) {
+          return null;
+        }
+        let shared = false;
+        for (const other of this.contents.values()) {
+          if (other !== content && other.textureId === content.textureId) {
+            shared = true;
+            break;
+          }
+        }
+        if (!shared) {
+          this.textures.delete(content.textureId);
+        }
+        content.textureId = null;
+      }
+      if (content.textId !== null || content.svgId !== null || content.model3dId !== null || content.tilemapId !== null || content.atlasId !== null || content.panelId !== null) {
+        return null;
+      }
+      const atlasId = this.nextAtlasId();
+      this.atlases.set(atlasId, {
+        id: atlasId,
+        name: this.nextAtlasName(),
+        tileSize: GNUMARUS_ATLAS_TILE_SIZE,
+        tiles: new Map(),
+        revision: 1,
+      });
+      content.atlasId = atlasId;
+      return this.atlases.get(atlasId) ?? null;
+    }
+    const atlasId = this.nextAtlasId();
+    this.atlases.set(atlasId, {
+      id: atlasId,
+      name: this.nextAtlasName(),
+      tileSize: GNUMARUS_ATLAS_TILE_SIZE,
+      tiles: new Map(),
+      revision: 1,
+    });
+    const createdId = this.nextContentId();
+    this.contents.set(createdId, {
+      id: createdId,
+      name: `C${this.contentCounter - 1}`,
+      textureId: null,
+      textId: null,
+      svgId: null,
+      model3dId: null,
+      flyCam: null,
+      tilemapId: null,
+      atlasId,
+      panelId: null,
+      transform: { ...IDENTITY_LAYER_TRANSFORM },
+    });
+    this.cells.set(key, createdId);
+    return this.atlases.get(atlasId) ?? null;
+  }
+
+  /**
+   * Materialize the tile covering one cell-space pixel (creating its
+   * texture when missing). Returns the live texture entry, or null when
+   * the atlas is gone.
+   */
+  ensureAtlasTile(atlasId: string, tx: number, ty: number): GnumarusTextureEntry | null {
+    const atlas = this.atlases.get(atlasId);
+    if (atlas === undefined) {
+      return null;
+    }
+    const key = this.atlasTileKey(tx, ty);
+    const existingId = atlas.tiles.get(key);
+    if (existingId !== undefined) {
+      const existing = this.textures.get(existingId);
+      if (existing !== undefined) {
+        return existing;
+      }
+    }
+    const textureId = this.nextTextureId();
+    const texture: GnumarusTextureEntry = {
+      id: textureId,
+      name: this.nextTextureName(),
+      width: atlas.tileSize,
+      height: atlas.tileSize,
+      buffer: createPixelBuffer(atlas.tileSize, atlas.tileSize),
+    };
+    this.textures.set(textureId, texture);
+    atlas.tiles.set(key, textureId);
+    atlas.revision += 1;
+    return texture;
+  }
+
+  /** Drop one tile and its texture (history records the pixels). Tiles never share textures. */
+  deleteAtlasTile(atlasId: string, tx: number, ty: number): boolean {
+    const atlas = this.atlases.get(atlasId);
+    if (atlas === undefined) {
+      return false;
+    }
+    const key = this.atlasTileKey(tx, ty);
+    const textureId = atlas.tiles.get(key);
+    if (textureId === undefined) {
+      return false;
+    }
+    atlas.tiles.delete(key);
+    this.textures.delete(textureId);
+    atlas.revision += 1;
+    return true;
+  }
+
+  /** Offset a write gate from atlas coords into one tile's local coords. */
+  private atlasGateForTile(
+    gate: GnumarusPixelWriteGate | undefined,
+    tx: number,
+    ty: number,
+    tileSize: number,
+  ): GnumarusPixelWriteGate | undefined {
+    if (gate === undefined) {
+      return undefined;
+    }
+    const ox = tx * tileSize;
+    const oy = ty * tileSize;
+    return {
+      allow: (x: number, y: number): boolean => gate.allow(x + ox, y + oy),
+      colorFor: (x: number, y: number, base: GnumarusRgba): GnumarusRgba =>
+        gate.colorFor(x + ox, y + oy, base),
+    };
+  }
+
+  /**
+   * Ensure the tile for an atlas stroke exists, snapshotting its base (and
+   * mask shell for union strokes) on first touch. Records touched/added for
+   * history. Returns the live texture and its grid key, or null.
+   */
+  private ensureAtlasStrokeTile(
+    atlasId: string,
+    tx: number,
+    ty: number,
+  ): { tex: GnumarusTextureEntry; key: string } | null {
+    const atlas = this.atlases.get(atlasId);
+    if (atlas === undefined) {
+      return null;
+    }
+    if (!Number.isInteger(tx) || !Number.isInteger(ty)) {
+      return null;
+    }
+    if (Math.abs(tx) > GNUMARUS_ATLAS_MAX_TILE_INDEX || Math.abs(ty) > GNUMARUS_ATLAS_MAX_TILE_INDEX) {
+      return null;
+    }
+    const key = this.atlasTileKey(tx, ty);
+    let textureId = atlas.tiles.get(key);
+    let isNew = false;
+    if (textureId === undefined) {
+      const created = this.ensureAtlasTile(atlasId, tx, ty);
+      if (created === null) {
+        return null;
+      }
+      textureId = created.id;
+      isNew = true;
+      this.strokeAtlasAdded.set(key, textureId);
+    } else {
+      const existing = this.textures.get(textureId);
+      if (existing === undefined) {
+        const created = this.ensureAtlasTile(atlasId, tx, ty);
+        if (created === null) {
+          return null;
+        }
+        textureId = created.id;
+        isNew = true;
+        this.strokeAtlasAdded.set(key, textureId);
+      }
+    }
+    const tex = this.textures.get(textureId);
+    if (tex === undefined) {
+      return null;
+    }
+    if (!this.strokeBaseTiles.has(key)) {
+      this.strokeBaseTiles.set(key, tex.buffer.slice());
+    }
+    if (!this.accumulate || this.shadeModeActive()) {
+      if (!this.strokeMaskTiles.has(key)) {
+        this.strokeMaskTiles.set(key, new Uint8Array(tex.width * tex.height));
+      }
+    }
+    this.strokeAtlasTouched.add(key);
+    void isNew;
+    return { tex, key };
+  }
+
+  /** Tiles intersecting an atlas-space rect (bbox expanded by callers). */
+  private atlasTilesForRect(
+    x0: number,
+    y0: number,
+    x1: number,
+    y1: number,
+    tileSize: number,
+  ): Array<{ tx: number; ty: number }> {
+    return atlasTilesInRect(x0, y0, x1, y1, tileSize);
+  }
+
+  /** Start an atlas brush stroke (per-tile base/mask, raster ensured). */
+  private beginAtlasStroke(atlasId: string): void {
+    this.strokeAtlasId = atlasId;
+    this.strokeBaseTiles.clear();
+    this.strokeMaskTiles.clear();
+    this.strokeAtlasAdded.clear();
+    this.strokeAtlasTouched.clear();
+    this.rasterizeAtlas(atlasId);
+    this.resetBrushPixelPerfect();
+    this.resetPaintStroke();
+  }
+
+  /** Clear atlas stroke state without committing (cancel path). */
+  private clearAtlasStrokeState(): void {
+    this.strokeAtlasId = null;
+    this.strokeBaseTiles.clear();
+    this.strokeMaskTiles.clear();
+    this.strokeAtlasAdded.clear();
+    this.strokeAtlasTouched.clear();
+  }
+
+  /**
+   * Soft-tip dab fan-out for atlas strokes: compute dab params once in
+   * atlas coords (grain disabled to avoid per-tile seams), then stamp the
+   * translated dab into every intersected tile. Bit-identical to single
+   * texture painting clipped per tile (coverage is a pure function of the
+   * point, so stamping the whole dab per tile writes the same pixels).
+   */
+  private stampAtlasPaintDabAt(
+    atlasId: string,
+    locked: GnumarusChannelLock,
+    x: number,
+    y: number,
+    angle: number,
+    batch: Map<string, GnumarusDabDirtyRect | null>,
+    gateAtlas: GnumarusPixelWriteGate | undefined,
+  ): void {
+    const atlas = this.atlases.get(atlasId);
+    if (atlas === undefined) {
+      return;
+    }
+    const tileSize = atlas.tileSize;
+    const size = this.pressureBrushSize();
+    const strokeColor = this.pressureBrushColor();
+    const flowGain = paintSpeedFlowGain(this.strokeVelocity, this.speedFadeAmount);
+    const directForColor = this.tipColorVaries();
+    const dabCount = resolveTipDabCount(
+      this.paintCount,
+      this.paintCountJitter,
+      this.paintSeed,
+      this.strokeDabIndex,
+    );
+    const dual: GnumarusPaintDualTip | null =
+      this.paintDualTip === null
+        ? null
+        : { tip: this.paintDualTip, scale: this.paintDualScale, strength: this.paintDualStrength };
+    for (let sub = 0; sub < dabCount; sub += 1) {
+      const dabIndex = this.strokeDabIndex + sub;
+      const jitter: GnumarusPaintDabJitter = {
+        fuzzy: this.paintFuzzy,
+        seed: this.paintSeed,
+        dabIndex,
+        grainStrength: 0,
+        grainScale: this.paintGrainScale,
+        grainSeed: this.paintSeed,
+      };
+      const fuzzyOffset = paintDabFuzzyOffset({ ...jitter, grainStrength: this.paintGrainStrength }, size);
+      const scatter = tipDabScatterOffset(
+        this.paintScatter,
+        this.paintScatterBothAxes,
+        size,
+        this.paintSeed,
+        dabIndex,
+        angle,
+      );
+      const centerX = x + fuzzyOffset.x + scatter.x;
+      const centerY = y + fuzzyOffset.y + scatter.y;
+      const sizeFactor = tipDabSizeFactor(
+        this.paintSizeJitter,
+        this.paintSizeMin,
+        this.paintSeed,
+        dabIndex,
+      );
+      const fuzzySize = paintDabFuzzySize({ ...jitter, grainStrength: this.paintGrainStrength }, size);
+      const dabSize = sizeFactor === 1 ? fuzzySize : Math.max(0.5, fuzzySize * sizeFactor);
+      const dabAlpha = this.brushFlow * paintDabFuzzyAlpha(jitter) * flowGain;
+      if (!pixelSprayAllow(this.paintSeed, this.strokeSalt + dabIndex, 0, 0, this.pixelSprayDensity)) {
+        continue;
+      }
+      const tipAngle = tipDabAngle(
+        this.tipAngleMode,
+        this.tipFixedAngle,
+        angle,
+        this.paintAngleJitter,
+        this.paintSeed,
+        dabIndex,
+      );
+      const tipRoundness = tipDabRoundness(
+        this.paintRoundness,
+        this.paintRoundnessJitter,
+        this.paintRoundnessMin,
+        this.paintSeed,
+        dabIndex,
+      );
+      const dabColor = applyTipColorDynamics(
+        strokeColor,
+        this.paintHueJitter,
+        this.paintSatJitter,
+        this.paintBrightJitter,
+        this.paintSeed,
+        dabIndex,
+        this.blendMode === "eraser",
+      );
+      const reach = dabSize / 2 + 2;
+      const tiles = this.atlasTilesForRect(centerX - reach, centerY - reach, centerX + reach, centerY + reach, tileSize);
+      for (const tile of tiles) {
+        const ensured = this.ensureAtlasStrokeTile(atlasId, tile.tx, tile.ty);
+        if (ensured === null) {
+          continue;
+        }
+        const lx = centerX - tile.tx * tileSize;
+        const ly = centerY - tile.ty * tileSize;
+        const tileGate = this.atlasGateForTile(gateAtlas, tile.tx, tile.ty, tileSize);
+        const base = this.strokeBaseTiles.get(ensured.key);
+        const mask = this.strokeMaskTiles.get(ensured.key);
+        if (!directForColor && !this.accumulate && base !== undefined && mask !== undefined) {
+          stampPaintDabCoverage(
+            mask, ensured.tex.width, ensured.tex.height, lx, ly, dabSize,
+            this.brushTipKind, this.brushHardness, this.paintTipImage, dabAlpha, jitter, dual, tipAngle,
+            "off", tileGate, tipRoundness,
+          );
+          const prev = batch.get(ensured.key) ?? null;
+          batch.set(ensured.key, this.unionDabDirty(prev, lx, ly, dabSize / 2));
+        } else {
+          paintSoftDab(
+            ensured.tex.buffer, ensured.tex.width, ensured.tex.height, lx, ly, dabSize,
+            this.brushTipKind, this.brushHardness, this.paintTipImage, dabColor, dabAlpha,
+            locked, this.blendMode, jitter, dual, tipAngle, null, "off", tileGate, tipRoundness,
+          );
+          this.refreshAtlasTileRegion(atlasId, tile.tx, tile.ty, {
+            left: Math.floor(lx - reach),
+            top: Math.floor(ly - reach),
+            right: Math.ceil(lx + reach),
+            bottom: Math.ceil(ly + reach),
+          });
+        }
+      }
+    }
+    this.strokeDabIndex += dabCount;
+  }
+
+  /** Atlas soft-tip segment: dab positions once in atlas coords, then fan out. */
+  private paintAtlasPaintSegment(
+    atlasId: string,
+    locked: GnumarusChannelLock,
+    x0: number,
+    y0: number,
+    x1: number,
+    y1: number,
+  ): void {
+    const size = this.pressureBrushSize();
+    const firstSegment = this.strokePaintStart;
+    const { positions, carryOut } = strokeDabPositions(
+      x0, y0, x1, y1, size, this.brushSpacing, this.strokeDabCarry, this.strokePaintStart,
+    );
+    this.strokeDabCarry = carryOut;
+    this.strokePaintStart = false;
+    if (positions.length > 0) {
+      const first = positions[0];
+      const last = positions[positions.length - 1];
+      if (first !== undefined && last !== undefined) {
+        const dx = last.x - first.x;
+        const dy = last.y - first.y;
+        if (dx * dx + dy * dy > 1e-12) {
+          const segAngle = Math.atan2(dy, dx);
+          this.strokeDabAngle = firstSegment ? segAngle : blendDabAngle(this.strokeDabAngle, segAngle, 0.5);
+        }
+      }
+    }
+    const baseAngle = this.strokeDabAngle;
+    const batching = !this.accumulate;
+    const layer = this.activeLayer();
+    const fakeTex = layer === null ? { width: 0, height: 0 } : { width: layer.width, height: layer.height };
+    const gateAtlas = this.selectionPaintGate(fakeTex as { id?: string; width: number; height: number });
+    const batch = new Map<string, GnumarusDabDirtyRect | null>();
+    const stampOne = (px: number, py: number, angle: number): void => {
+      this.stampAtlasPaintDabAt(atlasId, locked, px, py, angle, batch, gateAtlas);
+    };
+    for (const dab of positions) {
+      stampOne(dab.x, dab.y, baseAngle);
+      if (this.symmetryMode !== "off") {
+        if (this.symmetryMode === "mirror-x" || this.symmetryMode === "both") {
+          const mirrored = this.mirrorDabPoint(dab.x, dab.y, true, false);
+          stampOne(mirrored.x, mirrored.y, Math.PI - baseAngle);
+        }
+        if (this.symmetryMode === "mirror-y" || this.symmetryMode === "both") {
+          const mirrored = this.mirrorDabPoint(dab.x, dab.y, false, true);
+          stampOne(mirrored.x, mirrored.y, -baseAngle);
+        }
+        if (this.symmetryMode === "both") {
+          const mirrored = this.mirrorDabPoint(dab.x, dab.y, true, true);
+          stampOne(mirrored.x, mirrored.y, Math.PI + baseAngle);
+        }
+      }
+    }
+    if (batching) {
+      const color = this.pressureBrushColor();
+      for (const [key, dirty] of batch) {
+        if (dirty === null) {
+          continue;
+        }
+        const sep = key.indexOf(",");
+        if (sep < 0) {
+          continue;
+        }
+        const tx = Number.parseInt(key.slice(0, sep), 10);
+        const ty = Number.parseInt(key.slice(sep + 1), 10);
+        if (!Number.isInteger(tx) || !Number.isInteger(ty)) {
+          continue;
+        }
+        const atlas = this.atlases.get(atlasId);
+        if (atlas === undefined) {
+          continue;
+        }
+        const textureId = atlas.tiles.get(key);
+        const tex = textureId === undefined ? undefined : this.textures.get(textureId);
+        const base = this.strokeBaseTiles.get(key);
+        const mask = this.strokeMaskTiles.get(key);
+        if (tex === undefined || base === undefined || mask === undefined) {
+          continue;
+        }
+        this.repaintFromMask(tex, base, mask, locked, color, dirty);
+        this.refreshAtlasTileRegion(atlasId, tx, ty, dirty);
+      }
+    } else {
+      this.markAtlasViewsDirty(atlasId);
+    }
+  }
+
+  /** Mark every layer showing one atlas as needing a texture upload + frame. */
+  private markAtlasViewsDirty(atlasId: string): void {
+    this.markTextureViewsDirty(`atlas:${atlasId}`);
+    if (this.strokeRenderScheduled || this.disposed) {
+      return;
+    }
+    this.strokeRenderScheduled = true;
+    requestAnimationFrame(() => {
+      this.strokeRenderScheduled = false;
+      if (this.disposed) {
+        return;
+      }
+      this.render();
+    });
+  }
+
+  /** Atlas pixel-tip dynamics run: single Bresenham walk, per-dab fan-out. */
+  private paintAtlasPixelTipDynamicsRun(
+    atlasId: string,
+    locked: GnumarusChannelLock,
+    x0: number,
+    y0: number,
+    x1: number,
+    y1: number,
+    size: number,
+    paint: GnumarusRgba,
+    gateAtlas: GnumarusPixelWriteGate | undefined,
+    accumulating: boolean,
+  ): void {
+    const atlas = this.atlases.get(atlasId);
+    if (atlas === undefined) {
+      return;
+    }
+    const tileSize = atlas.tileSize;
+    const points: Array<{ x: number; y: number }> = [];
+    walkBresenhamLinePixels(
+      Math.round(x0),
+      Math.round(y0),
+      Math.round(x1),
+      Math.round(y1),
+      (x: number, y: number): void => {
+        points.push({ x, y });
+      },
+    );
+    const dx = x1 - x0;
+    const dy = y1 - y0;
+    const segmentAngle = dx === 0 && dy === 0 ? 0 : Math.atan2(dy, dx);
+    const scatterReach = (clampPaintScatter(this.paintScatter) * size) / 2;
+    const direct = accumulating || this.tipColorVaries();
+    const dirtyByTile = new Map<string, GnumarusDabDirtyRect | null>();
+    for (const point of points) {
+      const positionHash =
+        (Math.imul(point.x | 0, 73856093) ^ Math.imul(point.y | 0, 19349663)) | 0;
+      const dabCount = resolveTipDabCount(
+        this.paintCount,
+        this.paintCountJitter,
+        this.paintSeed,
+        positionHash,
+      );
+      for (let sub = 0; sub < dabCount; sub += 1) {
+        const dabIndex = (positionHash + Math.imul(sub, 83492791)) | 0;
+        const scatter = tipDabScatterOffset(
+          this.paintScatter,
+          this.paintScatterBothAxes,
+          size,
+          this.paintSeed,
+          dabIndex,
+          segmentAngle,
+        );
+        const cx = point.x + scatter.x;
+        const cy = point.y + scatter.y;
+        const sizeFactor = tipDabSizeFactor(
+          this.paintSizeJitter,
+          this.paintSizeMin,
+          this.paintSeed,
+          dabIndex,
+        );
+        const dabSize = sizeFactor === 1 ? size : Math.max(1, size * sizeFactor);
+        const dabColor = applyTipColorDynamics(
+          paint,
+          this.paintHueJitter,
+          this.paintSatJitter,
+          this.paintBrightJitter,
+          this.paintSeed,
+          dabIndex,
+          this.blendMode === "eraser",
+        );
+        const jitterDegrees =
+          this.paintAngleJitter > 0
+            ? (tipDynamicsRandom(this.paintSeed, dabIndex, GNUMARUS_TIP_CHANNEL_ANGLE) * 2 - 1) *
+              180 *
+              this.paintAngleJitter
+            : 0;
+        const angleDeg =
+          (this.tipAngleMode === "fixed" ? this.tipFixedAngle : this.brushAngle) + jitterDegrees;
+        const reach = dabSize / 2 + scatterReach + 2;
+        const tiles = this.atlasTilesForRect(cx - reach, cy - reach, cx + reach, cy + reach, tileSize);
+        for (const tile of tiles) {
+          const ensured = this.ensureAtlasStrokeTile(atlasId, tile.tx, tile.ty);
+          if (ensured === null) {
+            continue;
+          }
+          const lx = cx - tile.tx * tileSize;
+          const ly = cy - tile.ty * tileSize;
+          const tileGate = this.atlasGateForTile(gateAtlas, tile.tx, tile.ty, tileSize);
+          if (direct) {
+            drawBrushStamp(
+              ensured.tex.buffer,
+              ensured.tex.width,
+              ensured.tex.height,
+              lx,
+              ly,
+              dabSize,
+              this.brushShape,
+              dabColor,
+              locked,
+              this.blendMode,
+              "off",
+              this.maxBrushSize,
+              tileGate,
+              angleDeg,
+            );
+            this.refreshAtlasTileRegion(atlasId, tile.tx, tile.ty, {
+              left: Math.floor(lx - reach),
+              top: Math.floor(ly - reach),
+              right: Math.ceil(lx + reach),
+              bottom: Math.ceil(ly + reach),
+            });
+          } else {
+            const mask = this.strokeMaskTiles.get(ensured.key);
+            if (mask === undefined) {
+              continue;
+            }
+            stampSegmentCoverage(
+              mask,
+              ensured.tex.width,
+              ensured.tex.height,
+              lx,
+              ly,
+              lx,
+              ly,
+              dabSize,
+              this.brushShape,
+              this.brushAntialias,
+              "off",
+              this.maxBrushSize,
+              tileGate,
+              angleDeg,
+            );
+            const prev = dirtyByTile.get(ensured.key) ?? null;
+            dirtyByTile.set(ensured.key, this.unionDabDirty(prev, lx, ly, dabSize / 2 + scatterReach + 1));
+          }
+        }
+      }
+    }
+    if (!direct) {
+      for (const [key, dirty] of dirtyByTile) {
+        if (dirty === null) {
+          continue;
+        }
+        const sep = key.indexOf(",");
+        if (sep < 0) {
+          continue;
+        }
+        const tx = Number.parseInt(key.slice(0, sep), 10);
+        const ty = Number.parseInt(key.slice(sep + 1), 10);
+        if (!Number.isInteger(tx) || !Number.isInteger(ty)) {
+          continue;
+        }
+        const textureId = atlas.tiles.get(key);
+        const tex = textureId === undefined ? undefined : this.textures.get(textureId);
+        const base = this.strokeBaseTiles.get(key);
+        const mask = this.strokeMaskTiles.get(key);
+        if (tex === undefined || base === undefined || mask === undefined) {
+          continue;
+        }
+        this.repaintFromMask(tex, base, mask, locked, paint, dirty);
+        this.refreshAtlasTileRegion(atlasId, tx, ty, dirty);
+      }
+    } else {
+      this.markAtlasViewsDirty(atlasId);
+    }
+  }
+
+  /** Atlas integer brush run (endpoints already quantized, mirrors handled by caller). */
+  private paintAtlasBrushLineSingle(
+    atlasId: string,
+    locked: GnumarusChannelLock,
+    x0: number,
+    y0: number,
+    x1: number,
+    y1: number,
+  ): void {
+    const atlas = this.atlases.get(atlasId);
+    if (atlas === undefined) {
+      return;
+    }
+    const tileSize = atlas.tileSize;
+    const size = this.pressureBrushSize();
+    const color = this.pressureBrushColor();
+    const layer = this.activeLayer();
+    const fakeTex = layer === null ? { width: 0, height: 0 } : { width: layer.width, height: layer.height };
+    const gateAtlas = this.combinePaintGates(
+      this.pixelArtGate(color),
+      this.selectionPaintGate(fakeTex as { id?: string; width: number; height: number }),
+    );
+    const paint = ditherPaintColor(this.color, color, this.brushDither);
+    const shade = this.shadeModeActive();
+    const accumulating = this.accumulate && !shade;
+    if (this.brushPixelPerfectActive()) {
+      this.paintAtlasPixelPerfectRun(atlasId, locked, x0, y0, x1, y1, paint, gateAtlas, accumulating, shade);
+      return;
+    }
+    if (this.brushTipKind !== "pixel") {
+      this.paintAtlasPaintSegment(atlasId, locked, x0, y0, x1, y1);
+      return;
+    }
+    if (this.pixelTipDynamicsActive() && !this.brushPixelPerfectActive() && !shade) {
+      this.paintAtlasPixelTipDynamicsRun(atlasId, locked, x0, y0, x1, y1, size, paint, gateAtlas, accumulating);
+      return;
+    }
+    if (shade) {
+      const reach = this.dabReach(size);
+      const tiles = this.atlasTilesForRect(
+        Math.min(x0, x1) - reach, Math.min(y0, y1) - reach,
+        Math.max(x0, x1) + reach, Math.max(y0, y1) + reach,
+        tileSize,
+      );
+      const dirtyByTile = new Map<string, GnumarusDabDirtyRect | null>();
+      for (const tile of tiles) {
+        const ensured = this.ensureAtlasStrokeTile(atlasId, tile.tx, tile.ty);
+        if (ensured === null) {
+          continue;
+        }
+        const mask = this.strokeMaskTiles.get(ensured.key);
+        const base = this.strokeBaseTiles.get(ensured.key);
+        if (mask === undefined || base === undefined) {
+          continue;
+        }
+        const lx0 = x0 - tile.tx * tileSize;
+        const ly0 = y0 - tile.ty * tileSize;
+        const lx1 = x1 - tile.tx * tileSize;
+        const ly1 = y1 - tile.ty * tileSize;
+        const tileGate = this.atlasGateForTile(gateAtlas, tile.tx, tile.ty, tileSize);
+        stampSegmentCoverage(
+          mask, ensured.tex.width, ensured.tex.height,
+          lx0, ly0, lx1, ly1, size,
+          this.brushShape, this.brushAntialias, "off", this.maxBrushSize, tileGate, this.brushAngle,
+        );
+        const prev = dirtyByTile.get(ensured.key) ?? null;
+        let dirty: GnumarusDabDirtyRect | null = prev;
+        dirty = this.unionDabDirty(dirty, lx0, ly0, reach);
+        dirty = this.unionDabDirty(dirty, lx1, ly1, reach);
+        dirtyByTile.set(ensured.key, dirty);
+      }
+      for (const [key, dirty] of dirtyByTile) {
+        if (dirty === null) {
+          continue;
+        }
+        const sep = key.indexOf(",");
+        if (sep < 0) {
+          continue;
+        }
+        const tx = Number.parseInt(key.slice(0, sep), 10);
+        const ty = Number.parseInt(key.slice(sep + 1), 10);
+        if (!Number.isInteger(tx) || !Number.isInteger(ty)) {
+          continue;
+        }
+        const textureId = atlas.tiles.get(key);
+        const tex = textureId === undefined ? undefined : this.textures.get(textureId);
+        const base = this.strokeBaseTiles.get(key);
+        const mask = this.strokeMaskTiles.get(key);
+        if (tex === undefined || base === undefined || mask === undefined) {
+          continue;
+        }
+        this.repaintShadeFromMask(tex, base, mask, locked, dirty);
+        this.refreshAtlasTileRegion(atlasId, tx, ty, dirty);
+      }
+      return;
+    }
+    if (!accumulating) {
+      const reach = this.dabReach(size);
+      const tiles = this.atlasTilesForRect(
+        Math.min(x0, x1) - reach, Math.min(y0, y1) - reach,
+        Math.max(x0, x1) + reach, Math.max(y0, y1) + reach,
+        tileSize,
+      );
+      const dirtyByTile = new Map<string, GnumarusDabDirtyRect | null>();
+      for (const tile of tiles) {
+        const ensured = this.ensureAtlasStrokeTile(atlasId, tile.tx, tile.ty);
+        if (ensured === null) {
+          continue;
+        }
+        const mask = this.strokeMaskTiles.get(ensured.key);
+        if (mask === undefined) {
+          continue;
+        }
+        const lx0 = x0 - tile.tx * tileSize;
+        const ly0 = y0 - tile.ty * tileSize;
+        const lx1 = x1 - tile.tx * tileSize;
+        const ly1 = y1 - tile.ty * tileSize;
+        const tileGate = this.atlasGateForTile(gateAtlas, tile.tx, tile.ty, tileSize);
+        stampSegmentCoverage(
+          mask, ensured.tex.width, ensured.tex.height,
+          lx0, ly0, lx1, ly1, size,
+          this.brushShape, this.brushAntialias, "off", this.maxBrushSize, tileGate, this.brushAngle,
+        );
+        const prev = dirtyByTile.get(ensured.key) ?? null;
+        let dirty: GnumarusDabDirtyRect | null = prev;
+        dirty = this.unionDabDirty(dirty, lx0, ly0, reach);
+        dirty = this.unionDabDirty(dirty, lx1, ly1, reach);
+        dirtyByTile.set(ensured.key, dirty);
+      }
+      for (const [key, dirty] of dirtyByTile) {
+        if (dirty === null) {
+          continue;
+        }
+        const sep = key.indexOf(",");
+        if (sep < 0) {
+          continue;
+        }
+        const tx = Number.parseInt(key.slice(0, sep), 10);
+        const ty = Number.parseInt(key.slice(sep + 1), 10);
+        if (!Number.isInteger(tx) || !Number.isInteger(ty)) {
+          continue;
+        }
+        const textureId = atlas.tiles.get(key);
+        const tex = textureId === undefined ? undefined : this.textures.get(textureId);
+        const base = this.strokeBaseTiles.get(key);
+        const mask = this.strokeMaskTiles.get(key);
+        if (tex === undefined || base === undefined || mask === undefined) {
+          continue;
+        }
+        this.repaintFromMask(tex, base, mask, locked, paint, dirty);
+        this.refreshAtlasTileRegion(atlasId, tx, ty, dirty);
+      }
+      return;
+    }
+    {
+      const reach = this.dabReach(size);
+      const tiles = this.atlasTilesForRect(
+        Math.min(x0, x1) - reach, Math.min(y0, y1) - reach,
+        Math.max(x0, x1) + reach, Math.max(y0, y1) + reach,
+        tileSize,
+      );
+      for (const tile of tiles) {
+        const ensured = this.ensureAtlasStrokeTile(atlasId, tile.tx, tile.ty);
+        if (ensured === null) {
+          continue;
+        }
+        const lx0 = x0 - tile.tx * tileSize;
+        const ly0 = y0 - tile.ty * tileSize;
+        const lx1 = x1 - tile.tx * tileSize;
+        const ly1 = y1 - tile.ty * tileSize;
+        const tileGate = this.atlasGateForTile(gateAtlas, tile.tx, tile.ty, tileSize);
+        drawLineSegment(
+          ensured.tex.buffer, ensured.tex.width, ensured.tex.height,
+          lx0, ly0, lx1, ly1, size,
+          this.brushShape, this.brushAntialias, paint,
+          locked, this.blendMode, "off", this.maxBrushSize, tileGate, this.brushAngle,
+        );
+        this.refreshAtlasTileRegion(atlasId, tile.tx, tile.ty, {
+          left: Math.floor(Math.min(lx0, lx1) - reach),
+          top: Math.floor(Math.min(ly0, ly1) - reach),
+          right: Math.ceil(Math.max(lx0, lx1) + reach),
+          bottom: Math.ceil(Math.max(ly0, ly1) + reach),
+        });
+      }
+      this.markAtlasViewsDirty(atlasId);
+    }
+  }
+
+  /** Atlas pixel-perfect run: single filter walk in atlas coords, per-pixel routing. */
+  private paintAtlasPixelPerfectRun(
+    atlasId: string,
+    locked: GnumarusChannelLock,
+    x0: number,
+    y0: number,
+    x1: number,
+    y1: number,
+    paint: GnumarusRgba,
+    gateAtlas: GnumarusPixelWriteGate | undefined,
+    accumulating: boolean,
+    shade: boolean,
+  ): void {
+    const atlas = this.atlases.get(atlasId);
+    if (atlas === undefined) {
+      return;
+    }
+    const tileSize = atlas.tileSize;
+    const stroke = this.brushPixelPerfectStroke;
+    const dirtyByTile = new Map<string, GnumarusDabDirtyRect | null>();
+    walkBresenhamLinePixels(x0, y0, x1, y1, (x: number, y: number): void => {
+      if (!stroke.add(x, y)) {
+        return;
+      }
+      for (const removed of stroke.drainRemoved()) {
+        const rtx = Math.floor(removed.x / tileSize);
+        const rty = Math.floor(removed.y / tileSize);
+        const rkey = this.atlasTileKey(rtx, rty);
+        const rTexId = atlas.tiles.get(rkey);
+        const rTex = rTexId === undefined ? undefined : this.textures.get(rTexId);
+        const rBase = this.strokeBaseTiles.get(rkey);
+        const rMask = this.strokeMaskTiles.get(rkey);
+        const rlx = removed.x - rtx * tileSize;
+        const rly = removed.y - rty * tileSize;
+        if (!accumulating && rMask !== undefined && rTex !== undefined) {
+          if (rlx >= 0 && rly >= 0 && rlx < rTex.width && rly < rTex.height) {
+            rMask[rly * rTex.width + rlx] = 0;
+          }
+        } else if (accumulating && rTex !== undefined && rBase !== undefined) {
+          if (rlx >= 0 && rly >= 0 && rlx < rTex.width && rly < rTex.height) {
+            const at = (rly * rTex.width + rlx) * 4;
+            rTex.buffer[at] = rBase[at]!;
+            rTex.buffer[at + 1] = rBase[at + 1]!;
+            rTex.buffer[at + 2] = rBase[at + 2]!;
+            rTex.buffer[at + 3] = rBase[at + 3]!;
+            this.refreshAtlasTileRegion(atlasId, rtx, rty, {
+              left: rlx, top: rly, right: rlx + 1, bottom: rly + 1,
+            });
+          }
+        }
+      }
+      const tx = Math.floor(x / tileSize);
+      const ty = Math.floor(y / tileSize);
+      const ensured = this.ensureAtlasStrokeTile(atlasId, tx, ty);
+      if (ensured === null) {
+        return;
+      }
+      const lx = x - tx * tileSize;
+      const ly = y - ty * tileSize;
+      if (lx < 0 || ly < 0 || lx >= ensured.tex.width || ly >= ensured.tex.height) {
+        return;
+      }
+      const tileGate = this.atlasGateForTile(gateAtlas, tx, ty, tileSize);
+      if (tileGate !== undefined && !tileGate.allow(lx, ly)) {
+        return;
+      }
+      const mask = this.strokeMaskTiles.get(ensured.key);
+      const base = this.strokeBaseTiles.get(ensured.key);
+      if (!accumulating && mask !== undefined && base !== undefined) {
+        mask[ly * ensured.tex.width + lx] = 255;
+        const prev = dirtyByTile.get(ensured.key) ?? null;
+        dirtyByTile.set(ensured.key, this.unionDabDirty(prev, lx, ly, 1));
+      } else if (accumulating && base !== undefined) {
+        setPixel(ensured.tex.buffer, ensured.tex.width, ensured.tex.height, lx, ly, paint, locked, this.blendMode, undefined, tileGate);
+        this.refreshAtlasTileRegion(atlasId, tx, ty, {
+          left: lx, top: ly, right: lx + 1, bottom: ly + 1,
+        });
+      }
+    });
+    if (!accumulating) {
+      for (const [key, dirty] of dirtyByTile) {
+        if (dirty === null) {
+          continue;
+        }
+        const sep = key.indexOf(",");
+        if (sep < 0) {
+          continue;
+        }
+        const tx = Number.parseInt(key.slice(0, sep), 10);
+        const ty = Number.parseInt(key.slice(sep + 1), 10);
+        if (!Number.isInteger(tx) || !Number.isInteger(ty)) {
+          continue;
+        }
+        const textureId = atlas.tiles.get(key);
+        const tex = textureId === undefined ? undefined : this.textures.get(textureId);
+        const base = this.strokeBaseTiles.get(key);
+        const mask = this.strokeMaskTiles.get(key);
+        if (tex === undefined || base === undefined || mask === undefined) {
+          continue;
+        }
+        const expanded: GnumarusDabDirtyRect = {
+          left: dirty.left - 1,
+          top: dirty.top - 1,
+          right: dirty.right + 1,
+          bottom: dirty.bottom + 1,
+        };
+        if (shade) {
+          this.repaintShadeFromMask(tex, base, mask, locked, expanded);
+        } else {
+          this.repaintFromMask(tex, base, mask, locked, paint, expanded);
+        }
+        this.refreshAtlasTileRegion(atlasId, tx, ty, expanded);
+      }
+    } else {
+      this.markAtlasViewsDirty(atlasId);
+    }
+  }
+
+  /** Atlas brush line with snapping in layer space plus symmetry mirrors. */
+  private paintAtlasBrushLine(
+    atlasId: string,
+    locked: GnumarusChannelLock,
+    x0: number,
+    y0: number,
+    x1: number,
+    y1: number,
+  ): void {
+    const layer = this.activeLayer();
+    const fakeTex =
+      layer === null ? { width: 0, height: 0 } : { width: layer.width, height: layer.height };
+    const from = this.snapPaintPoint(fakeTex as { width: number; height: number }, x0, y0);
+    const to = this.snapPaintPoint(fakeTex as { width: number; height: number }, x1, y1);
+    if (shouldBreakSnapJump(x0, y0, x1, y1, from.x, from.y, to.x, to.y)) {
+      this.paintAtlasBrushLineSingle(atlasId, locked, to.x, to.y, to.x, to.y);
+      if (this.symmetryMode === "off" || this.brushPixelPerfectActive()) {
+        return;
+      }
+      for (const mirror of mirrorSegmentEndsOnAxis(
+        to.x, to.y, to.x, to.y, this.symmetryCenter.x, this.symmetryCenter.y, this.symmetryMode,
+      )) {
+        this.paintAtlasBrushLineSingle(atlasId, locked, mirror.x0, mirror.y0, mirror.x1, mirror.y1);
+      }
+      return;
+    }
+    this.paintAtlasBrushLineSingle(atlasId, locked, from.x, from.y, to.x, to.y);
+    if (this.symmetryMode === "off" || this.brushPixelPerfectActive()) {
+      return;
+    }
+    for (const mirror of mirrorSegmentEndsOnAxis(
+      from.x, from.y, to.x, to.y, this.symmetryCenter.x, this.symmetryCenter.y, this.symmetryMode,
+    )) {
+      this.paintAtlasBrushLineSingle(atlasId, locked, mirror.x0, mirror.y0, mirror.x1, mirror.y1);
+    }
+  }
+
+  /**
+   * Atlas stabilized segment (brush tip only; retouch/selection-brush never
+   * reach here for atlas thanks to denyPaintOnDerived). Mirrors the regular
+   * brush-only path but routes through per-tile painting with wrap forced
+   * off and assistants snapped in layer space.
+   */
+  private paintAtlasStabilizedSegment(
+    atlasId: string,
+    locked: GnumarusChannelLock,
+    from: { x: number; y: number },
+    to: { x: number; y: number },
+  ): void {
+    const layer = this.activeLayer();
+    const fakeTex =
+      layer === null ? { width: 0, height: 0 } : { width: layer.width, height: layer.height };
+    const ux0 = from.x;
+    const uy0 = from.y;
+    const ux1 = to.x;
+    const uy1 = to.y;
+    const snappedFrom = this.snapFloatPoint(fakeTex as { width: number; height: number }, from.x, from.y);
+    const snappedTo = this.snapFloatPoint(fakeTex as { width: number; height: number }, to.x, to.y);
+    if (shouldBreakSnapJump(ux0, uy0, ux1, uy1, snappedFrom.x, snappedFrom.y, snappedTo.x, snappedTo.y)) {
+      from = { ...snappedTo };
+      to = { ...snappedTo };
+    } else {
+      from = snappedFrom;
+      to = snappedTo;
+    }
+    const qx0 = this.brushAntialias ? from.x : Math.floor(from.x);
+    const qy0 = this.brushAntialias ? from.y : Math.floor(from.y);
+    const qx1 = this.brushAntialias ? to.x : Math.floor(to.x);
+    const qy1 = this.brushAntialias ? to.y : Math.floor(to.y);
+    const size = this.pressureBrushSize();
+    const color = this.pressureBrushColor();
+    const paint = ditherPaintColor(this.color, color, this.brushDither);
+    const shade = this.shadeModeActive();
+    if (this.brushTipKind !== "pixel") {
+      this.paintAtlasPaintSegment(atlasId, locked, from.x, from.y, to.x, to.y);
+      return;
+    }
+    if (this.brushPixelPerfectActive()) {
+      this.paintAtlasBrushLine(atlasId, locked, qx0, qy0, qx1, qy1);
+      return;
+    }
+    if (shade) {
+      const atlas = this.atlases.get(atlasId);
+      if (atlas === undefined) {
+        return;
+      }
+      const tileSize = atlas.tileSize;
+      const layerFake = layer === null ? { width: 0, height: 0 } : { width: layer.width, height: layer.height };
+      const gateAtlas = this.combinePaintGates(
+        this.pixelArtGate(color),
+        this.selectionPaintGate(layerFake as { id?: string; width: number; height: number }),
+      );
+      const reach = this.dabReach(size);
+      const ends = [
+        { x0: qx0, y0: qy0, x1: qx1, y1: qy1 },
+        ...(this.symmetryMode === "off"
+          ? []
+          : mirrorSegmentEndsOnAxis(qx0, qy0, qx1, qy1, this.symmetryCenter.x, this.symmetryCenter.y, this.symmetryMode)),
+      ];
+      const dirtyByTile = new Map<string, GnumarusDabDirtyRect | null>();
+      for (const end of ends) {
+        const tiles = this.atlasTilesForRect(
+          Math.min(end.x0, end.x1) - reach, Math.min(end.y0, end.y1) - reach,
+          Math.max(end.x0, end.x1) + reach, Math.max(end.y0, end.y1) + reach,
+          tileSize,
+        );
+        for (const tile of tiles) {
+          const ensured = this.ensureAtlasStrokeTile(atlasId, tile.tx, tile.ty);
+          if (ensured === null) {
+            continue;
+          }
+          const mask = this.strokeMaskTiles.get(ensured.key);
+          if (mask === undefined) {
+            continue;
+          }
+          const tileGate = this.atlasGateForTile(gateAtlas, tile.tx, tile.ty, tileSize);
+          stampSegmentCoverage(
+            mask, ensured.tex.width, ensured.tex.height,
+            end.x0 - tile.tx * tileSize, end.y0 - tile.ty * tileSize,
+            end.x1 - tile.tx * tileSize, end.y1 - tile.ty * tileSize,
+            size, this.brushShape, this.brushAntialias, "off", this.maxBrushSize, tileGate, this.brushAngle,
+          );
+          let dirty = dirtyByTile.get(ensured.key) ?? null;
+          dirty = this.unionDabDirty(dirty, end.x0 - tile.tx * tileSize, end.y0 - tile.ty * tileSize, reach);
+          dirty = this.unionDabDirty(dirty, end.x1 - tile.tx * tileSize, end.y1 - tile.ty * tileSize, reach);
+          dirtyByTile.set(ensured.key, dirty);
+        }
+      }
+      for (const [key, dirty] of dirtyByTile) {
+        if (dirty === null) {
+          continue;
+        }
+        const sep = key.indexOf(",");
+        if (sep < 0) {
+          continue;
+        }
+        const tx = Number.parseInt(key.slice(0, sep), 10);
+        const ty = Number.parseInt(key.slice(sep + 1), 10);
+        if (!Number.isInteger(tx) || !Number.isInteger(ty)) {
+          continue;
+        }
+        const textureId = atlas.tiles.get(key);
+        const tex = textureId === undefined ? undefined : this.textures.get(textureId);
+        const base = this.strokeBaseTiles.get(key);
+        const mask = this.strokeMaskTiles.get(key);
+        if (tex === undefined || base === undefined || mask === undefined) {
+          continue;
+        }
+        this.repaintShadeFromMask(tex, base, mask, locked, dirty);
+        this.refreshAtlasTileRegion(atlasId, tx, ty, dirty);
+      }
+      return;
+    }
+    if (!this.accumulate) {
+      const atlas = this.atlases.get(atlasId);
+      if (atlas === undefined) {
+        return;
+      }
+      const tileSize = atlas.tileSize;
+      const layerFake = layer === null ? { width: 0, height: 0 } : { width: layer.width, height: layer.height };
+      const gateAtlas = this.combinePaintGates(
+        this.pixelArtGate(color),
+        this.selectionPaintGate(layerFake as { id?: string; width: number; height: number }),
+      );
+      const reach = this.dabReach(size);
+      const ends = [
+        { x0: qx0, y0: qy0, x1: qx1, y1: qy1 },
+        ...(this.symmetryMode === "off"
+          ? []
+          : mirrorSegmentEndsOnAxis(qx0, qy0, qx1, qy1, this.symmetryCenter.x, this.symmetryCenter.y, this.symmetryMode)),
+      ];
+      const dirtyByTile = new Map<string, GnumarusDabDirtyRect | null>();
+      for (const end of ends) {
+        const tiles = this.atlasTilesForRect(
+          Math.min(end.x0, end.x1) - reach, Math.min(end.y0, end.y1) - reach,
+          Math.max(end.x0, end.x1) + reach, Math.max(end.y0, end.y1) + reach,
+          tileSize,
+        );
+        for (const tile of tiles) {
+          const ensured = this.ensureAtlasStrokeTile(atlasId, tile.tx, tile.ty);
+          if (ensured === null) {
+            continue;
+          }
+          const mask = this.strokeMaskTiles.get(ensured.key);
+          if (mask === undefined) {
+            continue;
+          }
+          const tileGate = this.atlasGateForTile(gateAtlas, tile.tx, tile.ty, tileSize);
+          stampSegmentCoverage(
+            mask, ensured.tex.width, ensured.tex.height,
+            end.x0 - tile.tx * tileSize, end.y0 - tile.ty * tileSize,
+            end.x1 - tile.tx * tileSize, end.y1 - tile.ty * tileSize,
+            size, this.brushShape, this.brushAntialias, "off", this.maxBrushSize, tileGate, this.brushAngle,
+          );
+          let dirty = dirtyByTile.get(ensured.key) ?? null;
+          dirty = this.unionDabDirty(dirty, end.x0 - tile.tx * tileSize, end.y0 - tile.ty * tileSize, reach);
+          dirty = this.unionDabDirty(dirty, end.x1 - tile.tx * tileSize, end.y1 - tile.ty * tileSize, reach);
+          dirtyByTile.set(ensured.key, dirty);
+        }
+      }
+      for (const [key, dirty] of dirtyByTile) {
+        if (dirty === null) {
+          continue;
+        }
+        const sep = key.indexOf(",");
+        if (sep < 0) {
+          continue;
+        }
+        const tx = Number.parseInt(key.slice(0, sep), 10);
+        const ty = Number.parseInt(key.slice(sep + 1), 10);
+        if (!Number.isInteger(tx) || !Number.isInteger(ty)) {
+          continue;
+        }
+        const textureId = atlas.tiles.get(key);
+        const tex = textureId === undefined ? undefined : this.textures.get(textureId);
+        const base = this.strokeBaseTiles.get(key);
+        const mask = this.strokeMaskTiles.get(key);
+        if (tex === undefined || base === undefined || mask === undefined) {
+          continue;
+        }
+        this.repaintFromMask(tex, base, mask, locked, paint, dirty);
+        this.refreshAtlasTileRegion(atlasId, tx, ty, dirty);
+      }
+      return;
+    }
+    {
+      const atlas = this.atlases.get(atlasId);
+      if (atlas === undefined) {
+        return;
+      }
+      const tileSize = atlas.tileSize;
+      const layerFake = layer === null ? { width: 0, height: 0 } : { width: layer.width, height: layer.height };
+      const gateAtlas = this.combinePaintGates(
+        this.pixelArtGate(color),
+        this.selectionPaintGate(layerFake as { id?: string; width: number; height: number }),
+      );
+      const lineEnds = [
+        { x0: qx0, y0: qy0, x1: qx1, y1: qy1 },
+        ...(this.symmetryMode === "off"
+          ? []
+          : mirrorSegmentEndsOnAxis(qx0, qy0, qx1, qy1, this.symmetryCenter.x, this.symmetryCenter.y, this.symmetryMode)),
+      ];
+      for (const end of lineEnds) {
+        this.paintAtlasBrushLineSingle(atlasId, locked, end.x0, end.y0, end.x1, end.y1);
+      }
+      void tileSize;
+      void gateAtlas;
+    }
+  }
+
+  /** Atlas airbrush tick for pixel tips (single dab fan-out, no mask). */
+  private stampAtlasPixelTipAirbrushDab(
+    atlasId: string,
+    locked: GnumarusChannelLock,
+    x: number,
+    y: number,
+    gateAtlas: GnumarusPixelWriteGate | undefined,
+  ): void {
+    const atlas = this.atlases.get(atlasId);
+    if (atlas === undefined) {
+      return;
+    }
+    const tileSize = atlas.tileSize;
+    if (!this.pixelTipDynamicsActive()) {
+      const reach = this.brushSize / 2 + 2;
+      const tiles = this.atlasTilesForRect(x - reach, y - reach, x + reach, y + reach, tileSize);
+      for (const tile of tiles) {
+        const ensured = this.ensureAtlasStrokeTile(atlasId, tile.tx, tile.ty);
+        if (ensured === null) {
+          continue;
+        }
+        const tileGate = this.atlasGateForTile(gateAtlas, tile.tx, tile.ty, tileSize);
+        drawBrushStamp(
+          ensured.tex.buffer, ensured.tex.width, ensured.tex.height,
+          Math.round(x - tile.tx * tileSize), Math.round(y - tile.ty * tileSize),
+          this.brushSize, this.brushShape, this.pressureBrushColor(), locked, this.blendMode,
+          "off", this.maxBrushSize, tileGate, this.brushAngle,
+        );
+        this.refreshAtlasTileRegion(atlasId, tile.tx, tile.ty, null);
+      }
+      return;
+    }
+    const size = this.brushSize;
+    const paint = this.pressureBrushColor();
+    const dabCount = resolveTipDabCount(
+      this.paintCount,
+      this.paintCountJitter,
+      this.paintSeed,
+      this.strokeDabIndex,
+    );
+    for (let sub = 0; sub < dabCount; sub += 1) {
+      const dabIndex = this.strokeDabIndex + sub;
+      const scatter = tipDabScatterOffset(
+        this.paintScatter,
+        this.paintScatterBothAxes,
+        size,
+        this.paintSeed,
+        dabIndex,
+        0,
+      );
+      const sizeFactor = tipDabSizeFactor(
+        this.paintSizeJitter,
+        this.paintSizeMin,
+        this.paintSeed,
+        dabIndex,
+      );
+      const dabColor = applyTipColorDynamics(
+        paint,
+        this.paintHueJitter,
+        this.paintSatJitter,
+        this.paintBrightJitter,
+        this.paintSeed,
+        dabIndex,
+        this.blendMode === "eraser",
+      );
+      const jitterDegrees =
+        this.paintAngleJitter > 0
+          ? (tipDynamicsRandom(this.paintSeed, dabIndex, GNUMARUS_TIP_CHANNEL_ANGLE) * 2 - 1) *
+            180 *
+            this.paintAngleJitter
+          : 0;
+      const cx = x + scatter.x;
+      const cy = y + scatter.y;
+      const dabSize = sizeFactor === 1 ? size : Math.max(1, size * sizeFactor);
+      const reach = dabSize / 2 + 2;
+      const tiles = this.atlasTilesForRect(cx - reach, cy - reach, cx + reach, cy + reach, tileSize);
+      for (const tile of tiles) {
+        const ensured = this.ensureAtlasStrokeTile(atlasId, tile.tx, tile.ty);
+        if (ensured === null) {
+          continue;
+        }
+        const tileGate = this.atlasGateForTile(gateAtlas, tile.tx, tile.ty, tileSize);
+        drawBrushStamp(
+          ensured.tex.buffer,
+          ensured.tex.width,
+          ensured.tex.height,
+          cx - tile.tx * tileSize,
+          cy - tile.ty * tileSize,
+          dabSize,
+          this.brushShape,
+          dabColor,
+          locked,
+          this.blendMode,
+          "off",
+          this.maxBrushSize,
+          tileGate,
+          (this.tipAngleMode === "fixed" ? this.tipFixedAngle : this.brushAngle) + jitterDegrees,
+        );
+        this.refreshAtlasTileRegion(atlasId, tile.tx, tile.ty, {
+          left: Math.floor(cx - tile.tx * tileSize - reach),
+          top: Math.floor(cy - tile.ty * tileSize - reach),
+          right: Math.ceil(cx - tile.tx * tileSize + reach),
+          bottom: Math.ceil(cy - tile.ty * tileSize + reach),
+        });
+      }
+    }
+    this.strokeDabIndex += dabCount;
+  }
+
+  /** Commit an atlas stroke: diffs per tile, auto-delete blank tiles, one history entry. */
+  private commitAtlasStroke(atlasId: string): boolean {
+    const atlas = this.atlases.get(atlasId);
+    if (atlas === undefined) {
+      this.clearAtlasStrokeState();
+      return false;
+    }
+    const diffs: Array<{ tx: number; ty: number; textureId: string; diff: GnumarusImageDiff }> = [];
+    const added: Array<{ tx: number; ty: number; textureId: string }> = [];
+    const removed: Array<{ tx: number; ty: number; textureId: string }> = [];
+    for (const key of this.strokeAtlasTouched) {
+      const sep = key.indexOf(",");
+      if (sep < 0) {
+        continue;
+      }
+      const tx = Number.parseInt(key.slice(0, sep), 10);
+      const ty = Number.parseInt(key.slice(sep + 1), 10);
+      if (!Number.isInteger(tx) || !Number.isInteger(ty)) {
+        continue;
+      }
+      const textureId = atlas.tiles.get(key);
+      const base = this.strokeBaseTiles.get(key);
+      if (textureId === undefined || base === undefined) {
+        continue;
+      }
+      const tex = this.textures.get(textureId);
+      if (tex === undefined) {
+        continue;
+      }
+      const diff = computeImageDiff(base, tex.buffer, tex.width, tex.height);
+      if (diff === null) {
+        if (this.strokeAtlasAdded.has(key) && this.isTextureBlank(textureId)) {
+          this.deleteAtlasTile(atlasId, tx, ty);
+          this.clearAtlasTileRegion(atlasId, tx, ty);
+        }
+        continue;
+      }
+      diffs.push({ tx, ty, textureId, diff });
+      if (this.strokeAtlasAdded.has(key)) {
+        added.push({ tx, ty, textureId });
+      }
+    }
+    for (const key of [...this.strokeAtlasTouched]) {
+      const sep = key.indexOf(",");
+      if (sep < 0) {
+        continue;
+      }
+      const tx = Number.parseInt(key.slice(0, sep), 10);
+      const ty = Number.parseInt(key.slice(sep + 1), 10);
+      if (!Number.isInteger(tx) || !Number.isInteger(ty)) {
+        continue;
+      }
+      if (this.strokeAtlasAdded.has(key)) {
+        continue;
+      }
+      const textureId = atlas.tiles.get(key);
+      if (textureId === undefined) {
+        continue;
+      }
+      if (this.isTextureBlank(textureId)) {
+        this.deleteAtlasTile(atlasId, tx, ty);
+        this.clearAtlasTileRegion(atlasId, tx, ty);
+        const diffEntry = diffs.find((entry) => entry.tx === tx && entry.ty === ty);
+        if (diffEntry !== undefined) {
+          removed.push({ tx, ty, textureId });
+        }
+      }
+    }
+    this.clearAtlasStrokeState();
+    if (diffs.length === 0) {
+      this.syncAllLayerRenders();
+      this.refreshLayerStacking();
+      this.render();
+      this.updatePreviews();
+      return false;
+    }
+    const layer = this.activeLayer();
+    this.pushHistory({
+      type: "atlas-stroke",
+      atlasStroke: {
+        atlasId,
+        ...(layer === null ? {} : { layerName: layer.name }),
+        diffs,
+        added,
+        removed,
+      },
+    });
+    this.recomposeAtlasRaster(atlasId);
+    this.syncAllLayerRenders();
+    this.refreshLayerStacking();
+    this.render();
+    this.onPixelsChanged();
+    this.onLayersChanged?.();
+    this.emitStats();
+    this.updatePreviews();
+    return true;
+  }
+
+  /** Apply one atlas-stroke entry (undo = before, redo = after). */
+  private applyAtlasStrokeForHistory(
+    record: GnumarusAtlasStrokeRecord,
+    side: "before" | "after",
+  ): boolean {
+    const atlas = this.atlases.get(record.atlasId);
+    if (atlas === undefined) {
+      return false;
+    }
+    const tileSize = atlas.tileSize;
+    void tileSize;
+    if (side === "before") {
+      for (const tile of record.diffs) {
+        let tex = this.textures.get(tile.textureId);
+        if (tex === undefined) {
+          const created: GnumarusTextureEntry = {
+            id: tile.textureId,
+            name: tile.textureId,
+            width: GNUMARUS_ATLAS_TILE_SIZE,
+            height: GNUMARUS_ATLAS_TILE_SIZE,
+            buffer: createPixelBuffer(GNUMARUS_ATLAS_TILE_SIZE, GNUMARUS_ATLAS_TILE_SIZE),
+          };
+          this.textures.set(tile.textureId, created);
+          atlas.tiles.set(this.atlasTileKey(tile.tx, tile.ty), tile.textureId);
+          tex = created;
+        }
+        applyImageDiff(tex.buffer, tex.width, tile.diff, "before");
+      }
+      for (const tile of record.added) {
+        this.atlasTileKey(tile.tx, tile.ty);
+        const textureId = atlas.tiles.get(this.atlasTileKey(tile.tx, tile.ty));
+        if (textureId !== undefined) {
+          atlas.tiles.delete(this.atlasTileKey(tile.tx, tile.ty));
+          this.textures.delete(textureId);
+        }
+      }
+      for (const tile of record.removed) {
+        if (!atlas.tiles.has(this.atlasTileKey(tile.tx, tile.ty))) {
+          const created: GnumarusTextureEntry = {
+            id: tile.textureId,
+            name: tile.textureId,
+            width: GNUMARUS_ATLAS_TILE_SIZE,
+            height: GNUMARUS_ATLAS_TILE_SIZE,
+            buffer: createPixelBuffer(GNUMARUS_ATLAS_TILE_SIZE, GNUMARUS_ATLAS_TILE_SIZE),
+          };
+          this.textures.set(tile.textureId, created);
+          atlas.tiles.set(this.atlasTileKey(tile.tx, tile.ty), tile.textureId);
+          const diff = record.diffs.find((entry) => entry.tx === tile.tx && entry.ty === tile.ty);
+          if (diff !== undefined) {
+            applyImageDiff(created.buffer, created.width, diff.diff, "before");
+          }
+        }
+      }
+    } else {
+      for (const tile of record.diffs) {
+        let tex = this.textures.get(tile.textureId);
+        if (tex === undefined) {
+          const created: GnumarusTextureEntry = {
+            id: tile.textureId,
+            name: tile.textureId,
+            width: GNUMARUS_ATLAS_TILE_SIZE,
+            height: GNUMARUS_ATLAS_TILE_SIZE,
+            buffer: createPixelBuffer(GNUMARUS_ATLAS_TILE_SIZE, GNUMARUS_ATLAS_TILE_SIZE),
+          };
+          this.textures.set(tile.textureId, created);
+          atlas.tiles.set(this.atlasTileKey(tile.tx, tile.ty), tile.textureId);
+          tex = created;
+        }
+        applyImageDiff(tex.buffer, tex.width, tile.diff, "after");
+      }
+      for (const tile of record.removed) {
+        const textureId = atlas.tiles.get(this.atlasTileKey(tile.tx, tile.ty));
+        if (textureId !== undefined) {
+          atlas.tiles.delete(this.atlasTileKey(tile.tx, tile.ty));
+          this.textures.delete(textureId);
+        }
+      }
+    }
+    this.recomposeAtlasRaster(record.atlasId);
+    return true;
+  }
+
   private ensureTilemapForPlacement(layerId: string, frame: number, tilesetId: string, tw: number, th: number): GnumarusTilemapEntry | null {
     const key = animationCellKey(layerId, frame);
     const contentId = this.cells.get(key);
@@ -8179,7 +9901,7 @@ export class GnumarusCanvasEngine {
         }
         content.textureId = null;
       }
-      if (content.textId !== null || content.svgId !== null || content.model3dId !== null || content.tilemapId !== null || content.panelId !== null) {
+      if (content.textId !== null || content.svgId !== null || content.model3dId !== null || content.tilemapId !== null || content.atlasId !== null || content.panelId !== null) {
         return null;
       }
       const tilemapId = this.nextTilemapId();
@@ -8219,6 +9941,7 @@ export class GnumarusCanvasEngine {
       model3dId: null,
       flyCam: null,
       tilemapId,
+      atlasId: null,
       panelId: null,
       transform: { ...IDENTITY_LAYER_TRANSFORM },
     });
@@ -8339,7 +10062,9 @@ export class GnumarusCanvasEngine {
         content.textureId !== null ||
         content.textId !== null ||
         content.svgId !== null ||
-        content.model3dId !== null
+        content.model3dId !== null ||
+        content.atlasId !== null ||
+        content.panelId !== null
       ) {
         return { reason: "occupied" };
       }
@@ -8633,6 +10358,160 @@ export class GnumarusCanvasEngine {
     return { width: raster.width, height: raster.height };
   }
 
+  /**
+   * Project-sized compose of one atlas (tiles clipped to [0,W)x[0,H)).
+   * The buffer is persistent per atlas (same ref across resolves) so live
+   * strokes mutate it in place; callers must not retain it across project
+   * resizes (ensure recreates on dims mismatch). Always returns a buffer
+   * (transparent when empty) so empty atlases still paint and render.
+   */
+  rasterizeAtlas(atlasId: string): { buffer: Uint8ClampedArray; width: number; height: number } | null {
+    const atlas = this.atlases.get(atlasId);
+    if (atlas === undefined) {
+      return null;
+    }
+    const width = Math.max(1, this.imageWidth);
+    const height = Math.max(1, this.imageHeight);
+    const cached = this.atlasRasters.get(atlasId);
+    if (cached !== undefined && cached.width === width && cached.height === height) {
+      return cached;
+    }
+    const buffer = new Uint8ClampedArray(width * height * 4);
+    const raster = { buffer, width, height };
+    this.atlasRasters.set(atlasId, raster);
+    this.recomposeAtlasRaster(atlasId);
+    return raster;
+  }
+
+  /** Full recompose of one atlas raster from its tiles (clipped to project). */
+  private recomposeAtlasRaster(atlasId: string): void {
+    const atlas = this.atlases.get(atlasId);
+    const raster = this.atlasRasters.get(atlasId);
+    if (atlas === undefined || raster === undefined) {
+      return;
+    }
+    raster.buffer.fill(0);
+    const tileSize = atlas.tileSize;
+    const width = raster.width;
+    const height = raster.height;
+    for (const [key, textureId] of atlas.tiles) {
+      const sep = key.indexOf(",");
+      if (sep < 0) {
+        continue;
+      }
+      const tx = Number.parseInt(key.slice(0, sep), 10);
+      const ty = Number.parseInt(key.slice(sep + 1), 10);
+      if (!Number.isInteger(tx) || !Number.isInteger(ty)) {
+        continue;
+      }
+      const tex = this.textures.get(textureId);
+      if (tex === undefined) {
+        continue;
+      }
+      const srcX0 = Math.max(0, -tx * tileSize);
+      const srcY0 = Math.max(0, -ty * tileSize);
+      const srcX1 = Math.min(tileSize, width - tx * tileSize);
+      const srcY1 = Math.min(tileSize, height - ty * tileSize);
+      if (srcX1 <= srcX0 || srcY1 <= srcY0) {
+        continue;
+      }
+      for (let y = srcY0; y < srcY1; y += 1) {
+        const dst = ((ty * tileSize + y) * width + tx * tileSize + srcX0) * 4;
+        const src = (y * tileSize + srcX0) * 4;
+        const rowBytes = (srcX1 - srcX0) * 4;
+        raster.buffer.set(tex.buffer.subarray(src, src + rowBytes), dst);
+      }
+    }
+  }
+
+  /** Incremental copy of one tile's region into its atlas raster (clipped). */
+  private refreshAtlasTileRegion(
+    atlasId: string,
+    tx: number,
+    ty: number,
+    dirty?: { left: number; top: number; right: number; bottom: number } | null,
+  ): void {
+    const atlas = this.atlases.get(atlasId);
+    const raster = this.atlasRasters.get(atlasId);
+    if (atlas === undefined || raster === undefined) {
+      return;
+    }
+    const key = this.atlasTileKey(tx, ty);
+    const textureId = atlas.tiles.get(key);
+    if (textureId === undefined) {
+      return;
+    }
+    const tex = this.textures.get(textureId);
+    if (tex === undefined) {
+      return;
+    }
+    const tileSize = atlas.tileSize;
+    const width = raster.width;
+    const height = raster.height;
+    let srcX0 = 0;
+    let srcY0 = 0;
+    let srcX1 = tileSize;
+    let srcY1 = tileSize;
+    if (dirty !== undefined && dirty !== null) {
+      srcX0 = Math.max(0, dirty.left);
+      srcY0 = Math.max(0, dirty.top);
+      srcX1 = Math.min(tileSize, dirty.right);
+      srcY1 = Math.min(tileSize, dirty.bottom);
+      if (srcX1 <= srcX0 || srcY1 <= srcY0) {
+        return;
+      }
+    }
+    const dstX0 = tx * tileSize + srcX0;
+    const dstY0 = ty * tileSize + srcY0;
+    const dstX1 = tx * tileSize + srcX1;
+    const dstY1 = ty * tileSize + srcY1;
+    const clipX0 = Math.max(dstX0, 0);
+    const clipY0 = Math.max(dstY0, 0);
+    const clipX1 = Math.min(dstX1, width);
+    const clipY1 = Math.min(dstY1, height);
+    if (clipX1 <= clipX0 || clipY1 <= clipY0) {
+      return;
+    }
+    const adjustX = clipX0 - dstX0;
+    const adjustY = clipY0 - dstY0;
+    for (let y = 0; y < clipY1 - clipY0; y += 1) {
+      const src = ((srcY0 + adjustY + y) * tileSize + srcX0 + adjustX) * 4;
+      const dst = ((clipY0 + y) * width + clipX0) * 4;
+      const rowBytes = (clipX1 - clipX0) * 4;
+      raster.buffer.set(tex.buffer.subarray(src, src + rowBytes), dst);
+    }
+  }
+
+  /** Clear one tile's footprint from its atlas raster (for deletions). */
+  private clearAtlasTileRegion(atlasId: string, tx: number, ty: number): void {
+    const atlas = this.atlases.get(atlasId);
+    const raster = this.atlasRasters.get(atlasId);
+    if (atlas === undefined || raster === undefined) {
+      return;
+    }
+    const tileSize = atlas.tileSize;
+    const width = raster.width;
+    const height = raster.height;
+    const x0 = Math.max(tx * tileSize, 0);
+    const y0 = Math.max(ty * tileSize, 0);
+    const x1 = Math.min((tx + 1) * tileSize, width);
+    const y1 = Math.min((ty + 1) * tileSize, height);
+    if (x1 <= x0 || y1 <= y0) {
+      return;
+    }
+    for (let y = y0; y < y1; y += 1) {
+      const at = (y * width + x0) * 4;
+      raster.buffer.fill(0, at, at + (x1 - x0) * 4);
+    }
+  }
+
+  /** Recompose every cached atlas raster (used after undo/redo/load). */
+  private recomposeAllAtlasRasters(): void {
+    for (const atlasId of this.atlasRasters.keys()) {
+      this.recomposeAtlasRaster(atlasId);
+    }
+  }
+
   /** Lazily created offscreen renderer for 3D model thumbnails. */
   private ensureModelRenderer(): THREE.WebGLRenderer | null {
     if (this.modelRenderer !== null) {
@@ -8917,6 +10796,7 @@ export class GnumarusCanvasEngine {
       textId: null,
       svgId: null,
       tilemapId: null,
+      atlasId: null,
       panelId: null,
       model3dId: null,
       flyCam: null,
@@ -8944,6 +10824,7 @@ export class GnumarusCanvasEngine {
         textId: null,
         svgId: null,
         tilemapId: null,
+        atlasId: null,
         panelId: null,
         model3dId: null,
         flyCam: null,
@@ -8954,8 +10835,8 @@ export class GnumarusCanvasEngine {
       contentId = createdId;
       createdContent = true;
     }
-    if (content.textId !== null || content.svgId !== null || content.model3dId !== null || content.tilemapId !== null || content.panelId !== null) {
-      // Derived contents (text/vector/3D/tilemap/panel) have no paintable texture;
+    if (content.textId !== null || content.svgId !== null || content.model3dId !== null || content.tilemapId !== null || content.atlasId !== null || content.panelId !== null) {
+      // Derived contents (text/vector/3D/tilemap/atlas/panel) have no paintable texture;
       // callers needing only the content/transform must use ensureCellContentOnly.
       return null;
     }
@@ -9048,6 +10929,15 @@ export class GnumarusCanvasEngine {
         tileHeight: tilemap.tileHeight,
         tiles: this.cloneTileTiles(tilemap.tiles),
       })),
+      atlases: [...this.atlases.values()].map((atlas) => ({
+        id: atlas.id,
+        name: atlas.name,
+        tileSize: atlas.tileSize,
+        tiles: [...atlas.tiles.entries()].map(([key, textureId]) => {
+          const [tx, ty] = key.split(",");
+          return { x: Number.parseInt(tx ?? "0", 10), y: Number.parseInt(ty ?? "0", 10), textureId };
+        }),
+      })),
       panels: [...this.panels.values()].map((panel) => ({
         id: panel.id,
         name: panel.name,
@@ -9061,6 +10951,7 @@ export class GnumarusCanvasEngine {
         svgId: content.svgId,
         model3dId: content.model3dId,
         tilemapId: content.tilemapId,
+        atlasId: content.atlasId,
         panelId: content.panelId,
         flyCam: content.flyCam === null ? null : { ...content.flyCam },
         transform: { ...content.transform },
@@ -9887,6 +11778,7 @@ export class GnumarusCanvasEngine {
         svgId: null,
         model3dId: null,
         tilemapId: null,
+        atlasId: null,
         panelId: null,
         flyCam: null,
         transform: { ...IDENTITY_LAYER_TRANSFORM },
@@ -9990,6 +11882,7 @@ export class GnumarusCanvasEngine {
         textId: snapshot.textId,
         svgId: null,
         tilemapId: null,
+        atlasId: null,
         panelId: null,
         model3dId: null,
         flyCam: null,
@@ -13072,7 +14965,7 @@ export class GnumarusCanvasEngine {
       return { x, y };
     }
     const project = layerImageToProject(x + 0.5, y + 0.5, layer.width, layer.height, layer.transform);
-    if (this.strokeBase !== null && this.strokeStartProject === null) {
+    if ((this.strokeBase !== null || this.strokeAtlasId !== null) && this.strokeStartProject === null) {
       // Latch the stroke origin once per stroke for direction-locked guides.
       // Use the pixel center (like layerPixelCenterToProject) so the latched
       // ray lines up with guides planted at pixel centers via clientToProject.
@@ -13111,7 +15004,7 @@ export class GnumarusCanvasEngine {
       return { x, y };
     }
     const project = layerImageToProject(x, y, layer.width, layer.height, layer.transform);
-    if (this.strokeBase !== null && this.strokeStartProject === null) {
+    if ((this.strokeBase !== null || this.strokeAtlasId !== null) && this.strokeStartProject === null) {
       this.strokeStartProject = { ...project };
     }
     const guided = this.snapProjectPoint(project, this.strokeStartProject ?? undefined);
@@ -13736,6 +15629,7 @@ export class GnumarusCanvasEngine {
         textId: null,
         svgId: null,
         tilemapId: null,
+        atlasId: null,
         panelId: null,
         model3dId: null,
         flyCam: null,
@@ -13799,8 +15693,9 @@ export class GnumarusCanvasEngine {
       svgs?: Array<{ id: string; name: string; svg: string }>;
       models3d?: Array<{ id: string; name: string; ext: string; bytes: Uint8Array; view?: GnumarusModel3dView; lighting?: GnumarusModelLighting }>;
       tilemaps?: Array<{ id: string; name: string; tilesetId: string; tileWidth: number; tileHeight: number; tiles: GnumarusTilePlacement[] }>;
+      atlases?: Array<{ id: string; name: string; tileSize: number; tiles: Array<{ x: number; y: number; textureId: string }> }>;
       panels?: Array<{ id: string; name: string; document: GnumarusPanelDocument }>;
-      contents: Array<{ id: string; name: string; textureId: string | null; textId?: string | null; svgId?: string | null; model3dId?: string | null; tilemapId?: string | null; panelId?: string | null; flyCam?: unknown; transform: GnumarusLayerTransform }>;
+      contents: Array<{ id: string; name: string; textureId: string | null; textId?: string | null; svgId?: string | null; model3dId?: string | null; tilemapId?: string | null; atlasId?: string | null; panelId?: string | null; flyCam?: unknown; transform: GnumarusLayerTransform }>;
       cells: Array<{ layer: string; frame: number; content: string }>;
       frames: number;
       currentFrame: number;
@@ -13952,6 +15847,9 @@ export class GnumarusCanvasEngine {
     }
     this.tilemaps.clear();
     this.tileRasters.clear();
+    this.atlasCounter = 1;
+    this.atlasNameCounter = 1;
+    this.atlases.clear();
     const tilemapIds = new Set<string>();
     for (const tilemap of data.tilemaps ?? []) {
       if (typeof tilemap.id !== "string" || tilemap.id === "" || typeof tilemap.name !== "string" || tilemap.name === "") {
@@ -13989,6 +15887,50 @@ export class GnumarusCanvasEngine {
         revision: 1,
       });
     }
+    this.atlases.clear();
+    const atlasIds = new Set<string>();
+    for (const atlas of data.atlases ?? []) {
+      if (typeof atlas.id !== "string" || atlas.id === "" || typeof atlas.name !== "string" || atlas.name === "") {
+        throw new Error("Project has an invalid texture atlas entry.");
+      }
+      if (atlasIds.has(atlas.id)) {
+        throw new Error(`Project has a duplicate texture atlas id: ${atlas.id}.`);
+      }
+      if (atlas.tileSize !== GNUMARUS_ATLAS_TILE_SIZE) {
+        throw new Error(`Texture atlas ${atlas.id} has an invalid tile size.`);
+      }
+      if (!Array.isArray(atlas.tiles)) {
+        throw new Error(`Texture atlas ${atlas.id} has invalid tiles.`);
+      }
+      const tiles = new Map<string, string>();
+      for (const tile of atlas.tiles) {
+        if (
+          typeof tile.x !== "number" ||
+          !Number.isInteger(tile.x) ||
+          Math.abs(tile.x) > GNUMARUS_ATLAS_MAX_TILE_INDEX ||
+          typeof tile.y !== "number" ||
+          !Number.isInteger(tile.y) ||
+          Math.abs(tile.y) > GNUMARUS_ATLAS_MAX_TILE_INDEX ||
+          typeof tile.textureId !== "string" ||
+          !textureIds.has(tile.textureId)
+        ) {
+          throw new Error(`Texture atlas ${atlas.id} has an invalid tile.`);
+        }
+        const key = this.atlasTileKey(tile.x, tile.y);
+        if (tiles.has(key)) {
+          throw new Error(`Texture atlas ${atlas.id} has duplicate tiles.`);
+        }
+        tiles.set(key, tile.textureId);
+      }
+      atlasIds.add(atlas.id);
+      this.atlases.set(atlas.id, {
+        id: atlas.id,
+        name: atlas.name,
+        tileSize: atlas.tileSize,
+        tiles,
+        revision: 1,
+      });
+    }
     this.panels.clear();
     this.panelRasters.clear();
     const panelIds = new Set<string>();
@@ -14023,12 +15965,16 @@ export class GnumarusCanvasEngine {
       if (content.tilemapId !== null && content.tilemapId !== undefined && !tilemapIds.has(content.tilemapId)) {
         throw new Error(`Content references a missing tilemap: ${content.id}`);
       }
+      const atlasId = content.atlasId ?? null;
+      if (atlasId !== null && !atlasIds.has(atlasId)) {
+        throw new Error(`Content references a missing texture atlas: ${content.id}`);
+      }
       const panelId = content.panelId ?? null;
       if (panelId !== null && !panelIds.has(panelId)) {
         throw new Error(`Content references a missing comic panel: ${content.id}`);
       }
-      if ([content.textureId, content.textId, content.svgId, content.model3dId, content.tilemapId, panelId].filter((ref) => ref != null).length > 1) {
-        throw new Error(`Content has more than one texture, text, vector graphic, 3D model or tilemap: ${content.id}`);
+      if ([content.textureId, content.textId, content.svgId, content.model3dId, content.tilemapId, atlasId, panelId].filter((ref) => ref != null).length > 1) {
+        throw new Error(`Content has more than one texture, text, vector graphic, 3D model, tilemap, atlas or comic panel: ${content.id}`);
       }
     }
     for (const content of data.contents) {
@@ -14040,6 +15986,7 @@ export class GnumarusCanvasEngine {
         svgId: content.svgId ?? null,
         model3dId: content.model3dId ?? null,
         tilemapId: content.tilemapId ?? null,
+        atlasId: content.atlasId ?? null,
         panelId: content.panelId ?? null,
         flyCam: parseFlyCamPose(content.flyCam),
         transform: { ...content.transform, rotation: normalizeRotation(content.transform.rotation) },
@@ -14178,6 +16125,20 @@ export class GnumarusCanvasEngine {
     }
     this.tilemapCounter = Math.max(maxTilemap, (data.tilemaps ?? []).length + 1, 1);
     this.tilemapNameCounter = Math.max(maxTilemapName, (data.tilemaps ?? []).length + 1, 1);
+    let maxAtlas = 0;
+    let maxAtlasName = 0;
+    for (const atlas of data.atlases ?? []) {
+      const idMatch = /^atlas(\d+)$/.exec(atlas.id);
+      if (idMatch?.[1] !== undefined) {
+        maxAtlas = Math.max(maxAtlas, Number.parseInt(idMatch[1], 10) + 1);
+      }
+      const nameMatch = /^AT(\d+)$/.exec(atlas.name);
+      if (nameMatch?.[1] !== undefined) {
+        maxAtlasName = Math.max(maxAtlasName, Number.parseInt(nameMatch[1], 10) + 1);
+      }
+    }
+    this.atlasCounter = Math.max(maxAtlas, (data.atlases ?? []).length + 1, 1);
+    this.atlasNameCounter = Math.max(maxAtlasName, (data.atlases ?? []).length + 1, 1);
     let maxPanel = 0;
     let maxPanelName = 0;
     let maxPanelHole = 0;
@@ -14309,6 +16270,9 @@ export class GnumarusCanvasEngine {
     this.tilemapNameCounter = 1;
     this.tilemaps.clear();
     this.tileRasters.clear();
+    this.atlasCounter = 1;
+    this.atlasNameCounter = 1;
+    this.atlases.clear();
     this.panelCounter = 1;
     this.panelNameCounter = 1;
     this.panelHoleCounter = 1;
@@ -15470,6 +17434,85 @@ export class GnumarusCanvasEngine {
     }
     const at = this.airbrushAt;
     const layer = this.activeLayer();
+    if (at === null || layer === null) {
+      return;
+    }
+    if (this.strokeAtlasId !== null) {
+      const atlasId = this.strokeAtlasId;
+      const now = performance.now();
+      const { count, carryOut } = airbrushDabsDue(now - this.airbrushLastT, this.airbrushRate, this.airbrushCarry);
+      this.airbrushLastT = now;
+      this.airbrushCarry = carryOut;
+      const airbrushAngle = this.tipAngleMode === "direction" ? this.strokeDabAngle : 0;
+      const fakeTex = { width: layer.width, height: layer.height };
+      const airbrushGate = this.selectionPaintGate(fakeTex as { id?: string; width: number; height: number });
+      for (let i = 0; i < count; i += 1) {
+        if (this.brushTipKind === "pixel") {
+          this.stampAtlasPixelTipAirbrushDab(atlasId, layer.lockedChannels, at.x, at.y, airbrushGate);
+          if (this.symmetryMode !== "off") {
+            for (const mirror of mirrorSegmentEndsOnAxis(
+              Math.round(at.x), Math.round(at.y), Math.round(at.x), Math.round(at.y),
+              this.symmetryCenter.x, this.symmetryCenter.y, this.symmetryMode,
+            )) {
+              this.stampAtlasPixelTipAirbrushDab(atlasId, layer.lockedChannels, mirror.x0, mirror.y0, airbrushGate);
+            }
+          }
+        } else {
+          const batch = new Map<string, GnumarusDabDirtyRect | null>();
+          this.stampAtlasPaintDabAt(atlasId, layer.lockedChannels, at.x, at.y, airbrushAngle, batch, airbrushGate);
+          if (this.symmetryMode !== "off") {
+            if (this.symmetryMode === "mirror-x" || this.symmetryMode === "both") {
+              const mirrored = this.mirrorDabPoint(at.x, at.y, true, false);
+              this.stampAtlasPaintDabAt(atlasId, layer.lockedChannels, mirrored.x, mirrored.y, Math.PI - airbrushAngle, batch, airbrushGate);
+            }
+            if (this.symmetryMode === "mirror-y" || this.symmetryMode === "both") {
+              const mirrored = this.mirrorDabPoint(at.x, at.y, false, true);
+              this.stampAtlasPaintDabAt(atlasId, layer.lockedChannels, mirrored.x, mirrored.y, -airbrushAngle, batch, airbrushGate);
+            }
+            if (this.symmetryMode === "both") {
+              const mirrored = this.mirrorDabPoint(at.x, at.y, true, true);
+              this.stampAtlasPaintDabAt(atlasId, layer.lockedChannels, mirrored.x, mirrored.y, Math.PI + airbrushAngle, batch, airbrushGate);
+            }
+          }
+          const color = this.pressureBrushColor();
+          const atlas = this.atlases.get(atlasId);
+          if (atlas !== undefined && !this.accumulate) {
+            for (const [key, dirty] of batch) {
+              if (dirty === null) {
+                continue;
+              }
+              const sep = key.indexOf(",");
+              if (sep < 0) {
+                continue;
+              }
+              const tx = Number.parseInt(key.slice(0, sep), 10);
+              const ty = Number.parseInt(key.slice(sep + 1), 10);
+              if (!Number.isInteger(tx) || !Number.isInteger(ty)) {
+                continue;
+              }
+              const textureId = atlas.tiles.get(key);
+              const tex = textureId === undefined ? undefined : this.textures.get(textureId);
+              const base = this.strokeBaseTiles.get(key);
+              const mask = this.strokeMaskTiles.get(key);
+              if (tex === undefined || base === undefined || mask === undefined) {
+                continue;
+              }
+              this.repaintFromMask(tex, base, mask, layer.lockedChannels, color, dirty);
+              this.refreshAtlasTileRegion(atlasId, tx, ty, dirty);
+            }
+          } else {
+            this.markAtlasViewsDirty(atlasId);
+          }
+        }
+      }
+      if (count > 0) {
+        this.markAtlasViewsDirty(atlasId);
+        this.onPixelsChanged();
+      } else {
+        this.onPixelsChanged();
+      }
+      return;
+    }
     const tex = this.strokeLayerId === null ? undefined : this.textures.get(this.strokeLayerId);
     if (at === null || layer === null || tex === undefined) {
       return;
@@ -16126,7 +18169,8 @@ export class GnumarusCanvasEngine {
 
   /**
    * True when any layer cell at `frame` holds content that could paint
-   * (texture, text, vector, 3D or tilemap — all rasterize in the flatten).
+   * (texture, text, vector, 3D or tilemap — all rasterize in the flatten;
+   * atlas cells are ignored by onion skins by design).
    * Map lookups only, no allocation: keeps empty frame switches instant.
    */
   private frameMayHavePixels(frame: number): boolean {
@@ -16136,7 +18180,8 @@ export class GnumarusCanvasEngine {
         continue;
       }
       const content = this.contents.get(contentId);
-      if (content === undefined) {
+      // Atlas cells are ignored by onion skins by design.
+      if (content === undefined || content.atlasId !== null) {
         continue;
       }
       if (
@@ -18794,6 +20839,12 @@ export class GnumarusCanvasEngine {
     if (layer === null || layer.width < 1 || layer.height < 1) {
       return false;
     }
+    if (this.getCellAtlasId(layer.id, this.currentFrame) !== null) {
+      // Atlas cells never transform in place (painting grows them instead);
+      // transform floating cutouts taken from them instead.
+      this.onNotice?.("atlas-paint-blocked");
+      return false;
+    }
     if (hit.kind === "center") {
       this.layerCenterTap = { layerId: layer.id, startClientX: event.clientX, startClientY: event.clientY };
       return true;
@@ -19241,6 +21292,13 @@ export class GnumarusCanvasEngine {
     const frame = this.rot3DFrameFor(target);
     if (frame === null) {
       return false;
+    }
+    if (target === "layer") {
+      const layer = this.activeLayer();
+      if (layer !== null && this.getCellAtlasId(layer.id, this.currentFrame) !== null) {
+        this.onNotice?.("atlas-paint-blocked");
+        return false;
+      }
     }
     if (hit.kind === "center") {
       this.rot3dCenterTap = {
@@ -26644,6 +28702,38 @@ export class GnumarusCanvasEngine {
    * unaffected).
    */
   cancelStroke(): void {
+    if (this.strokeAtlasId !== null) {
+      const atlasId = this.strokeAtlasId;
+      const atlas = this.atlases.get(atlasId);
+      if (atlas !== undefined) {
+        for (const [key, base] of this.strokeBaseTiles) {
+          const textureId = atlas.tiles.get(key);
+          const tex = textureId === undefined ? undefined : this.textures.get(textureId);
+          if (tex !== undefined && tex.buffer.length === base.length) {
+            tex.buffer.set(base);
+          }
+        }
+        for (const key of this.strokeAtlasAdded.keys()) {
+          const sep = key.indexOf(",");
+          if (sep < 0) {
+            continue;
+          }
+          const tx = Number.parseInt(key.slice(0, sep), 10);
+          const ty = Number.parseInt(key.slice(sep + 1), 10);
+          if (Number.isInteger(tx) && Number.isInteger(ty)) {
+            this.deleteAtlasTile(atlasId, tx, ty);
+            this.clearAtlasTileRegion(atlasId, tx, ty);
+          }
+        }
+        this.recomposeAtlasRaster(atlasId);
+        this.markAtlasViewsDirty(atlasId);
+        this.onPixelsChanged();
+      }
+      this.clearAtlasStrokeState();
+      this.strokeStartProject = null;
+      this.assistantRayLock.clear();
+      this.assistantTwoPointLock.clear();
+    }
     if (this.strokeBase !== null && this.strokeLayerId !== null) {
       const tex = this.textures.get(this.strokeLayerId);
       if (tex !== undefined && tex.buffer.length === this.strokeBase.length) {
@@ -27129,6 +29219,7 @@ export class GnumarusCanvasEngine {
         (width, height) => this.applyProjectResizeForHistory(width, height),
         (snapshot, remove) => this.applyAddedPanel(snapshot, remove),
         (panelId, document) => this.applyPanelForHistory(panelId, document),
+        (record, side) => this.applyAtlasStrokeForHistory(record, side),
       );
     } finally {
       this.applyingHistory = false;
@@ -27137,6 +29228,7 @@ export class GnumarusCanvasEngine {
       return false;
     }
     this.pixelsVersion += 1;
+    this.recomposeAllAtlasRasters();
     this.syncFloatingWithHistory();
     this.markLayersDirty();
     this.queueAllMaskRefreshes();
@@ -27182,6 +29274,7 @@ export class GnumarusCanvasEngine {
         (width, height) => this.applyProjectResizeForHistory(width, height),
         (snapshot, remove) => this.applyAddedPanel(snapshot, remove),
         (panelId, document) => this.applyPanelForHistory(panelId, document),
+        (record, side) => this.applyAtlasStrokeForHistory(record, side),
       );
     } finally {
       this.applyingHistory = false;
@@ -27190,6 +29283,7 @@ export class GnumarusCanvasEngine {
       return false;
     }
     this.pixelsVersion += 1;
+    this.recomposeAllAtlasRasters();
     this.syncFloatingWithHistory();
     this.markLayersDirty();
     this.queueAllMaskRefreshes();
@@ -28048,6 +30142,11 @@ export class GnumarusCanvasEngine {
         if (this.denyEditsLocked()) {
           return;
         }
+        const middleLayer = this.activeLayer();
+        if (middleLayer !== null && this.getCellAtlasId(middleLayer.id, this.currentFrame) !== null) {
+          this.onNotice?.("atlas-paint-blocked");
+          return;
+        }
         if (this.gestureModifiersSatisfied("view-loupe-reset", event)) {
           // Alt+middle-click resets the transform (keyboard part configurable).
           const layer = this.activeLayer();
@@ -28179,6 +30278,14 @@ export class GnumarusCanvasEngine {
           return;
         }
         if (this.denyEditIfLayerNotEditable(layer.id)) {
+          return;
+        }
+        if (this.getCellAtlasId(layer.id, this.currentFrame) !== null) {
+          this.onNotice?.("atlas-paint-blocked");
+          return;
+        }
+        if (this.getCellAtlasId(layer.id, this.currentFrame) !== null) {
+          this.onNotice?.("atlas-paint-blocked");
           return;
         }
         const hit = this.layerHitTest(event.clientX, event.clientY);
@@ -28406,6 +30513,10 @@ export class GnumarusCanvasEngine {
         if (this.denyEditIfLayerNotEditable(layer.id)) {
           return;
         }
+        if (this.getCellAtlasId(layer.id, this.currentFrame) !== null) {
+          this.onNotice?.("atlas-paint-blocked");
+          return;
+        }
         const created = this.ensureTextContent(layer.id, this.currentFrame);
         this.lastMouseClient = { x: event.clientX, y: event.clientY };
         if (created !== null) {
@@ -28433,6 +30544,10 @@ export class GnumarusCanvasEngine {
           return;
         }
         if (this.denyEditIfLayerNotEditable(layer.id)) {
+          return;
+        }
+        if (this.getCellAtlasId(layer.id, this.currentFrame) !== null) {
+          this.onNotice?.("atlas-paint-blocked");
           return;
         }
         if (this.getCellModel3dId(layer.id, this.currentFrame) === null) {
@@ -28522,6 +30637,10 @@ export class GnumarusCanvasEngine {
           return;
         }
         if (this.denyEditIfLayerNotEditable(layer.id)) {
+          return;
+        }
+        if (this.getCellAtlasId(layer.id, this.currentFrame) !== null) {
+          this.onNotice?.("atlas-paint-blocked");
           return;
         }
         if (this.panelTempSelecting && !event.altKey) {
@@ -28850,6 +30969,10 @@ export class GnumarusCanvasEngine {
         if (layer === null) {
           return;
         }
+        if (this.getCellAtlasId(layer.id, this.currentFrame) !== null) {
+          this.onNotice?.("atlas-paint-blocked");
+          return;
+        }
         this.lastMouseClient = { x: event.clientX, y: event.clientY };
         this.tileModShift = event.shiftKey;
         this.tileModCtrl = event.ctrlKey || event.metaKey;
@@ -29051,6 +31174,60 @@ export class GnumarusCanvasEngine {
         return;
       }
       if (this.denyPaintOnDerived()) {
+        return;
+      }
+      const atlasId = this.getCellAtlasId(layer.id, this.currentFrame);
+      if (atlasId !== null) {
+        this.syncLayerRender(layer);
+        this.refreshLayerStacking();
+        this.lastMouseClient = { x: event.clientX, y: event.clientY };
+        if (this.isStabilizing()) {
+          const floatPos = this.clientToLayerImageFloat(event.clientX, event.clientY);
+          if (floatPos === null) {
+            return;
+          }
+          this.drawing = true;
+          canvas.setPointerCapture(event.pointerId);
+          this.lastPixel = null;
+          this.stabilizerPos = { x: floatPos.x, y: floatPos.y };
+          this.stabilizerTarget = { x: floatPos.x, y: floatPos.y };
+          this.beginAtlasStroke(atlasId);
+          this.strokeStartProject = null;
+          this.assistantRayLock.clear();
+          this.assistantTwoPointLock.clear();
+          this.strokePressure = this.pointerStrokePressure(event);
+          this.trackStrokeMotion(event, { x: this.stabilizerPos.x, y: this.stabilizerPos.y });
+          this.airbrushAt = { x: this.stabilizerPos.x, y: this.stabilizerPos.y };
+          this.startAirbrush();
+          this.paintAtlasStabilizedSegment(atlasId, layer.lockedChannels, this.stabilizerPos, this.stabilizerPos);
+          this.markAtlasViewsDirty(atlasId);
+          this.onPixelsChanged();
+          this.onLayersChanged?.();
+          this.emitStats();
+          this.updatePreviews();
+          return;
+        }
+        const floatPos = this.clientToLayerImageFloat(event.clientX, event.clientY);
+        if (floatPos === null) {
+          return;
+        }
+        const pixel = { x: Math.floor(floatPos.x), y: Math.floor(floatPos.y) };
+        this.drawing = true;
+        canvas.setPointerCapture(event.pointerId);
+        this.lastPixel = pixel;
+        this.beginAtlasStroke(atlasId);
+        this.strokeStartProject = null;
+        this.assistantRayLock.clear();
+        this.assistantTwoPointLock.clear();
+        this.strokePressure = this.pointerStrokePressure(event);
+        this.trackStrokeMotion(event, { x: pixel.x, y: pixel.y });
+        this.airbrushAt = { x: pixel.x, y: pixel.y };
+        this.startAirbrush();
+        this.paintAtlasBrushLine(atlasId, layer.lockedChannels, pixel.x, pixel.y, pixel.x, pixel.y);
+        this.markAtlasViewsDirty(atlasId);
+        this.onPixelsChanged();
+        this.onLayersChanged?.();
+        this.emitStats();
         return;
       }
       const ensured = this.ensureCellContent(layer.id, this.currentFrame);
@@ -29586,7 +31763,16 @@ export class GnumarusCanvasEngine {
             if (stabilizerDistance(this.stabilizerPos, next) > 1e-9) {
               const prev = this.stabilizerPos;
               this.stabilizerPos = next;
-              if (this.drawing && this.strokeLayerId !== null) {
+              if (this.drawing && this.strokeAtlasId !== null) {
+                this.strokePressure = this.pointerStrokePressure(sub);
+                this.trackStrokeMotion(sub, { x: next.x, y: next.y });
+                this.airbrushAt = { x: next.x, y: next.y };
+                const layer = this.activeLayer();
+                if (layer !== null) {
+                  this.paintAtlasStabilizedSegment(this.strokeAtlasId, layer.lockedChannels, prev, next);
+                  painted = true;
+                }
+              } else if (this.drawing && this.strokeLayerId !== null) {
                 this.strokePressure = this.pointerStrokePressure(sub);
                 this.trackStrokeMotion(sub, { x: next.x, y: next.y });
                 this.airbrushAt = { x: next.x, y: next.y };
@@ -29606,7 +31792,10 @@ export class GnumarusCanvasEngine {
             this.ensureFollowLoop();
           }
         }
-        if (painted && this.strokeLayerId !== null) {
+        if (painted && this.strokeAtlasId !== null) {
+          this.markAtlasViewsDirty(this.strokeAtlasId);
+          this.onPixelsChanged();
+        } else if (painted && this.strokeLayerId !== null) {
           const tex = this.textures.get(this.strokeLayerId);
           if (tex !== undefined) {
             this.scheduleStrokeRender(tex.id);
@@ -29618,7 +31807,36 @@ export class GnumarusCanvasEngine {
       }
       if (this.drawing) {
         const layer = this.activeLayer();
-        if (layer === null || this.strokeLayerId === null) {
+        if (layer === null) {
+          return;
+        }
+        if (this.strokeAtlasId !== null) {
+          let painted = false;
+          for (const sub of this.brushCoalescedEvents(event)) {
+            const floatPos = this.clientToLayerImageFloat(sub.clientX, sub.clientY);
+            if (floatPos === null) {
+              continue;
+            }
+            const subPixel = { x: Math.floor(floatPos.x), y: Math.floor(floatPos.y) };
+            this.strokePressure = this.pointerStrokePressure(sub);
+            this.trackStrokeMotion(sub, { x: subPixel.x, y: subPixel.y });
+            this.airbrushAt = { x: subPixel.x, y: subPixel.y };
+            if (this.lastPixel === null) {
+              this.paintAtlasBrushLine(this.strokeAtlasId, layer.lockedChannels, subPixel.x, subPixel.y, subPixel.x, subPixel.y);
+            } else {
+              this.paintAtlasBrushLine(this.strokeAtlasId, layer.lockedChannels, this.lastPixel.x, this.lastPixel.y, subPixel.x, subPixel.y);
+            }
+            this.lastPixel = subPixel;
+            painted = true;
+          }
+          if (painted) {
+            this.markAtlasViewsDirty(this.strokeAtlasId);
+            this.onPixelsChanged();
+          }
+          this.emitStats();
+          return;
+        }
+        if (this.strokeLayerId === null) {
           return;
         }
         const tex = this.textures.get(this.strokeLayerId);
@@ -29669,7 +31887,26 @@ export class GnumarusCanvasEngine {
       this.emitStats();
     });
     const endStroke = (): void => {
-      if (this.strokeBase !== null && this.strokeLayerId !== null) {
+      if (this.strokeAtlasId !== null) {
+        const atlasId = this.strokeAtlasId;
+        if (
+          this.isStabilizing() &&
+          this.stabilizerPos !== null &&
+          this.stabilizerTarget !== null &&
+          this.drawing
+        ) {
+          const dx = this.stabilizerTarget.x - this.stabilizerPos.x;
+          const dy = this.stabilizerTarget.y - this.stabilizerPos.y;
+          if (dx * dx + dy * dy > 1e-12) {
+            const layer = this.activeLayer();
+            if (layer !== null) {
+              this.paintAtlasStabilizedSegment(atlasId, layer.lockedChannels, this.stabilizerPos, this.stabilizerTarget);
+              this.stabilizerPos = { ...this.stabilizerTarget };
+            }
+          }
+        }
+        this.commitAtlasStroke(atlasId);
+      } else if (this.strokeBase !== null && this.strokeLayerId !== null) {
         const tex = this.textures.get(this.strokeLayerId);
         if (tex !== undefined) {
           // Stabilized strokes lag behind fast pointers: finish at the

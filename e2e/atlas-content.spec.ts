@@ -1,0 +1,197 @@
+import { expect, test } from "@playwright/test";
+import {
+  loadBlankProject,
+  paintCenter,
+  paintedPixelCount,
+  selectTool,
+  setBrushColor,
+  stubProjectDirectory,
+} from "./e2e-helpers";
+
+async function engineAtlasId(page: import("@playwright/test").Page, layerId: string, frame: number): Promise<string | null> {
+  return page.evaluate(([layer, targetFrame]: [string, number]) => {
+    const root = window as unknown as {
+      __gnumarus?: { engine?: { getCellAtlasId(layerId: string, frame: number): string | null } };
+    };
+    return root.__gnumarus?.engine?.getCellAtlasId(layer, targetFrame) ?? null;
+  }, [layerId, frame] as [string, number]);
+}
+
+async function engineAtlasTileCount(page: import("@playwright/test").Page, atlasId: string): Promise<number> {
+  return page.evaluate((id: string) => {
+    const root = window as unknown as {
+      __gnumarus?: { engine?: { getAtlas(id: string): { tiles: Map<string, string> } | null } };
+    };
+    return root.__gnumarus?.engine?.getAtlas(id)?.tiles.size ?? 0;
+  }, atlasId);
+}
+
+async function cellMenu(page: import("@playwright/test").Page): Promise<import("@playwright/test").Locator> {
+  const matrix = page.locator('gnumarus-shell [data-testid="animation-matrix"]');
+  const cell = matrix.locator('[data-testid="anim-cell"][data-matrix-layer="layer0"][data-matrix-frame="0"]');
+  await cell.click({ button: "right" });
+  return page.locator("gnumarus-shell .context-menu");
+}
+
+test("cell converts to an empty paintable atlas @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  const menu = await cellMenu(page);
+  await menu.getByRole("button", { name: "Convert to atlas" }).click();
+  await expect(page.locator("gnumarus-shell")).toContainText("Texture atlas created");
+  expect(await engineAtlasId(page, "layer0", 0)).not.toBeNull();
+  // Layer row shows the atlas kind.
+  await expect(page.locator('gnumarus-shell [data-layer-id="layer0"]')).toContainText("atlas");
+});
+
+test("atlas cell paints with brush but refuses transform tools @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  const menu = await cellMenu(page);
+  await menu.getByRole("button", { name: "Convert to atlas" }).click();
+  await expect(page.locator("gnumarus-shell")).toContainText("Texture atlas created");
+  await setBrushColor(page, "#ff0000");
+  await selectTool(page, "Brush");
+  await paintCenter(page);
+  expect(await paintedPixelCount(page)).toBeGreaterThan(0);
+  // Undo the atlas stroke and confirm the pixels clear.
+  await page.keyboard.press("Control+z");
+  expect(await paintedPixelCount(page)).toBe(0);
+  await page.keyboard.press("Control+Shift+z");
+  expect(await paintedPixelCount(page)).toBeGreaterThan(0);
+  // Non-destructive transform gestures are refused too.
+  await page.keyboard.press("t");
+  const canvas = page.locator("gnumarus-shell canvas");
+  const box = await canvas.boundingBox();
+  if (box === null) {
+    throw new Error("canvas has no bounding box");
+  }
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 + 24, box.y + box.height / 2, { steps: 4 });
+  await page.mouse.up();
+  const transform = await page.evaluate(() => {
+    const root = window as unknown as {
+      __gnumarus?: { engine?: { getLayers(): Array<{ id: string; transform: { x: number; y: number } }> } };
+    };
+    return root.__gnumarus?.engine?.getLayers() ?? [];
+  });
+  expect(transform[0]?.transform.x ?? 999).toBe(0);
+  expect(transform[0]?.transform.y ?? 999).toBe(0);
+});
+
+test("convert refuses occupied cells and atlas survives save/reopen @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  await setBrushColor(page, "#ff0000");
+  await selectTool(page, "Brush");
+  await paintCenter(page);
+  expect(await paintedPixelCount(page)).toBeGreaterThan(0);
+  const menu = await cellMenu(page);
+  await menu.getByRole("button", { name: "Convert to atlas" }).click();
+  expect(await engineAtlasId(page, "layer0", 0)).toBeNull();
+  await expect(page.locator("gnumarus-shell")).toContainText("The current cell already has content");
+  // Erase the stroke via undo, then convert for real and round-trip save.
+  await page.keyboard.press("Control+z");
+  const menu2 = await cellMenu(page);
+  await menu2.getByRole("button", { name: "Convert to atlas" }).click();
+  expect(await engineAtlasId(page, "layer0", 0)).not.toBeNull();
+  const project = await stubProjectDirectory(page);
+  await page.getByRole("button", { name: "File" }).click();
+  await page.getByRole("button", { name: "Save Project", exact: true }).click();
+  await expect(page.locator("gnumarus-shell")).toContainText("Saved to MockProject");
+  const saved = await project.writtenProject();
+  expect(saved).toContain('"atlases"');
+  await loadBlankProject(page, 64);
+  await page.getByRole("button", { name: "File" }).click();
+  await page.getByRole("button", { name: "Open Project" }).click();
+  await expect(page.locator("gnumarus-shell")).toContainText("Opened MockProject");
+  expect(await engineAtlasId(page, "layer0", 0)).not.toBeNull();
+});
+
+test("atlas stroke across a tile boundary creates two tiles @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 1024, 64);
+  const menu = await cellMenu(page);
+  await menu.getByRole("button", { name: "Convert to atlas" }).click();
+  const atlasId = await engineAtlasId(page, "layer0", 0);
+  if (atlasId === null) {
+    throw new Error("atlas was not created");
+  }
+  expect(await engineAtlasTileCount(page, atlasId)).toBe(0);
+  await setBrushColor(page, "#00ff00");
+  await selectTool(page, "Brush");
+  await page.evaluate(() => {
+    const root = window as unknown as { __gnumarus?: { shell?: { setBrushSize(size: number): void } } };
+    root.__gnumarus?.shell?.setBrushSize(20);
+  });
+  const { layerScreenTarget } = await import("./e2e-helpers");
+  const start = await layerScreenTarget(page, 500, 32);
+  const end = await layerScreenTarget(page, 524, 32);
+  await page.mouse.move(start.x, start.y);
+  await page.mouse.down();
+  await page.mouse.move(end.x, end.y, { steps: 8 });
+  await page.mouse.up();
+  expect(await paintedPixelCount(page)).toBeGreaterThan(0);
+  expect(await engineAtlasTileCount(page, atlasId)).toBe(2);
+  await page.keyboard.press("Control+z");
+  expect(await paintedPixelCount(page)).toBe(0);
+  expect(await engineAtlasTileCount(page, atlasId)).toBe(0);
+  await page.keyboard.press("Control+Shift+z");
+  expect(await paintedPixelCount(page)).toBeGreaterThan(0);
+  expect(await engineAtlasTileCount(page, atlasId)).toBe(2);
+});
+
+test("atlas eraser clears and non-brush tools toast @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  const menu = await cellMenu(page);
+  await menu.getByRole("button", { name: "Convert to atlas" }).click();
+  await setBrushColor(page, "#ff0000");
+  await selectTool(page, "Brush");
+  await page.evaluate(() => {
+    const root = window as unknown as { __gnumarus?: { shell?: { setBrushSize(size: number): void } } };
+    root.__gnumarus?.shell?.setBrushSize(12);
+  });
+  const { paintCenter: paintAtCenter } = await import("./e2e-helpers");
+  await paintAtCenter(page);
+  const painted = await paintedPixelCount(page);
+  expect(painted).toBeGreaterThan(0);
+  await page.locator("gnumarus-shell select#blendMode").selectOption("eraser");
+  await paintAtCenter(page);
+  expect(await paintedPixelCount(page)).toBeLessThan(painted);
+  await page.locator("gnumarus-shell select#blendMode").selectOption("normal");
+  await selectTool(page, "Bucket fill");
+  await paintAtCenter(page);
+  await expect(page.locator("gnumarus-shell")).toContainText("Atlas");
+  expect(await paintedPixelCount(page)).toBeLessThan(painted);
+});
+
+test("painted atlas survives save/reopen @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  const menu = await cellMenu(page);
+  await menu.getByRole("button", { name: "Convert to atlas" }).click();
+  await setBrushColor(page, "#0000ff");
+  await selectTool(page, "Brush");
+  const { paintCenter: paintAtCenter2 } = await import("./e2e-helpers");
+  await paintAtCenter2(page);
+  const painted = await paintedPixelCount(page);
+  expect(painted).toBeGreaterThan(0);
+  await stubProjectDirectory(page);
+  await page.getByRole("button", { name: "File" }).click();
+  await page.getByRole("button", { name: "Save Project", exact: true }).click();
+  await expect(page.locator("gnumarus-shell")).toContainText("Saved to MockProject");
+  await loadBlankProject(page, 64);
+  await page.getByRole("button", { name: "File" }).click();
+  await page.getByRole("button", { name: "Open Project" }).click();
+  await expect(page.locator("gnumarus-shell")).toContainText("Opened MockProject");
+  expect(await engineAtlasId(page, "layer0", 0)).not.toBeNull();
+  expect(await paintedPixelCount(page)).toBe(painted);
+});

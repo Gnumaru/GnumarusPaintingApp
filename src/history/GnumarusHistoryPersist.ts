@@ -14,6 +14,7 @@ import type {
   GnumarusAddedLayerSnapshot,
   GnumarusAddedTextSnapshot,
   GnumarusAssistantRecord,
+  GnumarusAtlasStrokeRecord,
   GnumarusCellTransformRecord,
   GnumarusFitRecord,
   GnumarusFloatingSnapshot,
@@ -121,8 +122,24 @@ export interface GnumarusHistoryMergeMeta {
   textureLink: { contentId: string; before: string | null; after: string | null } | null;
 }
 
+export interface GnumarusHistoryAtlasTileMeta {
+  tx: number;
+  ty: number;
+  textureId: string;
+  diff: GnumarusHistoryDiffMeta;
+}
+
+export interface GnumarusHistoryAtlasStrokeMeta {
+  atlasId: string;
+  layerName?: string;
+  diffs: GnumarusHistoryAtlasTileMeta[];
+  added: Array<{ tx: number; ty: number; textureId: string }>;
+  removed: Array<{ tx: number; ty: number; textureId: string }>;
+}
+
 export type GnumarusHistoryEntryMeta =
   | { type: "stroke"; layerId: string; layerName?: string; cutSelection?: true; diff: GnumarusHistoryDiffMeta; floating?: GnumarusHistoryFloatingMeta }
+  | { type: "atlas-stroke"; atlasStroke: GnumarusHistoryAtlasStrokeMeta }
   | { type: "merge"; merge: GnumarusHistoryMergeMeta }
   | { type: "resize"; resize: GnumarusHistoryResizeMeta }
   | { type: "project-resize"; projectResize: GnumarusProjectResizeRecord }
@@ -275,6 +292,11 @@ export function historyEntryTextureBytes(entry: GnumarusHistoryEntry): number {
         total += reload.width * reload.height * 4 * 2;
       }
       break;
+    case "atlas-stroke":
+      for (const tile of entry.atlasStroke.diffs) {
+        diffBytes(tile.diff);
+      }
+      break;
     default:
       break;
   }
@@ -312,6 +334,35 @@ export async function serializeHistoryEntry(
       }
       if (entry.floating !== undefined) {
         out.floating = await serializeFloating(entry.floating, files, makePath, encode);
+      }
+      return out;
+    }
+    case "atlas-stroke": {
+      const diffs: GnumarusHistoryAtlasTileMeta[] = [];
+      for (let tileIndex = 0; tileIndex < entry.atlasStroke.diffs.length; tileIndex += 1) {
+        const tile = entry.atlasStroke.diffs[tileIndex];
+        if (tile === undefined) {
+          continue;
+        }
+        const diff = await serializeDiff(
+          tile.diff,
+          files,
+          (slot) => makePath(`tile${tileIndex}-${tile.tx}_${tile.ty}-${slot}`),
+          encode,
+        );
+        diffs.push({ tx: tile.tx, ty: tile.ty, textureId: tile.textureId, diff });
+      }
+      const out: Extract<GnumarusHistoryEntryMeta, { type: "atlas-stroke" }> = {
+        type: "atlas-stroke",
+        atlasStroke: {
+          atlasId: entry.atlasStroke.atlasId,
+          diffs,
+          added: entry.atlasStroke.added.map((tile) => ({ ...tile })),
+          removed: entry.atlasStroke.removed.map((tile) => ({ ...tile })),
+        },
+      };
+      if (typeof entry.atlasStroke.layerName === "string" && entry.atlasStroke.layerName.length > 0) {
+        out.atlasStroke.layerName = entry.atlasStroke.layerName;
       }
       return out;
     }
@@ -790,6 +841,7 @@ function isAddedPanelMeta(value: unknown): value is GnumarusAddedPanelSnapshot {
 
 const KNOWN_ENTRY_TYPES = new Set([
   "stroke",
+  "atlas-stroke",
   "merge",
   "resize",
   "project-resize",
@@ -854,6 +906,44 @@ function isFloatingSnapshotMeta(value: unknown): value is GnumarusHistoryFloatin
   return isFloatingPlacement(value["placement"]) && isFloatingPlacement(value["initial"]);
 }
 
+function isAtlasTileRef(value: unknown): boolean {
+  if (!isRecord(value)) {
+    return false;
+  }
+  return (
+    Number.isInteger(value["tx"]) &&
+    Number.isInteger(value["ty"]) &&
+    typeof value["textureId"] === "string" &&
+    (value["textureId"] as string).length > 0
+  );
+}
+
+function isAtlasStrokeMeta(value: unknown): value is GnumarusHistoryAtlasStrokeMeta {
+  if (!isRecord(value)) {
+    return false;
+  }
+  if (typeof value["atlasId"] !== "string" || (value["atlasId"] as string).length === 0) {
+    return false;
+  }
+  if (value["layerName"] !== undefined && typeof value["layerName"] !== "string") {
+    return false;
+  }
+  const diffs = value["diffs"];
+  const added = value["added"];
+  const removed = value["removed"];
+  if (!Array.isArray(diffs) || !Array.isArray(added) || !Array.isArray(removed)) {
+    return false;
+  }
+  for (const tile of diffs as unknown[]) {
+    if (!isRecord(tile) || !isAtlasTileRef(tile) || !isDiffMeta(tile["diff"])) {
+      return false;
+    }
+  }
+  return (
+    (added as unknown[]).every(isAtlasTileRef) && (removed as unknown[]).every(isAtlasTileRef)
+  );
+}
+
 function isEntryMeta(value: unknown): value is GnumarusHistoryEntryMeta {
   if (!isRecord(value) || typeof value["type"] !== "string" || !KNOWN_ENTRY_TYPES.has(value["type"])) {
     return false;
@@ -871,6 +961,8 @@ function isEntryMeta(value: unknown): value is GnumarusHistoryEntryMeta {
         (floating === undefined || isFloatingSnapshotMeta(floating))
       );
     }
+    case "atlas-stroke":
+      return isAtlasStrokeMeta(value["atlasStroke"]);
     case "merge":
       return isMergeMeta(value["merge"]);
     case "resize":
@@ -1136,6 +1228,23 @@ export function materializeHistoryEntry(
         entry.floating = takeFloating(meta.floating);
       }
       return { entry, loads };
+    }
+    case "atlas-stroke": {
+      const record: GnumarusAtlasStrokeRecord = {
+        atlasId: meta.atlasStroke.atlasId,
+        diffs: meta.atlasStroke.diffs.map((tile) => ({
+          tx: tile.tx,
+          ty: tile.ty,
+          textureId: tile.textureId,
+          diff: takeDiff(tile.diff),
+        })),
+        added: meta.atlasStroke.added.map((tile) => ({ ...tile })),
+        removed: meta.atlasStroke.removed.map((tile) => ({ ...tile })),
+      };
+      if (typeof meta.atlasStroke.layerName === "string" && meta.atlasStroke.layerName.length > 0) {
+        record.layerName = meta.atlasStroke.layerName;
+      }
+      return { entry: { type: "atlas-stroke", atlasStroke: record }, loads };
     }
     case "merge": {
       const diff = meta.merge.lowerDiff === null ? null : takeDiff(meta.merge.lowerDiff);

@@ -58,6 +58,7 @@ describe("GnumarusProjectFormat", () => {
         svgId: null,
         model3dId: null,
         tilemapId: null,
+        atlasId: null,
         panelId: null,
         flyCam: null,
         transform: { x: 0, y: 0, rotation: 0, flipX: false, flipY: false, scaleX: 1, scaleY: 1, skewX: 0, skewY: 0, rotationX: 0, rotationY: 0 },
@@ -289,6 +290,7 @@ describe("GnumarusProjectFormat", () => {
       svgId: null,
       model3dId: null,
       tilemapId: null,
+      atlasId: null,
       panelId: null,
       flyCam: null,
       transform: { x: 0, y: 0, rotation: 0, flipX: false, flipY: false, scaleX: 1, scaleY: 1, skewX: 0, skewY: 0, rotationX: 0, rotationY: 0 },
@@ -1035,6 +1037,82 @@ describe("GnumarusProjectFormat", () => {
     });
     dual.animation.contents[0] = { ...dual.animation.contents[0], textId: "t", tilemapId: "t" };
     dual.animation.texts.push({ id: "t", name: "T", document: { html: "<div>x</div>" } });
+    expect(() => parseProject(serializeProject(dual))).toThrow(GnumarusProjectError);
+  });
+
+  it("parses paintable texture atlases and rejects bad ones", () => {
+    const project = createDefaultProject(8, 8);
+    (project.animation.atlases ??= []).push({
+      id: "a1",
+      name: "A1",
+      tileSize: 512,
+      tiles: [
+        { x: 0, y: 0, textureId: "layer0" },
+        { x: -1, y: 2, textureId: "layer0" },
+      ],
+    });
+    project.animation.contents.push({
+      id: "content2",
+      name: "C2",
+      textureId: null,
+      textId: null,
+      svgId: null,
+      model3dId: null,
+      tilemapId: null,
+      atlasId: "a1",
+      panelId: null,
+      flyCam: null,
+      transform: { x: 0, y: 0, rotation: 0, flipX: false, flipY: false, scaleX: 1, scaleY: 1, skewX: 0, skewY: 0, rotationX: 0, rotationY: 0 },
+    });
+    const parsed = parseProject(serializeProject(project));
+    expect(parsed.animation.atlases).toEqual([
+      {
+        id: "a1",
+        name: "A1",
+        tileSize: 512,
+        tiles: [
+          { x: 0, y: 0, textureId: "layer0" },
+          { x: -1, y: 2, textureId: "layer0" },
+        ],
+      },
+    ]);
+    expect(parsed.animation.contents[1]).toMatchObject({ atlasId: "a1" });
+    const badSize = createDefaultProject(8, 8);
+    (badSize.animation.atlases ??= []).push({ id: "a", name: "A", tileSize: 256, tiles: [] });
+    expect(() => parseProject(serializeProject(badSize))).toThrow(GnumarusProjectError);
+    const unknownTexture = createDefaultProject(8, 8);
+    (unknownTexture.animation.atlases ??= []).push({
+      id: "a",
+      name: "A",
+      tileSize: 512,
+      tiles: [{ x: 0, y: 0, textureId: "missing" }],
+    });
+    expect(() => parseProject(serializeProject(unknownTexture))).toThrow(GnumarusProjectError);
+    const duplicate = createDefaultProject(8, 8);
+    (duplicate.animation.atlases ??= []).push({
+      id: "a",
+      name: "A",
+      tileSize: 512,
+      tiles: [
+        { x: 0, y: 0, textureId: "layer0" },
+        { x: 0, y: 0, textureId: "layer0" },
+      ],
+    });
+    expect(() => parseProject(serializeProject(duplicate))).toThrow(GnumarusProjectError);
+    const unknown = createDefaultProject(8, 8);
+    unknown.animation.contents[0] = { ...unknown.animation.contents[0], atlasId: "missing" };
+    expect(() => parseProject(serializeProject(unknown))).toThrow(GnumarusProjectError);
+    const dual = createDefaultProject(8, 8);
+    (dual.animation.atlases ??= []).push({ id: "a", name: "A", tileSize: 512, tiles: [] });
+    dual.animation.contents[0] = { ...dual.animation.contents[0], textureId: null, atlasId: "a", tilemapId: "t" };
+    dual.animation.tilemaps.push({
+      id: "t",
+      name: "T",
+      tilesetId: "layer0",
+      tileWidth: 8,
+      tileHeight: 8,
+      tiles: [],
+    });
     expect(() => parseProject(serializeProject(dual))).toThrow(GnumarusProjectError);
   });
 

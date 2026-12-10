@@ -15,6 +15,11 @@ import {
   isValidTilePlacement,
   type GnumarusTilePlacement,
 } from "../tilemap/GnumarusTilemap";
+import {
+  atlasTileKey,
+  GNUMARUS_ATLAS_MAX_TILE_INDEX,
+  GNUMARUS_ATLAS_TILE_SIZE,
+} from "../atlas/GnumarusAtlas";
 import type { GnumarusTextDocument } from "../text/GnumarusText";
 import { parseFlyCamPose, type GnumarusFlyPose } from "../canvas/GnumarusFlyCamera";
 import { parseModelLighting, type GnumarusModelLighting } from "../settings/GnumarusStorageSettings";
@@ -89,6 +94,23 @@ export interface GnumarusTilemapMeta {
   tiles: GnumarusTilePlacement[];
 }
 
+/** One paintable atlas tile: grid coords plus its own texture. */
+export interface GnumarusAtlasTileMeta {
+  x: number;
+  y: number;
+  textureId: string;
+}
+
+/** Paintable texture atlas: fixed-size tile grid, sparse (only painted tiles exist). */
+export interface GnumarusAtlasMeta {
+  id: string;
+  name: string;
+  /** Tile edge in pixels (fixed: only GNUMARUS_ATLAS_TILE_SIZE parses). */
+  tileSize: number;
+  /** Sparse tiles; grid origin is the top-left corner of tile (0, 0). */
+  tiles: GnumarusAtlasTileMeta[];
+}
+
 /** One comic-panel hole (a transparent window; closed implicitly). */
 export interface GnumarusPanelHoleMeta {
   id: string;
@@ -138,6 +160,8 @@ export interface GnumarusContentMeta {
   model3dId: string | null;
   /** Tilemap shown instead of a texture, text, vector or 3D model; mutually exclusive with all. */
   tilemapId: string | null;
+  /** Paintable texture atlas shown instead of every other kind; mutually exclusive with all. Absent in legacy files means none. */
+  atlasId?: string | null;
   /** Comic panel shown instead of every other kind; mutually exclusive with all. Absent in legacy files means none. */
   panelId?: string | null;
   /** Saved fly-camera pose for editing this content; null when never flown. */
@@ -196,6 +220,8 @@ export interface GnumarusAnimationMeta {
   svgs: GnumarusSvgMeta[];
   models3d: GnumarusModel3dMeta[];
   tilemaps: GnumarusTilemapMeta[];
+  /** Paintable texture atlases (absent in legacy files means none). */
+  atlases?: GnumarusAtlasMeta[];
   /** Comic panels (absent in legacy files means none). */
   panels?: GnumarusPanelMeta[];
   /** Named frame regions (absent in legacy files means none). */
@@ -518,6 +544,7 @@ export function createDefaultProject(width: number, height: number): GnumarusPro
       svgs: [],
       models3d: [],
       tilemaps: [],
+      atlases: [],
       panels: [],
       contents: [
         {
@@ -528,6 +555,7 @@ export function createDefaultProject(width: number, height: number): GnumarusPro
           svgId: null,
           model3dId: null,
           tilemapId: null,
+          atlasId: null,
           panelId: null,
           flyCam: null,
           transform: { ...IDENTITY_LAYER_TRANSFORM },
@@ -1242,7 +1270,7 @@ function parseAnimationMeta(value: unknown, layerIds: Set<string>, durationsInMs
   if (!isRecord(value)) {
     throw new GnumarusProjectError("project.json has an invalid animation section");
   }
-  const { frames, currentFrame, defaultFrameDuration, frameDurations, frameNames, namedAnimations, activeAnimation, activeLayer, textures, texts, svgs, models3d, tilemaps, panels, regions, contents, cells } = value;
+  const { frames, currentFrame, defaultFrameDuration, frameDurations, frameNames, namedAnimations, activeAnimation, activeLayer, textures, texts, svgs, models3d, tilemaps, atlases, panels, regions, contents, cells } = value;
   if (!Number.isInteger(frames) || (frames as number) < 1) {
     throw new GnumarusProjectError("project.json has an invalid frame count");
   }
@@ -1292,6 +1320,8 @@ function parseAnimationMeta(value: unknown, layerIds: Set<string>, durationsInMs
   const model3dIds = new Set(checkedModels3d.map((entry) => entry.id));
   const checkedTilemaps = parseTilemapMetas(tilemaps, textureIds);
   const tilemapIds = new Set(checkedTilemaps.map((entry) => entry.id));
+  const checkedAtlases = parseAtlasMetas(atlases, textureIds);
+  const atlasIds = new Set(checkedAtlases.map((entry) => entry.id));
   const checkedPanels = parsePanelMetas(panels);
   const panelIds = new Set(checkedPanels.map((entry) => entry.id));
   if (!Array.isArray(contents)) {
@@ -1308,7 +1338,7 @@ function parseAnimationMeta(value: unknown, layerIds: Set<string>, durationsInMs
       throw new GnumarusProjectError("project.json has duplicate content ids");
     }
     contentIds.add(id);
-    const { name, textureId, textId, svgId, model3dId, tilemapId, panelId, flyCam, transform } = entry;
+    const { name, textureId, textId, svgId, model3dId, tilemapId, atlasId, panelId, flyCam, transform } = entry;
     if (textureId !== null && textureId !== undefined && typeof textureId !== "string") {
       throw new GnumarusProjectError("project.json has a content with an invalid texture reference");
     }
@@ -1344,6 +1374,13 @@ function parseAnimationMeta(value: unknown, layerIds: Set<string>, durationsInMs
     if (resolvedTilemap !== null && !tilemapIds.has(resolvedTilemap)) {
       throw new GnumarusProjectError("project.json has a content with an unknown tilemap");
     }
+    if (atlasId !== null && atlasId !== undefined && typeof atlasId !== "string") {
+      throw new GnumarusProjectError("project.json has a content with an invalid atlas reference");
+    }
+    const resolvedAtlas = atlasId === undefined ? null : (atlasId as string | null);
+    if (resolvedAtlas !== null && !atlasIds.has(resolvedAtlas)) {
+      throw new GnumarusProjectError("project.json has a content with an unknown texture atlas");
+    }
     if (panelId !== null && panelId !== undefined && typeof panelId !== "string") {
       throw new GnumarusProjectError("project.json has a content with an invalid panel reference");
     }
@@ -1351,9 +1388,9 @@ function parseAnimationMeta(value: unknown, layerIds: Set<string>, durationsInMs
     if (resolvedPanel !== null && !panelIds.has(resolvedPanel)) {
       throw new GnumarusProjectError("project.json has a content with an unknown comic panel");
     }
-    const linkedKinds = [resolvedTexture, resolvedText, resolvedSvg, resolvedModel3d, resolvedTilemap, resolvedPanel].filter((ref) => ref !== null).length;
+    const linkedKinds = [resolvedTexture, resolvedText, resolvedSvg, resolvedModel3d, resolvedTilemap, resolvedAtlas, resolvedPanel].filter((ref) => ref !== null).length;
     if (linkedKinds > 1) {
-      throw new GnumarusProjectError("project.json has a content with more than one texture, text, vector graphic, 3D model, tilemap or comic panel");
+      throw new GnumarusProjectError("project.json has a content with more than one texture, text, vector graphic, 3D model, tilemap, atlas or comic panel");
     }
     checkedContents.push({
       id,
@@ -1363,6 +1400,7 @@ function parseAnimationMeta(value: unknown, layerIds: Set<string>, durationsInMs
       svgId: resolvedSvg,
       model3dId: resolvedModel3d,
       tilemapId: resolvedTilemap,
+      atlasId: resolvedAtlas,
       panelId: resolvedPanel,
       flyCam: parseFlyCamPose(flyCam),
       transform: parseLayerTransform(transform),
@@ -1457,6 +1495,7 @@ function parseAnimationMeta(value: unknown, layerIds: Set<string>, durationsInMs
     svgs: checkedSvgs,
     models3d: checkedModels3d,
     tilemaps: checkedTilemaps,
+    atlases: checkedAtlases,
     panels: checkedPanels,
     regions: checkedRegions,
     contents: checkedContents,
@@ -1602,6 +1641,64 @@ function parseTilemapMetas(value: unknown, textureIds: Set<string>): GnumarusTil
       checkedTiles.push({ ...placement });
     }
     checked.push({ id, name: checkedName(name, "tilemap"), tilesetId, tileWidth, tileHeight, tiles: checkedTiles });
+  }
+  return checked;
+}
+
+/** Strict atlas list (absent in legacy files means none). Tile size is fixed. */
+function parseAtlasMetas(value: unknown, textureIds: Set<string>): GnumarusAtlasMeta[] {
+  if (value === undefined) {
+    return [];
+  }
+  if (!Array.isArray(value)) {
+    throw new GnumarusProjectError("project.json has invalid atlases");
+  }
+  const checked: GnumarusAtlasMeta[] = [];
+  const seenIds = new Set<string>();
+  for (const entry of value) {
+    if (!isRecord(entry)) {
+      throw new GnumarusProjectError("project.json has an invalid texture atlas");
+    }
+    const id = checkedId(entry.id, "atlas");
+    if (seenIds.has(id)) {
+      throw new GnumarusProjectError("project.json has duplicate atlas ids");
+    }
+    seenIds.add(id);
+    const { name, tileSize, tiles } = entry;
+    if (typeof tileSize !== "number" || tileSize !== GNUMARUS_ATLAS_TILE_SIZE) {
+      throw new GnumarusProjectError("project.json has an atlas with an invalid tile size");
+    }
+    if (!Array.isArray(tiles)) {
+      throw new GnumarusProjectError("project.json has an atlas with invalid tiles");
+    }
+    const checkedTiles: GnumarusAtlasTileMeta[] = [];
+    const seenCells = new Set<string>();
+    for (const tile of tiles) {
+      if (!isRecord(tile)) {
+        throw new GnumarusProjectError("project.json has an atlas with an invalid tile");
+      }
+      const { x, y, textureId } = tile;
+      if (
+        typeof x !== "number" ||
+        !Number.isInteger(x) ||
+        Math.abs(x) > GNUMARUS_ATLAS_MAX_TILE_INDEX ||
+        typeof y !== "number" ||
+        !Number.isInteger(y) ||
+        Math.abs(y) > GNUMARUS_ATLAS_MAX_TILE_INDEX
+      ) {
+        throw new GnumarusProjectError("project.json has an atlas with invalid tile coordinates");
+      }
+      if (typeof textureId !== "string" || !textureIds.has(textureId)) {
+        throw new GnumarusProjectError("project.json has an atlas with an unknown tile texture");
+      }
+      const key = atlasTileKey(x, y);
+      if (seenCells.has(key)) {
+        throw new GnumarusProjectError("project.json has an atlas with duplicate tiles");
+      }
+      seenCells.add(key);
+      checkedTiles.push({ x, y, textureId });
+    }
+    checked.push({ id, name: checkedName(name, "atlas"), tileSize, tiles: checkedTiles });
   }
   return checked;
 }
@@ -1906,6 +2003,7 @@ function migrateLegacyLayersToAnimation(
       svgId: null,
       model3dId: null,
       tilemapId: null,
+      atlasId: null,
       panelId: null,
       flyCam: null,
       transform: layer.transform !== undefined ? { ...layer.transform } : { ...IDENTITY_LAYER_TRANSFORM },
@@ -1926,6 +2024,7 @@ function migrateLegacyLayersToAnimation(
     svgs: [],
     models3d: [],
     tilemaps: [],
+    atlases: [],
     panels: [],
     contents,
     cells,
