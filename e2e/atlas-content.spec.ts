@@ -1,5 +1,7 @@
 import { expect, test } from "@playwright/test";
 import {
+  getAxisOverlay,
+  getCanvasBorder,
   loadBlankProject,
   paintCenter,
   paintedPixelCount,
@@ -345,4 +347,23 @@ test("atlas background follows painted tiles only @recent", async ({ page }) => 
   expect(bg.activeIsAtlas).toBe(true);
   expect(bg.mainVisible).toBe(false);
   expect(bg.visibleTiles).toBe(bg.tiles);
+});
+
+test("atlas hides the texture direction borders but keeps the canvas border @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  await setBrushColor(page, "#ff0000");
+  await selectTool(page, "Brush");
+  await paintCenter(page);
+  expect((await getAxisOverlay(page)).visible).toBe(true);
+  expect((await getCanvasBorder(page)).visible).toBe(true);
+  await page.keyboard.press("Control+z");
+  const menu = await cellMenu(page);
+  await menu.getByRole("button", { name: "Convert to atlas" }).click();
+  expect((await getAxisOverlay(page)).visible).toBe(false);
+  expect((await getCanvasBorder(page)).visible).toBe(true);
+  await paintCenter(page);
+  expect((await getAxisOverlay(page)).visible).toBe(false);
+  expect((await getCanvasBorder(page)).visible).toBe(true);
 });

@@ -8479,7 +8479,13 @@ export class GnumarusCanvasEngine {
         revision: 1,
       });
       content.atlasId = atlasId;
-      return this.atlases.get(atlasId) ?? null;
+      const created = this.atlases.get(atlasId) ?? null;
+      this.syncAllLayerRenders();
+      this.refreshLayerStacking();
+      this.render();
+      this.onPixelsChanged();
+      this.onLayersChanged?.();
+      return created;
     }
     const atlasId = this.nextAtlasId();
     this.atlases.set(atlasId, {
@@ -8504,7 +8510,13 @@ export class GnumarusCanvasEngine {
       transform: { ...IDENTITY_LAYER_TRANSFORM },
     });
     this.cells.set(key, createdId);
-    return this.atlases.get(atlasId) ?? null;
+    const created = this.atlases.get(atlasId) ?? null;
+    this.syncAllLayerRenders();
+    this.refreshLayerStacking();
+    this.render();
+    this.onPixelsChanged();
+    this.onLayersChanged?.();
+    return created;
   }
 
   /**
@@ -29796,6 +29808,11 @@ export class GnumarusCanvasEngine {
     const active = this.activeLayer();
     if (active === null || active.width < 1 || active.height < 1 || active.renderTextureId === null) {
       // Empty cells hide the axes (also covers missing layers/canvases).
+      return null;
+    }
+    if (this.getCellAtlasId(active.id, this.currentFrame) !== null) {
+      // Atlas cells never show the texture-direction axes (red/green/magenta);
+      // only the project-wide canvas border stays visible.
       return null;
     }
     const rect = this.container.getBoundingClientRect();
