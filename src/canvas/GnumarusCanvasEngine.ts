@@ -1919,6 +1919,8 @@ export class GnumarusCanvasEngine {
   private atlasRasters = new Map<string, { buffer: Uint8ClampedArray; width: number; height: number }>();
   /** Viewport tile planes per layer, replacing the main plane for atlas cells. */
   private atlasTileMeshes = new Map<string, { mesh: THREE.Mesh; material: THREE.ShaderMaterial; texture: THREE.DataTexture; layerId: string; atlasId: string; tx: number; ty: number }>();
+  /** Project-background tiles following the active atlas cell (one per tile, shared background material). */
+  private atlasBackgroundMeshes = new Map<string, THREE.Mesh>();
   private readonly history = new GnumarusHistory(100);
   /** True while history.undo()/redo() applies entries (materialization then records nothing). */
   private applyingHistory = false;
@@ -10568,8 +10570,23 @@ export class GnumarusCanvasEngine {
    * Export/flatten/eyedropper keep using the project-clipped compose raster.
    * Masks are not applied to tile planes yet (uUseMask = 0); the main plane
    * already handled masks for the clipped area before tiles replaced it.
+   * Project background follows the active atlas cell: while an atlas cell
+   * is selected the main background plane hides and one background tile
+   * per painted tile shows the project background (checker/solid) behind
+   * transparent paint; anywhere without tiles shows the outside-canvas
+   * color. Selecting any other cell restores the normal project background.
    */
   private syncAtlasTilePlanes(): void {
+    const active = this.activeLayer();
+    const activeAtlasId =
+      active === null ? null : this.getCellAtlasId(active.id, this.currentFrame);
+    const activeAtlas =
+      active === null || activeAtlasId === null ? null : this.atlases.get(activeAtlasId) ?? null;
+    const backgroundMode =
+      active !== null &&
+      activeAtlas !== null &&
+      !active.isMask &&
+      this.isLayerEffectivelyVisible(active.id);
     const keep = new Set<string>();
     for (let index = 0; index < this.layers.length; index += 1) {
       const layer = this.layers[index];
@@ -10667,6 +10684,83 @@ export class GnumarusCanvasEngine {
         }
       }
     }
+    const bgKeep = new Set<string>();
+    if (backgroundMode && active !== null && activeAtlas !== null) {
+      this.backgroundPlane.visible = false;
+      const tileSize = activeAtlas.tileSize;
+      const width = Math.max(1, this.imageWidth);
+      const height = Math.max(1, this.imageHeight);
+      const activeIndex = Math.max(0, this.layers.indexOf(active));
+      for (const key of activeAtlas.tiles.keys()) {
+        const sep = key.indexOf(",");
+        if (sep < 0) {
+          continue;
+        }
+        const tx = Number.parseInt(key.slice(0, sep), 10);
+        const ty = Number.parseInt(key.slice(sep + 1), 10);
+        if (!Number.isInteger(tx) || !Number.isInteger(ty)) {
+          continue;
+        }
+        bgKeep.add(key);
+        let mesh = this.atlasBackgroundMeshes.get(key);
+        if (mesh === undefined) {
+          const geometry = new THREE.PlaneGeometry(1, 1);
+          mesh = new THREE.Mesh(geometry, this.backgroundMaterial);
+          mesh.matrixAutoUpdate = false;
+          mesh.frustumCulled = false;
+          mesh.renderOrder = -0.015;
+          this.scene.add(mesh);
+          this.atlasBackgroundMeshes.set(key, mesh);
+        }
+        const uv = (mesh.geometry as unknown as { getAttribute(name: string): unknown }).getAttribute("uv") as unknown as
+          | { itemSize: number; count: number; setXY(index: number, x: number, y: number): void; needsUpdate: boolean }
+          | null
+          | undefined;
+        if (uv !== undefined && uv !== null && uv.itemSize === 2 && uv.count >= 4) {
+          const u0 = (tx * tileSize) / width;
+          const u1 = ((tx + 1) * tileSize) / width;
+          const vTop = 1 - (ty * tileSize) / height;
+          const vBottom = 1 - ((ty + 1) * tileSize) / height;
+          uv.setXY(0, u0, vTop);
+          uv.setXY(1, u1, vTop);
+          uv.setXY(2, u0, vBottom);
+          uv.setXY(3, u1, vBottom);
+          uv.needsUpdate = true;
+        }
+        const shifted = this.atlasTileShiftedTransform(active, tx, ty, tileSize);
+        this.writePlaneMatrix(mesh, tileSize, tileSize, shifted, -0.015);
+        mesh.visible = true;
+        void activeIndex;
+      }
+    } else {
+      this.backgroundPlane.visible = true;
+    }
+    for (const [key, mesh] of [...this.atlasBackgroundMeshes]) {
+      if (!bgKeep.has(key)) {
+        this.scene.remove(mesh);
+        (mesh.geometry as THREE.BufferGeometry).dispose();
+        this.atlasBackgroundMeshes.delete(key);
+      }
+    }
+  }
+
+  /** Background state for atlas mode (test hook): main plane plus per-tile planes. */
+  getAtlasBackgroundState(): { activeIsAtlas: boolean; mainVisible: boolean; tiles: number; visibleTiles: number } {
+    const active = this.activeLayer();
+    const activeIsAtlas =
+      active !== null && this.getCellAtlasId(active.id, this.currentFrame) !== null;
+    let visibleTiles = 0;
+    for (const mesh of this.atlasBackgroundMeshes.values()) {
+      if (mesh.visible) {
+        visibleTiles += 1;
+      }
+    }
+    return {
+      activeIsAtlas,
+      mainVisible: this.backgroundPlane.visible,
+      tiles: this.atlasBackgroundMeshes.size,
+      visibleTiles,
+    };
   }
 
   /** Lazily created offscreen renderer for 3D model thumbnails. */
@@ -11245,6 +11339,7 @@ export class GnumarusCanvasEngine {
     this.growDrag = null;
     this.regionDraw = null;
     this.regionGesture = null;
+    this.syncAtlasTilePlanes();
     this.syncWrapTiles();
     this.syncSymmetryOverlay();
     this.updateGrid();
@@ -17432,6 +17527,29 @@ export class GnumarusCanvasEngine {
    * cells. Canvas-sized when wrap is off or nothing tileable is showing.
    */
   private expandBackgroundForWrap(): void {
+    const active = this.activeLayer();
+    const activeIsAtlas =
+      active !== null && this.getCellAtlasId(active.id, this.currentFrame) !== null;
+    if (activeIsAtlas) {
+      const uniforms = this.backgroundMaterial.uniforms;
+      const uW = uniforms["uImageW"];
+      const uH = uniforms["uImageH"];
+      if (uW !== undefined) {
+        uW.value = this.imageWidth;
+      }
+      if (uH !== undefined) {
+        uH.value = this.imageHeight;
+      }
+      this.writePlaneMatrix(
+        this.backgroundPlane,
+        this.imageWidth,
+        this.imageHeight,
+        IDENTITY_LAYER_TRANSFORM,
+        -0.02,
+      );
+      this.backgroundPlaneSize = { width: this.imageWidth, height: this.imageHeight };
+      return;
+    }
     const layer = this.wrapMode === "off" ? null : this.activeLayer();
     const usable =
       layer !== null &&
@@ -17485,6 +17603,16 @@ export class GnumarusCanvasEngine {
    * layer material/texture, so no extra VRAM is used.
    */
   private syncWrapTiles(): void {
+    const activeForAtlas = this.activeLayer();
+    if (
+      activeForAtlas !== null &&
+      this.getCellAtlasId(activeForAtlas.id, this.currentFrame) !== null
+    ) {
+      for (const tile of this.wrapTiles) {
+        tile.visible = false;
+      }
+      return;
+    }
     let anyVisible = false;
     for (const tile of this.wrapTiles) {
       if (tile.visible) {

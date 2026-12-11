@@ -296,3 +296,53 @@ test("atlas hides immediately when the layer eye closes @recent", async ({ page 
   await eyeFor(page, "layer0").click();
   expect(await engineAtlasPlaneCount(page, "layer0")).toBeGreaterThan(0);
 });
+
+async function engineAtlasBackground(page: import("@playwright/test").Page): Promise<{
+  activeIsAtlas: boolean;
+  mainVisible: boolean;
+  tiles: number;
+  visibleTiles: number;
+} | null> {
+  return page.evaluate(() => {
+    const root = window as unknown as {
+      __gnumarus?: { engine?: { getAtlasBackgroundState(): { activeIsAtlas: boolean; mainVisible: boolean; tiles: number; visibleTiles: number } } };
+    };
+    return root.__gnumarus?.engine?.getAtlasBackgroundState() ?? null;
+  });
+}
+
+test("atlas background follows painted tiles only @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  const menu = await cellMenu(page);
+  await menu.getByRole("button", { name: "Convert to atlas" }).click();
+  await setBrushColor(page, "#ff0000");
+  await selectTool(page, "Brush");
+  await paintCenter(page);
+  let bg = await engineAtlasBackground(page);
+  if (bg === null) {
+    throw new Error("background state missing");
+  }
+  expect(bg.activeIsAtlas).toBe(true);
+  expect(bg.mainVisible).toBe(false);
+  expect(bg.tiles).toBeGreaterThan(0);
+  expect(bg.visibleTiles).toBe(bg.tiles);
+  await page.getByRole("button", { name: "Add layer" }).click();
+  bg = await engineAtlasBackground(page);
+  if (bg === null) {
+    throw new Error("background state missing");
+  }
+  expect(bg.activeIsAtlas).toBe(false);
+  expect(bg.mainVisible).toBe(true);
+  expect(bg.visibleTiles).toBe(0);
+  const matrix = page.locator('gnumarus-shell [data-testid="animation-matrix"]');
+  await matrix.locator('[data-testid="anim-cell"][data-matrix-layer="layer0"][data-matrix-frame="0"]').click();
+  bg = await engineAtlasBackground(page);
+  if (bg === null) {
+    throw new Error("background state missing");
+  }
+  expect(bg.activeIsAtlas).toBe(true);
+  expect(bg.mainVisible).toBe(false);
+  expect(bg.visibleTiles).toBe(bg.tiles);
+});
