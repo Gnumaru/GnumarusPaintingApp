@@ -124,7 +124,7 @@ Colors (24)
   darkroom retouching.
 * **Auto Contrast** — stretches tones so darks go darker and lights
   go brighter.
-* **Slope, Offset, Power** (per-channel sliders) — precise
+* **Slope, Offset, Power** (master + per-channel sliders) — precise
   professional color grading for shadows, midtones and highlights.
 * **Mono Mixer** (red, green, blue, preserve) — black-and-white with
   control over how each color turns to gray.

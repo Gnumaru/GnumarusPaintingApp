@@ -146,9 +146,9 @@ test("color-balance param round-trips and resets @recent", async ({ page }) => {
   expect(await runFilter(page, "color-balance")).toBe(true);
   const popup = dialog(page);
   await expect(popup).toBeVisible();
-  await expect(popup.locator('[data-testid="filter-param-cyanRed-reset"]')).toHaveCount(0);
+  await expect(popup.locator('[data-testid="filter-param-cyanRed-reset"]')).toBeHidden();
   await popup.locator('[data-testid="filter-param-cyanRed-num"]').fill("100");
-  await expect(popup.locator('[data-testid="filter-param-cyanRed-reset"]')).toHaveCount(1);
+  await expect(popup.locator('[data-testid="filter-param-cyanRed-reset"]')).toBeVisible();
   await popup.locator('[data-testid="filter-param-cyanRed-reset"]').click();
   await expect(popup.locator('[data-testid="filter-param-cyanRed"]')).toHaveValue("0");
   await page.keyboard.press("Escape");

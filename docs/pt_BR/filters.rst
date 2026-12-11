@@ -131,7 +131,7 @@ Cores (24)
   escurece como retoque de laboratório.
 * **Contraste automático** — estica os tons para os escuros
   escurecerem e os claros clarearem.
-* **Inclinação/Deslocamento/Potência** (controles por canal) —
+* **Inclinação/Deslocamento/Potência** (controles gerais + por canal) —
   correção de cor precisa para sombras, meios-tons e luzes.
 * **Misturador mono** (vermelho, verde, azul, preservar) —
   preto-e-branco com controle de como cada cor vira cinza.

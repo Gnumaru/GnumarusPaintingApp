@@ -1004,12 +1004,17 @@ function kernelHurl(src: Uint8ClampedArray, width: number, height: number, v: Gn
 
 function kernelSlopeOffsetPower(src: Uint8ClampedArray, _width: number, _height: number, v: GnumarusFilterValues): Uint8ClampedArray {
   // ASC-CDL style: out = (in * slope + offset) ^ power, per channel.
+  // Master controls combine as: slopeAll * slopeCh, offsetAll + offsetCh,
+  // powerAll * powerCh (masters default to neutral 1/0/1, preserving legacy).
   const slope = (key: string): number => clampFloat(v[key], 0, 2, 1);
   const offset = (key: string): number => clampFloat(v[key], -1, 1, 0);
   const power = (key: string): number => clampFloat(v[key], 0, 4, 1);
-  const s = [slope("slopeR"), slope("slopeG"), slope("slopeB")];
-  const o = [offset("offsetR"), offset("offsetG"), offset("offsetB")];
-  const p = [power("powerR"), power("powerG"), power("powerB")];
+  const slopeAll = slope("slope");
+  const offsetAll = offset("offset");
+  const powerAll = power("power");
+  const s = [slopeAll * slope("slopeR"), slopeAll * slope("slopeG"), slopeAll * slope("slopeB")];
+  const o = [offsetAll + offset("offsetR"), offsetAll + offset("offsetG"), offsetAll + offset("offsetB")];
+  const p = [powerAll * power("powerR"), powerAll * power("powerG"), powerAll * power("powerB")];
   const dst = new Uint8ClampedArray(src.length);
   for (let i = 0; i < src.length; i += 4) {
     for (let c = 0; c < 3; c += 1) {
@@ -2421,6 +2426,9 @@ export const GNUMARUS_FILTERS: GnumarusFilterDef[] = [
     hint: "ASC-CDL grading: out = (in * slope + offset) ^ power, per channel.",
     theme: "colors",
     params: [
+      { key: "slope", kind: "number", label: "Slope all", hint: "Master multiplier.", min: 0, max: 2, step: 0.01, def: 1 },
+      { key: "offset", kind: "number", label: "Offset all", hint: "Master lift.", min: -1, max: 1, step: 0.01, def: 0 },
+      { key: "power", kind: "number", label: "Power all", hint: "Master gamma.", min: 0, max: 4, step: 0.01, def: 1 },
       { key: "slopeR", kind: "number", label: "Slope red", hint: "Red multiplier.", min: 0, max: 2, step: 0.01, def: 1 },
       { key: "slopeG", kind: "number", label: "Slope green", hint: "Green multiplier.", min: 0, max: 2, step: 0.01, def: 1 },
       { key: "slopeB", kind: "number", label: "Slope blue", hint: "Blue multiplier.", min: 0, max: 2, step: 0.01, def: 1 },

@@ -116,9 +116,9 @@ test("selective-blur maxDelta clamps and resets @recent", async ({ page }) => {
   expect(await runFilter(page, "selective-blur")).toBe(true);
   const popup = dialog(page);
   await expect(popup).toBeVisible();
-  await expect(popup.locator('[data-testid="filter-param-maxDelta-reset"]')).toHaveCount(0);
+  await expect(popup.locator('[data-testid="filter-param-maxDelta-reset"]')).toBeHidden();
   await popup.locator('[data-testid="filter-param-maxDelta-num"]').fill("200");
-  await expect(popup.locator('[data-testid="filter-param-maxDelta-reset"]')).toHaveCount(1);
+  await expect(popup.locator('[data-testid="filter-param-maxDelta-reset"]')).toBeVisible();
   await popup.locator('[data-testid="filter-param-maxDelta-reset"]').click();
   await expect(popup.locator('[data-testid="filter-param-maxDelta"]')).toHaveValue("50");
   await page.keyboard.press("Escape");

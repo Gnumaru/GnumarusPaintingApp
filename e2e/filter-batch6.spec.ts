@@ -59,9 +59,9 @@ test("propagate-colors distance clamps and resets @recent", async ({ page }) => 
   expect(await runFilter(page, "propagate-colors")).toBe(true);
   const popup = dialog(page);
   await expect(popup).toBeVisible();
-  await expect(popup.locator('[data-testid="filter-param-distance-reset"]')).toHaveCount(0);
+  await expect(popup.locator('[data-testid="filter-param-distance-reset"]')).toBeHidden();
   await popup.locator('[data-testid="filter-param-distance-num"]').fill("20");
-  await expect(popup.locator('[data-testid="filter-param-distance-reset"]')).toHaveCount(1);
+  await expect(popup.locator('[data-testid="filter-param-distance-reset"]')).toBeVisible();
   await popup.locator('[data-testid="filter-param-distance-reset"]').click();
   await expect(popup.locator('[data-testid="filter-param-distance"]')).toHaveValue("8");
   await page.keyboard.press("Escape");

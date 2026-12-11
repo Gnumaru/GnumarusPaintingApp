@@ -150,22 +150,25 @@ test("mono-mixer param round-trips and resets @recent", async ({ page }) => {
   expect(await runFilter(page, "mono-mixer")).toBe(true);
   const popup = dialog(page);
   await expect(popup).toBeVisible();
-  await expect(popup.locator('[data-testid="filter-param-red-reset"]')).toHaveCount(0);
+  await expect(popup.locator('[data-testid="filter-param-red-reset"]')).toBeHidden();
   await popup.locator('[data-testid="filter-param-red-num"]').fill("100");
-  await expect(popup.locator('[data-testid="filter-param-red-reset"]')).toHaveCount(1);
+  await expect(popup.locator('[data-testid="filter-param-red-reset"]')).toBeVisible();
   await popup.locator('[data-testid="filter-param-red-reset"]').click();
   await expect(popup.locator('[data-testid="filter-param-red"]')).toHaveValue("34");
   await page.keyboard.press("Escape");
   await expect(popup).toBeHidden();
 });
 
-test("slope-offset-power dialog exposes nine gain params @recent", async ({ page }) => {
+test("slope-offset-power dialog exposes twelve gain params @recent", async ({ page }) => {
   await page.goto("/");
   await page.waitForSelector("gnumarus-shell canvas");
   await paintBlock(page, "#ff0000");
   expect(await runFilter(page, "slope-offset-power")).toBe(true);
   const popup = dialog(page);
   await expect(popup).toBeVisible();
+  await expect(popup.locator('[data-testid="filter-param-slope"]')).toBeVisible();
+  await expect(popup.locator('[data-testid="filter-param-offset"]')).toBeVisible();
+  await expect(popup.locator('[data-testid="filter-param-power"]')).toBeVisible();
   await expect(popup.locator('[data-testid="filter-param-slopeR"]')).toBeVisible();
   await expect(popup.locator('[data-testid="filter-param-powerB"]')).toBeVisible();
   await popup.getByRole("button", { name: "OK", exact: true }).click();
@@ -173,6 +176,64 @@ test("slope-offset-power dialog exposes nine gain params @recent", async ({ page
   expect(await readPixel(page, 32, 32)).toEqual(RED);
   await page.keyboard.press("Control+z");
   expect(await readPixel(page, 32, 32)).toEqual(BLANK);
+});
+
+test("slope-offset-power masters combine with per-channel gains @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await paintBlock(page, "#808080");
+  expect(await runFilter(page, "slope-offset-power")).toBe(true);
+  const popup = dialog(page);
+  await expect(popup).toBeVisible();
+  // Master slope 0.5 halves mid-gray (128 -> 64).
+  await popup.locator('[data-testid="filter-param-slope-num"]').fill("0.5");
+  await popup.locator('[data-testid="filter-param-slope-num"]').press("Tab");
+  await expect(popup.locator('[data-testid="filter-param-slope-reset"]')).toBeVisible();
+  // Live preview (no Apply: Apply+OK would bake twice); wait for it before OK.
+  await expect.poll(() => readPixel(page, 32, 32)).toEqual({ r: 64, g: 64, b: 64, a: 255 });
+  await popup.getByRole("button", { name: "OK", exact: true }).click();
+  await expect(popup).toBeHidden();
+  expect(await readPixel(page, 32, 32)).toEqual({ r: 64, g: 64, b: 64, a: 255 });
+  await page.keyboard.press("Control+z");
+  expect(await readPixel(page, 32, 32)).toEqual({ r: 128, g: 128, b: 128, a: 255 });
+  // Master + per-channel multiply: 0.5 * 0.5 = 0.25 (128 -> 32).
+  expect(await runFilter(page, "slope-offset-power")).toBe(true);
+  await expect(dialog(page)).toBeVisible();
+  await dialog(page).locator('[data-testid="filter-param-slope-num"]').fill("0.5");
+  await dialog(page).locator('[data-testid="filter-param-slopeR-num"]').fill("0.5");
+  await dialog(page).locator('[data-testid="filter-param-slopeG-num"]').fill("0.5");
+  await dialog(page).locator('[data-testid="filter-param-slopeB-num"]').fill("0.5");
+  await dialog(page).locator('[data-testid="filter-param-slopeB-num"]').press("Tab");
+  await expect.poll(() => readPixel(page, 32, 32)).toEqual({ r: 32, g: 32, b: 32, a: 255 });
+  await dialog(page).getByRole("button", { name: "OK", exact: true }).click();
+  await expect(dialog(page)).toBeHidden();
+  expect(await readPixel(page, 32, 32)).toEqual({ r: 32, g: 32, b: 32, a: 255 });
+});
+
+test("filter reset arrow keeps the slider width stable @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await paintBlock(page, "#808080");
+  expect(await runFilter(page, "slope-offset-power")).toBe(true);
+  const popup = dialog(page);
+  await expect(popup).toBeVisible();
+  const slider = popup.locator('[data-testid="filter-param-slope"]');
+  const reset = popup.locator('[data-testid="filter-param-slope-reset"]');
+  // Reserved slot: the button exists even when clean, only hidden.
+  await expect(reset).toBeHidden();
+  const before = await slider.boundingBox();
+  if (before === null) {
+    throw new Error("slider has no bounding box");
+  }
+  await popup.locator('[data-testid="filter-param-slope-num"]').fill("0.5");
+  await expect(reset).toBeVisible();
+  const after = await slider.boundingBox();
+  if (after === null) {
+    throw new Error("slider has no bounding box after edit");
+  }
+  expect(Math.abs(after.width - before.width)).toBeLessThan(2);
+  await page.keyboard.press("Escape");
+  await expect(popup).toBeHidden();
 });
 
 test("decor submenu lists the new filters @recent", async ({ page }) => {

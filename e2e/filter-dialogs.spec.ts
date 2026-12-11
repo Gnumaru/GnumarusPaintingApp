@@ -138,9 +138,9 @@ test("param reset arrow restores the default value @recent", async ({ page }) =>
   expect(await runFilter(page, "gaussian-blur")).toBe(true);
   const popup = dialog(page);
   await expect(popup).toBeVisible();
-  await expect(popup.locator('[data-testid="filter-param-radius-reset"]')).toHaveCount(0);
+  await expect(popup.locator('[data-testid="filter-param-radius-reset"]')).toBeHidden();
   await popup.locator('[data-testid="filter-param-radius-num"]').fill("12");
-  await expect(popup.locator('[data-testid="filter-param-radius-reset"]')).toHaveCount(1);
+  await expect(popup.locator('[data-testid="filter-param-radius-reset"]')).toBeVisible();
   await popup.locator('[data-testid="filter-param-radius-reset"]').click();
   expect(await popup.locator('[data-testid="filter-param-radius"]').inputValue()).toBe("2");
   await page.keyboard.press("Escape");

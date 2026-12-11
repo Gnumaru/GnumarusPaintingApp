@@ -359,6 +359,37 @@ describe("GnumarusFilters", () => {
     expect(Array.from(halved as Uint8ClampedArray)).toEqual([64, 64, 64, 200]);
   });
 
+  it("combines SOP masters as slope*ch, offset+ch, power*ch", () => {
+    const px = solid(1, 1, 128, 128, 128, 200);
+    // Neutral masters preserve legacy per-channel results.
+    const legacy = runFilterKernel("slope-offset-power", px, 1, 1, { slopeR: 0.5, slopeG: 0.5, slopeB: 0.5 });
+    const neutral = runFilterKernel("slope-offset-power", px, 1, 1, {
+      slope: 1,
+      offset: 0,
+      power: 1,
+      slopeR: 0.5,
+      slopeG: 0.5,
+      slopeB: 0.5,
+    });
+    expect(Array.from(neutral as Uint8ClampedArray)).toEqual(Array.from(legacy as Uint8ClampedArray));
+    // Master slope multiplies, master offset adds, master power multiplies the exponent.
+    const masterSlope = runFilterKernel("slope-offset-power", px, 1, 1, { slope: 0.5 });
+    expect(Array.from(masterSlope as Uint8ClampedArray)).toEqual([64, 64, 64, 200]);
+    const masterOffset = runFilterKernel("slope-offset-power", solid(1, 1, 0, 0, 0, 255), 1, 1, { offset: 1 });
+    expect(Array.from(masterOffset as Uint8ClampedArray)).toEqual([255, 255, 255, 255]);
+    const masterPower = runFilterKernel("slope-offset-power", px, 1, 1, { power: 2 });
+    // (128/255)^2*255 ≈ 64.
+    expect(Array.from(masterPower as Uint8ClampedArray)).toEqual([64, 64, 64, 200]);
+    // Combined: (in * slopeAll * slopeR + offsetAll + offsetR) ^ (powerAll * powerR).
+    const combined = runFilterKernel("slope-offset-power", px, 1, 1, {
+      slope: 0.5,
+      slopeR: 0.5,
+      slopeG: 0.5,
+      slopeB: 0.5,
+    });
+    expect(Array.from(combined as Uint8ClampedArray)).toEqual([32, 32, 32, 200]);
+  });
+
   it("mixes mono with identity-preserving defaults", () => {
     const gray = solid(1, 1, 128, 128, 128, 77);
     const identity = runFilterKernel("mono-mixer", gray, 1, 1, {});

@@ -23943,19 +23943,21 @@ export class GnumarusShell extends LitElement {
     const hintKey = `${key}Hint` as GnumarusMessageKey;
     const value = this.filterValues[param.key] ?? param.def;
     const dirty = value !== param.def;
-    const reset = dirty
-      ? html`<button
+    // Always reserve the reset slot (visibility, not display) so the slider
+    // never shrinks and rows never misalign when the arrow appears.
+    const reset = html`<button
           class="reset-btn"
           data-testid="filter-param-${param.key}-reset"
           aria-label=${tr("a11y.resetToDefault")}
           title=${tr("a11y.resetToDefault")}
+          ?disabled=${!dirty}
+          style="visibility:${dirty ? "visible" : "hidden"}"
           @click=${(): void => {
             this.filterValues = { ...this.filterValues, [param.key]: param.def };
             void this.previewFilter();
           }}
           >↻</button
-        >`
-      : html``;
+        >`;
     if (param.kind === "boolean") {
       return html`<label title=${tr(hintKey)}
         ><input
