@@ -195,3 +195,72 @@ test("painted atlas survives save/reopen @recent", async ({ page }) => {
   expect(await engineAtlasId(page, "layer0", 0)).not.toBeNull();
   expect(await paintedPixelCount(page)).toBe(painted);
 });
+
+test("atlas tiles outside the project bounds still render @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  const menu = await cellMenu(page);
+  await menu.getByRole("button", { name: "Convert to atlas" }).click();
+  const atlasId = await engineAtlasId(page, "layer0", 0);
+  if (atlasId === null) {
+    throw new Error("atlas was not created");
+  }
+  await setBrushColor(page, "#ff00ff");
+  await selectTool(page, "Brush");
+  await page.evaluate(() => {
+    const root = window as unknown as { __gnumarus?: { shell?: { setBrushSize(size: number): void } } };
+    root.__gnumarus?.shell?.setBrushSize(24);
+  });
+  const canvas = page.locator("gnumarus-shell canvas");
+  const box = await canvas.boundingBox();
+  if (box === null) {
+    throw new Error("canvas has no bounding box");
+  }
+  await selectTool(page, "Pan");
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 + 300, box.y + box.height / 2, { steps: 8 });
+  await page.mouse.up();
+  await selectTool(page, "Brush");
+  const { paintCenter } = await import("./e2e-helpers");
+  await paintCenter(page);
+  const outside = await page.evaluate(([id]: [string]) => {
+    const root = window as unknown as {
+      __gnumarus?: {
+        engine?: {
+          getAtlas(id: string): { tiles: Map<string, string> } | null;
+          atlasContentBox(atlasId: string): { x0: number; y0: number; x1: number; y1: number } | null;
+          getAtlasTilePlaneCount(layerId: string): number;
+        };
+      };
+    };
+    const engine = root.__gnumarus?.engine;
+    if (engine === undefined) {
+      return null;
+    }
+    const atlas = engine.getAtlas(id);
+    const tileBox = engine.atlasContentBox(id);
+    return {
+      tileCount: atlas?.tiles.size ?? 0,
+      tileKeys: atlas === null ? [] : [...atlas.tiles.keys()],
+      box: tileBox,
+      planes: engine.getAtlasTilePlaneCount("layer0"),
+    };
+  }, [atlasId] as [string]);
+  if (outside === null) {
+    throw new Error("engine missing");
+  }
+  expect(outside.tileCount).toBeGreaterThan(0);
+  expect(outside.planes).toBe(outside.tileCount);
+  const straddlesOutside =
+    outside.box !== null && (outside.box.x0 < 0 || outside.box.y0 < 0 || outside.box.x1 > 64 || outside.box.y1 > 64);
+  const hasOutsideTile = outside.tileKeys.some((key) => {
+    const [tx, ty] = key.split(",").map((part) => Number.parseInt(part, 10));
+    if (!Number.isInteger(tx) || !Number.isInteger(ty)) {
+      return false;
+    }
+    return (tx as number) !== 0 || (ty as number) !== 0;
+  });
+  expect(straddlesOutside || hasOutsideTile).toBe(true);
+});

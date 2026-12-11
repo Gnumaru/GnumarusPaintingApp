@@ -1494,6 +1494,7 @@ export class GnumarusCanvasEngine {
     if (this.shapePreview !== null) {
       this.setGrayscaleUniform(this.shapePreview.material, value);
     }
+    this.syncAtlasTilePlanes();
     this.render();
   }
 
@@ -1916,6 +1917,8 @@ export class GnumarusCanvasEngine {
   private strokeAtlasTouched = new Set<string>();
   /** Project-sized compose cache per atlas (live raster buffer, same ref as layer). */
   private atlasRasters = new Map<string, { buffer: Uint8ClampedArray; width: number; height: number }>();
+  /** Viewport tile planes per layer, replacing the main plane for atlas cells. */
+  private atlasTileMeshes = new Map<string, { mesh: THREE.Mesh; material: THREE.ShaderMaterial; texture: THREE.DataTexture; layerId: string; atlasId: string; tx: number; ty: number }>();
   private readonly history = new GnumarusHistory(100);
   /** True while history.undo()/redo() applies entries (materialization then records nothing). */
   private applyingHistory = false;
@@ -3099,6 +3102,16 @@ export class GnumarusCanvasEngine {
       return;
     }
     const texId = resolved.textureId;
+    if (texId.startsWith("atlas:")) {
+      layer.buffer = resolved.buffer;
+      layer.width = resolved.width;
+      layer.height = resolved.height;
+      layer.transform = { ...resolved.transform };
+      layer.renderTextureId = texId;
+      layer.plane.visible = false;
+      this.syncWrapTiles();
+      return;
+    }
     const image = layer.texture.image;
     if (layer.renderTextureId !== texId || image.data !== resolved.buffer || image.width !== resolved.width || image.height !== resolved.height) {
       layer.texture.dispose();
@@ -3124,6 +3137,7 @@ export class GnumarusCanvasEngine {
     for (const layer of this.layers) {
       this.syncLayerRender(layer);
     }
+    this.syncAtlasTilePlanes();
     this.queueAllMaskRefreshes();
     this.flushMaskRefreshQueue();
     if (this.onionEnabled && !this.drawing) {
@@ -8349,6 +8363,17 @@ export class GnumarusCanvasEngine {
     return this.atlases.get(id) ?? null;
   }
 
+  /** Visible tile-plane count for one layer (test hook for outside-canvas rendering). */
+  getAtlasTilePlaneCount(layerId: string): number {
+    let count = 0;
+    for (const slot of this.atlasTileMeshes.values()) {
+      if (slot.layerId === layerId && slot.mesh.visible) {
+        count += 1;
+      }
+    }
+    return count;
+  }
+
   /**
    * Create an atlas content on a cell (picker flow): refuses occupied
    * cells, converts blank textures like the other derived contents.
@@ -8854,6 +8879,12 @@ export class GnumarusCanvasEngine {
   /** Mark every layer showing one atlas as needing a texture upload + frame. */
   private markAtlasViewsDirty(atlasId: string): void {
     this.markTextureViewsDirty(`atlas:${atlasId}`);
+    this.syncAtlasTilePlanes();
+    for (const slot of this.atlasTileMeshes.values()) {
+      if (slot.atlasId === atlasId) {
+        slot.texture.needsUpdate = true;
+      }
+    }
     if (this.strokeRenderScheduled || this.disposed) {
       return;
     }
@@ -10509,6 +10540,132 @@ export class GnumarusCanvasEngine {
   private recomposeAllAtlasRasters(): void {
     for (const atlasId of this.atlasRasters.keys()) {
       this.recomposeAtlasRaster(atlasId);
+    }
+  }
+
+  /** Shifted transform placing one atlas tile as its own T-sized layer. */
+  private atlasTileShiftedTransform(
+    layer: { width: number; height: number; transform: GnumarusLayerTransform },
+    tx: number,
+    ty: number,
+    tileSize: number,
+  ): GnumarusLayerTransform {
+    const fx = layer.transform.flipX ? -1 : 1;
+    const fy = layer.transform.flipY ? -1 : 1;
+    const dx = tx * tileSize - layer.width / 2 + tileSize / 2;
+    const dy = ty * tileSize - layer.height / 2 + tileSize / 2;
+    const matrix = layerLinearMatrix(layer.transform);
+    const shiftX = matrix.a * dx * fx + matrix.b * dy * fy;
+    const shiftY = matrix.c * dx * fx + matrix.d * dy * fy;
+    return { ...layer.transform, x: layer.transform.x + shiftX, y: layer.transform.y + shiftY };
+  }
+
+  /**
+   * Viewport tile planes for atlas cells (infinite-canvas look): the main
+   * project-sized plane is hidden and every painted tile gets its own
+   * 512px plane positioned through the layer transform, so tiles outside
+   * the project bounds render like any oversized/dragged content.
+   * Export/flatten/eyedropper keep using the project-clipped compose raster.
+   * Masks are not applied to tile planes yet (uUseMask = 0); the main plane
+   * already handled masks for the clipped area before tiles replaced it.
+   */
+  private syncAtlasTilePlanes(): void {
+    const keep = new Set<string>();
+    for (let index = 0; index < this.layers.length; index += 1) {
+      const layer = this.layers[index];
+      if (layer === undefined) {
+        continue;
+      }
+      const atlasId = this.getCellAtlasId(layer.id, this.currentFrame);
+      if (atlasId === null || layer.isMask) {
+        if (atlasId !== null) {
+          layer.plane.visible = false;
+        }
+        continue;
+      }
+      const atlas = this.atlases.get(atlasId);
+      if (atlas === undefined) {
+        layer.plane.visible = false;
+        continue;
+      }
+      layer.plane.visible = false;
+      const visible = this.isLayerEffectivelyVisible(layer.id);
+      for (const [key, textureId] of atlas.tiles) {
+        const sep = key.indexOf(",");
+        if (sep < 0) {
+          continue;
+        }
+        const tx = Number.parseInt(key.slice(0, sep), 10);
+        const ty = Number.parseInt(key.slice(sep + 1), 10);
+        if (!Number.isInteger(tx) || !Number.isInteger(ty)) {
+          continue;
+        }
+        const tileEntry = this.textures.get(textureId);
+        if (tileEntry === undefined) {
+          continue;
+        }
+        const meshKey = `${layer.id}:${key}`;
+        keep.add(meshKey);
+        let slot = this.atlasTileMeshes.get(meshKey);
+        if (slot === undefined || slot.atlasId !== atlasId) {
+          if (slot !== undefined) {
+            this.scene.remove(slot.mesh);
+            slot.material.dispose();
+            slot.texture.dispose();
+            this.atlasTileMeshes.delete(meshKey);
+          }
+          const texture = new THREE.DataTexture(tileEntry.buffer, tileEntry.width, tileEntry.height);
+          texture.magFilter = THREE.NearestFilter;
+          texture.minFilter = THREE.NearestFilter;
+          texture.generateMipmaps = false;
+          texture.flipY = true;
+          texture.needsUpdate = true;
+          const material = new THREE.ShaderMaterial({
+            uniforms: {
+              uMap: { value: texture },
+              uMaskMap: { value: this.sharedWhiteMaskTexture() },
+              uOpacity: { value: layer.opacity },
+              uUseMask: { value: 0 },
+              uGrayscale: { value: this.grayscaleUniformValue() },
+            },
+            vertexShader: LAYER_VERTEX_SHADER,
+            fragmentShader: LAYER_FRAGMENT_SHADER,
+            side: THREE.DoubleSide,
+            transparent: true,
+            depthWrite: false,
+          });
+          material.blending = layer.material.blending;
+          const mesh = new THREE.Mesh(this.sharedGeometry, material);
+          mesh.matrixAutoUpdate = false;
+          this.scene.add(mesh);
+          slot = { mesh, material, texture, layerId: layer.id, atlasId, tx, ty };
+          this.atlasTileMeshes.set(meshKey, slot);
+        }
+        if (slot.texture.image.data !== tileEntry.buffer) {
+          slot.texture.image.data = tileEntry.buffer;
+          slot.texture.needsUpdate = true;
+        }
+        (slot.material.uniforms["uOpacity"] as { value: number }).value = layer.opacity;
+        (slot.material.uniforms["uGrayscale"] as { value: number }).value = this.grayscaleUniformValue();
+        slot.material.blending = layer.material.blending;
+        const shifted = this.atlasTileShiftedTransform(layer, tx, ty, atlas.tileSize);
+        this.writePlaneMatrix(slot.mesh, atlas.tileSize, atlas.tileSize, shifted, index * 0.01);
+        slot.mesh.renderOrder = index;
+        slot.mesh.visible = visible;
+      }
+    }
+    for (const [meshKey, slot] of [...this.atlasTileMeshes]) {
+      if (!keep.has(meshKey)) {
+        this.scene.remove(slot.mesh);
+        slot.material.dispose();
+        slot.texture.dispose();
+        this.atlasTileMeshes.delete(meshKey);
+      } else {
+        const layer = this.findLayer(slot.layerId);
+        if (layer !== undefined && layer !== null) {
+          slot.mesh.visible = this.isLayerEffectivelyVisible(layer.id) && !layer.isMask;
+        }
+      }
     }
   }
 
@@ -12453,6 +12610,7 @@ export class GnumarusCanvasEngine {
     } else if (this.directMasksOf(layer.id).length > 0) {
       this.queueMaskRefresh(layer.id);
     }
+    this.syncAtlasTilePlanes();
     this.render();
     return true;
   }
@@ -12514,6 +12672,7 @@ export class GnumarusCanvasEngine {
     }
     layer.blend = parsed;
     this.applyLayerBlending(layer);
+    this.syncAtlasTilePlanes();
     this.render();
     this.onLayersChanged?.();
     return true;
@@ -29229,6 +29388,7 @@ export class GnumarusCanvasEngine {
     }
     this.pixelsVersion += 1;
     this.recomposeAllAtlasRasters();
+    this.syncAtlasTilePlanes();
     this.syncFloatingWithHistory();
     this.markLayersDirty();
     this.queueAllMaskRefreshes();
@@ -29284,6 +29444,7 @@ export class GnumarusCanvasEngine {
     }
     this.pixelsVersion += 1;
     this.recomposeAllAtlasRasters();
+    this.syncAtlasTilePlanes();
     this.syncFloatingWithHistory();
     this.markLayersDirty();
     this.queueAllMaskRefreshes();
@@ -33032,6 +33193,7 @@ export class GnumarusCanvasEngine {
       }
       this.writePlaneMatrix(layer.plane, layer.width, layer.height, layer.transform, i * 0.01);
     }
+    this.syncAtlasTilePlanes();
     this.expandBackgroundForWrap();
     this.syncWrapTiles();
     this.syncSymmetryOverlay();
