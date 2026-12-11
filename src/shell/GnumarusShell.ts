@@ -2611,6 +2611,7 @@ export class GnumarusShell extends LitElement {
     backgroundMode: { type: String },
     emptyCellMode: { type: String },
     backgroundColor: { type: String },
+    outOfCanvasColor: { type: String },
     previewOpen: { type: Boolean },
     previewZoom: { type: Number },
     previewX: { type: Number },
@@ -2927,6 +2928,7 @@ export class GnumarusShell extends LitElement {
   declare backgroundMode: GnumarusBackgroundMode;
   declare emptyCellMode: GnumarusEmptyCellMode;
   declare backgroundColor: string;
+  declare outOfCanvasColor: string;
   declare previewOpen: boolean;
   declare previewZoom: number;
   declare previewX: number;
@@ -3349,6 +3351,7 @@ export class GnumarusShell extends LitElement {
     this.backgroundMode = DEFAULT_BACKGROUND_SETTINGS.mode;
     this.emptyCellMode = DEFAULT_EMPTY_CELL_SETTINGS.mode;
     this.backgroundColor = DEFAULT_BACKGROUND_SETTINGS.color;
+    this.outOfCanvasColor = DEFAULT_BACKGROUND_SETTINGS.outOfCanvasColor;
     this.previewOpen = false;
     this.previewZoom = 4;
     this.previewX = 280;
@@ -3966,7 +3969,7 @@ export class GnumarusShell extends LitElement {
     const brushActive = this.tool === "brush" && !eraserActive;
     return html`
       <div class="mobile-shell" data-testid="mobile-shell">
-        <div class="mobile-canvas-host" id="mobileCanvasHost"></div>
+        <div class="mobile-canvas-host" id="mobileCanvasHost" style="background:${this.outOfCanvasColor}"></div>
         ${this.mobileSheetOpen
           ? html`
               <div class="mobile-sheet" data-testid="mobile-sheet">
@@ -4558,7 +4561,7 @@ export class GnumarusShell extends LitElement {
             <span class="tool-icon">⊞</span>
           </button>
         </div>
-        <div class="canvas-host" id="canvasHost">
+        <div class="canvas-host" id="canvasHost" style="background:${this.outOfCanvasColor}">
           ${this.bcOpen
             ? html`
               <div
@@ -8047,6 +8050,31 @@ export class GnumarusShell extends LitElement {
     return html`
         <div class="settings-section">${tr("setting.background")}</div>
         <div class="setting-row">
+          <span>${tr("setting.outOfCanvasColor")}</span>
+          <gnumarus-color-picker
+            id="outOfCanvasColor${sfx}"
+            .switchOutOfBlack=${this.colorSwitchOutOfBlack}
+            .value=${this.outOfCanvasColor}
+            model="hsl"
+            @gnumarus-color-change=${(event: Event): void => {
+              const detail = (event as CustomEvent<{ value?: unknown }>).detail;
+              if (typeof detail?.value === "string") {
+                this.setOutOfCanvasColor(detail.value);
+              }
+            }}
+          ></gnumarus-color-picker>
+          ${this.outOfCanvasColor.toLowerCase() !== DEFAULT_BACKGROUND_SETTINGS.outOfCanvasColor.toLowerCase()
+            ? html`<button
+                class="reset-btn"
+                aria-label=${tr("a11y.resetOutOfCanvasColor")}
+                title=${tr("a11y.resetToDefault")}
+                @click=${(): void => this.resetOutOfCanvasColorToDefault()}
+              >
+                ↻
+              </button>`
+            : html``}
+        </div>
+        <div class="setting-row">
           <label
             >${tr("setting.backgroundMode")}
             <select id="backgroundMode${sfx}" .value=${this.backgroundMode} @change=${(): void => this.applyBackgroundFromDialog(sfx)}>
@@ -10078,6 +10106,7 @@ export class GnumarusShell extends LitElement {
     const storedBackground = this.loadBackgroundSettings();
     this.backgroundMode = storedBackground.mode;
     this.backgroundColor = storedBackground.color;
+    this.outOfCanvasColor = storedBackground.outOfCanvasColor;
     const storedToast = this.loadToastSettings();
     this.toastDurationSec = storedToast.durationSec;
     const storedPlayback = this.loadPlaybackSettings();
@@ -14293,7 +14322,7 @@ export class GnumarusShell extends LitElement {
     try {
       window.localStorage.setItem(
         BACKGROUND_SETTINGS_STORAGE_KEY,
-        serializeBackgroundSettings({ mode: this.backgroundMode, color: this.backgroundColor }),
+        serializeBackgroundSettings({ mode: this.backgroundMode, color: this.backgroundColor, outOfCanvasColor: this.outOfCanvasColor }),
       );
     } catch {
       // Storage failures must not break the settings flow.
@@ -14333,13 +14362,21 @@ export class GnumarusShell extends LitElement {
     const colorInput = this.shadowRoot?.getElementById(`backgroundColor${sfx}`) as HTMLInputElement | null;
     const mode: GnumarusBackgroundMode = modeInput?.value === "solid" ? "solid" : "checkerboard";
     const raw = colorInput?.value ?? this.backgroundColor;
-    return { mode, color: typeof raw === "string" ? raw.slice(0, 7) : this.backgroundColor };
+    const outInput = this.shadowRoot?.getElementById(`outOfCanvasColor${sfx}`) as HTMLElement | null;
+    const outRaw =
+      (outInput as unknown as { value?: unknown } | null)?.value ?? this.outOfCanvasColor;
+    return {
+      mode,
+      color: typeof raw === "string" ? raw.slice(0, 7) : this.backgroundColor,
+      outOfCanvasColor: typeof outRaw === "string" ? outRaw.slice(0, 7) : this.outOfCanvasColor,
+    };
   }
 
   private applyBackgroundFromDialog(sfx: "" | "Bg" | "Mobile" = ""): void {
     const settings = this.currentDialogBackground(sfx);
     this.backgroundMode = settings.mode;
     this.backgroundColor = settings.color;
+    this.outOfCanvasColor = settings.outOfCanvasColor;
     this.engine?.applyBackgroundSettings(settings);
     this.persistBackground();
     void this.refreshPreview();
@@ -14361,6 +14398,14 @@ export class GnumarusShell extends LitElement {
     this.persistBackground();
     void this.refreshPreview();
     this.statusMessage = tr("status.bgColorReset");
+  }
+
+  private resetOutOfCanvasColorToDefault(): void {
+    this.outOfCanvasColor = DEFAULT_BACKGROUND_SETTINGS.outOfCanvasColor;
+    this.engine?.setOutOfCanvasColor(this.outOfCanvasColor);
+    this.persistBackground();
+    void this.refreshPreview();
+    this.statusMessage = tr("status.outOfCanvasReset");
   }
 
   private resetCheckerModeToDefault(): void {
@@ -16712,12 +16757,24 @@ export class GnumarusShell extends LitElement {
       return;
     }
     this.backgroundColor = six;
-    this.engine?.applyBackgroundSettings({ mode: this.backgroundMode, color: this.backgroundColor });
+    this.engine?.applyBackgroundSettings({ mode: this.backgroundMode, color: this.backgroundColor, outOfCanvasColor: this.outOfCanvasColor });
     this.persistBackground();
     void this.refreshPreview();
     this.statusMessage = tr("status.canvasBackground", {
       value: this.backgroundMode === "solid" ? tr("status.backgroundSolid", { value: six }) : tr("status.backgroundChecker"),
     });
+  }
+
+  /** Test and picker hook: set the out of canvas color (opaque hex only). */
+  setOutOfCanvasColor(hex: string): void {
+    const six = hex.trim().toLowerCase().slice(0, 7);
+    if (parseHexColor(six) === null || six.length !== 7) {
+      return;
+    }
+    this.outOfCanvasColor = six;
+    this.engine?.setOutOfCanvasColor(this.outOfCanvasColor);
+    this.persistBackground();
+    void this.refreshPreview();
   }
 
   private resetGridMinZoomToDefault(): void {
@@ -16783,6 +16840,7 @@ export class GnumarusShell extends LitElement {
     const backgroundSettings = { ...DEFAULT_BACKGROUND_SETTINGS };
     this.backgroundMode = backgroundSettings.mode;
     this.backgroundColor = backgroundSettings.color;
+    this.outOfCanvasColor = backgroundSettings.outOfCanvasColor;
     this.engine?.applyBackgroundSettings(backgroundSettings);
     this.persistBackground();
     this.rotationStepDeg = DEFAULT_ROTATION_SETTINGS.stepDeg;

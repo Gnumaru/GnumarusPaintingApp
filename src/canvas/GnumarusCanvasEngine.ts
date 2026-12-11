@@ -2095,6 +2095,7 @@ export class GnumarusCanvasEngine {
   private backgroundMode: GnumarusBackgroundMode;
   private backgroundColor: string;
   private readonly backgroundColorVec: THREE.Vector3;
+  private outOfCanvasColor = "#333333";
   private gridMinZoom: number;
   private viewMinZoom = 0.01;
   private gridOpacityPercent: number;
@@ -2156,6 +2157,8 @@ export class GnumarusCanvasEngine {
     this.backgroundMode = initialBackground.mode === "solid" ? "solid" : "checkerboard";
     this.backgroundColor = initialBackground.color;
     this.backgroundColorVec = checkerHexToVec(initialBackground.color);
+    this.outOfCanvasColor =
+      initialBackground.outOfCanvasColor ?? DEFAULT_BACKGROUND_SETTINGS.outOfCanvasColor;
     this.gridMinZoom = clampGridMinZoom(options.gridMinZoom ?? DEFAULT_GRID_SETTINGS.minZoom);
     this.gridOpacityPercent = clampGridOpacityPercent(
       options.gridOpacityPercent ?? DEFAULT_GRID_SETTINGS.opacityPercent,
@@ -2189,7 +2192,11 @@ export class GnumarusCanvasEngine {
       throw new GnumarusWebGlError("WebGL2 is unavailable in this browser.");
     }
     this.renderer = renderer;
-    this.renderer.setClearColor(0x333333, 1);
+    {
+      const parsed = parseHexColor(this.outOfCanvasColor) ??
+        parseHexColor(DEFAULT_BACKGROUND_SETTINGS.outOfCanvasColor) ?? { r: 0x33, g: 0x33, b: 0x33, a: 255 };
+      this.renderer.setClearColor((parsed.r << 16) | (parsed.g << 8) | parsed.b, 1);
+    }
     this.renderer.domElement.style.display = "block";
     this.renderer.domElement.style.width = "100%";
     this.renderer.domElement.style.height = "100%";
@@ -29636,7 +29643,7 @@ export class GnumarusCanvasEngine {
   }
 
   getBackgroundSettings(): GnumarusBackgroundSettings {
-    return { mode: this.backgroundMode, color: this.backgroundColor };
+    return { mode: this.backgroundMode, color: this.backgroundColor, outOfCanvasColor: this.outOfCanvasColor };
   }
 
   setBackgroundMode(mode: GnumarusBackgroundMode): void {
@@ -29655,12 +29662,34 @@ export class GnumarusCanvasEngine {
     this.render();
   }
 
+  getOutOfCanvasColor(): string {
+    return this.outOfCanvasColor;
+  }
+
+  setOutOfCanvasColor(hex: string): void {
+    const parsed = parseHexColor(hex);
+    if (parsed === null) {
+      return;
+    }
+    this.outOfCanvasColor = hex;
+    this.renderer.setClearColor((parsed.r << 16) | (parsed.g << 8) | parsed.b, 1);
+    this.render();
+  }
+
   applyBackgroundSettings(settings: GnumarusBackgroundSettings): void {
     this.backgroundMode = settings.mode === "solid" ? "solid" : "checkerboard";
     const parsed = parseHexColor(settings.color);
     if (parsed !== null) {
       this.backgroundColor = settings.color;
       this.backgroundColorVec.set(parsed.r / 255, parsed.g / 255, parsed.b / 255);
+    }
+    const parsedOutside = parseHexColor(settings.outOfCanvasColor);
+    if (parsedOutside !== null) {
+      this.outOfCanvasColor = settings.outOfCanvasColor;
+      this.renderer.setClearColor(
+        (parsedOutside.r << 16) | (parsedOutside.g << 8) | parsedOutside.b,
+        1,
+      );
     }
     this.syncBackgroundModeUniform();
     this.render();

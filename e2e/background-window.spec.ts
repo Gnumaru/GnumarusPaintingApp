@@ -86,3 +86,37 @@ test("background window edits match Edit > Settings @recent", async ({ page }) =
   });
   await expect(page.locator("gnumarus-shell")).toContainText("#112233");
 });
+
+test("out of canvas color picker lives before background mode and persists @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  const bgWindow = await openBackgroundWindow(page);
+  const picker = bgWindow.locator("gnumarus-color-picker#outOfCanvasColorBg");
+  await expect(picker).toBeVisible();
+  await expect(picker).toHaveJSProperty("value", "#333333");
+  const settingsPicker = page.locator(
+    'gnumarus-shell dialog#settingsDialog gnumarus-color-picker#outOfCanvasColor',
+  );
+  await expect(settingsPicker).toHaveCount(1);
+  await expect(settingsPicker).toHaveJSProperty("value", "#333333");
+  await page.evaluate(() => {
+    const root = window as unknown as { __gnumarus?: { shell?: { setOutOfCanvasColor(hex: string): void } } };
+    root.__gnumarus?.shell?.setOutOfCanvasColor("#112233");
+  });
+  await expect(picker).toHaveJSProperty("value", "#112233");
+  const persisted = await page.evaluate(() => window.localStorage.getItem("gnumarus.settings.background.v1"));
+  expect(persisted).toContain("#112233");
+  const engineColor = await page.evaluate(() => {
+    const root = window as unknown as { __gnumarus?: { engine?: { getOutOfCanvasColor(): string } } };
+    return root.__gnumarus?.engine?.getOutOfCanvasColor() ?? null;
+  });
+  expect(engineColor).toBe("#112233");
+  const hostColor = await page.evaluate(() => {
+    const host = document.querySelector("gnumarus-shell")?.shadowRoot?.querySelector("#canvasHost") as HTMLElement | null;
+    return host === null ? null : getComputedStyle(host).backgroundColor;
+  });
+  expect(hostColor).toBe("rgb(17, 34, 51)");
+  await bgWindow.locator('button[aria-label="Reset out of canvas color to default"]').click();
+  await expect(picker).toHaveJSProperty("value", "#333333");
+});

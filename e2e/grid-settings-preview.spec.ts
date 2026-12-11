@@ -209,11 +209,13 @@ test("canvas background can switch between checkerboard and solid color", async 
   await backgroundPicker.getByRole("button", { name: "Pick color" }).click();
   const background = await page.evaluate(() => {
     const root = window as unknown as {
-      __gnumarus?: { engine?: { getBackgroundSettings(): { mode: string; color: string } } };
+      __gnumarus?: {
+        engine?: { getBackgroundSettings(): { mode: string; color: string; outOfCanvasColor: string } };
+      };
     };
     return root.__gnumarus?.engine?.getBackgroundSettings() ?? null;
   });
-  expect(background).toEqual({ mode: "solid", color: "#ff0000" });
+  expect(background).toEqual({ mode: "solid", color: "#ff0000", outOfCanvasColor: "#333333" });
   const persisted = await page.evaluate(() => window.localStorage.getItem("gnumarus.settings.background.v1"));
   expect(persisted).toContain("solid");
   await page.locator("gnumarus-shell select#backgroundMode").selectOption("checkerboard");
