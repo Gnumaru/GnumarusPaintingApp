@@ -12,8 +12,12 @@ célula (ou escolha **Novo atlas** no seletor de conteúdo). Pinte com o
 pincel ou a borracha: todas as pontas funcionam, traços que cruzam a
 borda do tile pintam todos os tiles tocados de uma vez, e tiles
 apagados até o transparente se auto-deletam. Cada traço é um passo de
-desfazer. As demais ferramentas de pintura mostram um aviso e recusam
-a célula, assim como os gestos de transform não-destrutiva.
+desfazer. As ferramentas de retoque (Sombrear, Desfocar, Clonar,
+Recolorir, Misturar) e o smudge do pincel também pintam em atlas:
+Alt+clique define a origem do clone mesmo fora do projeto, e os traços
+continuam diretos nos tiles. As demais ferramentas de pintura mostram
+um aviso e recusam a célula, assim como os gestos de transform
+não-destrutiva.
 
 Seleções funcionam entre tiles: seleções retangulares, elípticas,
 lasso, polilasso e por cor recortam uma seleção flutuante normal do
@@ -27,3 +31,6 @@ costura nas bordas dos tiles), ainda sem máscaras de layer nos planos
 dos tiles, seleções por cor recusam atlas com mais de 4096 pixels por
 lado, e os eixos de direção da textura ficam escondidos (só a borda
 do canvas aparece).
+Nota de retoque: Desfocar, Clonar e Misturar ignoram o toggle de
+acumular no atlas (sempre direto, amostragem entre tiles); Sombrear
+mantém o caminho de máscara de união para pontas suaves.

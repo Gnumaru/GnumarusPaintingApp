@@ -10,7 +10,10 @@ Convert an empty cell with **Convert to atlas** in the cell menu (or
 pick **New atlas** in the content picker). Paint with the brush or the
 eraser: every tip works, strokes crossing tile borders paint all
 touched tiles at once, and blanked-out tiles delete themselves. Each
-stroke is a single undo step. All other paint tools show a toast and
+stroke is a single undo step. The retouch tools (Shading, Blur,
+Clone, Recolor, Jumble) and brush smudge also paint on atlas cells:
+Alt+click sets the clone source even outside the project, and strokes
+stay direct on the tiles. All other paint tools show a toast and
 refuse the cell, as do the non-destructive transform gestures.
 
 Selections work across tiles: rectangular, elliptical, lasso,
@@ -24,3 +27,6 @@ Limits: no wrap mode on atlas cells, no paper grain (it would seam at
 tile borders), no layer masks on the tile planes yet, color selections
 refuse atlases spanning more than 4096 pixels per side, and the
 texture-direction axes stay hidden (only the canvas border shows).
+Retouch note: Blur, Clone and Jumble ignore the accumulate toggle on
+atlas (always direct, cross-tile sampling); Shading keeps its
+union-mask path for soft tips.
