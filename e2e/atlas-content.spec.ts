@@ -26,6 +26,21 @@ async function engineAtlasTileCount(page: import("@playwright/test").Page, atlas
   }, atlasId);
 }
 
+function eyeFor(page: import("@playwright/test").Page, layerId: string): import("@playwright/test").Locator {
+  return page.locator(
+    `gnumarus-shell [data-testid="matrix-layer-visibility"][data-visibility-for="${layerId}"]`,
+  );
+}
+
+async function engineAtlasPlaneCount(page: import("@playwright/test").Page, layerId: string): Promise<number> {
+  return page.evaluate((id: string) => {
+    const root = window as unknown as {
+      __gnumarus?: { engine?: { getAtlasTilePlaneCount(layerId: string): number } };
+    };
+    return root.__gnumarus?.engine?.getAtlasTilePlaneCount(id) ?? 0;
+  }, layerId);
+}
+
 async function cellMenu(page: import("@playwright/test").Page): Promise<import("@playwright/test").Locator> {
   const matrix = page.locator('gnumarus-shell [data-testid="animation-matrix"]');
   const cell = matrix.locator('[data-testid="anim-cell"][data-matrix-layer="layer0"][data-matrix-frame="0"]');
@@ -263,4 +278,21 @@ test("atlas tiles outside the project bounds still render @recent", async ({ pag
     return (tx as number) !== 0 || (ty as number) !== 0;
   });
   expect(straddlesOutside || hasOutsideTile).toBe(true);
+});
+
+test("atlas hides immediately when the layer eye closes @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  const menu = await cellMenu(page);
+  await menu.getByRole("button", { name: "Convert to atlas" }).click();
+  await setBrushColor(page, "#ff0000");
+  await selectTool(page, "Brush");
+  await paintCenter(page);
+  expect(await paintedPixelCount(page)).toBeGreaterThan(0);
+  expect(await engineAtlasPlaneCount(page, "layer0")).toBeGreaterThan(0);
+  await eyeFor(page, "layer0").click();
+  expect(await engineAtlasPlaneCount(page, "layer0")).toBe(0);
+  await eyeFor(page, "layer0").click();
+  expect(await engineAtlasPlaneCount(page, "layer0")).toBeGreaterThan(0);
 });

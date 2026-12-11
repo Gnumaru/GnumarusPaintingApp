@@ -11362,6 +11362,12 @@ export class GnumarusCanvasEngine {
       // Masks never render on their own planes; they modulate the parent.
       layer.plane.visible =
         !layer.isMask && layer.renderTextureId !== null && this.isLayerEffectivelyVisible(layer.id);
+      const visible = this.isLayerEffectivelyVisible(layer.id) && !layer.isMask;
+      for (const slot of this.atlasTileMeshes.values()) {
+        if (slot.layerId === entry) {
+          slot.mesh.visible = visible;
+        }
+      }
     }
   }
 
