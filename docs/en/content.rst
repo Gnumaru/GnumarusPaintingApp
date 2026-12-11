@@ -8,5 +8,6 @@ Text, 3D models, tiles and moving projects in and out of the app.
 
    text
    panel
+   atlas
    transforms
    import_export

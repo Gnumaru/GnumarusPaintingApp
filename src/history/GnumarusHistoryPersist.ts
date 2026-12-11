@@ -132,9 +132,11 @@ export interface GnumarusHistoryAtlasTileMeta {
 export interface GnumarusHistoryAtlasStrokeMeta {
   atlasId: string;
   layerName?: string;
+  cutSelection?: true;
   diffs: GnumarusHistoryAtlasTileMeta[];
   added: Array<{ tx: number; ty: number; textureId: string }>;
   removed: Array<{ tx: number; ty: number; textureId: string }>;
+  floating?: GnumarusHistoryFloatingMeta;
 }
 
 export type GnumarusHistoryEntryMeta =
@@ -296,6 +298,9 @@ export function historyEntryTextureBytes(entry: GnumarusHistoryEntry): number {
       for (const tile of entry.atlasStroke.diffs) {
         diffBytes(tile.diff);
       }
+      if (entry.atlasStroke.floating !== undefined) {
+        total += entry.atlasStroke.floating.buffer.byteLength + entry.atlasStroke.floating.mask.byteLength;
+      }
       break;
     default:
       break;
@@ -363,6 +368,12 @@ export async function serializeHistoryEntry(
       };
       if (typeof entry.atlasStroke.layerName === "string" && entry.atlasStroke.layerName.length > 0) {
         out.atlasStroke.layerName = entry.atlasStroke.layerName;
+      }
+      if (entry.atlasStroke.cutSelection === true) {
+        out.atlasStroke.cutSelection = true;
+      }
+      if (entry.atlasStroke.floating !== undefined) {
+        out.atlasStroke.floating = await serializeFloating(entry.atlasStroke.floating, files, makePath, encode);
       }
       return out;
     }
@@ -928,6 +939,9 @@ function isAtlasStrokeMeta(value: unknown): value is GnumarusHistoryAtlasStrokeM
   if (value["layerName"] !== undefined && typeof value["layerName"] !== "string") {
     return false;
   }
+  if (value["cutSelection"] !== undefined && value["cutSelection"] !== true) {
+    return false;
+  }
   const diffs = value["diffs"];
   const added = value["added"];
   const removed = value["removed"];
@@ -939,9 +953,14 @@ function isAtlasStrokeMeta(value: unknown): value is GnumarusHistoryAtlasStrokeM
       return false;
     }
   }
-  return (
-    (added as unknown[]).every(isAtlasTileRef) && (removed as unknown[]).every(isAtlasTileRef)
-  );
+  if (
+    !(added as unknown[]).every(isAtlasTileRef) ||
+    !(removed as unknown[]).every(isAtlasTileRef)
+  ) {
+    return false;
+  }
+  const floating = value["floating"];
+  return floating === undefined || isFloatingSnapshotMeta(floating);
 }
 
 function isEntryMeta(value: unknown): value is GnumarusHistoryEntryMeta {
@@ -1243,6 +1262,12 @@ export function materializeHistoryEntry(
       };
       if (typeof meta.atlasStroke.layerName === "string" && meta.atlasStroke.layerName.length > 0) {
         record.layerName = meta.atlasStroke.layerName;
+      }
+      if (meta.atlasStroke.cutSelection === true) {
+        record.cutSelection = true;
+      }
+      if (meta.atlasStroke.floating !== undefined) {
+        record.floating = takeFloating(meta.atlasStroke.floating);
       }
       return { entry: { type: "atlas-stroke", atlasStroke: record }, loads };
     }

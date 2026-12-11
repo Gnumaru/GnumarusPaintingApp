@@ -262,6 +262,7 @@ import {
   resizeSelectionBox,
   normalizeSelectionRect,
   polygonSelectMask,
+  polygonSelectMaskUnbounded,
   previewEllipseSelection,
   selectionMaskBoundaryRuns,
   selectionMaskBox,
@@ -4275,8 +4276,20 @@ export class GnumarusCanvasEngine {
       return true;
     }
     if (this.getCellAtlasId(layer.id, this.currentFrame) !== null) {
-      // P1 atlas: only the brush tip engine paints (all tips, no smudge,
-      // no selection-brush); every other tool keeps the blocked toast.
+      // P1 atlas: the brush tip engine paints (all tips, no smudge, no
+      // selection-brush), the selection tools cut floatings, and the
+      // destructive transform tool moves them (it only ever touches the
+      // floating buffer); every other tool keeps the blocked toast.
+      if (
+        this.tool === "rectselect" ||
+        this.tool === "ellipse" ||
+        this.tool === "lasso" ||
+        this.tool === "polylasso" ||
+        this.tool === "colorselect" ||
+        this.tool === "destransform"
+      ) {
+        return false;
+      }
       if (this.tool !== "brush") {
         this.onNotice?.("atlas-paint-blocked");
         return true;
@@ -8897,15 +8910,19 @@ export class GnumarusCanvasEngine {
     }
   }
 
+  /** Mark every mesh showing one atlas tile as needing a texture upload. */
+  private markAtlasTileMeshDirty(atlasId: string, tx: number, ty: number): void {
+    for (const slot of this.atlasTileMeshes.values()) {
+      if (slot.atlasId === atlasId && slot.tx === tx && slot.ty === ty) {
+        slot.texture.needsUpdate = true;
+      }
+    }
+  }
+
   /** Mark every layer showing one atlas as needing a texture upload + frame. */
   private markAtlasViewsDirty(atlasId: string): void {
     this.markTextureViewsDirty(`atlas:${atlasId}`);
     this.syncAtlasTilePlanes();
-    for (const slot of this.atlasTileMeshes.values()) {
-      if (slot.atlasId === atlasId) {
-        slot.texture.needsUpdate = true;
-      }
-    }
     if (this.strokeRenderScheduled || this.disposed) {
       return;
     }
@@ -9753,7 +9770,11 @@ export class GnumarusCanvasEngine {
   }
 
   /** Commit an atlas stroke: diffs per tile, auto-delete blank tiles, one history entry. */
-  private commitAtlasStroke(atlasId: string): boolean {
+  private commitAtlasStroke(
+    atlasId: string,
+    floating?: GnumarusFloatingSnapshot,
+    cutSelection?: true,
+  ): boolean {
     const atlas = this.atlases.get(atlasId);
     if (atlas === undefined) {
       this.clearAtlasStrokeState();
@@ -9834,9 +9855,11 @@ export class GnumarusCanvasEngine {
       atlasStroke: {
         atlasId,
         ...(layer === null ? {} : { layerName: layer.name }),
+        ...(cutSelection === true ? { cutSelection: true as const } : {}),
         diffs,
         added,
         removed,
+        ...(floating === undefined ? {} : { floating }),
       },
     });
     this.recomposeAtlasRaster(atlasId);
@@ -9927,6 +9950,15 @@ export class GnumarusCanvasEngine {
           this.textures.delete(textureId);
         }
       }
+      if (record.floating !== undefined) {
+        this.clearFloatingForHistory(record.floating);
+      }
+    }
+    if (side === "before" && record.floating !== undefined) {
+      this.restoreFloatingFromHistory(record.floating);
+    }
+    for (const tile of record.diffs) {
+      this.markAtlasTileMeshDirty(record.atlasId, tile.tx, tile.ty);
     }
     this.recomposeAtlasRaster(record.atlasId);
     return true;
@@ -10532,6 +10564,7 @@ export class GnumarusCanvasEngine {
       const rowBytes = (clipX1 - clipX0) * 4;
       raster.buffer.set(tex.buffer.subarray(src, src + rowBytes), dst);
     }
+    this.markAtlasTileMeshDirty(atlasId, tx, ty);
   }
 
   /** Clear one tile's footprint from its atlas raster (for deletions). */
@@ -10555,6 +10588,7 @@ export class GnumarusCanvasEngine {
       const at = (y * width + x0) * 4;
       raster.buffer.fill(0, at, at + (x1 - x0) * 4);
     }
+    this.markAtlasTileMeshDirty(atlasId, tx, ty);
   }
 
   /** Recompose every cached atlas raster (used after undo/redo/load). */
@@ -10579,6 +10613,45 @@ export class GnumarusCanvasEngine {
     const shiftX = matrix.a * dx * fx + matrix.b * dy * fy;
     const shiftY = matrix.c * dx * fx + matrix.d * dy * fy;
     return { ...layer.transform, x: layer.transform.x + shiftX, y: layer.transform.y + shiftY };
+  }
+
+  /**
+   * Whether one atlas tile intersects the viewport (with a one-tile margin
+   * so fast pans never show a pop-in edge). Pure visibility culling: paint,
+   * history and export never consult it.
+   */
+  private atlasTileInViewport(
+    layer: { width: number; height: number; transform: GnumarusLayerTransform },
+    tx: number,
+    ty: number,
+    tileSize: number,
+  ): boolean {
+    const rect = this.container.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) {
+      return true;
+    }
+    const local: GnumarusRect = { left: 0, top: 0, width: rect.width, height: rect.height };
+    const view = this.viewTransform();
+    let minX = Number.POSITIVE_INFINITY;
+    let minY = Number.POSITIVE_INFINITY;
+    let maxX = Number.NEGATIVE_INFINITY;
+    let maxY = Number.NEGATIVE_INFINITY;
+    const corners = [
+      { ix: tx * tileSize, iy: ty * tileSize },
+      { ix: (tx + 1) * tileSize, iy: ty * tileSize },
+      { ix: tx * tileSize, iy: (ty + 1) * tileSize },
+      { ix: (tx + 1) * tileSize, iy: (ty + 1) * tileSize },
+    ];
+    for (const corner of corners) {
+      const project = layerImageToProject(corner.ix, corner.iy, layer.width, layer.height, layer.transform);
+      const client = projectToScreen(project.x, project.y, local, view);
+      minX = Math.min(minX, client.x - rect.left);
+      minY = Math.min(minY, client.y - rect.top);
+      maxX = Math.max(maxX, client.x - rect.left);
+      maxY = Math.max(maxY, client.y - rect.top);
+    }
+    const margin = tileSize;
+    return maxX >= -margin && maxY >= -margin && minX <= rect.width + margin && minY <= rect.height + margin;
   }
 
   /**
@@ -10687,7 +10760,7 @@ export class GnumarusCanvasEngine {
         const shifted = this.atlasTileShiftedTransform(layer, tx, ty, atlas.tileSize);
         this.writePlaneMatrix(slot.mesh, atlas.tileSize, atlas.tileSize, shifted, index * 0.01);
         slot.mesh.renderOrder = index;
-        slot.mesh.visible = visible;
+        slot.mesh.visible = visible && this.atlasTileInViewport(layer, tx, ty, atlas.tileSize);
       }
     }
     for (const [meshKey, slot] of [...this.atlasTileMeshes]) {
@@ -10699,7 +10772,11 @@ export class GnumarusCanvasEngine {
       } else {
         const layer = this.findLayer(slot.layerId);
         if (layer !== undefined && layer !== null) {
-          slot.mesh.visible = this.isLayerEffectivelyVisible(layer.id) && !layer.isMask;
+          const atlas = this.atlases.get(slot.atlasId);
+          slot.mesh.visible =
+            this.isLayerEffectivelyVisible(layer.id) &&
+            !layer.isMask &&
+            (atlas === undefined || this.atlasTileInViewport(layer, slot.tx, slot.ty, atlas.tileSize));
         }
       }
     }
@@ -10748,7 +10825,7 @@ export class GnumarusCanvasEngine {
         }
         const shifted = this.atlasTileShiftedTransform(active, tx, ty, tileSize);
         this.writePlaneMatrix(mesh, tileSize, tileSize, shifted, -0.015);
-        mesh.visible = true;
+        mesh.visible = this.atlasTileInViewport(active, tx, ty, tileSize);
         void activeIndex;
       }
     } else {
@@ -17050,6 +17127,27 @@ export class GnumarusCanvasEngine {
     if (floating === null || !floating.active || !this.floatingHomeVisible()) {
       return undefined;
     }
+    if (floating.textureId.startsWith("atlas:")) {
+      const layer = this.activeLayer();
+      if (
+        layer === null ||
+        layer.id !== floating.layerId ||
+        floating.frame !== this.currentFrame
+      ) {
+        return undefined;
+      }
+      const test = selectionMaskTester(
+        floating.mask,
+        floating.width,
+        floating.height,
+        floating.maskFull,
+        this.floatingPlacement(floating),
+      );
+      return {
+        allow: (x: number, y: number): boolean => test(x, y),
+        colorFor: (_x: number, _y: number, base: GnumarusRgba): GnumarusRgba => base,
+      };
+    }
     if (tex.id !== undefined) {
       if (tex.id !== floating.textureId) {
         return undefined;
@@ -19876,7 +19974,12 @@ export class GnumarusCanvasEngine {
     }
     const tex = this.textures.get(snapshot.textureId);
     if (tex === undefined) {
-      return false;
+      if (
+        !snapshot.textureId.startsWith("atlas:") ||
+        !this.atlases.has(snapshot.textureId.slice("atlas:".length))
+      ) {
+        return false;
+      }
     }
     if (this.getLayerName(snapshot.layerId) === null && this.activeLayer()?.id !== snapshot.layerId) {
       return false;
@@ -20109,6 +20212,25 @@ export class GnumarusCanvasEngine {
     if (floating.pendingCut) {
       // Read the pixels straight from the intact home texture: copying
       // leaves the layer and the pending selection untouched.
+      if (floating.textureId.startsWith("atlas:")) {
+        const atlasId = floating.textureId.slice("atlas:".length);
+        const minX = Math.round(floating.cx - floating.width / 2);
+        const minY = Math.round(floating.cy - floating.height / 2);
+        const composed = this.composeAtlasRect(atlasId, minX, minY, floating.width, floating.height);
+        if (composed === null) {
+          return false;
+        }
+        this.clipboard = {
+          buffer: composed,
+          width: floating.width,
+          height: floating.height,
+          mask: floating.mask.slice(),
+          maskFull: floating.maskFull,
+          originX: minX,
+          originY: minY,
+        };
+        return true;
+      }
       const tex = this.textures.get(floating.textureId);
       if (tex === undefined) {
         return false;
@@ -20258,6 +20380,24 @@ export class GnumarusCanvasEngine {
     if (this.denyEditIfLayerNotEditable(layer.id)) {
       return false;
     }
+    const atlasId = this.getCellAtlasId(layer.id, this.currentFrame);
+    if (atlasId !== null) {
+      if (clip.width > GNUMARUS_MAX_TEXTURE_DIM || clip.height > GNUMARUS_MAX_TEXTURE_DIM) {
+        this.onNotice?.("atlas-paint-blocked");
+        return false;
+      }
+      this.syncLayerRender(layer);
+      this.refreshLayerStacking();
+      return this.placeAtlasFloating(
+        atlasId,
+        clip.buffer.slice(),
+        clip.width,
+        clip.height,
+        clip.mask.slice(),
+        clip.originX,
+        clip.originY,
+      );
+    }
     const ensured = this.ensureCellContent(layer.id, this.currentFrame);
     if (ensured === null) {
       return false;
@@ -20332,6 +20472,76 @@ export class GnumarusCanvasEngine {
   }
 
   /**
+   * Place an atlas floating selection (paste path): commits any active
+   * floating, points the new one at the atlas home marker and shows it.
+   * Boxes are unbounded atlas coords capped by the caller.
+   */
+  private placeAtlasFloating(
+    atlasId: string,
+    buffer: Uint8ClampedArray,
+    width: number,
+    height: number,
+    mask: Uint8Array,
+    minX: number,
+    minY: number,
+  ): boolean {
+    const layer = this.activeLayer();
+    if (layer === null || width < 1 || height < 1) {
+      return false;
+    }
+    if (this.denyEditIfLayerNotEditable(layer.id)) {
+      return false;
+    }
+    this.commitFloating();
+    this.floating = {
+      buffer,
+      width,
+      height,
+      mask,
+      maskFull: countSelectionMask(mask) === width * height,
+      cx: minX + width / 2,
+      cy: minY + height / 2,
+      rotation: 0,
+      scaleX: 1,
+      scaleY: 1,
+      skewX: 0,
+      skewY: 0,
+      rotationX: 0,
+      rotationY: 0,
+      flipX: false,
+      flipY: false,
+      initial: {
+        cx: minX + width / 2,
+        cy: minY + height / 2,
+        rotation: 0,
+        scaleX: 1,
+        scaleY: 1,
+        skewX: 0,
+        skewY: 0,
+        rotationX: 0,
+        rotationY: 0,
+        flipX: false,
+        flipY: false,
+      },
+      layerId: layer.id,
+      frame: this.currentFrame,
+      textureId: `atlas:${atlasId}`,
+      cutDepth: this.history.undoDepth(),
+      active: true,
+      pendingCut: false,
+      selectionKind: null,
+    };
+    this.syncFloatingPlane();
+    this.refreshLayerStacking();
+    this.render();
+    this.onPixelsChanged();
+    this.onLayersChanged?.();
+    this.emitStats();
+    this.updatePreviews();
+    return true;
+  }
+
+  /**
    * Paste an external image (OS clipboard, Print Screen, other apps) as a
    * floating selection in the current cell, centered and clipped to the
    * layer texture. Full opaque mask; also installs the pasted pixels into
@@ -20358,6 +20568,28 @@ export class GnumarusCanvasEngine {
     }
     if (this.denyEditIfLayerNotEditable(layer.id)) {
       return false;
+    }
+    const atlasId = this.getCellAtlasId(layer.id, this.currentFrame);
+    if (atlasId !== null) {
+      if (width > GNUMARUS_MAX_TEXTURE_DIM || height > GNUMARUS_MAX_TEXTURE_DIM) {
+        this.onNotice?.("atlas-paint-blocked");
+        return false;
+      }
+      this.syncLayerRender(layer);
+      this.refreshLayerStacking();
+      const minX = Math.floor(this.imageWidth / 2 - width / 2);
+      const minY = Math.floor(this.imageHeight / 2 - height / 2);
+      const mask = new Uint8Array(width * height).fill(255);
+      this.clipboard = {
+        buffer: buffer.slice(),
+        width,
+        height,
+        mask: mask.slice(),
+        maskFull: true,
+        originX: minX,
+        originY: minY,
+      };
+      return this.placeAtlasFloating(atlasId, buffer.slice(), width, height, mask, minX, minY);
     }
     const ensured = this.ensureCellContent(layer.id, this.currentFrame);
     if (ensured === null) {
@@ -21793,6 +22025,9 @@ export class GnumarusCanvasEngine {
     if (this.denyEditIfLayerNotEditable(floating.layerId)) {
       return false;
     }
+    if (floating.textureId.startsWith("atlas:")) {
+      return this.mergeAtlasFloatingCommit(floating, floating.textureId.slice("atlas:".length));
+    }
     const tex = this.textures.get(floating.textureId);
     if (tex === undefined) {
       this.floating = null;
@@ -21938,6 +22173,136 @@ export class GnumarusCanvasEngine {
           "normal",
         );
       }
+    }
+    return painted;
+  }
+
+  /**
+   * Atlas commit: merges the floating selection back into tiles (identity or
+   * transformed placement) through one atlas-stroke entry carrying the
+   * floating snapshot, so undo resurrects the cutout. No growing: the grid
+   * is unbounded, every placement box fits by construction.
+   */
+  private mergeAtlasFloatingCommit(floating: GnumarusFloatingSelection, atlasId: string): boolean {
+    const atlas = this.atlases.get(atlasId);
+    if (atlas === undefined) {
+      this.floating = null;
+      this.bcSession = null;
+      this.hsSession = null;
+      this.clearTransformGestures();
+      this.disposeFloatingPlane();
+      this.updatePreviews();
+      return false;
+    }
+    const placement = this.floatingPlacement(floating);
+    if (isSelectionDegenerate(placement)) {
+      return false;
+    }
+    const commitSnapshot = this.floatingCommitSnapshot();
+    const box = selectionCornerBox(placement);
+    const minX = Math.floor(box.minX);
+    const minY = Math.floor(box.minY);
+    const maxX = Math.ceil(box.maxX);
+    const maxY = Math.ceil(box.maxY);
+    if (!(maxX > minX) || !(maxY > minY)) {
+      return false;
+    }
+    if (maxX - minX > GNUMARUS_MAX_TEXTURE_DIM || maxY - minY > GNUMARUS_MAX_TEXTURE_DIM) {
+      this.onNotice?.("atlas-paint-blocked");
+      return false;
+    }
+    this.beginAtlasStroke(atlasId);
+    this.mergeAtlasFloatingIntoTiles(atlasId, floating, placement, minX, minY, maxX, maxY);
+    this.markAtlasViewsDirty(atlasId);
+    const merged = this.commitAtlasStroke(atlasId, commitSnapshot ?? undefined);
+    this.floating = null;
+    this.bcSession = null;
+    this.hsSession = null;
+    this.clearTransformGestures();
+    this.disposeFloatingPlane();
+    this.updatePreviews();
+    return merged;
+  }
+
+  /**
+   * Atlas twin of mergeFloatingIntoTexture: paints the floating content into
+   * tiles over an integer box in atlas coords (nearest sampling, same tie
+   * epsilon), creating tiles as needed through the stroke transaction. Uses
+   * the same blend helper as the single-texture merge path.
+   */
+  private mergeAtlasFloatingIntoTiles(
+    atlasId: string,
+    floating: GnumarusFloatingSelection,
+    placement: GnumarusSelectionPlacement,
+    minX: number,
+    minY: number,
+    maxX: number,
+    maxY: number,
+  ): boolean {
+    const atlas = this.atlases.get(atlasId);
+    if (atlas === undefined) {
+      return false;
+    }
+    const tileSize = atlas.tileSize;
+    const epsilon = 1e-6;
+    let painted = false;
+    const touched = new Set<string>();
+    for (let dy = minY; dy < maxY; dy += 1) {
+      for (let dx = minX; dx < maxX; dx += 1) {
+        const local = inverseSelectionPoint(placement, dx + 0.5, dy + 0.5);
+        if (local === null) {
+          continue;
+        }
+        const sx = Math.floor(local.x + epsilon);
+        const sy = Math.floor(local.y + epsilon);
+        if (sx < 0 || sy < 0 || sx >= floating.width || sy >= floating.height) {
+          continue;
+        }
+        const maskValue = floating.mask[sy * floating.width + sx] ?? 0;
+        if (maskValue === 0) {
+          continue;
+        }
+        const tx = Math.floor(dx / tileSize);
+        const ty = Math.floor(dy / tileSize);
+        if (Math.abs(tx) > GNUMARUS_ATLAS_MAX_TILE_INDEX || Math.abs(ty) > GNUMARUS_ATLAS_MAX_TILE_INDEX) {
+          continue;
+        }
+        const ensured = this.ensureAtlasStrokeTile(atlasId, tx, ty);
+        if (ensured === null) {
+          continue;
+        }
+        painted = true;
+        touched.add(this.atlasTileKey(tx, ty));
+        const source = (sy * floating.width + sx) * 4;
+        blendPixelCoverage(
+          ensured.tex.buffer,
+          ensured.tex.width,
+          ensured.tex.height,
+          dx - tx * tileSize,
+          dy - ty * tileSize,
+          {
+            r: floating.buffer[source] ?? 0,
+            g: floating.buffer[source + 1] ?? 0,
+            b: floating.buffer[source + 2] ?? 0,
+            a: floating.buffer[source + 3] ?? 0,
+          },
+          maskValue / 255,
+          undefined,
+          "normal",
+        );
+      }
+    }
+    for (const key of touched) {
+      const sep = key.indexOf(",");
+      if (sep < 0) {
+        continue;
+      }
+      const tx = Number.parseInt(key.slice(0, sep), 10);
+      const ty = Number.parseInt(key.slice(sep + 1), 10);
+      if (!Number.isInteger(tx) || !Number.isInteger(ty)) {
+        continue;
+      }
+      this.refreshAtlasTileRegion(atlasId, tx, ty, null);
     }
     return painted;
   }
@@ -22162,6 +22527,137 @@ export class GnumarusCanvasEngine {
   }
 
   /**
+   * Compose one atlas-space rect into a flat buffer (transparent where no
+   * tile exists). Null when the box is degenerate or exceeds the texture
+   * cap (guards pathological drags on the unbounded grid).
+   */
+  private composeAtlasRect(
+    atlasId: string,
+    minX: number,
+    minY: number,
+    width: number,
+    height: number,
+  ): Uint8ClampedArray | null {
+    if (!Number.isInteger(minX) || !Number.isInteger(minY) || width < 1 || height < 1) {
+      return null;
+    }
+    if (width > GNUMARUS_MAX_TEXTURE_DIM || height > GNUMARUS_MAX_TEXTURE_DIM) {
+      return null;
+    }
+    const atlas = this.atlases.get(atlasId);
+    if (atlas === undefined) {
+      return null;
+    }
+    const tileSize = atlas.tileSize;
+    const out = new Uint8ClampedArray(width * height * 4);
+    const tx0 = Math.floor(minX / tileSize);
+    const ty0 = Math.floor(minY / tileSize);
+    const tx1 = Math.floor((minX + width - 1) / tileSize);
+    const ty1 = Math.floor((minY + height - 1) / tileSize);
+    for (let ty = ty0; ty <= ty1; ty += 1) {
+      for (let tx = tx0; tx <= tx1; tx += 1) {
+        const textureId = atlas.tiles.get(this.atlasTileKey(tx, ty));
+        if (textureId === undefined) {
+          continue;
+        }
+        const tex = this.textures.get(textureId);
+        if (tex === undefined) {
+          continue;
+        }
+        const ox = tx * tileSize;
+        const oy = ty * tileSize;
+        const sx0 = Math.max(0, minX - ox);
+        const sy0 = Math.max(0, minY - oy);
+        const sx1 = Math.min(tileSize, minX + width - ox);
+        const sy1 = Math.min(tileSize, minY + height - oy);
+        for (let y = sy0; y < sy1; y += 1) {
+          const src = (y * tileSize + sx0) * 4;
+          const dst = ((oy + y - minY) * width + (ox + sx0 - minX)) * 4;
+          out.set(tex.buffer.subarray(src, src + (sx1 - sx0) * 4), dst);
+        }
+      }
+    }
+    return out;
+  }
+
+  /**
+   * Atlas twin of cutMaskToFloating: the box lives in unbounded atlas
+   * coords (no texture clamp, capped at the texture cap) and the floating
+   * home is marked `atlas:<id>` so gates, planes and history follow it.
+   */
+  private cutAtlasMaskToFloating(
+    atlasId: string,
+    minX: number,
+    minY: number,
+    width: number,
+    height: number,
+    mask: Uint8Array,
+    kind: "rect" | "ellipse" | null = null,
+  ): boolean {
+    const layer = this.activeLayer();
+    if (layer === null || width < 1 || height < 1 || mask.length !== width * height) {
+      return false;
+    }
+    if (width > GNUMARUS_MAX_TEXTURE_DIM || height > GNUMARUS_MAX_TEXTURE_DIM) {
+      this.onNotice?.("atlas-paint-blocked");
+      return false;
+    }
+    if (this.denyEditIfLayerNotEditable(layer.id)) {
+      return false;
+    }
+    if (countSelectionMask(mask) === 0) {
+      return false;
+    }
+    this.commitFloating();
+    this.floating = {
+      buffer: new Uint8ClampedArray(width * height * 4),
+      width,
+      height,
+      mask: mask.slice(),
+      maskFull: countSelectionMask(mask) === width * height,
+      cx: minX + width / 2,
+      cy: minY + height / 2,
+      rotation: 0,
+      scaleX: 1,
+      scaleY: 1,
+      skewX: 0,
+      skewY: 0,
+      rotationX: 0,
+      rotationY: 0,
+      flipX: false,
+      flipY: false,
+      initial: {
+        cx: minX + width / 2,
+        cy: minY + height / 2,
+        rotation: 0,
+        scaleX: 1,
+        scaleY: 1,
+        skewX: 0,
+        skewY: 0,
+        rotationX: 0,
+        rotationY: 0,
+        flipX: false,
+        flipY: false,
+      },
+      layerId: layer.id,
+      frame: this.currentFrame,
+      textureId: `atlas:${atlasId}`,
+      cutDepth: this.history.undoDepth(),
+      active: true,
+      pendingCut: true,
+      selectionKind: kind,
+    };
+    this.syncFloatingPlane();
+    this.refreshLayerStacking();
+    this.render();
+    this.onPixelsChanged();
+    this.onLayersChanged?.();
+    this.emitStats();
+    this.updatePreviews();
+    return true;
+  }
+
+  /**
    * Cut a cell-texture rect out into a floating selection (transparent hole,
    * locks ignored like Delete). Commits any active floating selection first.
    * Returns false for empty or invalid rects.
@@ -22176,6 +22672,25 @@ export class GnumarusCanvasEngine {
     const layer = this.activeLayer();
     if (layer === null) {
       return false;
+    }
+    const atlasId = this.getCellAtlasId(layer.id, this.currentFrame);
+    if (atlasId !== null) {
+      this.syncLayerRender(layer);
+      this.refreshLayerStacking();
+      const minX = Math.floor(Math.min(x0, x1));
+      const minY = Math.floor(Math.min(y0, y1));
+      const maxX = Math.ceil(Math.max(x0, x1)) + 1;
+      const maxY = Math.ceil(Math.max(y0, y1)) + 1;
+      if (!(maxX > minX) || !(maxY > minY)) {
+        return false;
+      }
+      const width = maxX - minX;
+      const height = maxY - minY;
+      if (width > GNUMARUS_MAX_TEXTURE_DIM || height > GNUMARUS_MAX_TEXTURE_DIM) {
+        this.onNotice?.("atlas-paint-blocked");
+        return false;
+      }
+      return this.cutAtlasMaskToFloating(atlasId, minX, minY, width, height, new Uint8Array(width * height).fill(255), kind);
     }
     const ensured = this.ensureCellContent(layer.id, this.currentFrame);
     if (ensured === null) {
@@ -22293,6 +22808,9 @@ export class GnumarusCanvasEngine {
     if (this.denyEditIfLayerNotEditable(floating.layerId)) {
       return false;
     }
+    if (floating.textureId.startsWith("atlas:")) {
+      return this.materializeAtlasFloatingCut(floating, floating.textureId.slice("atlas:".length));
+    }
     const tex = this.textures.get(floating.textureId);
     if (tex === undefined) {
       this.dropFloating();
@@ -22347,6 +22865,72 @@ export class GnumarusCanvasEngine {
   }
 
   /**
+   * Atlas twin of the deferred hole punch: copies the masked box pixels
+   * into the floating buffer and clears them tile by tile through the
+   * paint router (creating nothing, auto-deleting blanked tiles). One
+   * `atlas-stroke` entry with the cut flag; tiles shared with nothing else
+   * (atlas tiles are never shared).
+   */
+  private materializeAtlasFloatingCut(floating: GnumarusFloatingSelection, atlasId: string): boolean {
+    const atlas = this.atlases.get(atlasId);
+    if (atlas === undefined) {
+      this.dropFloating();
+      return false;
+    }
+    const minX = Math.round(floating.cx - floating.width / 2);
+    const minY = Math.round(floating.cy - floating.height / 2);
+    const width = floating.width;
+    const height = floating.height;
+    const mask = floating.mask;
+    if (mask.length !== width * height || countSelectionMask(mask) === 0) {
+      this.dropFloating();
+      return false;
+    }
+    this.beginAtlasStroke(atlasId);
+    const cut = new Uint8ClampedArray(width * height * 4);
+    const tileSize = atlas.tileSize;
+    for (let row = 0; row < height; row += 1) {
+      for (let col = 0; col < width; col += 1) {
+        if ((mask[row * width + col] ?? 0) === 0) {
+          continue;
+        }
+        const gx = minX + col;
+        const gy = minY + row;
+        const tx = Math.floor(gx / tileSize);
+        const ty = Math.floor(gy / tileSize);
+        const key = this.atlasTileKey(tx, ty);
+        const textureId = atlas.tiles.get(key);
+        if (textureId === undefined) {
+          continue;
+        }
+        const tex = this.textures.get(textureId);
+        if (tex === undefined) {
+          continue;
+        }
+        if (!this.strokeBaseTiles.has(key)) {
+          this.strokeBaseTiles.set(key, tex.buffer.slice());
+          this.strokeAtlasTouched.add(key);
+        }
+        const at = ((gy - ty * tileSize) * tileSize + (gx - tx * tileSize)) * 4;
+        cut.set(tex.buffer.subarray(at, at + 4), (row * width + col) * 4);
+        tex.buffer[at] = 0;
+        tex.buffer[at + 1] = 0;
+        tex.buffer[at + 2] = 0;
+        tex.buffer[at + 3] = 0;
+      }
+    }
+    floating.buffer = cut;
+    floating.pendingCut = false;
+    floating.selectionKind = null;
+    this.markAtlasViewsDirty(atlasId);
+    this.commitAtlasStroke(atlasId, undefined, true);
+    floating.cutDepth = this.history.undoDepth();
+    this.syncFloatingPlane();
+    this.updatePreviews();
+    return true;
+  }
+
+  /**
    * Combine a freshly dragged rect with the active floating selection at
    * the pixel level, keeping a single layer-aligned floating selection:
    * - union: selected = old pixels plus the new rect (cut out of the layer);
@@ -22358,6 +22942,91 @@ export class GnumarusCanvasEngine {
    * combine bit-exactly. One history entry covers layer changes. Returns
    * false when there is nothing to combine with.
    */
+  /** Read one atlas-space pixel (transparent when no tile exists). */
+  private readAtlasPixel(
+    atlasId: string,
+    x: number,
+    y: number,
+  ): { r: number; g: number; b: number; a: number } {
+    const atlas = this.atlases.get(atlasId);
+    if (atlas === undefined) {
+      return { r: 0, g: 0, b: 0, a: 0 };
+    }
+    const tileSize = atlas.tileSize;
+    const textureId = atlas.tiles.get(this.atlasTileKey(Math.floor(x / tileSize), Math.floor(y / tileSize)));
+    if (textureId === undefined) {
+      return { r: 0, g: 0, b: 0, a: 0 };
+    }
+    const tex = this.textures.get(textureId);
+    if (tex === undefined) {
+      return { r: 0, g: 0, b: 0, a: 0 };
+    }
+    const lx = x - Math.floor(x / tileSize) * tileSize;
+    const ly = y - Math.floor(y / tileSize) * tileSize;
+    if (lx < 0 || ly < 0 || lx >= tileSize || ly >= tileSize) {
+      return { r: 0, g: 0, b: 0, a: 0 };
+    }
+    const at = (ly * tex.width + lx) * 4;
+    return {
+      r: tex.buffer[at] ?? 0,
+      g: tex.buffer[at + 1] ?? 0,
+      b: tex.buffer[at + 2] ?? 0,
+      a: tex.buffer[at + 3] ?? 0,
+    };
+  }
+
+  /** Ensure the tile and snapshot it for the open atlas transaction, then write. */
+  private writeAtlasPixel(atlasId: string, x: number, y: number, px: { r: number; g: number; b: number; a: number }): void {
+    const atlas = this.atlases.get(atlasId);
+    if (atlas === undefined) {
+      return;
+    }
+    const tileSize = atlas.tileSize;
+    const tx = Math.floor(x / tileSize);
+    const ty = Math.floor(y / tileSize);
+    if (Math.abs(tx) > GNUMARUS_ATLAS_MAX_TILE_INDEX || Math.abs(ty) > GNUMARUS_ATLAS_MAX_TILE_INDEX) {
+      return;
+    }
+    const ensured = this.ensureAtlasStrokeTile(atlasId, tx, ty);
+    if (ensured === null) {
+      return;
+    }
+    const at = ((y - ty * tileSize) * ensured.tex.width + (x - tx * tileSize)) * 4;
+    ensured.tex.buffer[at] = px.r;
+    ensured.tex.buffer[at + 1] = px.g;
+    ensured.tex.buffer[at + 2] = px.b;
+    ensured.tex.buffer[at + 3] = px.a;
+  }
+
+  /** Clear one atlas-space pixel when its tile exists (never creates tiles). */
+  private clearAtlasPixel(atlasId: string, x: number, y: number): void {
+    const atlas = this.atlases.get(atlasId);
+    if (atlas === undefined) {
+      return;
+    }
+    const tileSize = atlas.tileSize;
+    const tx = Math.floor(x / tileSize);
+    const ty = Math.floor(y / tileSize);
+    const key = this.atlasTileKey(tx, ty);
+    const textureId = atlas.tiles.get(key);
+    if (textureId === undefined) {
+      return;
+    }
+    const tex = this.textures.get(textureId);
+    if (tex === undefined) {
+      return;
+    }
+    if (!this.strokeBaseTiles.has(key)) {
+      this.strokeBaseTiles.set(key, tex.buffer.slice());
+      this.strokeAtlasTouched.add(key);
+    }
+    const at = ((y - ty * tileSize) * tileSize + (x - tx * tileSize)) * 4;
+    tex.buffer[at] = 0;
+    tex.buffer[at + 1] = 0;
+    tex.buffer[at + 2] = 0;
+    tex.buffer[at + 3] = 0;
+  }
+
   private combineRectWithFloating(
     x0: number,
     y0: number,
@@ -22369,6 +23038,12 @@ export class GnumarusCanvasEngine {
     const layer = this.activeLayer();
     if (layer === null) {
       return false;
+    }
+    const atlasId = this.getCellAtlasId(layer.id, this.currentFrame);
+    if (atlasId !== null) {
+      this.syncLayerRender(layer);
+      this.refreshLayerStacking();
+      return this.combineRectWithAtlasFloating(atlasId, x0, y0, x1, y1, mode, kind);
     }
     const ensured = this.ensureCellContent(layer.id, this.currentFrame);
     if (ensured === null) {
@@ -22765,6 +23440,385 @@ export class GnumarusCanvasEngine {
   }
 
   /**
+   * Atlas boolean-combine with a pending (mask-only) floating selection:
+   * mask algebra only, no atlas pixels move and no history is pushed. Boxes
+   * are unbounded (no texture clamp); any result box bigger than the texture
+   * cap refuses with a toast instead of allocating.
+   */
+  private combineAtlasMaskWithPending(
+    floating: GnumarusFloatingSelection,
+    nx: number,
+    ny: number,
+    nw: number,
+    nh: number,
+    newMask: Uint8Array,
+    mode: "union" | "intersect" | "subtract",
+  ): boolean {
+    if (nw < 1 || nh < 1 || newMask.length !== nw * nh || countSelectionMask(newMask) === 0) {
+      if (mode === "intersect") {
+        this.dropFloating();
+        this.render();
+      }
+      return true;
+    }
+    const fx0 = Math.round(floating.cx - floating.width / 2);
+    const fy0 = Math.round(floating.cy - floating.height / 2);
+    const fx1 = fx0 + floating.width;
+    const fy1 = fy0 + floating.height;
+    let minX: number;
+    let minY: number;
+    let maxX: number;
+    let maxY: number;
+    if (mode === "union") {
+      minX = Math.min(fx0, nx);
+      minY = Math.min(fy0, ny);
+      maxX = Math.max(fx1, nx + nw);
+      maxY = Math.max(fy1, ny + nh);
+    } else if (mode === "intersect") {
+      minX = Math.max(fx0, nx);
+      minY = Math.max(fy0, ny);
+      maxX = Math.min(fx1, nx + nw);
+      maxY = Math.min(fy1, ny + nh);
+    } else {
+      minX = fx0;
+      minY = fy0;
+      maxX = fx1;
+      maxY = fy1;
+    }
+    if (minX >= maxX || minY >= maxY || maxX - minX > GNUMARUS_MAX_TEXTURE_DIM || maxY - minY > GNUMARUS_MAX_TEXTURE_DIM) {
+      if (minX < maxX && minY < maxY) {
+        this.onNotice?.("atlas-paint-blocked");
+      }
+      this.dropFloating();
+      this.render();
+      return true;
+    }
+    const width = maxX - minX;
+    const height = maxY - minY;
+    const mask = new Uint8Array(width * height);
+    const oldAt = (x: number, y: number): number =>
+      x >= fx0 && x < fx1 && y >= fy0 && y < fy1
+        ? (floating.mask[(y - fy0) * floating.width + (x - fx0)] ?? 0)
+        : 0;
+    const newAt = (x: number, y: number): number =>
+      x >= nx && x < nx + nw && y >= ny && y < ny + nh
+        ? (newMask[(y - ny) * nw + (x - nx)] ?? 0)
+        : 0;
+    for (let y = minY; y < maxY; y += 1) {
+      for (let x = minX; x < maxX; x += 1) {
+        const kept =
+          mode === "union"
+            ? oldAt(x, y) !== 0 || newAt(x, y) !== 0
+            : mode === "intersect"
+              ? oldAt(x, y) !== 0 && newAt(x, y) !== 0
+              : oldAt(x, y) !== 0 && newAt(x, y) === 0;
+        if (kept) {
+          mask[(y - minY) * width + (x - minX)] = 255;
+        }
+      }
+    }
+    if (countSelectionMask(mask) === 0) {
+      this.dropFloating();
+      this.render();
+      return true;
+    }
+    floating.buffer = new Uint8ClampedArray(width * height * 4);
+    floating.width = width;
+    floating.height = height;
+    floating.mask = mask;
+    floating.maskFull = countSelectionMask(mask) === width * height;
+    floating.cx = minX + width / 2;
+    floating.cy = minY + height / 2;
+    floating.rotation = 0;
+    floating.scaleX = 1;
+    floating.scaleY = 1;
+    floating.skewX = 0;
+    floating.skewY = 0;
+    floating.rotationX = 0;
+    floating.rotationY = 0;
+    floating.flipX = false;
+    floating.flipY = false;
+    floating.initial = {
+      cx: minX + width / 2,
+      cy: minY + height / 2,
+      rotation: 0,
+      scaleX: 1,
+      scaleY: 1,
+      skewX: 0,
+      skewY: 0,
+      rotationX: 0,
+      rotationY: 0,
+      flipX: false,
+      flipY: false,
+    };
+    floating.selectionKind = null;
+    this.syncFloatingPlane();
+    this.refreshLayerStacking();
+    this.render();
+    this.onPixelsChanged();
+    this.onLayersChanged?.();
+    this.emitStats();
+    this.updatePreviews();
+    return true;
+  }
+
+  /**
+   * Atlas combine of a fresh selection mask with the active floating
+   * selection (boolean ops). Unbounded boxes capped at the texture cap;
+   * pixel moves go through the tile router inside one atlas transaction.
+   */
+  private combineMaskWithAtlasFloating(
+    atlasId: string,
+    nx: number,
+    ny: number,
+    nw: number,
+    nh: number,
+    newMask: Uint8Array,
+    mode: "union" | "intersect" | "subtract",
+    kind: "rect" | "ellipse" | null = null,
+  ): boolean {
+    const floating = this.combinableAtlasFloating(atlasId);
+    if (floating === null) {
+      return this.cutAtlasMaskToFloating(atlasId, nx, ny, nw, nh, newMask, kind);
+    }
+    if (floating.pendingCut) {
+      return this.combineAtlasMaskWithPending(floating, nx, ny, nw, nh, newMask, mode);
+    }
+    if (nw < 1 || nh < 1 || newMask.length !== nw * nh || countSelectionMask(newMask) === 0) {
+      if (mode === "intersect") {
+        this.commitFloating();
+      }
+      return true;
+    }
+    const box: GnumarusSelectionRect = { minX: nx, minY: ny, maxX: nx + nw, maxY: ny + nh };
+    const placement = this.floatingPlacement(floating);
+    const epsilon = 1e-6;
+    const inOld = (x: number, y: number): { sx: number; sy: number } | null => {
+      const local = inverseSelectionPoint(placement, x + 0.5, y + 0.5);
+      if (local === null) {
+        return null;
+      }
+      const sx = Math.floor(local.x + epsilon);
+      const sy = Math.floor(local.y + epsilon);
+      if (sx < 0 || sy < 0 || sx >= floating.width || sy >= floating.height) {
+        return null;
+      }
+      if ((floating.mask[sy * floating.width + sx] ?? 0) === 0) {
+        return null;
+      }
+      return { sx, sy };
+    };
+    const inNew = (x: number, y: number): boolean =>
+      x >= nx &&
+      x < nx + nw &&
+      y >= ny &&
+      y < ny + nh &&
+      (newMask[(y - ny) * nw + (x - nx)] ?? 0) !== 0;
+    if (mode === "intersect") {
+      const overlap = intersectSelectionRects(
+        {
+          minX: Math.floor(selectionCornerBox(placement).minX),
+          minY: Math.floor(selectionCornerBox(placement).minY),
+          maxX: Math.ceil(selectionCornerBox(placement).maxX),
+          maxY: Math.ceil(selectionCornerBox(placement).maxY),
+        },
+        box,
+      );
+      if (overlap === null) {
+        this.commitFloating();
+        return true;
+      }
+      let tight: GnumarusSelectionRect | null = null;
+      for (let y = overlap.minY; y < overlap.maxY; y += 1) {
+        for (let x = overlap.minX; x < overlap.maxX; x += 1) {
+          if (inOld(x, y) !== null) {
+            tight =
+              tight === null
+                ? { minX: x, minY: y, maxX: x + 1, maxY: y + 1 }
+                : {
+                    minX: Math.min(tight.minX, x),
+                    minY: Math.min(tight.minY, y),
+                    maxX: Math.max(tight.maxX, x + 1),
+                    maxY: Math.max(tight.maxY, y + 1),
+                  };
+          }
+        }
+      }
+      if (tight === null) {
+        this.commitFloating();
+        return true;
+      }
+      if (tight.maxX - tight.minX > GNUMARUS_MAX_TEXTURE_DIM || tight.maxY - tight.minY > GNUMARUS_MAX_TEXTURE_DIM) {
+        this.onNotice?.("atlas-paint-blocked");
+        return true;
+      }
+      const width = tight.maxX - tight.minX;
+      const height = tight.maxY - tight.minY;
+      const cut = new Uint8ClampedArray(width * height * 4);
+      const mask = new Uint8Array(width * height).fill(255);
+      for (let y = 0; y < height; y += 1) {
+        for (let x = 0; x < width; x += 1) {
+          const hit = inOld(tight.minX + x, tight.minY + y);
+          if (hit === null) {
+            mask[y * width + x] = 0;
+            continue;
+          }
+          const source = (hit.sy * floating.width + hit.sx) * 4;
+          cut.set(floating.buffer.subarray(source, source + 4), (y * width + x) * 4);
+        }
+      }
+      this.beginAtlasStroke(floating.textureId.slice("atlas:".length));
+      for (let y = 0; y < floating.height; y += 1) {
+        for (let x = 0; x < floating.width; x += 1) {
+          if ((floating.mask[y * floating.width + x] ?? 0) === 0) {
+            continue;
+          }
+          const home = forwardSelectionPoint(placement, x + 0.5, y + 0.5);
+          const dx = Math.floor(home.x);
+          const dy = Math.floor(home.y);
+          if (dx < tight.minX || dx >= tight.maxX || dy < tight.minY || dy >= tight.maxY) {
+            const px = {
+              r: floating.buffer[(y * floating.width + x) * 4] ?? 0,
+              g: floating.buffer[(y * floating.width + x) * 4 + 1] ?? 0,
+              b: floating.buffer[(y * floating.width + x) * 4 + 2] ?? 0,
+              a: floating.buffer[(y * floating.width + x) * 4 + 3] ?? 0,
+            };
+            this.writeAtlasPixel(floating.textureId.slice("atlas:".length), dx, dy, px);
+          }
+        }
+      }
+      return this.replaceAtlasFloating(floating.textureId.slice("atlas:".length), cut, tight.minX, tight.minY, width, height, mask);
+    }
+    if (mode === "subtract") {
+      let touches = false;
+      for (let y = box.minY; y < box.maxY && !touches; y += 1) {
+        for (let x = box.minX; x < box.maxX && !touches; x += 1) {
+          if (inOld(x, y) !== null) {
+            touches = true;
+            break;
+          }
+        }
+      }
+      if (!touches) {
+        return true;
+      }
+      const oldBox = {
+        minX: Math.floor(selectionCornerBox(placement).minX),
+        minY: Math.floor(selectionCornerBox(placement).minY),
+        maxX: Math.ceil(selectionCornerBox(placement).maxX),
+        maxY: Math.ceil(selectionCornerBox(placement).maxY),
+      };
+      const width = Math.max(1, oldBox.maxX - oldBox.minX);
+      const height = Math.max(1, oldBox.maxY - oldBox.minY);
+      if (width > GNUMARUS_MAX_TEXTURE_DIM || height > GNUMARUS_MAX_TEXTURE_DIM) {
+        this.onNotice?.("atlas-paint-blocked");
+        return true;
+      }
+      const cut = new Uint8ClampedArray(width * height * 4);
+      const mask = new Uint8Array(width * height);
+      for (let y = 0; y < height; y += 1) {
+        for (let x = 0; x < width; x += 1) {
+          const hit = inOld(oldBox.minX + x, oldBox.minY + y);
+          if (hit === null || inNew(oldBox.minX + x, oldBox.minY + y)) {
+            continue;
+          }
+          const source = (hit.sy * floating.width + hit.sx) * 4;
+          cut.set(floating.buffer.subarray(source, source + 4), (y * width + x) * 4);
+          mask[y * width + x] = 255;
+        }
+      }
+      this.beginAtlasStroke(floating.textureId.slice("atlas:".length));
+      for (let y = 0; y < height; y += 1) {
+        for (let x = 0; x < width; x += 1) {
+          const gx = oldBox.minX + x;
+          const gy = oldBox.minY + y;
+          if (!inNew(gx, gy)) {
+            continue;
+          }
+          const hit = inOld(gx, gy);
+          if (hit === null) {
+            continue;
+          }
+          const source = (hit.sy * floating.width + hit.sx) * 4;
+          this.writeAtlasPixel(floating.textureId.slice("atlas:".length), gx, gy, {
+            r: floating.buffer[source] ?? 0,
+            g: floating.buffer[source + 1] ?? 0,
+            b: floating.buffer[source + 2] ?? 0,
+            a: floating.buffer[source + 3] ?? 0,
+          });
+        }
+      }
+      return this.replaceAtlasFloating(floating.textureId.slice("atlas:".length), cut, oldBox.minX, oldBox.minY, width, height, mask);
+    }
+    const oldBox = {
+      minX: Math.floor(selectionCornerBox(placement).minX),
+      minY: Math.floor(selectionCornerBox(placement).minY),
+      maxX: Math.ceil(selectionCornerBox(placement).maxX),
+      maxY: Math.ceil(selectionCornerBox(placement).maxY),
+    };
+    const unionBox = isEmptySelectionRect(oldBox) ? box : unionSelectionBox(oldBox, box);
+    if (unionBox.maxX - unionBox.minX > GNUMARUS_MAX_TEXTURE_DIM || unionBox.maxY - unionBox.minY > GNUMARUS_MAX_TEXTURE_DIM) {
+      this.onNotice?.("atlas-paint-blocked");
+      return true;
+    }
+    const width = Math.max(1, unionBox.maxX - unionBox.minX);
+    const height = Math.max(1, unionBox.maxY - unionBox.minY);
+    const cut = new Uint8ClampedArray(width * height * 4);
+    const mask = new Uint8Array(width * height);
+    this.beginAtlasStroke(floating.textureId.slice("atlas:".length));
+    for (let y = 0; y < height; y += 1) {
+      for (let x = 0; x < width; x += 1) {
+        const gx = unionBox.minX + x;
+        const gy = unionBox.minY + y;
+        const hit = inOld(gx, gy);
+        if (hit !== null) {
+          const source = (hit.sy * floating.width + hit.sx) * 4;
+          cut.set(floating.buffer.subarray(source, source + 4), (y * width + x) * 4);
+          mask[y * width + x] = 255;
+        } else if (inNew(gx, gy)) {
+          const px = this.readAtlasPixel(floating.textureId.slice("atlas:".length), gx, gy);
+          cut[(y * width + x) * 4] = px.r;
+          cut[(y * width + x) * 4 + 1] = px.g;
+          cut[(y * width + x) * 4 + 2] = px.b;
+          cut[(y * width + x) * 4 + 3] = px.a;
+          mask[y * width + x] = 255;
+          this.clearAtlasPixel(floating.textureId.slice("atlas:".length), gx, gy);
+        }
+      }
+    }
+    return this.replaceAtlasFloating(floating.textureId.slice("atlas:".length), cut, unionBox.minX, unionBox.minY, width, height, mask);
+  }
+
+  /**
+   * Atlas twin of combineRectWithFloating: unbounded drag box capped at the
+   * texture cap, then mask combine or fresh cut through the tile router.
+   */
+  private combineRectWithAtlasFloating(
+    atlasId: string,
+    x0: number,
+    y0: number,
+    x1: number,
+    y1: number,
+    mode: "union" | "intersect" | "subtract",
+    kind: "rect" | "ellipse" | null = null,
+  ): boolean {
+    const norm = normalizeSelectionRect(x0, y0, x1, y1);
+    const width = norm.maxX - norm.minX;
+    const height = norm.maxY - norm.minY;
+    if (width < 1 || height < 1) {
+      if (mode === "intersect" && this.combinableAtlasFloating(atlasId) !== null) {
+        this.commitFloating();
+      }
+      return true;
+    }
+    if (width > GNUMARUS_MAX_TEXTURE_DIM || height > GNUMARUS_MAX_TEXTURE_DIM) {
+      this.onNotice?.("atlas-paint-blocked");
+      return true;
+    }
+    return this.combineMaskWithAtlasFloating(atlasId, norm.minX, norm.minY, width, height, new Uint8Array(width * height).fill(255), mode, kind);
+  }
+
+  /**
    * Swap the active floating selection for a freshly assembled layer-aligned
    * one (identity placement at its box), pushing a single history entry for
    * the layer changes. Used by the boolean selection ops.
@@ -22837,6 +23891,85 @@ export class GnumarusCanvasEngine {
     return true;
   }
 
+  /** Atlas twin of replaceFloating: history goes through the tile router. */
+  private replaceAtlasFloating(
+    atlasId: string,
+    cut: Uint8ClampedArray,
+    minX: number,
+    minY: number,
+    width: number,
+    height: number,
+    mask: Uint8Array,
+  ): boolean {
+    const layer = this.activeLayer();
+    if (layer === null) {
+      this.clearAtlasStrokeState();
+      return false;
+    }
+    this.commitAtlasStroke(atlasId, undefined, true);
+    this.floating = {
+      buffer: cut,
+      width,
+      height,
+      mask,
+      maskFull: countSelectionMask(mask) === width * height,
+      cx: minX + width / 2,
+      cy: minY + height / 2,
+      rotation: 0,
+      scaleX: 1,
+      scaleY: 1,
+      skewX: 0,
+      skewY: 0,
+      rotationX: 0,
+      rotationY: 0,
+      flipX: false,
+      flipY: false,
+      initial: {
+        cx: minX + width / 2,
+        cy: minY + height / 2,
+        rotation: 0,
+        scaleX: 1,
+        scaleY: 1,
+        skewX: 0,
+        skewY: 0,
+        rotationX: 0,
+        rotationY: 0,
+        flipX: false,
+        flipY: false,
+      },
+      layerId: layer.id,
+      frame: this.currentFrame,
+      textureId: `atlas:${atlasId}`,
+      cutDepth: this.history.undoDepth(),
+      active: true,
+      pendingCut: false,
+      selectionKind: null,
+    };
+    this.markAtlasViewsDirty(atlasId);
+    this.syncFloatingPlane();
+    this.updatePreviews();
+    return true;
+  }
+
+  /** Floating selection usable for boolean ops on the given atlas, or null. */
+  private combinableAtlasFloating(atlasId: string): GnumarusFloatingSelection | null {
+    const layer = this.activeLayer();
+    const floating = this.floating;
+    if (layer === null || floating === null || !floating.active) {
+      return null;
+    }
+    if (
+      floating.layerId !== layer.id ||
+      floating.frame !== this.currentFrame ||
+      floating.textureId !== `atlas:${atlasId}` ||
+      floating.buffer.length !== floating.width * floating.height * 4 ||
+      floating.mask.length !== floating.width * floating.height
+    ) {
+      return null;
+    }
+    return floating;
+  }
+
   /** Cut the whole current-cell texture into a floating selection. */
   /**
    * Grab-everything gestures (double-click empty cell, transform-tool
@@ -22847,6 +23980,17 @@ export class GnumarusCanvasEngine {
     const layer = this.activeLayer();
     if (layer === null || layer.width < 1 || layer.height < 1) {
       return false;
+    }
+    const atlasId = this.getCellAtlasId(layer.id, this.currentFrame);
+    if (atlasId !== null) {
+      const box = this.atlasContentBox(atlasId);
+      if (box === null) {
+        return false;
+      }
+      if (!this.cutRectToFloating(box.x0, box.y0, box.x1 - 1, box.y1 - 1)) {
+        return false;
+      }
+      return this.materializeFloatingCut();
     }
     if (!this.cutRectToFloating(0, 0, layer.width - 1, layer.height - 1)) {
       return false;
@@ -28457,14 +29601,36 @@ export class GnumarusCanvasEngine {
         // Marching ants of the true commit mask (same helper as pointer-up),
         // so the drag preview shows exactly the pixels that get selected.
         // Huge drags fall back to the smooth outline past the area budget.
-        const preview = previewEllipseSelection(
-          drag.x0,
-          drag.y0,
-          drag.x1,
-          drag.y1,
-          layer.width,
-          layer.height,
-        );
+        // Atlas cells are unbounded: the preview skips the texture clamp so
+        // it matches the unclamped commit path.
+        const atlasPreview = this.getCellAtlasId(layer.id, this.currentFrame) !== null;
+        const preview = atlasPreview
+          ? (() => {
+              const box = normalizeSelectionRect(
+                Math.floor(drag.x0),
+                Math.floor(drag.y0),
+                Math.floor(drag.x1),
+                Math.floor(drag.y1),
+              );
+              const width = box.maxX - box.minX;
+              const height = box.maxY - box.minY;
+              if (width < 1 || height < 1 || width > GNUMARUS_MAX_TEXTURE_DIM || height > GNUMARUS_MAX_TEXTURE_DIM) {
+                return null;
+              }
+              const mask = ellipseSelectMask(box);
+              if (mask.length === 0) {
+                return null;
+              }
+              return { minX: box.minX, minY: box.minY, width, height, mask };
+            })()
+          : previewEllipseSelection(
+              drag.x0,
+              drag.y0,
+              drag.x1,
+              drag.y1,
+              layer.width,
+              layer.height,
+            );
         if (preview !== null && preview.width > 0 && preview.height > 0) {
           const toClient = (imageX: number, imageY: number): { x: number; y: number } => {
             const project = layerImageToProject(imageX, imageY, layer.width, layer.height, layer.transform);
@@ -28889,6 +30055,57 @@ export class GnumarusCanvasEngine {
     if (this.denyPaintOnDerived()) {
       return false;
     }
+    const atlasId = this.getCellAtlasId(layer.id, this.currentFrame);
+    if (atlasId !== null) {
+      this.syncLayerRender(layer);
+      this.refreshLayerStacking();
+      const pixel = this.toImagePixel(event.clientX, event.clientY);
+      if (pixel === null) {
+        return false;
+      }
+      const atlas = this.atlases.get(atlasId);
+      const contentBox = atlas === undefined ? null : this.atlasContentBox(atlasId);
+      if (atlas === undefined || contentBox === null) {
+        return false;
+      }
+      const bw = contentBox.x1 - contentBox.x0;
+      const bh = contentBox.y1 - contentBox.y0;
+      if (bw < 1 || bh < 1 || bw > GNUMARUS_MAX_TEXTURE_DIM || bh > GNUMARUS_MAX_TEXTURE_DIM) {
+        this.onNotice?.("atlas-paint-blocked");
+        return false;
+      }
+      const composed = this.composeAtlasRect(atlasId, contentBox.x0, contentBox.y0, bw, bh);
+      if (composed === null) {
+        return false;
+      }
+      const tolerance = colorSelectTolerance(this.colorThreshold);
+      const seedX = pixel.x - contentBox.x0;
+      const seedY = pixel.y - contentBox.y0;
+      const full =
+        seedX < 0 || seedY < 0 || seedX >= bw || seedY >= bh
+          ? new Uint8Array(bw * bh)
+          : this.colorContiguous
+            ? floodSelectMask(composed, bw, bh, seedX, seedY, tolerance)
+            : globalSelectMask(composed, bw, bh, seedX, seedY, tolerance);
+      const box = selectionMaskBox(full, bw, bh);
+      if (box === null) {
+        return false;
+      }
+      const width = box.maxX - box.minX;
+      const height = box.maxY - box.minY;
+      const mask = new Uint8Array(width * height);
+      for (let y = 0; y < height; y += 1) {
+        for (let x = 0; x < width; x += 1) {
+          mask[y * width + x] = full[(box.minY + y) * bw + box.minX + x] ?? 0;
+        }
+      }
+      this.lastMouseClient = { x: event.clientX, y: event.clientY };
+      const mode = this.selectionReleaseMode(event);
+      if (mode === null) {
+        return this.cutAtlasMaskToFloating(atlasId, contentBox.x0 + box.minX, contentBox.y0 + box.minY, width, height, mask);
+      }
+      return this.combineMaskWithAtlasFloating(atlasId, contentBox.x0 + box.minX, contentBox.y0 + box.minY, width, height, mask, mode);
+    }
     const ensured = this.ensureCellContent(layer.id, this.currentFrame);
     if (ensured === null) {
       return false;
@@ -28939,6 +30156,29 @@ export class GnumarusCanvasEngine {
     const layer = this.activeLayer();
     if (layer === null) {
       return false;
+    }
+    const atlasId = this.getCellAtlasId(layer.id, this.currentFrame);
+    if (atlasId !== null) {
+      this.syncLayerRender(layer);
+      this.refreshLayerStacking();
+      const filled = polygonSelectMaskUnbounded(path);
+      if (filled === null) {
+        this.updatePreviews();
+        return false;
+      }
+      const mode = this.selectionReleaseMode(event);
+      if (mode === null) {
+        return this.cutAtlasMaskToFloating(atlasId, filled.minX, filled.minY, filled.width, filled.height, filled.mask);
+      }
+      return this.combineMaskWithAtlasFloating(
+        atlasId,
+        filled.minX,
+        filled.minY,
+        filled.width,
+        filled.height,
+        filled.mask,
+        mode,
+      );
     }
     const ensured = this.ensureCellContent(layer.id, this.currentFrame);
     if (ensured === null) {
@@ -29023,6 +30263,14 @@ export class GnumarusCanvasEngine {
           const tex = textureId === undefined ? undefined : this.textures.get(textureId);
           if (tex !== undefined && tex.buffer.length === base.length) {
             tex.buffer.set(base);
+            const sep = key.indexOf(",");
+            if (sep >= 0) {
+              const tx = Number.parseInt(key.slice(0, sep), 10);
+              const ty = Number.parseInt(key.slice(sep + 1), 10);
+              if (Number.isInteger(tx) && Number.isInteger(ty)) {
+                this.markAtlasTileMeshDirty(atlasId, tx, ty);
+              }
+            }
           }
         }
         for (const key of this.strokeAtlasAdded.keys()) {
@@ -32535,6 +33783,37 @@ export class GnumarusCanvasEngine {
         if (layer === null) {
           return;
         }
+        const atlasId = this.getCellAtlasId(layer.id, this.currentFrame);
+        if (atlasId !== null) {
+          this.syncLayerRender(layer);
+          this.refreshLayerStacking();
+          const norm = normalizeSelectionRect(Math.floor(drag.x0), Math.floor(drag.y0), Math.floor(drag.x1), Math.floor(drag.y1));
+          const ew = norm.maxX - norm.minX;
+          const eh = norm.maxY - norm.minY;
+          if (ew < 1 || eh < 1 || ew > GNUMARUS_MAX_TEXTURE_DIM || eh > GNUMARUS_MAX_TEXTURE_DIM) {
+            return;
+          }
+          const mask = ellipseSelectMask({ minX: 0, minY: 0, maxX: ew, maxY: eh });
+          const mode = this.selectionReleaseMode(event);
+          if (mode === null) {
+            const tight = selectionMaskBox(mask, ew, eh);
+            if (tight === null) {
+              return;
+            }
+            const tw = tight.maxX - tight.minX;
+            const th = tight.maxY - tight.minY;
+            const tightMask = new Uint8Array(tw * th);
+            for (let y = 0; y < th; y += 1) {
+              for (let x = 0; x < tw; x += 1) {
+                tightMask[y * tw + x] = mask[(tight.minY + y) * ew + tight.minX + x] ?? 0;
+              }
+            }
+            this.cutAtlasMaskToFloating(atlasId, norm.minX + tight.minX, norm.minY + tight.minY, tw, th, tightMask, "ellipse");
+          } else {
+            this.combineMaskWithAtlasFloating(atlasId, norm.minX, norm.minY, ew, eh, mask, mode, "ellipse");
+          }
+          return;
+        }
         const ensured = this.ensureCellContent(layer.id, this.currentFrame);
         if (ensured === null) {
           return;
@@ -32582,6 +33861,30 @@ export class GnumarusCanvasEngine {
         this.hidePreviewSvgIfIdle();
         const layer = this.activeLayer();
         if (layer === null || path.length < 3) {
+          return;
+        }
+        const atlasId = this.getCellAtlasId(layer.id, this.currentFrame);
+        if (atlasId !== null) {
+          this.syncLayerRender(layer);
+          this.refreshLayerStacking();
+          const filled = polygonSelectMaskUnbounded(path);
+          if (filled === null) {
+            return;
+          }
+          const mode = this.selectionReleaseMode(event);
+          if (mode === null) {
+            this.cutAtlasMaskToFloating(atlasId, filled.minX, filled.minY, filled.width, filled.height, filled.mask);
+          } else {
+            this.combineMaskWithAtlasFloating(
+              atlasId,
+              filled.minX,
+              filled.minY,
+              filled.width,
+              filled.height,
+              filled.mask,
+              mode,
+            );
+          }
           return;
         }
         const ensured = this.ensureCellContent(layer.id, this.currentFrame);

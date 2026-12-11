@@ -9,5 +9,6 @@ aplicativo.
 
    text
    panel
+   atlas
    transforms
    import_export

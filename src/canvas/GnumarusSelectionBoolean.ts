@@ -256,8 +256,7 @@ export function polygonSelectMask(
   points: ReadonlyArray<{ x: number; y: number }>,
   textureWidth: number,
   textureHeight: number,
-): { mask: Uint8Array; minX: number; minY: number; width: number; height: number } | null {
-  const distinct = points.filter(
+): { mask: Uint8Array; minX: number; minY: number; width: number; height: number } | null {  const distinct = points.filter(
     (point, index) =>
       index === 0 || point.x !== points[index - 1]?.x || point.y !== points[index - 1]?.y,
   );
@@ -281,6 +280,72 @@ export function polygonSelectMask(
   const width = maxX - minX;
   const height = maxY - minY;
   if (width < 1 || height < 1) {
+    return null;
+  }
+  const mask = new Uint8Array(width * height);
+  const closed = [...distinct, distinct[0] as { x: number; y: number }];
+  for (let y = 0; y < height; y += 1) {
+    const cy = minY + y + 0.5;
+    const crossings: number[] = [];
+    for (let i = 0; i + 1 < closed.length; i += 1) {
+      const a = closed[i] as { x: number; y: number };
+      const b = closed[i + 1] as { x: number; y: number };
+      if ((a.y <= cy && b.y > cy) || (b.y <= cy && a.y > cy)) {
+        crossings.push(a.x + ((cy - a.y) / (b.y - a.y)) * (b.x - a.x));
+      }
+    }
+    crossings.sort((first, second) => first - second);
+    for (let i = 0; i + 1 < crossings.length; i += 2) {
+      const from = Math.max(0, Math.ceil((crossings[i] as number) - 0.5 - minX));
+      const to = Math.min(width, Math.ceil((crossings[i + 1] as number) - 0.5 - minX));
+      for (let x = from; x < to; x += 1) {
+        mask[y * width + x] = 255;
+      }
+    }
+  }
+  if (countSelectionMask(mask) === 0) {
+    return null;
+  }
+  return { mask, minX, minY, width, height };
+}
+
+/**
+ * Unbounded twin of polygonSelectMask for grid contents without a texture
+ * box (e.g. paintable texture atlases): the bbox is not clamped to any
+ * dimensions, only capped at `maxDim` per side to bound pathological lassos.
+ * Null for fewer than 3 distinct points, empty fills or over-cap boxes.
+ */
+export function polygonSelectMaskUnbounded(
+  points: ReadonlyArray<{ x: number; y: number }>,
+  maxDim = 4096,
+): { mask: Uint8Array; minX: number; minY: number; width: number; height: number } | null {
+  const distinct = points.filter(
+    (point, index) =>
+      index === 0 || point.x !== points[index - 1]?.x || point.y !== points[index - 1]?.y,
+  );
+  if (distinct.length < 3) {
+    return null;
+  }
+  let loX = Number.POSITIVE_INFINITY;
+  let loY = Number.POSITIVE_INFINITY;
+  let hiX = Number.NEGATIVE_INFINITY;
+  let hiY = Number.NEGATIVE_INFINITY;
+  for (const point of distinct) {
+    if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) {
+      return null;
+    }
+    loX = Math.min(loX, point.x);
+    loY = Math.min(loY, point.y);
+    hiX = Math.max(hiX, point.x);
+    hiY = Math.max(hiY, point.y);
+  }
+  const minX = Math.floor(loX);
+  const minY = Math.floor(loY);
+  const maxX = Math.ceil(hiX);
+  const maxY = Math.ceil(hiY);
+  const width = maxX - minX;
+  const height = maxY - minY;
+  if (width < 1 || height < 1 || width > maxDim || height > maxDim) {
     return null;
   }
   const mask = new Uint8Array(width * height);

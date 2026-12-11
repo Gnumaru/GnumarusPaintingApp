@@ -16,6 +16,7 @@ import {
   isEmptySelectionRect,
   normalizeSelectionRect,
   polygonSelectMask,
+  polygonSelectMaskUnbounded,
   resizeSelectionBox,
   previewEllipseSelection,
   selectionMaskBoundaryPath,
@@ -147,6 +148,27 @@ describe("selection shape masks", () => {
     expect(countSelectionMask(triangle?.mask ?? new Uint8Array(0))).toBeGreaterThan(0);
     expect(polygonSelectMask([{ x: 1, y: 1 }], 64, 64)).toBeNull();
     expect(polygonSelectMask([], 64, 64)).toBeNull();
+  });
+
+  it("fills lasso polygons without clamping to a texture box", () => {
+    const triangle = polygonSelectMaskUnbounded([
+      { x: -5, y: -5 },
+      { x: 10, y: -5 },
+      { x: -5, y: 10 },
+    ]);
+    expect(triangle).not.toBeNull();
+    expect(triangle?.minX).toBe(-5);
+    expect(triangle?.minY).toBe(-5);
+    expect(countSelectionMask(triangle?.mask ?? new Uint8Array(0))).toBeGreaterThan(0);
+    expect(polygonSelectMaskUnbounded([{ x: 1, y: 1 }])).toBeNull();
+    expect(polygonSelectMaskUnbounded([])).toBeNull();
+    expect(
+      polygonSelectMaskUnbounded([
+        { x: 0, y: 0 },
+        { x: 5000, y: 0 },
+        { x: 0, y: 5000 },
+      ]),
+    ).toBeNull();
   });
 
   it("matches colors by RGBA distance with a threshold", () => {

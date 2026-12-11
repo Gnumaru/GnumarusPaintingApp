@@ -208,9 +208,13 @@ export interface GnumarusAtlasTileDiff {
 export interface GnumarusAtlasStrokeRecord {
   atlasId: string;
   layerName?: string;
+  /** Selection cut (hole punch), not a paint stroke. */
+  cutSelection?: true;
   diffs: GnumarusAtlasTileDiff[];
   added: Array<{ tx: number; ty: number; textureId: string }>;
   removed: Array<{ tx: number; ty: number; textureId: string }>;
+  /** Commit snapshot (in-place merge): undo resurrects the floating selection. */
+  floating?: GnumarusFloatingSnapshot;
 }
 
 export interface GnumarusModelViewRecord {
@@ -665,6 +669,19 @@ export function historyEntryLabelDetail(
         typeof entry.atlasStroke.layerName === "string" && entry.atlasStroke.layerName.length > 0
           ? entry.atlasStroke.layerName
           : null;
+      if (entry.atlasStroke.floating !== undefined) {
+        const commitName = (typeof entry.atlasStroke.floating.layerName === "string" && entry.atlasStroke.floating.layerName.length > 0
+          ? entry.atlasStroke.floating.layerName
+          : null) ?? name;
+        return commitName === null
+          ? { key: "history.commitTransform", params: {} }
+          : { key: "history.commitTransformTarget", params: { name: commitName } };
+      }
+      if (entry.atlasStroke.cutSelection === true) {
+        return name === null
+          ? { key: "history.cutSelection", params: {} }
+          : { key: "history.cutSelectionTarget", params: { name } };
+      }
       return name === null
         ? { key: "history.stroke", params: {} }
         : { key: "history.strokeTarget", params: { name } };
