@@ -81,11 +81,12 @@ test("help menu offers licenses with attribution texts @recent", async ({ page }
   await entry.click();
   const dialog = page.locator("gnumarus-shell dialog#licensesDialog");
   await expect(dialog).toBeVisible();
-  for (const name of ["three", "lit", "gifenc", "fflate", "fast-xml-parser", "libjxl", "libwebp"]) {
+  for (const name of ["three", "lit", "gifenc", "fflate", "fast-xml-parser", "libjxl", "libwebp", "libavif"]) {
     await expect(dialog).toContainText(name);
   }
   await expect(dialog).toContainText("MIT");
   await expect(dialog).toContainText("BSD-3-Clause");
+  await expect(dialog).toContainText("BSD-2-Clause");
   await expect(dialog).toContainText("three.js authors");
   await dialog.getByRole("button", { name: "Close", exact: true }).click();
   await expect(dialog).toBeHidden();

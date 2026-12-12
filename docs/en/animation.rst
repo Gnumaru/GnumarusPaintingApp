@@ -53,6 +53,6 @@ Export
 ------
 
 **File > Export** writes stills, lossy/lossless animated files and
-spritesheets (JXL still/lossy/animated/sheet, WebP, PNG, JPEG, GIF),
+spritesheets (JXL still/lossy/animated/sheet, WebP, AVIF, PNG, JPEG, GIF),
 with fit-all and crop-all batch actions and reload-all-textures for
 external edits.

@@ -596,7 +596,7 @@ export function decodeProjectArchive(bytes: Uint8Array): string {
 }
 
 /** Texture container extensions used for project texture files. */
-export const GNUMARUS_TEXTURE_EXTENSIONS = ["jxl", "webp", "png", "jpg"] as const;
+export const GNUMARUS_TEXTURE_EXTENSIONS = ["jxl", "webp", "avif", "png", "jpg"] as const;
 
 /**
  * Companion grayscale alpha file for a JPEG texture file, or null when the

@@ -336,6 +336,15 @@ import {
   WEBP_MIME,
   WEBP_STORAGE_EFFORT,
 } from "../export/GnumarusWebpExport";
+import {
+  AVIF_EXT,
+  AVIF_LABEL,
+  AVIF_MIME,
+  AVIF_STORAGE_EFFORT,
+  decodeAvifBytes,
+  encodeAvifAnimation,
+  encodeAvifStill,
+} from "../export/GnumarusAvifExport";
 import { createGifEncoder } from "../export/GnumarusGifExport";
 import { GNUMARUS_LICENSES } from "../licenses/GnumarusLicenses";
 import { encodeAnimatedPng } from "../export/GnumarusApngExport";
@@ -5410,6 +5419,7 @@ export class GnumarusShell extends LitElement {
             <option value="png">PNG</option>
             <option value="webp">WebP</option>
             <option value="jxl">JPEG XL</option>
+            <option value="avif">AVIF</option>
             <option value="jpg">JPEG</option>
           </select>
         </label>
@@ -6130,6 +6140,7 @@ export class GnumarusShell extends LitElement {
             >
               <option value="jxl">JPEG XL</option>
               <option value="webp">WebP</option>
+              <option value="avif">AVIF</option>
               <option value="jpg">JPEG</option>
               <option value="png">PNG</option>
             </select>
@@ -6145,21 +6156,21 @@ export class GnumarusShell extends LitElement {
                 ↻
               </button>`}
         </div>
-        ${this.storageFormat === "jxl" || this.storageFormat === "webp"
+        ${this.storageFormat === "jxl" || this.storageFormat === "webp" || this.storageFormat === "avif"
           ? html`<div class="setting-row">
-              <label>${tr("setting.textureMode", { format: this.storageFormat === "webp" ? "WebP" : "JXL" })}
+              <label>${tr("setting.textureMode", { format: this.storageFormatLabel() })}
                 <select
                   id="storageJxlMode"
                   .value=${this.storageLossless ? "lossless" : "lossy"}
                   @change=${(): void => this.applyStorageFromDialog()}
                 >
-                  <option value="lossless">${tr("setting.losslessFormat", { format: this.storageFormat === "webp" ? "WebP" : "JXL" })}</option>
-                  <option value="lossy">${tr("setting.lossyFormat", { format: this.storageFormat === "webp" ? "WebP" : "JXL" })}</option>
+                  <option value="lossless">${tr("setting.losslessFormat", { format: this.storageFormatLabel() })}</option>
+                  <option value="lossy">${tr("setting.lossyFormat", { format: this.storageFormatLabel() })}</option>
                 </select>
               </label>
             </div>`
           : html``}
-        ${this.storageLossless === false && (this.storageFormat === "jxl" || this.storageFormat === "webp")
+        ${this.storageLossless === false && (this.storageFormat === "jxl" || this.storageFormat === "webp" || this.storageFormat === "avif")
           ? html`<div class="setting-row">
               <label
                 >${tr("setting.lossyQuality")}
@@ -6699,7 +6710,7 @@ export class GnumarusShell extends LitElement {
             )}
           </select>
         </label>
-        ${this.exportFormat === JXL_MIME || this.exportFormat === WEBP_MIME
+        ${this.exportFormat === JXL_MIME || this.exportFormat === WEBP_MIME || this.exportFormat === AVIF_MIME
           ? html`<label title=${tr("dialog.losslessTitle")}
               >${tr("val.lossless")}
               <input
@@ -6713,7 +6724,7 @@ export class GnumarusShell extends LitElement {
             </label>`
           : html``}
         ${this.exportFormat === "image/png" ||
-        ((this.exportFormat === JXL_MIME || this.exportFormat === WEBP_MIME) && this.exportLossless)
+        ((this.exportFormat === JXL_MIME || this.exportFormat === WEBP_MIME || this.exportFormat === AVIF_MIME) && this.exportLossless)
           ? html``
           : html`<label title=${tr("dialog.qualityTitle")}
               >${tr("dialog.quality")}
@@ -6769,6 +6780,7 @@ export class GnumarusShell extends LitElement {
             <option value="apng">${tr("dialog.animApng")}</option>
             <option value="jxl">${tr("dialog.animJxl")}</option>
             <option value="webp">${tr("dialog.animWebp")}</option>
+            <option value="avif">${tr("dialog.animAvif")}</option>
             <option value="webm-video" ?disabled=${!this.videoSupportWebm} title=${this.videoSupportWebm ? tr("dialog.animVideoWebmTitle") : tr("dialog.animVideoNeedsVp9")}>${tr("dialog.animVideoWebm")}</option>
             <option value="mkv-video" ?disabled=${!this.videoSupportWebm} title=${this.videoSupportWebm ? tr("dialog.animVideoMkvTitle") : tr("dialog.animVideoNeedsVp9")}>${tr("dialog.animVideoMkv")}</option>
             <option value="mp4-video" ?disabled=${!this.videoSupportMp4} title=${this.videoSupportMp4 ? tr("dialog.animVideoMp4Title") : tr("dialog.animVideoNeedsAvc")}>${tr("dialog.animVideoMp4")}</option>
@@ -7104,7 +7116,7 @@ export class GnumarusShell extends LitElement {
             )}
           </select>
         </label>
-        ${this.exportSheetFormat === JXL_MIME || this.exportSheetFormat === WEBP_MIME
+        ${this.exportSheetFormat === JXL_MIME || this.exportSheetFormat === WEBP_MIME || this.exportSheetFormat === AVIF_MIME
           ? html`<label title=${tr("dialog.losslessTitle")}
               >${tr("val.lossless")}
               <input
@@ -7118,7 +7130,7 @@ export class GnumarusShell extends LitElement {
             </label>`
           : html``}
         ${this.exportSheetFormat === "image/png" ||
-        ((this.exportSheetFormat === JXL_MIME || this.exportSheetFormat === WEBP_MIME) && this.exportSheetLossless)
+        ((this.exportSheetFormat === JXL_MIME || this.exportSheetFormat === WEBP_MIME || this.exportSheetFormat === AVIF_MIME) && this.exportSheetLossless)
           ? html``
           : html`<label title=${tr("dialog.qualityTitle")}
               >${tr("dialog.quality")}
@@ -13909,6 +13921,16 @@ export class GnumarusShell extends LitElement {
     return clampStorageJpgQuality(Number.isFinite(raw) ? Math.floor(raw) : DEFAULT_STORAGE_SETTINGS.jpgQuality);
   }
 
+  private storageFormatLabel(): string {
+    if (this.storageFormat === "webp") {
+      return "WebP";
+    }
+    if (this.storageFormat === "avif") {
+      return "AVIF";
+    }
+    return "JXL";
+  }
+
   private storageStatusMessage(): string {
     if (this.storageFormat === "png") {
       return tr("status.storagePng", { value: this.storagePngLevel });
@@ -13916,7 +13938,7 @@ export class GnumarusShell extends LitElement {
     if (this.storageFormat === "jpg") {
       return tr("status.storageJpeg", { value: this.storageJpegQuality });
     }
-    const format = this.storageFormat === "webp" ? "WebP" : "JXL";
+    const format = this.storageFormatLabel();
     return this.storageLossless
       ? tr("status.storageLossless", { format })
       : tr("status.storageLossy", { format, value: this.storageQuality });
@@ -21173,6 +21195,10 @@ export class GnumarusShell extends LitElement {
       // Canvas WebP has no lossless option; our WASM codec does.
       this.exportFormats = [...this.exportFormats, { mime: WEBP_MIME, ext: WEBP_EXT, label: WEBP_LABEL, alpha: true }];
     }
+    if (findStillFormat(this.exportFormats, AVIF_MIME) === null) {
+      // Canvas AVIF support varies by browser and has no lossless control; our WASM codec does.
+      this.exportFormats = [...this.exportFormats, { mime: AVIF_MIME, ext: AVIF_EXT, label: AVIF_LABEL, alpha: true }];
+    }
     if (findStillFormat(this.exportFormats, this.exportFormat) === null) {
       this.exportFormat = this.exportFormats[0]?.mime ?? "image/png";
     }
@@ -21184,6 +21210,7 @@ export class GnumarusShell extends LitElement {
       this.exportAnimatedFormat !== "gif" &&
       this.exportAnimatedFormat !== "jxl" &&
       this.exportAnimatedFormat !== "webp" &&
+      this.exportAnimatedFormat !== "avif" &&
       findStillFormat(this.exportFormats, this.exportAnimatedFormat) === null
     ) {
       this.exportAnimatedFormat = "gif";
@@ -21314,6 +21341,17 @@ export class GnumarusShell extends LitElement {
           quality: qualityPercent ?? GNUMARUS_DEFAULT_STILL_QUALITY,
         });
         return new Blob([bytes as Uint8Array<ArrayBuffer>], { type: WEBP_MIME });
+      } catch {
+        return null;
+      }
+    }
+    if (format.mime === AVIF_MIME) {
+      try {
+        const bytes = await encodeAvifStill(buffer, width, height, {
+          lossless: wasmLossless,
+          quality: qualityPercent ?? GNUMARUS_DEFAULT_STILL_QUALITY,
+        });
+        return new Blob([bytes as Uint8Array<ArrayBuffer>], { type: AVIF_MIME });
       } catch {
         return null;
       }
@@ -21528,11 +21566,11 @@ export class GnumarusShell extends LitElement {
     if (this.isVideoExportFormat(this.exportAnimatedFormat)) {
       return false;
     }
-    if (this.exportAnimatedFormat === "jxl" || this.exportAnimatedFormat === "webp") {
+    if (this.exportAnimatedFormat === "jxl" || this.exportAnimatedFormat === "webp" || this.exportAnimatedFormat === "avif") {
       return true;
     }
     const mime = findStillFormat(this.exportFormats, this.exportAnimatedFormat)?.mime;
-    return mime === JXL_MIME || mime === WEBP_MIME;
+    return mime === JXL_MIME || mime === WEBP_MIME || mime === AVIF_MIME;
   }
 
   /** True when the animation export format has no quality control. */
@@ -21543,7 +21581,7 @@ export class GnumarusShell extends LitElement {
     if (this.exportAnimatedFormat === "gif" || this.exportAnimatedFormat === "apng") {
       return true;
     }
-    if (this.exportAnimatedFormat === "jxl" || this.exportAnimatedFormat === "webp") {
+    if (this.exportAnimatedFormat === "jxl" || this.exportAnimatedFormat === "webp" || this.exportAnimatedFormat === "avif") {
       return this.exportAnimatedLossless;
     }
     const mime = findStillFormat(this.exportFormats, this.exportAnimatedFormat)?.mime;
@@ -21553,7 +21591,7 @@ export class GnumarusShell extends LitElement {
     if (mime === undefined) {
       return false;
     }
-    if (mime !== JXL_MIME && mime !== WEBP_MIME) {
+    if (mime !== JXL_MIME && mime !== WEBP_MIME && mime !== AVIF_MIME) {
       return false;
     }
     return this.exportAnimatedLossless;
@@ -21808,6 +21846,45 @@ export class GnumarusShell extends LitElement {
           const fileName = `${base}-${resolved.label}.webp`;
           this.closeExportDialog();
           if (await this.saveExportBlob(blob, fileName, "WebP animation")) {
+            this.statusMessage = tr("status.exported", { file: fileName });
+            this.showToast(tr("status.exported", { file: fileName }));
+          }
+        } catch (error) {
+          const reason = error instanceof Error ? error.message : String(error);
+          this.failAnimatedExport(`Export failed: ${reason}`);
+        }
+        return;
+      }
+      if (formatValue === "avif") {
+        const size = this.engine.size;
+        const animatedQualityInput = this.shadowRoot?.getElementById(
+          "exportAnimatedQuality",
+        ) as HTMLInputElement | null;
+        const animatedQuality = normalizeStillQualityPercent(
+          Number(animatedQualityInput?.value ?? this.exportAnimatedQuality),
+        );
+        this.exportAnimatedQuality = animatedQuality;
+        const frames: Array<{ buffer: Uint8ClampedArray; delayMs: number }> = [];
+        for (const entry of resolved.frames) {
+          const inputs = this.engine.getFrameFlattenInputs(entry.frame);
+          if (inputs === null) {
+            this.failAnimatedExport("Export failed: invalid frame");
+            return;
+          }
+          frames.push({
+            buffer: compositeFinalImage(size.width, size.height, inputs, this.exportBackgroundForFormat(true)),
+            delayMs: entry.delayMs,
+          });
+        }
+        try {
+          const bytes = await encodeAvifAnimation(frames, size.width, size.height, resolved.loop, {
+            lossless: this.exportAnimatedLossless,
+            quality: animatedQuality,
+          });
+          const blob = new Blob([bytes as Uint8Array<ArrayBuffer>], { type: AVIF_MIME });
+          const fileName = `${base}-${resolved.label}.avif`;
+          this.closeExportDialog();
+          if (await this.saveExportBlob(blob, fileName, "AVIF animation")) {
             this.statusMessage = tr("status.exported", { file: fileName });
             this.showToast(tr("status.exported", { file: fileName }));
           }
@@ -25158,6 +25235,9 @@ export class GnumarusShell extends LitElement {
     if (file.endsWith(".webp")) {
       return decodeWebpBytes(bytes);
     }
+    if (file.endsWith(".avif")) {
+      return decodeAvifBytes(bytes);
+    }
     if (file.endsWith(".jpg")) {
       const color = await decodeJpegToBuffer(new Blob([bytes as Uint8Array<ArrayBuffer>]));
       const alphaBytes = await readFileBytes(dir, `${file.slice(0, -".jpg".length)}.alpha.jpg`);
@@ -26177,6 +26257,38 @@ export class GnumarusShell extends LitElement {
             file,
           });
           blobs.set(file, new Blob([bytes as Uint8Array<ArrayBuffer>], { type: "image/webp" }));
+        } catch {
+          const file = textureFilePath(stem, "png");
+          texturesMeta.push({
+            id: texture.id,
+            name: texture.name,
+            width: texture.width,
+            height: texture.height,
+            file,
+          });
+          blobs.set(
+            file,
+            await encodeBufferToPngBlob(texture.buffer, texture.width, texture.height, this.storagePngLevel),
+          );
+        }
+        continue;
+      }
+      if (this.storageFormat === "avif") {
+        try {
+          const bytes = await encodeAvifStill(texture.buffer, texture.width, texture.height, {
+            lossless,
+            quality,
+            effort: AVIF_STORAGE_EFFORT,
+          });
+          const file = textureFilePath(stem, "avif");
+          texturesMeta.push({
+            id: texture.id,
+            name: texture.name,
+            width: texture.width,
+            height: texture.height,
+            file,
+          });
+          blobs.set(file, new Blob([bytes as Uint8Array<ArrayBuffer>], { type: "image/avif" }));
         } catch {
           const file = textureFilePath(stem, "png");
           texturesMeta.push({

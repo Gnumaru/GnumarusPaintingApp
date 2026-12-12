@@ -2246,6 +2246,44 @@ export interface WebpDecodedFrame {
   frames: number;
 }
 
+export interface AvifDecodedFrame {
+  width: number;
+  height: number;
+  center: number[];
+  pixels: number[];
+  frames: number;
+}
+
+export async function decodeAvifInPage(
+  page: import("@playwright/test").Page,
+  bytes: number[],
+): Promise<AvifDecodedFrame | null> {
+  return page.evaluate(async (data: number[]) => {
+    const shimUrl = "/src/codec/avif/avif_shim.js";
+    const ns: unknown = await import(/* @vite-ignore */ shimUrl);
+    const factory = (ns as { default: (overrides?: { wasmBinary?: Uint8Array }) => Promise<unknown> }).default;
+    const wasm = new Uint8Array(await (await fetch("/src/codec/avif/avif_shim.wasm")).arrayBuffer());
+    const codec = (await factory({ wasmBinary: wasm })) as {
+      avif_decode_js(input: Uint8Array): { ok: boolean; width?: number; height?: number; buffer?: Uint8Array };
+      avif_frame_count_js(input: Uint8Array): { ok: boolean; count?: number };
+    };
+    const input = new Uint8Array(data);
+    const decoded = codec.avif_decode_js(input);
+    if (!decoded.ok || decoded.width === undefined || decoded.height === undefined || !(decoded.buffer instanceof Uint8Array)) {
+      return null;
+    }
+    const counted = codec.avif_frame_count_js(input);
+    const at = (decoded.height >> 1) * decoded.width + (decoded.width >> 1);
+    return {
+      width: decoded.width,
+      height: decoded.height,
+      center: Array.from(decoded.buffer.subarray(at * 4, at * 4 + 4)),
+      pixels: Array.from(decoded.buffer),
+      frames: counted.ok === true && typeof counted.count === "number" ? counted.count : -1,
+    };
+  }, bytes);
+}
+
 export async function decodeWebpInPage(
   page: import("@playwright/test").Page,
   bytes: number[],

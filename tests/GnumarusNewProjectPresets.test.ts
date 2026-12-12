@@ -36,7 +36,7 @@ describe("GnumarusNewProjectPresets", () => {
       expect(applied?.width).toBeLessThanOrEqual(16384);
       expect(applied?.height).toBeGreaterThanOrEqual(1);
       expect(applied?.height).toBeLessThanOrEqual(16384);
-      expect(["png", "webp", "jxl"]).toContain(applied?.format);
+      expect(["png", "webp", "avif", "jxl"]).toContain(applied?.format);
       if (applied?.format === "png") {
         expect(applied.lossless).toBe(true);
       }

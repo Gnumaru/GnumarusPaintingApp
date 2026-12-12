@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { addAnimation, addFrames, decodeJxlInPage, decodeWebpInPage, exportedFile, exportedGifBytes, exportedJxlBytes, exportedSequence, exportedSheetPixels, loadBlankProject, paintCenter, readPixel, setEmptyCellHold, setBrushColor, stubExportDirectory, stubProjectDirectory, stubSaveFilePicker } from "./e2e-helpers";
+import { addAnimation, addFrames, decodeAvifInPage, decodeJxlInPage, decodeWebpInPage, exportedFile, exportedGifBytes, exportedJxlBytes, exportedSequence, exportedSheetPixels, loadBlankProject, paintCenter, readPixel, setEmptyCellHold, setBrushColor, stubExportDirectory, stubProjectDirectory, stubSaveFilePicker } from "./e2e-helpers";
 
 test("File > Export saves the current frame as lossless JXL", async ({ page }) => {
   await page.goto("/");
@@ -443,4 +443,88 @@ test("sheet all frames hides extra frames and ignores its value @recent", async 
   // All three frames made the line sheet (192px), so the "1" was ignored.
   const file = await exportedFile(page);
   expect(file?.width).toBe(192);
+});
+
+test("File > Export saves the current frame as lossless AVIF @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  await paintCenter(page);
+  await stubSaveFilePicker(page);
+  await page.getByRole("button", { name: "File" }).click();
+  await page.locator('gnumarus-shell .menubar .dropdown').getByRole("button", { name: "Export" }).click();
+  const dialog = page.locator("gnumarus-shell dialog#exportDialog");
+  await expect(dialog).toBeVisible();
+  await dialog.locator("select#exportFormat").selectOption("image/avif");
+  await expect(dialog.locator('input#exportLossless')).toBeChecked();
+  await dialog.locator("#exportOk").click();
+  await expect(page.locator("gnumarus-shell")).toContainText("Exported");
+  const file = await exportedJxlBytes(page);
+  expect(file?.fileName).toContain("frame-1.avif");
+  expect(file?.type).toBe("image/avif");
+  expect(file?.bytes.slice(4, 8)).toEqual([0x66, 0x74, 0x79, 0x70]);
+  const decoded = await decodeAvifInPage(page, file?.bytes ?? []);
+  expect(decoded?.width).toBe(64);
+  expect(decoded?.height).toBe(64);
+  expect(decoded?.frames).toBe(1);
+  expect(decoded?.center).toEqual([0, 0, 0, 255]);
+});
+
+test("File > Export saves all frames as a single-file AVIF animation @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  await addFrames(page, 1);
+  await paintCenter(page);
+  await stubSaveFilePicker(page);
+  await page.getByRole("button", { name: "File" }).click();
+  await page.locator('gnumarus-shell .menubar .dropdown').getByRole("button", { name: "Export" }).click();
+  const dialog = page.locator("gnumarus-shell dialog#exportDialog");
+  await expect(dialog).toBeVisible();
+  await dialog.locator('[data-testid="export-tab-animation"]').click();
+  await dialog.locator("select#exportAnimatedFormat").selectOption("avif");
+  await dialog.locator("#exportAnimatedOk").click();
+  await expect(page.locator("gnumarus-shell")).toContainText("Exported");
+  const file = await exportedJxlBytes(page);
+  expect(file?.fileName).toContain("frames.avif");
+  expect(file?.type).toBe("image/avif");
+  const decoded = await decodeAvifInPage(page, file?.bytes ?? []);
+  expect(decoded?.frames).toBe(2);
+  expect(decoded?.width).toBe(64);
+});
+
+test("project textures save as lossless AVIF and reopen @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  await setBrushColor(page, "#ff0000");
+  await page.getByRole("button", { name: "Bucket fill" }).click();
+  await paintCenter(page);
+  expect(await readPixel(page, 32, 32)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
+  await page.getByRole("button", { name: "Edit" }).click();
+  await page.getByRole("button", { name: "Settings" }).click();
+  const dialog = page.locator("gnumarus-shell dialog#settingsDialog");
+  await dialog.locator("select#storageFormat").selectOption("avif");
+  await expect(dialog.locator("select#storageJxlMode")).toHaveValue("lossless");
+  await expect(page.locator("gnumarus-shell")).toContainText("Project textures save as lossless AVIF");
+  const persisted = await page.evaluate(() => window.localStorage.getItem("gnumarus.settings.storage.v1"));
+  expect(persisted).toContain('"format": "avif"');
+  await dialog.getByRole("button", { name: "Close" }).click();
+  const project = await stubProjectDirectory(page);
+  await page.getByRole("button", { name: "File" }).click();
+  await page.getByRole("button", { name: "Save Project", exact: true }).click();
+  await expect(page.locator("gnumarus-shell")).toContainText("Saved to MockProject");
+  const meta = await project.writtenProject();
+  expect(meta).toContain('"textures/t1.avif"');
+  const files = await project.writtenBlobs();
+  expect(Object.keys(files).sort()).toEqual(["project.gpa", "textures/t1.avif"]);
+  expect(files["textures/t1.avif"]?.slice(4, 8)).toEqual([0x66, 0x74, 0x79, 0x70]);
+  const decoded = await decodeAvifInPage(page, files["textures/t1.avif"] ?? []);
+  expect(decoded?.width).toBe(64);
+  expect(decoded?.height).toBe(64);
+  await page.getByRole("button", { name: "File" }).click();
+  await page.getByRole("button", { name: "Open Project" }).click();
+  await expect(page.locator("gnumarus-shell")).toContainText("Opened MockProject");
+  expect(await readPixel(page, 32, 32)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
+  expect(await readPixel(page, 0, 0)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
 });

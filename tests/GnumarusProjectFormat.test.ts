@@ -626,7 +626,7 @@ describe("GnumarusProjectFormat", () => {
 
   it("lists every texture candidate for one stem", () => {
     expect(staleTextureCandidates("t1").sort()).toEqual(
-      ["textures/t1.jxl", "textures/t1.webp", "textures/t1.png", "textures/t1.jpg", "textures/t1.alpha.jpg"].sort(),
+      ["textures/t1.jxl", "textures/t1.webp", "textures/t1.avif", "textures/t1.png", "textures/t1.jpg", "textures/t1.alpha.jpg"].sort(),
     );
   });
 

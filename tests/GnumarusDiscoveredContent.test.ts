@@ -32,6 +32,7 @@ describe("discovered content classification", () => {
     expect(classifyDiscoveredContentFile("textures/IMG.JPG")).toBe("texture");
     expect(classifyDiscoveredContentFile("textures/anim.webp")).toBe("texture");
     expect(classifyDiscoveredContentFile("textures/photo.jxl")).toBe("texture");
+    expect(classifyDiscoveredContentFile("textures/still.avif")).toBe("texture");
     expect(classifyDiscoveredContentFile("texts/note.html")).toBe("text");
     expect(classifyDiscoveredContentFile("texts/packed.zip")).toBe("text");
     expect(classifyDiscoveredContentFile("svgs/art.svg")).toBe("svg");

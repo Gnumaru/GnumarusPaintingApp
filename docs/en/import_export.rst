@@ -7,7 +7,7 @@ Project format
 A folder project is ``project.json`` (layers, transforms, locks,
 cells, animations, plus a ``toolOptions`` snapshot with the brush
 preset and every tool setting) plus one texture per cell under
-``textures/`` (JXL by default, WebP/JPEG/PNG per the storage setting;
+``textures/`` (JXL by default, WebP/AVIF/JPEG/PNG per the storage setting;
 legacy PNG cells still open via automatic migration). Native opens
 never alter stored textures; a
 ``.gpp`` package uploads the same content into browser storage.
@@ -99,7 +99,7 @@ externally, skipping new textures (undoable).
 Animated files
 --------------
 
-JXL (still/lossy/animated/sheet), WebP (still/lossy/animated/sheet), APNG
+JXL (still/lossy/animated/sheet), WebP (still/lossy/animated/sheet), AVIF (still/lossy/animated), APNG
 (lossless, first frame doubles as the static image) and GIF export honor
 frame durations; the total-duration dialog splits evenly across the
 selected range. WebM and MKV export encode VP9 video and MP4 exports

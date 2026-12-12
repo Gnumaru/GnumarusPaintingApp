@@ -7,7 +7,7 @@ Formato do projeto
 Um projeto em pasta é ``project.json`` (camadas, transformações,
 travas, células, animações, mais um instantâneo ``toolOptions`` com o
 preset do pincel e todas as configurações de ferramenta) mais uma textura por
-célula em ``textures/`` (JXL por padrão, WebP/JPEG/PNG conforme a
+célula em ``textures/`` (JXL por padrão, WebP/AVIF/JPEG/PNG conforme a
 configuração de armazenamento; células PNG legadas ainda abrem por
 migração automática). Aberturas nativas nunca alteram as texturas
 guardadas; um pacote ``.gpp`` sobe o mesmo conteúdo para o
@@ -106,7 +106,7 @@ texturas novas (desfazível).
 Arquivos animados
 -----------------
 
-JXL, WebP, APNG (sem perda, o primeiro quadro serve também como imagem
+JXL, WebP, AVIF (sem perda, o primeiro quadro serve também como imagem
 estática) e GIF respeitam as durações dos quadros; o diálogo de
 duração total divide igualmente pelo intervalo. WebM e MKV exportam
 vídeo VP9 e MP4 exporta vídeo H.264 (todos pelo codificador da

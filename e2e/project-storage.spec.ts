@@ -326,6 +326,13 @@ test("changing texture storage removes stale texture files", async ({ page }) =>
     "textures/t1.alpha.jpg",
     "textures/t1.jpg",
   ]);
+  await setFormat("avif");
+  await save();
+  expect(Object.keys(await project.writtenBlobs()).sort()).toEqual(["project.gpa", "textures/t1.avif"]);
+  await page.getByRole("button", { name: "File" }).click();
+  await page.getByRole("button", { name: "Open Project" }).click();
+  await expect(page.locator("gnumarus-shell")).toContainText("Opened MockProject");
+  expect(await readPixel(page, 32, 32)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
   await setFormat("jxl");
   await save();
   expect(Object.keys(await project.writtenBlobs()).sort()).toEqual(["project.gpa", "textures/t1.jxl"]);

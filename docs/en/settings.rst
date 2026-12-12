@@ -6,7 +6,7 @@ reports to the status bar, each row has a reset arrow):
 
 * Canvas background (checkerboard colors/size or solid color).
 * Pixel grid (minimum zoom, opacity), rotation step, zoom limits.
-* Project texture format (JXL/WebP/JPEG/PNG, lossy quality, PNG level,
+* Project texture format (JXL/WebP/AVIF/JPEG/PNG, lossy quality, PNG level,
   JPEG quality), brush tip JXL quality, maximum brush size, project
   data file (``.gpa`` zip or plain JSON), rich text storage
   (embedded/HTML/zip), vector storage (raw/compressed/embedded),

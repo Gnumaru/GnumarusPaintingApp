@@ -56,5 +56,5 @@ Exportação
 ----------
 
 **Arquivo > Exportar** grava quadros, arquivos animados com/sem
-perdas e spritesheets (JXL, WebP, PNG, JPEG, GIF), com ações em massa
+perdas e spritesheets (JXL, WebP, AVIF, PNG, JPEG, GIF), com ações em massa
 de ajustar/cortar tudo e recarregar texturas de edições externas.

@@ -1,20 +1,21 @@
 /**
  * Project texture storage settings: how layer textures are encoded when
  * the project is saved. `format` selects the container (default JXL);
- * `lossless`/`quality` tune JXL and WebP output, `pngLevel` tunes PNG
- * output and `jpgQuality` tunes JPEG output (color file plus a grayscale
- * alpha companion). `projectFile` selects the project data file itself:
- * zipped JSON (default) or plain JSON. Loading sniffs `.gpa`/`.json` and
- * `.jxl`/`.webp`/`.jpg`/`.png` per file, so these settings only affect
- * future saves. `textStorage` selects where rich text documents are saved:
- * inline in the project data file (`embedded`, the default), raw `.html`
- * files, or single-file `.zip` archives; loading sniffs each text reference.
- * `modelLighting` selects the default shading for 3D models when rasterized:
- * flat unlit colors (`unlit`, the default) or the file's own lights with a
- * directional fallback (`lit`); it only affects models imported afterwards
- * or touched by the 3D model transform / fly camera tools, never the files.
+ * `lossless`/`quality` tune JXL, WebP and AVIF output, `pngLevel` tunes
+ * PNG output and `jpgQuality` tunes JPEG output (color file plus a
+ * grayscale alpha companion). `projectFile` selects the project data file
+ * itself: zipped JSON (default) or plain JSON. Loading sniffs `.gpa`/`.json`
+ * and `.jxl`/`.webp`/`.avif`/`.jpg`/`.png` per file, so these settings only
+ * affect future saves. `textStorage` selects where rich text documents are
+ * saved: inline in the project data file (`embedded`, the default), raw
+ * `.html` files, or single-file `.zip` archives; loading sniffs each text
+ * reference. `modelLighting` selects the default shading for 3D models when
+ * rasterized: flat unlit colors (`unlit`, the default) or the file's own
+ * lights with a directional fallback (`lit`); it only affects models
+ * imported afterwards or touched by the 3D model transform / fly camera
+ * tools, never the files.
  */
-export type GnumarusStorageFormat = "jxl" | "webp" | "jpg" | "png";
+export type GnumarusStorageFormat = "jxl" | "webp" | "avif" | "jpg" | "png";
 
 /** Project data file: zipped JSON archive (default) or plain JSON text. */
 export type GnumarusProjectFileFormat = "gpa" | "json";
@@ -132,7 +133,7 @@ export function clampBrushQuality(value: number): number {
 }
 
 export function parseStorageFormat(value: unknown): GnumarusStorageFormat {
-  return value === "webp" || value === "jpg" || value === "png" ? value : "jxl";
+  return value === "webp" || value === "avif" || value === "jpg" || value === "png" ? value : "jxl";
 }
 
 export function parseProjectFileFormat(value: unknown): GnumarusProjectFileFormat {

@@ -125,7 +125,8 @@ describe("GnumarusStorageSettings", () => {
     expect(parseStorageFormat("png")).toBe("png");
     expect(parseStorageFormat("jxl")).toBe("jxl");
     expect(parseStorageFormat("webp")).toBe("webp");
-    expect(parseStorageFormat("avif")).toBe("jxl");
+    expect(parseStorageFormat("avif")).toBe("avif");
+    expect(parseStorageFormat("heic")).toBe("jxl");
     expect(parseStorageFormat(undefined)).toBe("jxl");
     expect(parseProjectFileFormat("gpa")).toBe("gpa");
     expect(parseProjectFileFormat("json")).toBe("json");

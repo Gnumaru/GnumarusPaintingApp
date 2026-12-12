@@ -8,6 +8,8 @@ describe("GnumarusLicenses table", () => {
       "fast-xml-parser",
       "fflate",
       "gifenc",
+      "libaom",
+      "libavif",
       "libjxl",
       "libwebp",
       "lit",
@@ -23,7 +25,7 @@ describe("GnumarusLicenses table", () => {
       seen.add(entry.name);
       expect(entry.version).toMatch(/^\d+\.\d+\.\d+$/);
       expect(entry.source.length).toBeGreaterThan(0);
-      expect(["MIT", "BSD-3-Clause"]).toContain(entry.license);
+      expect(["MIT", "BSD-2-Clause", "BSD-3-Clause"]).toContain(entry.license);
       // The copyright notice must appear verbatim in the license text,
       // which is what the MIT/BSD attribution clauses require.
       expect(entry.copyright.length).toBeGreaterThan(10);
@@ -36,7 +38,10 @@ describe("GnumarusLicenses table", () => {
     const byName = new Map(GNUMARUS_LICENSES.map((entry) => [entry.name, entry]));
     expect(byName.get("libjxl")?.version).toBe("0.12.0");
     expect(byName.get("libwebp")?.version).toBe("1.6.0");
+    expect(byName.get("libavif")?.version).toBe("1.2.1");
+    expect(byName.get("libaom")?.version).toBe("3.12.0");
     expect(byName.get("libjxl")?.source).toContain("third_party/libjxl");
     expect(byName.get("libwebp")?.source).toContain("third_party/libwebp");
+    expect(byName.get("libavif")?.source).toContain("third_party/libavif");
   });
 });
