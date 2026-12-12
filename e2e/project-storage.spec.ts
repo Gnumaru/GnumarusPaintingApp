@@ -157,7 +157,7 @@ test("project textures save as PNG with a compression level and reopen", async (
   const dialog = page.locator("gnumarus-shell dialog#settingsDialog");
   await dialog.locator("select#storageFormat").selectOption("png");
   await expect(dialog.locator("input#storagePngLevel")).toHaveValue("9");
-  await expect(dialog.locator("input#storageJpegQuality")).toHaveCount(0);
+  await expect(dialog.locator("input#storageQuality")).toHaveCount(0);
   await dialog.locator("input#storagePngLevel").fill("1");
   await expect(page.locator("gnumarus-shell")).toContainText("Project textures save as PNG (compression 1)");
   const persisted = await page.evaluate(() => window.localStorage.getItem("gnumarus.settings.storage.v1"));
@@ -192,7 +192,8 @@ test("project textures save as JPEG with a grayscale alpha companion", async ({ 
   await page.getByRole("button", { name: "Settings" }).click();
   const dialog = page.locator("gnumarus-shell dialog#settingsDialog");
   await dialog.locator("select#storageFormat").selectOption("jpg");
-  await expect(dialog.locator("input#storageJpegQuality")).toHaveValue("95");
+  await expect(dialog.locator("input#storageQuality")).toHaveValue("95");
+  await expect(page.locator("gnumarus-shell")).toContainText("Project textures save as lossy JPEG (quality 95)");
   await expect(dialog.locator("input#storagePngLevel")).toHaveCount(0);
   await dialog.getByRole("button", { name: "Close" }).click();
   const project = await stubProjectDirectory(page);

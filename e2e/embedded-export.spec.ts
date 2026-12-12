@@ -119,9 +119,9 @@ test("reload all contents reprocesses texts, vectors and models, not textures @r
   expect(typeof modelId).toBe("string");
   await page.evaluate(() => {
     const root = window as unknown as {
-      __gnumarus?: { shell?: { setProjectStorage(l: boolean, q: number, f?: string, p?: number, j?: number, b?: number, pf?: string, t?: string, s?: string): void } };
+      __gnumarus?: { shell?: { setProjectStorage(l: boolean, q: number, f?: string, p?: number, b?: number, pf?: string, t?: string, s?: string): void } };
     };
-    root.__gnumarus?.shell?.setProjectStorage(true, 50, "jxl", 9, 95, 90, "gpa", "html", "raw");
+    root.__gnumarus?.shell?.setProjectStorage(true, 50, "jxl", 9, 90, "gpa", "html", "raw");
   });
   await stubDirectoryWithFileStore(page);
   await page.keyboard.press("Control+s");

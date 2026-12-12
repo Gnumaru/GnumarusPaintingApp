@@ -251,7 +251,6 @@ import {
   DEFAULT_STORAGE_SETTINGS,
   STORAGE_SETTINGS_STORAGE_KEY,
   clampBrushQuality,
-  clampStorageJpgQuality,
   clampStoragePngLevel,
   clampStorageQuality,
   parseProjectFileFormat,
@@ -2767,7 +2766,6 @@ export class GnumarusShell extends LitElement {
     storageQuality: { type: Number },
     storageFormat: { type: String },
     storagePngLevel: { type: Number },
-    storageJpegQuality: { type: Number },
     storageProjectFile: { type: String },
     storageTextStorage: { type: String },
     storageSvgStorage: { type: String },
@@ -3134,7 +3132,6 @@ export class GnumarusShell extends LitElement {
   declare storageQuality: number;
   declare storageFormat: GnumarusStorageFormat;
   declare storagePngLevel: number;
-  declare storageJpegQuality: number;
   declare storageProjectFile: GnumarusProjectFileFormat;
   declare storageTextStorage: GnumarusTextStorage;
   declare storageSvgStorage: GnumarusSvgStorage;
@@ -3521,7 +3518,6 @@ export class GnumarusShell extends LitElement {
     this.storageQuality = DEFAULT_STORAGE_SETTINGS.quality;
     this.storageFormat = DEFAULT_STORAGE_SETTINGS.format;
     this.storagePngLevel = DEFAULT_STORAGE_SETTINGS.pngLevel;
-    this.storageJpegQuality = DEFAULT_STORAGE_SETTINGS.jpgQuality;
     this.storageProjectFile = DEFAULT_STORAGE_SETTINGS.projectFile;
     this.storageTextStorage = DEFAULT_STORAGE_SETTINGS.textStorage;
     this.storageSvgStorage = DEFAULT_STORAGE_SETTINGS.svgStorage;
@@ -6170,7 +6166,9 @@ export class GnumarusShell extends LitElement {
               </label>
             </div>`
           : html``}
-        ${this.storageLossless === false && (this.storageFormat === "jxl" || this.storageFormat === "webp" || this.storageFormat === "avif")
+        ${(this.storageFormat === "jpg" ||
+          (this.storageLossless === false &&
+            (this.storageFormat === "jxl" || this.storageFormat === "webp" || this.storageFormat === "avif")))
           ? html`<div class="setting-row">
               <label
                 >${tr("setting.lossyQuality")}
@@ -6214,32 +6212,6 @@ export class GnumarusShell extends LitElement {
                 ? html`<button
                     class="reset-btn"
                     aria-label=${tr("a11y.resetPngLevel")}
-                    title=${tr("a11y.resetToDefault")}
-                    @click=${(): void => this.resetStorageToDefault()}
-                  >
-                    ↻
-                  </button>`
-                : html``}
-            </div>`
-          : html``}
-        ${this.storageFormat === "jpg"
-          ? html`<div class="setting-row">
-              <label
-                >${tr("setting.jpegQuality")}
-                <input
-                  type="number"
-                  id="storageJpegQuality"
-                  min="0"
-                  max="100"
-                  step="1"
-                  .value=${String(this.storageJpegQuality)}
-                  @input=${(): void => this.applyStorageFromDialog()}
-                />
-              </label>
-              ${this.storageJpegQuality !== DEFAULT_STORAGE_SETTINGS.jpgQuality
-                ? html`<button
-                    class="reset-btn"
-                    aria-label=${tr("a11y.resetJpegQuality")}
                     title=${tr("a11y.resetToDefault")}
                     @click=${(): void => this.resetStorageToDefault()}
                   >
@@ -10158,7 +10130,6 @@ export class GnumarusShell extends LitElement {
     this.engine?.setModelLighting(this.storageModelLighting);
     this.storageFormat = storedStorage.format;
     this.storagePngLevel = storedStorage.pngLevel;
-    this.storageJpegQuality = storedStorage.jpgQuality;
     this.brushQuality = storedStorage.brushQuality;
     this.importCleanup = this.loadImportCleanup();
     const storedExpand = this.loadExpandSettings();
@@ -13833,7 +13804,6 @@ export class GnumarusShell extends LitElement {
           lossless: this.storageLossless,
           quality: this.storageQuality,
           pngLevel: this.storagePngLevel,
-          jpgQuality: this.storageJpegQuality,
           brushQuality: this.brushQuality,
           projectFile: this.storageProjectFile,
           textStorage: this.storageTextStorage,
@@ -13852,7 +13822,6 @@ export class GnumarusShell extends LitElement {
       this.storageLossless === DEFAULT_STORAGE_SETTINGS.lossless &&
       this.storageQuality === DEFAULT_STORAGE_SETTINGS.quality &&
       this.storagePngLevel === DEFAULT_STORAGE_SETTINGS.pngLevel &&
-      this.storageJpegQuality === DEFAULT_STORAGE_SETTINGS.jpgQuality &&
       this.brushQuality === DEFAULT_STORAGE_SETTINGS.brushQuality &&
       this.storageProjectFile === DEFAULT_STORAGE_SETTINGS.projectFile &&
       this.storageTextStorage === DEFAULT_STORAGE_SETTINGS.textStorage &&
@@ -13912,21 +13881,15 @@ export class GnumarusShell extends LitElement {
     return clampStoragePngLevel(Number.isFinite(raw) ? Math.floor(raw) : DEFAULT_STORAGE_SETTINGS.pngLevel);
   }
 
-  private currentDialogStorageJpegQuality(): number {
-    const input = this.shadowRoot?.getElementById("storageJpegQuality") as HTMLInputElement | null;
-    if (input === null) {
-      return this.storageJpegQuality;
-    }
-    const raw = Number(input.value);
-    return clampStorageJpgQuality(Number.isFinite(raw) ? Math.floor(raw) : DEFAULT_STORAGE_SETTINGS.jpgQuality);
-  }
-
   private storageFormatLabel(): string {
     if (this.storageFormat === "webp") {
       return "WebP";
     }
     if (this.storageFormat === "avif") {
       return "AVIF";
+    }
+    if (this.storageFormat === "jpg") {
+      return "JPEG";
     }
     return "JXL";
   }
@@ -13935,11 +13898,9 @@ export class GnumarusShell extends LitElement {
     if (this.storageFormat === "png") {
       return tr("status.storagePng", { value: this.storagePngLevel });
     }
-    if (this.storageFormat === "jpg") {
-      return tr("status.storageJpeg", { value: this.storageJpegQuality });
-    }
+    // JPEG has no lossless mode: it always reports the shared lossy quality.
     const format = this.storageFormatLabel();
-    return this.storageLossless
+    return this.storageLossless && this.storageFormat !== "jpg"
       ? tr("status.storageLossless", { format })
       : tr("status.storageLossy", { format, value: this.storageQuality });
   }
@@ -14069,7 +14030,6 @@ export class GnumarusShell extends LitElement {
     this.storageLossless = this.currentDialogStorageLossless();
     this.storageQuality = this.currentDialogStorageQuality();
     this.storagePngLevel = this.currentDialogStoragePngLevel();
-    this.storageJpegQuality = this.currentDialogStorageJpegQuality();
     this.brushQuality = this.currentDialogBrushQuality();
     this.persistStorage();
     this.statusMessage = this.storageStatusMessage();
@@ -14080,7 +14040,6 @@ export class GnumarusShell extends LitElement {
     this.storageQuality = DEFAULT_STORAGE_SETTINGS.quality;
     this.storageFormat = DEFAULT_STORAGE_SETTINGS.format;
     this.storagePngLevel = DEFAULT_STORAGE_SETTINGS.pngLevel;
-    this.storageJpegQuality = DEFAULT_STORAGE_SETTINGS.jpgQuality;
     this.storageProjectFile = DEFAULT_STORAGE_SETTINGS.projectFile;
     this.storageTextStorage = DEFAULT_STORAGE_SETTINGS.textStorage;
     this.storageSvgStorage = DEFAULT_STORAGE_SETTINGS.svgStorage;
@@ -14114,13 +14073,12 @@ export class GnumarusShell extends LitElement {
     this.statusMessage = tr("status.brushMaxSize", { value: this.maxBrushSize });
   }
 
-  /** Test hook: set project texture storage (format, JXL mode/quality, PNG level, JPEG quality, brush JXL quality, text storage). */
+  /** Test hook: set project texture storage (format, lossless mode/quality, PNG level, brush JXL quality, text storage). */
   setProjectStorage(
     lossless: boolean,
     quality: number,
     format: GnumarusStorageFormat = DEFAULT_STORAGE_SETTINGS.format,
     pngLevel = DEFAULT_STORAGE_SETTINGS.pngLevel,
-    jpgQuality = DEFAULT_STORAGE_SETTINGS.jpgQuality,
     brushQuality = DEFAULT_STORAGE_SETTINGS.brushQuality,
     projectFile: GnumarusProjectFileFormat = DEFAULT_STORAGE_SETTINGS.projectFile,
     textStorage: GnumarusTextStorage = DEFAULT_STORAGE_SETTINGS.textStorage,
@@ -14135,7 +14093,6 @@ export class GnumarusShell extends LitElement {
     this.storageLossless = lossless;
     this.storageQuality = clampStorageQuality(quality);
     this.storagePngLevel = clampStoragePngLevel(pngLevel);
-    this.storageJpegQuality = clampStorageJpgQuality(jpgQuality);
     this.brushQuality = clampBrushQuality(brushQuality);
     this.persistStorage();
     this.engine?.setModelLighting(this.storageModelLighting);
@@ -26199,7 +26156,7 @@ export class GnumarusShell extends LitElement {
           texture.width,
           texture.height,
           "image/jpeg",
-          this.storageJpegQuality / 100,
+          this.storageQuality / 100,
         );
         if (colorBlob === null) {
           throw new Error("Failed to encode JPEG.");
@@ -26218,7 +26175,7 @@ export class GnumarusShell extends LitElement {
           texture.width,
           texture.height,
           "image/jpeg",
-          this.storageJpegQuality / 100,
+          this.storageQuality / 100,
         );
         if (alphaBlob === null) {
           throw new Error("Failed to encode JPEG.");

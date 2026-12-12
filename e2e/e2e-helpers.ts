@@ -2501,7 +2501,6 @@ export async function setTextStorage(page: import("@playwright/test").Page, mode
             quality: number,
             format?: string,
             pngLevel?: number,
-            jpgQuality?: number,
             brushQuality?: number,
             projectFile?: string,
             textStorage?: string,
@@ -2509,7 +2508,7 @@ export async function setTextStorage(page: import("@playwright/test").Page, mode
         };
       };
     };
-    root.__gnumarus?.shell?.setProjectStorage(true, 50, "jxl", 9, 95, 90, "gpa", which);
+    root.__gnumarus?.shell?.setProjectStorage(true, 50, "jxl", 9, 90, "gpa", which);
   }, mode);
 }
 
