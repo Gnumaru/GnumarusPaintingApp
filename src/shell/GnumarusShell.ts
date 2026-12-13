@@ -2645,6 +2645,7 @@ export class GnumarusShell extends LitElement {
     contextMenuX: { type: Number },
     contextMenuY: { type: Number },
     matrixMenu: { type: Object },
+    animationTagMenu: { type: Object },
     contentPickerTarget: { type: Object },
     texturePickerContentId: { type: String },
     texturePickerTileset: { type: Boolean },
@@ -2972,6 +2973,10 @@ export class GnumarusShell extends LitElement {
     | { kind: "frame"; frame: number; x: number; y: number }
     | { kind: "frames"; frames: number[]; x: number; y: number }
     | null;
+  /** Right-click anchor on an animation tag badge (null = menu closed). */
+  declare animationTagMenu: { name: string; x: number; y: number } | null;
+  /** Original animation name while the create dialog runs in edit mode (null = create mode). */
+  declare animationEditTarget: string | null;
   declare contentPickerTarget: { layerId: string; frame: number } | null;
   declare texturePickerContentId: string | null;
   declare texturePickerTileset: boolean;
@@ -3394,6 +3399,8 @@ export class GnumarusShell extends LitElement {
     this.contextMenuX = 0;
     this.contextMenuY = 0;
     this.matrixMenu = null;
+    this.animationTagMenu = null;
+    this.animationEditTarget = null;
     this.contentPickerTarget = null;
     this.texturePickerContentId = null;
     this.texturePickerTileset = false;
@@ -5359,6 +5366,7 @@ export class GnumarusShell extends LitElement {
       </div>
       ${this.renderAnimationMatrix()}
       ${this.renderMatrixMenu()}
+      ${this.renderAnimationTagMenu()}
       <div class="statusbar ${this.playing ? "playing" : ""}" ?hidden=${this.uiHidden}>
         <span>${this.statusToolName()}</span>
         <span>${this.colorValue}</span>
@@ -6495,7 +6503,7 @@ export class GnumarusShell extends LitElement {
         data-testid="animation-create-dialog"
         @close=${(): void => this.closeNewAnimationDialog()}
       >
-        <h3>${tr("action.newAnimation")}</h3>
+        <h3>${this.animationEditTarget === null ? tr("action.newAnimation") : tr("action.editAnimation")}</h3>
         ${this.renderAnimationSyntaxHint()}
         <label
           >${tr("dialog.animName")}
@@ -6587,7 +6595,13 @@ export class GnumarusShell extends LitElement {
           <button data-testid="animation-create-cancel" @click=${(): void => this.closeNewAnimationDialog()}>
             ${tr("btn.cancel")}
           </button>
-          <button data-testid="animation-create-ok" @click=${(): void => this.confirmNewAnimation()}>
+          <button data-testid="animation-create-ok" @click=${(): void => {
+            if (this.animationEditTarget === null) {
+              this.confirmNewAnimation();
+            } else {
+              this.confirmEditAnimation();
+            }
+          }}>
             ${tr("btn.ok")}
           </button>
         </div>
@@ -9506,6 +9520,10 @@ export class GnumarusShell extends LitElement {
                                   style="background: ${segment.color}; color: ${this.tagTextColor(segment.color)};"
                                   title=${segment.name}
                                   @click=${(): void => this.selectAnimationByName(segment.name)}
+                                  @contextmenu=${(event: MouseEvent): void => {
+                                    event.preventDefault();
+                                    this.openAnimationTagMenu(segment.name, event.clientX, event.clientY);
+                                  }}
                                 >
                                   ${segment.name}</button
                                 >`
@@ -17599,6 +17617,7 @@ export class GnumarusShell extends LitElement {
 
   private openMatrixCellMenu(layerId: string, frame: number, clientX: number, clientY: number): void {
     this.closeLayerMenu();
+    this.animationTagMenu = null;
     // Right-clicking a member of a multi-cell selection opens the bulk menu
     // (only unlink/relink apply to cell sets); otherwise the selection
     // collapses onto the clicked cell like the frame menu does.
@@ -17614,12 +17633,14 @@ export class GnumarusShell extends LitElement {
 
   private openMatrixLayerMenu(layerId: string, clientX: number, clientY: number): void {
     this.closeMatrixMenu();
+    this.animationTagMenu = null;
     // The matrix layer name opens the same context menu as the layers panel.
     this.openLayerMenu(layerId, clientX, clientY);
   }
 
   private openMatrixFrameMenu(frame: number, clientX: number, clientY: number): void {
     this.closeLayerMenu();
+    this.animationTagMenu = null;
     const selected = this.selectedFrameSet();
     if (selected.size > 1 && selected.has(frame)) {
       this.matrixMenu = { kind: "frames", frames: [...selected].sort((a, b) => a - b), x: clientX, y: clientY };
@@ -21214,6 +21235,7 @@ export class GnumarusShell extends LitElement {
     this.animationCreateFramesText = formatFrameRanges(valid);
     this.animationCreateFramesError = null;
     this.animationCreateError = null;
+    this.animationEditTarget = null;
     this.requestUpdate();
     void this.updateComplete.then(() => {
       const dialog = this.shadowRoot?.getElementById("animationCreateDialog") as HTMLDialogElement | null;
@@ -21229,6 +21251,7 @@ export class GnumarusShell extends LitElement {
     this.animationCreateFrames = null;
     this.animationCreateFramesError = null;
     this.animationCreateError = null;
+    this.animationEditTarget = null;
   }
 
   private confirmNewAnimation(): void {
@@ -21291,6 +21314,117 @@ export class GnumarusShell extends LitElement {
       this.animationCreateFramesError =
         error instanceof GnumarusNamedAnimationError ? error.message : tr("dialog.animInvalid");
     }
+  }
+
+  /** Open the tag-badge context menu (single item: edit the animation). */
+  private openAnimationTagMenu(name: string, clientX: number, clientY: number): void {
+    this.matrixMenu = null;
+    this.animationTagMenu = { name, x: clientX, y: clientY };
+  }
+
+  private closeAnimationTagMenu(): void {
+    this.animationTagMenu = null;
+  }
+
+  private renderAnimationTagMenu() {
+    const target = this.animationTagMenu;
+    if (target === null) {
+      return html``;
+    }
+    return html`
+      <div class="context-blocker" @click=${(): void => this.closeAnimationTagMenu()} @contextmenu=${(event: Event): void => {
+        event.preventDefault();
+        this.closeAnimationTagMenu();
+      }}></div>
+      <div class="context-menu" data-testid="animation-tag-menu" style="left: ${target.x}px; top: ${target.y}px;">
+        <button data-testid="animation-tag-edit" @click=${(): void => this.onAnimationTagEdit()}>
+          ${tr("action.editAnimation")}
+        </button>
+      </div>
+    `;
+  }
+
+  /** Menu Edit: reopen the animation dialog prefilled with the stored animation. */
+  private onAnimationTagEdit(): void {
+    if (this.denyEditWhileLocked()) {
+      return;
+    }
+    const target = this.animationTagMenu;
+    this.closeAnimationTagMenu();
+    if (target === null || this.engine === null) {
+      return;
+    }
+    const animation = this.engine.getNamedAnimations().find((entry) => entry.name === target.name);
+    if (animation === undefined) {
+      return;
+    }
+    this.closeMatrixMenu();
+    this.animationCreateFrames = animation.frames.map((entry) => entry.frame);
+    this.animationCreateName = animation.name;
+    this.animationCreateLoop = animation.loop;
+    this.animationCreatePingpong = animation.pingpong;
+    this.animationCreateReverse = animation.reverse;
+    this.animationCreateColor = animation.color;
+    this.animationCreateFramesText = formatFrameRanges(this.animationCreateFrames);
+    this.animationCreateFramesError = null;
+    this.animationCreateError = null;
+    this.animationEditTarget = animation.name;
+    this.requestUpdate();
+    void this.updateComplete.then(() => {
+      const dialog = this.shadowRoot?.getElementById("animationCreateDialog") as HTMLDialogElement | null;
+      dialog?.showModal();
+      const input = this.shadowRoot?.getElementById("animationCreateName") as HTMLInputElement | null;
+      input?.focus();
+      input?.select();
+    });
+  }
+
+  /** Apply the animation dialog in edit mode (rename + every stored field). */
+  private confirmEditAnimation(): void {
+    if (this.denyEditWhileLocked()) {
+      return;
+    }
+    if (this.engine === null) {
+      this.closeNewAnimationDialog();
+      return;
+    }
+    const original = this.animationEditTarget;
+    const current = original === null ? undefined : this.engine.getNamedAnimations().find((entry) => entry.name === original);
+    if (original === null || current === undefined) {
+      this.closeNewAnimationDialog();
+      return;
+    }
+    const name = this.animationCreateName.trim();
+    if (name.length === 0) {
+      this.animationCreateError = tr("dialog.animNameRequired");
+      return;
+    }
+    let frames;
+    try {
+      frames = parseNamedAnimationFrames(this.animationCreateFramesText, this.engine.getFrameCount());
+    } catch (error) {
+      const message = error instanceof GnumarusNamedAnimationError ? error.message : tr("dialog.animInvalid");
+      this.animationCreateFramesError = message;
+      return;
+    }
+    if (name !== original && this.engine.getNamedAnimations().some((entry) => entry.name === name)) {
+      this.animationCreateError = tr("dialog.animExists", { name });
+      return;
+    }
+    if (name !== original && !this.engine.renameNamedAnimation(original, name)) {
+      this.closeNewAnimationDialog();
+      return;
+    }
+    this.engine.setNamedAnimationColor(name, this.animationCreateColor);
+    this.engine.setNamedAnimationLoop(name, this.animationCreateLoop);
+    this.engine.setNamedAnimationPingpong(name, this.animationCreatePingpong);
+    this.engine.setNamedAnimationReverse(name, this.animationCreateReverse);
+    this.engine.setNamedAnimationFrames(name, frames);
+    this.refreshLayers();
+    this.dirty = true;
+    this.statusMessage = tr("status.animEdited", { name });
+    this.showToast(this.statusMessage);
+    this.closeNewAnimationDialog();
   }
 
   private onDeleteAnimation(name: string): void {
