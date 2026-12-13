@@ -836,6 +836,26 @@ describe("snapPanToPixelGrid", () => {
     expect(snapPanToPixelGrid(7.4, 39.1, rect, 1, 0, 1.25)).toEqual({ panX: 7.4, panY: 39.1 });
     expect(snapPanToPixelGrid(7.4, 39.1, rect, 1, 0.5, 1)).toEqual({ panX: 7.4, panY: 39.1 });
   });
+
+  it("aligns odd-canvas edges (not the center) to device pixels at 100 percent", () => {
+    // 33x49 odd, zoom 1, dpr 1: centered (pan 0) leaves L at x.5, so the
+    // snap must shift by half a pixel to land edges on device pixels.
+    const odd = snapPanToPixelGrid(0, 0, rect, 1, 0, 1, 33, 49);
+    expect(odd.panX).toBeCloseTo(0.5, 9);
+    expect(odd.panY).toBeCloseTo(0.5, 9);
+    // Already edge-aligned input stays put.
+    expect(snapPanToPixelGrid(0.5, 0.5, rect, 1, 0, 1, 33, 49)).toEqual({ panX: 0.5, panY: 0.5 });
+    // Even canvas keeps the legacy behavior (center already edge-aligned).
+    expect(snapPanToPixelGrid(0, 0, rect, 1, 0, 1, 64, 64)).toEqual({ panX: 0, panY: 0 });
+  });
+
+  it("swaps half-extents at 90 degrees for odd canvases", () => {
+    // 33x49 at 90deg: effective width 49 (odd) needs +0.5 x-shift,
+    // effective height 33 (odd) needs +0.5 y-shift.
+    const turned = snapPanToPixelGrid(0, 0, rect, 1, Math.PI / 2, 1, 33, 49);
+    expect(turned.panX).toBeCloseTo(0.5, 9);
+    expect(turned.panY).toBeCloseTo(0.5, 9);
+  });
 });
 
 describe("nudgePointOutward", () => {

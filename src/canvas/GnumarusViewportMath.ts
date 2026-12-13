@@ -1080,14 +1080,24 @@ export function pixelSnapGrid(zoom: number, rotation: number, dpr: number): numb
 }
 
 /**
- * Canonical pan for pixel-exact rendering: shifts the view so the project
- * origin lands on a device-pixel boundary with a translation that is a
- * whole number of texels (offset ≡ 0 mod step). With NearestFilter this
- * makes every device pixel sample exactly one texel, so a 100% view is
- * history-independent and matches a CPU composite (up to translation).
- * Returns the input unchanged when `pixelSnapGrid` says exactness is
- * impossible. Rotation only gates the snap: the origin projects to the
- * viewport center regardless of rotation or flips.
+ * Canonical pan for pixel-exact rendering: shifts the view so the image
+ * edges (not the project origin) land on device-pixel boundaries. With
+ * NearestFilter this makes every device pixel sample exactly one texel, so
+ * a 100% view is history-independent and matches a CPU composite (up to
+ * translation). Returns the input unchanged when `pixelSnapGrid` says
+ * exactness is impossible. Rotation only gates the snap and swaps the
+ * half-extents at 90/270 degrees; flips only mirror, so they stay exact.
+ *
+ * The project origin (image center) is the wrong anchor for odd image sizes:
+ * with W=33, zoom=1, dpr=1 the half-extent is 16.5, so a grid-aligned center
+ * leaves both edges half a device pixel off and Nearest eats/duplicates
+ * rows and columns. Aligning L=cx-hx / T=cy-hy instead fixes even and odd
+ * sizes alike with at most half a device pixel of shift.
+ *
+ * `imageWidth`/`imageHeight` are the project (canvas) size in texels. When
+ * absent or invalid the legacy center-to-step-grid snap applies (exact for
+ * even sizes, kept for backward compatibility with callers that do not know
+ * the image size).
  */
 export function snapPanToPixelGrid(
   panX: number,
@@ -1096,10 +1106,51 @@ export function snapPanToPixelGrid(
   zoom: number,
   rotation: number,
   dpr: number,
+  imageWidth?: number,
+  imageHeight?: number,
 ): { panX: number; panY: number } {
   const step = pixelSnapGrid(zoom, rotation, dpr);
   if (step === null || rect.width <= 0 || rect.height <= 0) {
     return { panX, panY };
+  }
+  if (
+    imageWidth !== undefined &&
+    imageHeight !== undefined &&
+    Number.isFinite(imageWidth) &&
+    Number.isFinite(imageHeight) &&
+    imageWidth >= 1 &&
+    imageHeight >= 1
+  ) {
+    const quarter = Math.PI / 2;
+    const full = quarter * 4;
+    const normalized = ((rotation % full) + full) % full;
+    const quadrant = Math.round(normalized / quarter) % 4;
+    const swapped = quadrant === 1 || quadrant === 3;
+    const effectiveWidth = swapped ? imageHeight : imageWidth;
+    const effectiveHeight = swapped ? imageWidth : imageHeight;
+    const halfX = (effectiveWidth * zoom) / 2;
+    const halfY = (effectiveHeight * zoom) / 2;
+    const centerX = rect.left + rect.width / 2 + panX;
+    const centerY = rect.top + rect.height / 2 + panY;
+    // Image edges in the same (global) coordinates as rect: snapping them
+    // relative to rect.left/top aligns them to the canvas backing-store
+    // device grid (which coincides with the screen grid when the canvas
+    // itself sits on a device pixel, the common integer-layout case).
+    const edgeLeft = centerX - halfX;
+    const edgeTop = centerY - halfY;
+    const relX = (edgeLeft - rect.left) * dpr;
+    const relY = (edgeTop - rect.top) * dpr;
+    if (!Number.isFinite(relX) || !Number.isFinite(relY)) {
+      return { panX, panY };
+    }
+    const snappedRelX = Math.round(relX);
+    const snappedRelY = Math.round(relY);
+    const shiftX = (snappedRelX - relX) / dpr;
+    const shiftY = (snappedRelY - relY) / dpr;
+    if (shiftX === 0 && shiftY === 0) {
+      return { panX, panY };
+    }
+    return { panX: panX + shiftX, panY: panY + shiftY };
   }
   const centerX = rect.left + rect.width / 2 + panX;
   const centerY = rect.top + rect.height / 2 + panY;

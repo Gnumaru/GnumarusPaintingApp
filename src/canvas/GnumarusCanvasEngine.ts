@@ -32169,6 +32169,8 @@ export class GnumarusCanvasEngine {
       this.zoom,
       this.rotation,
       this.viewDpr,
+      this.imageWidth,
+      this.imageHeight,
     );
     return { zoom: this.zoom, rotation: this.rotation, flipX: this.flipX, flipY: this.flipY, panX: snapped.panX, panY: snapped.panY };
   }
@@ -36266,10 +36268,10 @@ export class GnumarusCanvasEngine {
   }
 
   private viewTransform(): GnumarusViewTransform {
-    // Snap the pan to the device-pixel grid at integer zooms (axis-aligned
-    // views only): texel edges land exactly on device pixels, so the 100%
-    // render is history-independent and matches a CPU composite. Render and
-    // picking share this transform, so both stay consistent.
+    // Snap the image edges to the device-pixel grid at integer zooms
+    // (axis-aligned views only): texel edges land exactly on device pixels,
+    // so the 100% render is history-independent and matches a CPU composite.
+    // Render and picking share this transform, so both stay consistent.
     const snapped = snapPanToPixelGrid(
       this.panX,
       this.panY,
@@ -36277,6 +36279,8 @@ export class GnumarusCanvasEngine {
       this.zoom,
       this.rotation,
       this.viewDpr,
+      this.imageWidth,
+      this.imageHeight,
     );
     return {
       zoom: this.zoom,
