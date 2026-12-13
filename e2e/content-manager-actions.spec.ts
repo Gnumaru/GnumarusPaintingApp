@@ -1,0 +1,119 @@
+import { expect, test } from "@playwright/test";
+import { getMatrix, loadBlankProject, loadRedProject, paintCenter, setBrushColor } from "./e2e-helpers";
+
+async function openManager(page: import("@playwright/test").Page) {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  await setBrushColor(page, "#ff0000");
+  await page.getByRole("button", { name: "Bucket fill" }).click();
+  await paintCenter(page);
+  await page.getByRole("button", { name: "File" }).click();
+  await page.getByRole("button", { name: "Content manager" }).click();
+  const dialog = page.locator('gnumarus-shell dialog#contentManagerDialog');
+  await expect(dialog).toBeVisible();
+  return dialog;
+}
+
+function actionsMenu(page: import("@playwright/test").Page) {
+  return page.locator('[data-testid="content-manager-actions-menu"]');
+}
+
+test("actions menu offers rename, delete and duplicate @recent", async ({ page }) => {
+  const dialog = await openManager(page);
+  await dialog.locator('[data-testid="content-manager-actions"][data-kind="texture"]').click();
+  const menu = actionsMenu(page);
+  await expect(menu.getByRole("button", { name: "Rename", exact: true })).toBeVisible();
+  await expect(menu.getByRole("button", { name: "Delete", exact: true })).toBeVisible();
+  await expect(menu.getByRole("button", { name: "Duplicate", exact: true })).toBeVisible();
+  // Layers and frames keep the direct rename button (no Actions menu).
+  await expect(dialog.locator('[data-testid="content-manager-rename"][data-kind="layer"]')).toBeVisible();
+  await expect(dialog.locator('[data-testid="content-manager-actions"][data-kind="layer"]')).toHaveCount(0);
+  await expect(dialog.locator('[data-testid="content-manager-actions"][data-kind="frame"]')).toHaveCount(0);
+});
+
+test("duplicate prefills an incremented name and validates it @recent", async ({ page }) => {
+  const dialog = await openManager(page);
+  await dialog.locator('[data-testid="content-manager-actions"][data-kind="texture"]').click();
+  await actionsMenu(page).getByRole("button", { name: "Duplicate", exact: true }).click();
+  const duplicateDialog = page.locator('gnumarus-shell dialog#managerDuplicateDialog');
+  await expect(duplicateDialog).toBeVisible();
+  const input = duplicateDialog.locator("#managerDuplicate");
+  await expect(input).not.toHaveValue("");
+  const prefilled = await input.inputValue();
+  // First texture is t1, so the prefill must already carry the suffix increment.
+  expect(prefilled).toBe("t2");
+  const confirm = duplicateDialog.locator('[data-testid="content-manager-duplicate-confirm"]');
+  await expect(confirm).toBeEnabled();
+  // Blank names disable OK.
+  await input.fill("");
+  await expect(confirm).toBeDisabled();
+  // Taken names disable OK.
+  await input.fill("t1");
+  await expect(confirm).toBeDisabled();
+  await input.fill("RedCopy");
+  await expect(confirm).toBeEnabled();
+  await confirm.click();
+  await expect(duplicateDialog).toBeHidden();
+  await expect(page.locator("gnumarus-shell")).toContainText('Duplicated as "RedCopy"');
+  const textureGrid = dialog.locator('[data-testid="content-manager-grid"][data-kind="texture"]');
+  await expect(textureGrid.locator('[data-testid="content-manager-item"]')).toHaveCount(2);
+  await expect(textureGrid).toContainText("t1");
+  await expect(textureGrid).toContainText("RedCopy");
+});
+
+test("deleting a used texture asks for confirmation and dissociates contents @recent", async ({ page }) => {
+  const dialog = await openManager(page);
+  await dialog.locator('[data-testid="content-manager-actions"][data-kind="texture"]').click();
+  await actionsMenu(page).getByRole("button", { name: "Delete", exact: true }).click();
+  const deleteDialog = page.locator('gnumarus-shell dialog#managerDeleteDialog');
+  await expect(deleteDialog).toBeVisible();
+  await expect(deleteDialog).toContainText("used by 1 other resource");
+  await deleteDialog.locator('[data-testid="content-manager-delete-confirm"]').click();
+  await expect(deleteDialog).toBeHidden();
+  await expect(dialog.locator('[data-testid="content-manager-item"][data-kind="texture"]')).toHaveCount(0);
+  // The content survives without its payload; the cell keeps pointing at it.
+  const state = await getMatrix(page);
+  expect(state.contents).toHaveLength(1);
+  expect(state.contents[0]?.textureId).toBeNull();
+  expect(state.rows[0]?.cells[0]?.contentId).toBe(state.contents[0]?.id);
+});
+
+test("deleting a layer-owned texture is refused @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadRedProject(page, 64, 64, 0, 0);
+  await page.getByRole("button", { name: "File" }).click();
+  await page.getByRole("button", { name: "Content manager" }).click();
+  const dialog = page.locator('gnumarus-shell dialog#contentManagerDialog');
+  await expect(dialog).toBeVisible();
+  // Imported layers back their pixels with a layer-owned texture row.
+  await expect(dialog.locator('[data-testid="content-manager-item"][data-kind="texture"]')).toHaveCount(1);
+  await dialog.locator('[data-testid="content-manager-actions"][data-kind="texture"]').click();
+  await actionsMenu(page).getByRole("button", { name: "Delete", exact: true }).click();
+  const deleteDialog = page.locator('gnumarus-shell dialog#managerDeleteDialog');
+  await expect(deleteDialog).toBeVisible();
+  await deleteDialog.locator('[data-testid="content-manager-delete-confirm"]').click();
+  await expect(deleteDialog).toBeHidden();
+  await expect(page.locator("gnumarus-shell")).toContainText("can't be deleted here");
+  await expect(dialog.locator('[data-testid="content-manager-item"][data-kind="texture"]')).toHaveCount(1);
+});
+
+test("deleting an unused texture reports zero users @recent", async ({ page }) => {
+  const dialog = await openManager(page);
+  // Create an unused texture by duplicating the painted one, then delete the copy.
+  await dialog.locator('[data-testid="content-manager-actions"][data-kind="texture"]').click();
+  await actionsMenu(page).getByRole("button", { name: "Duplicate", exact: true }).click();
+  const duplicateDialog = page.locator('gnumarus-shell dialog#managerDuplicateDialog');
+  await expect(duplicateDialog).toBeVisible();
+  await duplicateDialog.locator('[data-testid="content-manager-duplicate-confirm"]').click();
+  await expect(duplicateDialog).toBeHidden();
+  await dialog.locator('[data-testid="content-manager-actions"][data-kind="texture"]').nth(1).click();
+  await actionsMenu(page).getByRole("button", { name: "Delete", exact: true }).click();
+  const deleteDialog = page.locator('gnumarus-shell dialog#managerDeleteDialog');
+  await expect(deleteDialog).toBeVisible();
+  await expect(deleteDialog).toContainText("used by 0 other resources");
+  await deleteDialog.locator('[data-testid="content-manager-delete-confirm"]').click();
+  await expect(deleteDialog).toBeHidden();
+  await expect(dialog.locator('[data-testid="content-manager-item"][data-kind="texture"]')).toHaveCount(1);
+});

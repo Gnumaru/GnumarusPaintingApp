@@ -32,6 +32,7 @@ import { isHiddenByCollapse } from "../canvas/GnumarusLayerTree";
 import {
   cellsAtFrame,
   cellsInLayer,
+  duplicateContentName,
   formatContentBytes,
   modelMeta,
   searchManagedItems,
@@ -2794,6 +2795,7 @@ export class GnumarusShell extends LitElement {
     embeddedDialogError: { type: String },
     discoveredFiles: { type: Array },
     contentManagerQuery: { type: String },
+    managerDuplicateName: { type: String },
     deleteFramesTarget: { type: Array },
     brushSize: { type: Number },
     brushSizeMin: { type: Number },
@@ -3160,10 +3162,17 @@ export class GnumarusShell extends LitElement {
   declare embeddedDialogError: string | null;
   declare discoveredFiles: GnumarusDiscoveredContentFile[] | null;
   declare contentManagerQuery: string;
+  declare managerDuplicateName: string;
   /** Read-only snapshot behind the content manager dialog. */
   private contentManagerData: GnumarusContentSnapshot | null = null;
   /** Content-manager rename target (row kind + item id, frame index as string). */
   private managerRenameTarget: { kind: GnumarusManagedItem["kind"]; id: string } | null = null;
+  /** Content-manager Actions menu anchor (row kind + item id + click point). */
+  private managerActionsTarget: { kind: GnumarusManagedItem["kind"]; id: string; x: number; y: number } | null = null;
+  /** Content-manager delete-confirm target (row kind + item id). */
+  private managerDeleteTarget: { kind: GnumarusManagedItem["kind"]; id: string } | null = null;
+  /** Content-manager duplicate target (row kind + item id). */
+  private managerDuplicateTarget: { kind: GnumarusManagedItem["kind"]; id: string } | null = null;
   /** Resolved 3D-model vertex counts (absent while decoding). */
   private contentManagerVerts = new Map<string, number | null>();
   /** On-disk byte sizes by texture id (unsaved textures fall back to buffer bytes). */
@@ -3548,6 +3557,10 @@ export class GnumarusShell extends LitElement {
     this.discoveredFiles = null;
     this.contentManagerQuery = "";
     this.managerRenameTarget = null;
+    this.managerActionsTarget = null;
+    this.managerDeleteTarget = null;
+    this.managerDuplicateTarget = null;
+    this.managerDuplicateName = "";
     this.layerAnchor = null;
     this.contextMenuLayerIds = null;
     this.deleteFramesTarget = null;
@@ -7172,6 +7185,8 @@ export class GnumarusShell extends LitElement {
         </div>
       </dialog>
       ${this.managerRenameTarget !== null ? this.renderManagerRenameDialog() : html``}
+      ${this.managerDeleteTarget !== null ? this.renderManagerDeleteDialog() : html``}
+      ${this.managerDuplicateTarget !== null ? this.renderManagerDuplicateDialog() : html``}
       ${this.embeddedOpenList !== null ? this.renderEmbeddedOpenDialog() : html``}
       ${this.embeddedSaveOpen ? this.renderSaveEmbeddedAsDialog() : html``}
       ${this.contentPickerTarget !== null || this.contentPickerMode === "relink" ? this.renderContentPickerDialog() : html``}
@@ -17889,6 +17904,10 @@ export class GnumarusShell extends LitElement {
     this.contentManagerVerts = new Map();
     this.contentManagerDiskSizes = new Map();
     this.contentManagerQuery = "";
+    this.managerActionsTarget = null;
+    this.managerDeleteTarget = null;
+    this.managerDuplicateTarget = null;
+    this.managerDuplicateName = "";
     this.contentManagerOpen = true;
     const engine = this.engine;
     for (const model of this.contentManagerData.models) {
@@ -17946,6 +17965,10 @@ export class GnumarusShell extends LitElement {
     this.contentManagerOpen = false;
     this.contentManagerData = null;
     this.discoveredFiles = null;
+    this.managerActionsTarget = null;
+    this.managerDeleteTarget = null;
+    this.managerDuplicateTarget = null;
+    this.managerDuplicateName = "";
   }
 
   /** Current rename input, prefilled with the target's name. */
@@ -18053,6 +18076,188 @@ export class GnumarusShell extends LitElement {
     }
   }
 
+  /** Open the Actions menu for one manager row (layers/frames keep direct rename). */
+  private openManagerActions(kind: GnumarusManagedItem["kind"], id: string, clientX: number, clientY: number): void {
+    this.managerActionsTarget = { kind, id, x: clientX, y: clientY };
+    this.requestUpdate();
+  }
+
+  private closeManagerActions(): void {
+    this.managerActionsTarget = null;
+    this.requestUpdate();
+  }
+
+  /** Menu Rename: same flow as the former per-row rename button. */
+  private onManagerActionRename(): void {
+    const target = this.managerActionsTarget;
+    this.closeManagerActions();
+    if (target === null) {
+      return;
+    }
+    this.openManagerRename(target.kind, target.id);
+  }
+
+  /** Menu Delete: ask for confirmation with the dependent count first. */
+  private onManagerActionDelete(): void {
+    if (this.denyEditWhileLocked()) {
+      return;
+    }
+    const target = this.managerActionsTarget;
+    this.closeManagerActions();
+    if (target === null || this.engine === null) {
+      return;
+    }
+    this.managerDeleteTarget = { kind: target.kind, id: target.id };
+    this.requestUpdate();
+    void this.updateComplete.then(() => {
+      const dialog = this.shadowRoot?.getElementById("managerDeleteDialog") as HTMLDialogElement | null;
+      dialog?.showModal();
+    });
+  }
+
+  private closeManagerDelete(): void {
+    const dialog = this.shadowRoot?.getElementById("managerDeleteDialog") as HTMLDialogElement | null;
+    dialog?.close();
+    this.managerDeleteTarget = null;
+  }
+
+  private confirmManagerDelete(): void {
+    if (this.denyEditWhileLocked()) {
+      return;
+    }
+    const target = this.managerDeleteTarget;
+    if (target === null || this.engine === null) {
+      this.closeManagerDelete();
+      return;
+    }
+    const name = this.managerRowName(target.kind, target.id);
+    if (name === null) {
+      this.closeManagerDelete();
+      this.contentManagerData = this.engine.getContentManagerData();
+      return;
+    }
+    if (!this.engine.deleteManagedItem(target.kind, target.id)) {
+      this.closeManagerDelete();
+      this.showToast(tr("manager.deleteBlocked"));
+      return;
+    }
+    this.dirty = true;
+    this.statusMessage = tr("manager.deleted", { name });
+    this.refreshLayers();
+    this.contentManagerData = this.engine.getContentManagerData();
+    this.closeManagerDelete();
+  }
+
+  /** Menu Duplicate: prompt for the copy name, prefilled with the incremented source name. */
+  private onManagerActionDuplicate(): void {
+    if (this.denyEditWhileLocked()) {
+      return;
+    }
+    const target = this.managerActionsTarget;
+    this.closeManagerActions();
+    if (target === null || this.engine === null) {
+      return;
+    }
+    const current = this.managerRowName(target.kind, target.id);
+    if (current === null) {
+      return;
+    }
+    this.managerDuplicateTarget = { kind: target.kind, id: target.id };
+    this.managerDuplicateName = duplicateContentName(this.managerPoolNames(target.kind), current);
+    this.requestUpdate();
+    void this.updateComplete.then(() => {
+      const dialog = this.shadowRoot?.getElementById("managerDuplicateDialog") as HTMLDialogElement | null;
+      dialog?.showModal();
+      const input = this.shadowRoot?.getElementById("managerDuplicate") as HTMLInputElement | null;
+      input?.select();
+    });
+  }
+
+  private closeManagerDuplicate(): void {
+    const dialog = this.shadowRoot?.getElementById("managerDuplicateDialog") as HTMLDialogElement | null;
+    dialog?.close();
+    this.managerDuplicateTarget = null;
+    this.managerDuplicateName = "";
+  }
+
+  /** Duplicate-dialog OK is only enabled for a non-blank, still-free name. */
+  private managerDuplicateNameValid(): boolean {
+    const target = this.managerDuplicateTarget;
+    if (target === null) {
+      return false;
+    }
+    const clean = this.managerDuplicateName.trim().slice(0, 64);
+    return clean.length > 0 && !this.managerPoolNames(target.kind).includes(clean);
+  }
+
+  private confirmManagerDuplicate(): void {
+    if (this.denyEditWhileLocked()) {
+      return;
+    }
+    const target = this.managerDuplicateTarget;
+    if (target === null || this.engine === null || !this.managerDuplicateNameValid()) {
+      return;
+    }
+    const created = this.engine.duplicateManagedItem(target.kind, target.id, this.managerDuplicateName);
+    if (created === null) {
+      this.showToast(tr("manager.nameTaken", { name: this.managerDuplicateName.trim().slice(0, 64) }));
+      return;
+    }
+    this.dirty = true;
+    this.statusMessage = tr("manager.duplicated", { name: created.name });
+    this.refreshLayers();
+    this.contentManagerData = this.engine.getContentManagerData();
+    this.closeManagerDuplicate();
+  }
+
+  /** Current display name of one manager row, or null when it is gone. */
+  private managerRowName(kind: GnumarusManagedItem["kind"], id: string): string | null {
+    const item = this.contentManagerItems().find((entry) => entry.kind === kind && entry.id === id);
+    return item?.name ?? null;
+  }
+
+  /** Every taken name in one manager pool (same-kind uniqueness for duplicates). */
+  private managerPoolNames(kind: GnumarusManagedItem["kind"]): string[] {
+    const data = this.contentManagerData;
+    if (data === null) {
+      return [];
+    }
+    switch (kind) {
+      case "texture":
+        return data.textures.map((entry) => entry.name);
+      case "content":
+        return data.contents.map((entry) => entry.name);
+      case "text":
+        return data.texts.map((entry) => entry.name);
+      case "svg":
+        return data.svgs.map((entry) => entry.name);
+      case "model3d":
+        return data.models.map((entry) => entry.name);
+      case "tilemap":
+        return data.tilemaps.map((entry) => entry.name);
+      case "atlas":
+        return data.atlases.map((entry) => entry.name);
+      case "panel":
+        return data.panels.map((entry) => entry.name);
+      default:
+        return [];
+    }
+  }
+
+  /**
+   * Resources using one manager row, for the delete confirmation: cells
+   * using a content, contents referencing a payload. Tilemaps whose tileset
+   * and atlases holding tiles of a deleted texture are cascade-removed with
+   * it on top of this count.
+   */
+  private managerItemUsageCount(kind: GnumarusManagedItem["kind"], id: string): number {
+    const item = this.contentManagerItems().find((entry) => entry.kind === kind && entry.id === id);
+    if (item === undefined) {
+      return 0;
+    }
+    return item.kind === "content" ? item.usage.count : item.contents.length;
+  }
+
   private renderManagerRenameDialog() {
     const target = this.managerRenameTarget;
     if (target === null) {
@@ -18068,6 +18273,86 @@ export class GnumarusShell extends LitElement {
         <div class="dialog-actions">
           <button @click=${(): void => this.closeManagerRename()}>${tr("btn.cancel")}</button>
           <button data-testid="content-manager-rename-confirm" @click=${(): void => this.confirmManagerRename()}>${tr("btn.rename")}</button>
+        </div>
+      </dialog>
+    `;
+  }
+
+  private renderManagerActionsMenu() {
+    const target = this.managerActionsTarget;
+    if (target === null) {
+      return html``;
+    }
+    return html`
+      <div class="context-blocker" @click=${(): void => this.closeManagerActions()} @contextmenu=${(event: Event): void => {
+        event.preventDefault();
+        this.closeManagerActions();
+      }}></div>
+      <div class="context-menu" data-testid="content-manager-actions-menu" style="left: ${target.x}px; top: ${target.y}px;">
+        <button data-testid="content-manager-action-rename" @click=${(): void => this.onManagerActionRename()}>
+          ${tr("btn.rename")}
+        </button>
+        <button data-testid="content-manager-action-delete" @click=${(): void => this.onManagerActionDelete()}>
+          ${tr("manager.delete")}
+        </button>
+        <button data-testid="content-manager-action-duplicate" @click=${(): void => this.onManagerActionDuplicate()}>
+          ${tr("manager.duplicate")}
+        </button>
+      </div>
+    `;
+  }
+
+  private renderManagerDeleteDialog() {
+    const target = this.managerDeleteTarget;
+    if (target === null) {
+      return html``;
+    }
+    const name = this.managerRowName(target.kind, target.id) ?? "";
+    return html`
+      <dialog id="managerDeleteDialog" data-testid="content-manager-delete-dialog">
+        <h3>${tr("manager.deleteTitle", { name })}</h3>
+        <p>${tr("manager.deleteConfirm", { count: this.managerItemUsageCount(target.kind, target.id) })}</p>
+        <div class="dialog-actions">
+          <button @click=${(): void => this.closeManagerDelete()}>${tr("btn.cancel")}</button>
+          <button data-testid="content-manager-delete-confirm" @click=${(): void => this.confirmManagerDelete()}>
+            ${tr("btn.delete")}
+          </button>
+        </div>
+      </dialog>
+    `;
+  }
+
+  private renderManagerDuplicateDialog() {
+    const target = this.managerDuplicateTarget;
+    if (target === null) {
+      return html``;
+    }
+    const source = this.managerRowName(target.kind, target.id) ?? "";
+    return html`
+      <dialog id="managerDuplicateDialog" data-testid="content-manager-duplicate-dialog">
+        <h3>${tr("manager.duplicateTitle", { name: source })}</h3>
+        <label
+          >${tr("manager.renameName")}
+          <input
+            type="text"
+            id="managerDuplicate"
+            maxlength="64"
+            .value=${this.managerDuplicateName}
+            @input=${(event: Event): void => {
+              const input = event.target as HTMLInputElement | null;
+              this.managerDuplicateName = input?.value ?? "";
+            }}
+          />
+        </label>
+        <div class="dialog-actions">
+          <button @click=${(): void => this.closeManagerDuplicate()}>${tr("btn.cancel")}</button>
+          <button
+            data-testid="content-manager-duplicate-confirm"
+            ?disabled=${!this.managerDuplicateNameValid()}
+            @click=${(): void => this.confirmManagerDuplicate()}
+          >
+            ${tr("manager.duplicate")}
+          </button>
         </div>
       </dialog>
     `;
@@ -18466,13 +18751,21 @@ export class GnumarusShell extends LitElement {
                                 </span>`
                               : html``}
                           <button
-                            data-testid="content-manager-rename"
+                            data-testid=${item.kind === "layer" || item.kind === "frame" ? "content-manager-rename" : "content-manager-actions"}
                             data-kind=${item.kind}
                             data-item-id=${item.id}
-                            title=${tr("manager.renameTitle", { name: item.name })}
-                            @click=${(): void => this.openManagerRename(item.kind, item.id)}
+                            title=${item.kind === "layer" || item.kind === "frame"
+                              ? tr("manager.renameTitle", { name: item.name })
+                              : tr("manager.actions")}
+                            @click=${(event: MouseEvent): void => {
+                              if (item.kind === "layer" || item.kind === "frame") {
+                                this.openManagerRename(item.kind, item.id);
+                              } else {
+                                this.openManagerActions(item.kind, item.id, event.clientX, event.clientY);
+                              }
+                            }}
                           >
-                            ${tr("btn.rename")}
+                            ${item.kind === "layer" || item.kind === "frame" ? tr("btn.rename") : tr("manager.actions")}
                           </button>
                         </div>
                       `;
@@ -18523,6 +18816,7 @@ export class GnumarusShell extends LitElement {
         <div class="dialog-actions">
           <button @click=${(): void => this.closeContentManager()}>${tr("btn.close")}</button>
         </div>
+        ${this.managerActionsTarget !== null ? this.renderManagerActionsMenu() : html``}
       </dialog>
     `;
   }

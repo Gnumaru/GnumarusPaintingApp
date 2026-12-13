@@ -37,6 +37,7 @@ import {
   countSvgElements,
   duplicateContentName,
   type GnumarusContentSnapshot,
+  type GnumarusManagedItem,
   type GnumarusManagedUsageCell,
 } from "../content/GnumarusContentManager";
 import {
@@ -4974,6 +4975,19 @@ export class GnumarusCanvasEngine {
       taken.push(entry.name);
     }
     const name = duplicateContentName(taken, source.name);
+    const contentId = this.cloneContentEntry(source, name);
+    this.cells.set(key, contentId);
+    this.syncAllLayerRenders();
+    this.refreshLayerStacking();
+    this.render();
+    this.onPixelsChanged();
+    this.onLayersChanged?.();
+    this.emitStats();
+    return { contentId, name };
+  }
+
+  /** Shallow-copy one cell content record under a new id and name (shares payload references). */
+  private cloneContentEntry(source: GnumarusCellContent, name: string): string {
     const contentId = this.nextContentId();
     this.contents.set(contentId, {
       id: contentId,
@@ -4988,14 +5002,323 @@ export class GnumarusCanvasEngine {
       flyCam: source.flyCam === null ? null : { ...source.flyCam },
       transform: { ...source.transform },
     });
-    this.cells.set(key, contentId);
+    return contentId;
+  }
+
+  /**
+   * Delete one managed pool entry (content manager Actions menu; layers and
+   * frames are not offered there). Dependents are dissociated: cells using a
+   * deleted content go empty, contents using a deleted payload lose that
+   * reference, atlas tiles using a deleted texture are dropped, and tilemaps
+   * whose tileset is deleted go away with them. Textures backing a layer are
+   * refused (delete the layer instead). Undo-free, like renames.
+   */
+  deleteManagedItem(kind: GnumarusManagedItem["kind"], id: string): boolean {
+    if (this.denyEditsLocked()) {
+      return false;
+    }
+    switch (kind) {
+      case "content": {
+        if (!this.contents.has(id)) {
+          return false;
+        }
+        for (const key of [...this.cells.keys()]) {
+          if (this.cells.get(key) === id) {
+            this.cells.delete(key);
+          }
+        }
+        for (const [textId, pending] of [...this.pendingTextCreations]) {
+          if (pending.contentId === id) {
+            this.pendingTextCreations.delete(textId);
+          }
+        }
+        this.contents.delete(id);
+        break;
+      }
+      case "texture": {
+        if (!this.textures.has(id)) {
+          return false;
+        }
+        if (this.findLayer(id) !== null) {
+          return false;
+        }
+        for (const content of this.contents.values()) {
+          if (content.textureId === id) {
+            content.textureId = null;
+          }
+        }
+        for (const atlas of this.atlases.values()) {
+          let dropped = false;
+          for (const [key, textureId] of [...atlas.tiles]) {
+            if (textureId === id) {
+              atlas.tiles.delete(key);
+              dropped = true;
+            }
+          }
+          if (dropped) {
+            atlas.revision += 1;
+          }
+        }
+        for (const tilemap of [...this.tilemaps.values()]) {
+          if (tilemap.tilesetId === id) {
+            this.deleteTilemapEntry(tilemap.id);
+          }
+        }
+        if (this.floating !== null && this.floating.textureId === id) {
+          this.dropFloating();
+        }
+        if (this.tileBrush.tilesetId === id) {
+          this.setTileBrushTileset(null);
+        }
+        this.textures.delete(id);
+        break;
+      }
+      case "text": {
+        if (!this.texts.has(id)) {
+          return false;
+        }
+        for (const content of this.contents.values()) {
+          if (content.textId === id) {
+            content.textId = null;
+          }
+        }
+        this.pendingTextCreations.delete(id);
+        this.textRasters.delete(id);
+        this.texts.delete(id);
+        break;
+      }
+      case "svg": {
+        if (!this.svgs.has(id)) {
+          return false;
+        }
+        for (const content of this.contents.values()) {
+          if (content.svgId === id) {
+            content.svgId = null;
+          }
+        }
+        this.svgRasters.delete(id);
+        this.svgs.delete(id);
+        break;
+      }
+      case "model3d": {
+        if (!this.models3d.has(id)) {
+          return false;
+        }
+        for (const content of this.contents.values()) {
+          if (content.model3dId === id) {
+            content.model3dId = null;
+          }
+        }
+        this.modelRasters.delete(id);
+        this.models3d.delete(id);
+        break;
+      }
+      case "tilemap": {
+        if (!this.deleteTilemapEntry(id)) {
+          return false;
+        }
+        break;
+      }
+      case "atlas": {
+        if (!this.atlases.has(id)) {
+          return false;
+        }
+        for (const content of this.contents.values()) {
+          if (content.atlasId === id) {
+            content.atlasId = null;
+          }
+        }
+        this.atlases.delete(id);
+        break;
+      }
+      case "panel": {
+        if (!this.panels.has(id)) {
+          return false;
+        }
+        for (const content of this.contents.values()) {
+          if (content.panelId === id) {
+            content.panelId = null;
+          }
+        }
+        this.panels.delete(id);
+        break;
+      }
+      default: {
+        return false;
+      }
+    }
     this.syncAllLayerRenders();
     this.refreshLayerStacking();
     this.render();
     this.onPixelsChanged();
     this.onLayersChanged?.();
     this.emitStats();
-    return { contentId, name };
+    return true;
+  }
+
+  /** Dissociate every content from one tilemap and drop the tilemap entry. False when missing. */
+  private deleteTilemapEntry(id: string): boolean {
+    if (!this.tilemaps.has(id)) {
+      return false;
+    }
+    for (const content of this.contents.values()) {
+      if (content.tilemapId === id) {
+        content.tilemapId = null;
+      }
+    }
+    this.tileRasters.delete(id);
+    this.tilemaps.delete(id);
+    return true;
+  }
+
+  /**
+   * Duplicate one managed pool entry under a caller-chosen name (content
+   * manager Actions menu; layers and frames are not offered there). The copy
+   * shares payload references (shallow, like the matrix content duplicate),
+   * except textures, whose pixel buffer is copied so the two entries paint
+   * independently. Null when locked, missing, blank-named or taken-named.
+   */
+  duplicateManagedItem(
+    kind: GnumarusManagedItem["kind"],
+    id: string,
+    name: string,
+  ): { id: string; name: string } | null {
+    if (this.denyEditsLocked()) {
+      return null;
+    }
+    const clean = name.trim().slice(0, 64);
+    if (clean.length === 0) {
+      return null;
+    }
+    const takenIn = (entries: Iterable<{ name: string }>): boolean => {
+      for (const entry of entries) {
+        if (entry.name === clean) {
+          return true;
+        }
+      }
+      return false;
+    };
+    let created: string | null = null;
+    switch (kind) {
+      case "content": {
+        const source = this.contents.get(id);
+        if (source === undefined || takenIn(this.contents.values())) {
+          return null;
+        }
+        created = this.cloneContentEntry(source, clean);
+        break;
+      }
+      case "texture": {
+        const source = this.textures.get(id);
+        if (source === undefined || takenIn(this.textures.values())) {
+          return null;
+        }
+        created = this.nextTextureId();
+        this.textures.set(created, {
+          id: created,
+          name: clean,
+          width: source.width,
+          height: source.height,
+          buffer: new Uint8ClampedArray(source.buffer),
+        });
+        break;
+      }
+      case "text": {
+        const source = this.texts.get(id);
+        if (source === undefined || takenIn(this.texts.values())) {
+          return null;
+        }
+        created = this.nextTextId();
+        this.texts.set(created, { id: created, name: clean, document: { ...source.document } });
+        break;
+      }
+      case "svg": {
+        const source = this.svgs.get(id);
+        if (source === undefined || takenIn(this.svgs.values())) {
+          return null;
+        }
+        created = this.createSvgEntry(source.svg, clean);
+        if (created === "") {
+          return null;
+        }
+        break;
+      }
+      case "model3d": {
+        const source = this.models3d.get(id);
+        if (source === undefined || takenIn(this.models3d.values())) {
+          return null;
+        }
+        created = this.nextModelId();
+        this.models3d.set(created, {
+          id: created,
+          name: clean,
+          ext: source.ext,
+          bytes: new Uint8Array(source.bytes),
+          view: { ...source.view },
+          lighting: source.lighting,
+        });
+        break;
+      }
+      case "tilemap": {
+        const source = this.tilemaps.get(id);
+        if (source === undefined || takenIn(this.tilemaps.values())) {
+          return null;
+        }
+        created = this.nextTilemapId();
+        this.tilemaps.set(created, {
+          id: created,
+          name: clean,
+          tilesetId: source.tilesetId,
+          tileWidth: source.tileWidth,
+          tileHeight: source.tileHeight,
+          tiles: this.cloneTileTiles(source.tiles),
+          revision: 1,
+        });
+        break;
+      }
+      case "atlas": {
+        const source = this.atlases.get(id);
+        if (source === undefined || takenIn(this.atlases.values())) {
+          return null;
+        }
+        created = this.nextAtlasId();
+        this.atlases.set(created, {
+          id: created,
+          name: clean,
+          tileSize: source.tileSize,
+          tiles: new Map(source.tiles),
+          revision: 1,
+        });
+        break;
+      }
+      case "panel": {
+        const source = this.panels.get(id);
+        if (source === undefined || takenIn(this.panels.values())) {
+          return null;
+        }
+        created = this.nextPanelId();
+        this.panels.set(created, {
+          id: created,
+          name: clean,
+          document: clonePanelDocument(source.document),
+          revision: 1,
+        });
+        break;
+      }
+      default: {
+        return null;
+      }
+    }
+    if (created === null) {
+      return null;
+    }
+    this.syncAllLayerRenders();
+    this.refreshLayerStacking();
+    this.render();
+    this.onPixelsChanged();
+    this.onLayersChanged?.();
+    this.emitStats();
+    return { id: created, name: clean };
   }
 
   dissociateContentTexture(contentId: string): boolean {

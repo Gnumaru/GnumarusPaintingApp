@@ -416,8 +416,14 @@ test("content manager renames textures, contents, layers and frames @recent", as
   const dialog = page.locator("gnumarus-shell dialog#contentManagerDialog");
   await expect(dialog).toBeVisible();
   const renameDialog = page.locator("gnumarus-shell dialog#managerRenameDialog");
+  const menu = page.locator('[data-testid="content-manager-actions-menu"]');
   const rename = async (kind: string, name: string): Promise<void> => {
-    await dialog.locator(`[data-testid="content-manager-rename"][data-kind="${kind}"]`).click();
+    if (kind === "layer" || kind === "frame") {
+      await dialog.locator(`[data-testid="content-manager-rename"][data-kind="${kind}"]`).click();
+    } else {
+      await dialog.locator(`[data-testid="content-manager-actions"][data-kind="${kind}"]`).click();
+      await menu.getByRole("button", { name: "Rename", exact: true }).click();
+    }
     await expect(renameDialog).toBeVisible();
     await expect(renameDialog.locator("#managerRename")).not.toHaveValue("");
     await renameDialog.locator("#managerRename").fill(name);
@@ -434,7 +440,8 @@ test("content manager renames textures, contents, layers and frames @recent", as
   await rename("frame", "First");
   await expect(dialog.locator('[data-testid="content-manager-item"][data-kind="frame"] .picker-name')).toHaveText("First");
   // Blank names cancel without renaming.
-  await dialog.locator('[data-testid="content-manager-rename"][data-kind="texture"]').click();
+  await dialog.locator('[data-testid="content-manager-actions"][data-kind="texture"]').click();
+  await menu.getByRole("button", { name: "Rename", exact: true }).click();
   await expect(renameDialog).toBeVisible();
   await renameDialog.locator("#managerRename").fill("");
   await renameDialog.locator('[data-testid="content-manager-rename-confirm"]').click();
