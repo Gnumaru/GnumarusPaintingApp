@@ -81,10 +81,12 @@ test("canvas shows red X and green Y axis lines following the cell transform", a
   // X runs along the top edge, Y along the left edge.
   expect(axes.xAxis.ay).toBeCloseTo(axes.xAxis.by, 5);
   expect(axes.xAxis.ax).toBeLessThan(axes.xAxis.bx);
-  expect(axes.xAxis.bx - axes.xAxis.ax).toBeCloseTo(span, 0);
+  // At integer zooms the 1px lines sit half a device pixel outside the
+  // texel area so edge pixels stay exact: each span is one pixel longer.
+  expect(axes.xAxis.bx - axes.xAxis.ax).toBeCloseTo(span + 1, 0);
   expect(axes.yAxis.ax).toBeCloseTo(axes.yAxis.bx, 5);
   expect(axes.yAxis.by).toBeGreaterThan(axes.yAxis.ay);
-  expect(axes.yAxis.by - axes.yAxis.ay).toBeCloseTo(span, 0);
+  expect(axes.yAxis.by - axes.yAxis.ay).toBeCloseTo(span + 1, 0);
   expect(axes.xAxis.ax).toBeCloseTo(axes.yAxis.ax, 5);
   expect(axes.xAxis.ay).toBeCloseTo(axes.yAxis.ay, 5);
   // Magenta borders close the rectangle on the right and bottom edges.
@@ -116,7 +118,7 @@ test("canvas shows red X and green Y axis lines following the cell transform", a
   });
   axes = await getAxisOverlay(page);
   expect(axes.xAxis.bx).toBeLessThan(axes.xAxis.ax);
-  expect(axes.xAxis.bx - axes.xAxis.ax).toBeCloseTo(-span, 0);
+  expect(axes.xAxis.bx - axes.xAxis.ax).toBeCloseTo(-(span + 1), 0);
   // Empty cells hide the axes.
   const matrix = page.locator('gnumarus-shell [data-testid="animation-matrix"]');
   await matrix.getByRole("button", { name: "Add frame", exact: true }).click();

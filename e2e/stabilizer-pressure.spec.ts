@@ -61,7 +61,7 @@ test("rope stabilizer holds the focus within the rope and pulls beyond it", asyn
       { left: box.x, top: box.y, width: box.width, height: box.height },
       64,
       64,
-      { zoom: state.zoom, panX: 0, panY: 0, rotation: state.rotation, flipX: false, flipY: false },
+      { zoom: state.zoom, panX: state.panX, panY: state.panY, rotation: state.rotation, flipX: false, flipY: false },
       { x: 0, y: 0, rotation: 0, flipX: false, flipY: false, scaleX: 1, scaleY: 1, skewX: 0, skewY: 0, rotationX: 0, rotationY: 0 },
     );
   const start = toScreen(20, 32);
@@ -118,7 +118,7 @@ test("follow stabilizer paints while chasing the cursor", async ({ page }) => {
       { left: box.x, top: box.y, width: box.width, height: box.height },
       64,
       64,
-      { zoom: state.zoom, panX: 0, panY: 0, rotation: state.rotation, flipX: false, flipY: false },
+      { zoom: state.zoom, panX: state.panX, panY: state.panY, rotation: state.rotation, flipX: false, flipY: false },
       { x: 0, y: 0, rotation: 0, flipX: false, flipY: false, scaleX: 1, scaleY: 1, skewX: 0, skewY: 0, rotationX: 0, rotationY: 0 },
     );
   const start = toScreen(10, 10);
@@ -407,7 +407,7 @@ test("brush pixel perfect snaps size to 1 and thins tight turns @recent", async 
       throw new Error("canvas has no bounding box");
     }
     const state = await getViewState(page);
-    const view = { zoom: state.zoom, panX: 0, panY: 0, rotation: state.rotation, flipX: false, flipY: false };
+    const view = { zoom: state.zoom, panX: state.panX, panY: state.panY, rotation: state.rotation, flipX: false, flipY: false };
     const layer = { x: 0, y: 0, rotation: 0, flipX: false, flipY: false, scaleX: 1, scaleY: 1, skewX: 0, skewY: 0, rotationX: 0, rotationY: 0 };
     const rect = { left: box.x, top: box.y, width: box.width, height: box.height };
     const at = (lx: number, ly: number): { x: number; y: number } =>
@@ -450,7 +450,7 @@ test("brush pixel perfect still paints crossings and revisits", async ({ page })
     throw new Error("canvas has no bounding box");
   }
   const state = await getViewState(page);
-  const view = { zoom: state.zoom, panX: 0, panY: 0, rotation: state.rotation, flipX: false, flipY: false };
+  const view = { zoom: state.zoom, panX: state.panX, panY: state.panY, rotation: state.rotation, flipX: false, flipY: false };
   const layer = { x: 0, y: 0, rotation: 0, flipX: false, flipY: false, scaleX: 1, scaleY: 1, skewX: 0, skewY: 0, rotationX: 0, rotationY: 0 };
   const rect = { left: box.x, top: box.y, width: box.width, height: box.height };
   const at = (lx: number, ly: number): { x: number; y: number } =>
@@ -495,7 +495,7 @@ test("curve pixel perfect snaps brush size to 1 and keeps curves thin @recent", 
     throw new Error("canvas has no bounding box");
   }
   const state = await getViewState(page);
-  const view = { zoom: state.zoom, panX: 0, panY: 0, rotation: state.rotation, flipX: false, flipY: false };
+  const view = { zoom: state.zoom, panX: state.panX, panY: state.panY, rotation: state.rotation, flipX: false, flipY: false };
   const layer = { x: 0, y: 0, rotation: 0, flipX: false, flipY: false, scaleX: 1, scaleY: 1, skewX: 0, skewY: 0, rotationX: 0, rotationY: 0 };
   const rect = { left: box.x, top: box.y, width: box.width, height: box.height };
   const at = (lx: number, ly: number): { x: number; y: number } =>
@@ -587,6 +587,7 @@ test("stabilized fast sweeps from outside still span boundary to boundary @recen
       const root = window as unknown as { __gnumarus?: { engine?: { setZoom(zoom: number): void } } };
       root.__gnumarus?.engine?.setZoom(4);
     });
+    const sweepState = await getViewState(page);
     await setBrushColor(page, "#ff0000");
     const canvas = page.locator("gnumarus-shell canvas");
     const box = await canvas.boundingBox();
@@ -600,7 +601,7 @@ test("stabilized fast sweeps from outside still span boundary to boundary @recen
         { left: box.x, top: box.y, width: box.width, height: box.height },
         64,
         64,
-        { zoom: 4, panX: 0, panY: 0, rotation: 0, flipX: false, flipY: false },
+        { zoom: sweepState.zoom, panX: sweepState.panX, panY: sweepState.panY, rotation: 0, flipX: false, flipY: false },
         { x: 0, y: 0, rotation: 0, flipX: false, flipY: false, scaleX: 1, scaleY: 1, skewX: 0, skewY: 0, rotationX: 0, rotationY: 0 },
       );
     // Start far outside left, single fast jump to far outside right, release:

@@ -339,7 +339,7 @@ test("Edit > Reset Canvas Transform restores the default view", async ({ page })
   expect(transformed).toMatchObject({ flipX: true, flipY: true });
   await page.getByRole("button", { name: "Edit", exact: true }).click();
   await page.getByRole("button", { name: "Reset Canvas Transform" }).click();
-  expect(await getViewState(page)).toEqual({ zoom: fit, rotation: 0, flipX: false, flipY: false });
+  expect(await getViewState(page)).toMatchObject({ zoom: fit, rotation: 0, flipX: false, flipY: false });
 });
 
 test("loupe Alt+middle-drag zooms without resetting the transform", async ({ page }) => {

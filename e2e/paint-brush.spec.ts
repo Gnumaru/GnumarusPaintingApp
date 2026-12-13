@@ -62,7 +62,7 @@ test("bucket fill fills a contiguous region without crossing barriers", async ({
     { left: box.x, top: box.y, width: box.width, height: box.height },
     8,
     8,
-    { zoom: state.zoom, panX: 0, panY: 0, rotation: state.rotation, flipX: false, flipY: false },
+    { zoom: state.zoom, panX: state.panX, panY: state.panY, rotation: state.rotation, flipX: false, flipY: false },
     { x: 0, y: 0, rotation: 0, flipX: false, flipY: false, scaleX: 1, scaleY: 1, skewX: 0, skewY: 0, rotationX: 0, rotationY: 0 },
   );
   await page.mouse.click(target.x, target.y);
@@ -185,7 +185,7 @@ test("brush brush size and shape paint thick strokes", async ({ page }) => {
       { left: box.x, top: box.y, width: box.width, height: box.height },
       8,
       8,
-      { zoom: state.zoom, panX: 0, panY: 0, rotation: state.rotation, flipX: false, flipY: false },
+      { zoom: state.zoom, panX: state.panX, panY: state.panY, rotation: state.rotation, flipX: false, flipY: false },
       { x: 0, y: 0, rotation: 0, flipX: false, flipY: false, scaleX: 1, scaleY: 1, skewX: 0, skewY: 0, rotationX: 0, rotationY: 0 },
     );
     await page.mouse.click(target.x, target.y);

@@ -60,7 +60,7 @@ test("line tool draws two-click segments with the active brush", async ({ page }
       { left: box.x, top: box.y, width: box.width, height: box.height },
       8,
       8,
-      { zoom: state.zoom, panX: 0, panY: 0, rotation: state.rotation, flipX: false, flipY: false },
+      { zoom: state.zoom, panX: state.panX, panY: state.panY, rotation: state.rotation, flipX: false, flipY: false },
       { x: 0, y: 0, rotation: 0, flipX: false, flipY: false, scaleX: 1, scaleY: 1, skewX: 0, skewY: 0, rotationX: 0, rotationY: 0 },
     );
     await page.mouse.click(target.x, target.y);
@@ -108,7 +108,7 @@ test("line tool paints with soft tips and textured presets @recent", async ({ pa
       lx, ly,
       { left: box.x, top: box.y, width: box.width, height: box.height },
       64, 64,
-      { zoom: state.zoom, panX: 0, panY: 0, rotation: state.rotation, flipX: false, flipY: false },
+      { zoom: state.zoom, panX: state.panX, panY: state.panY, rotation: state.rotation, flipX: false, flipY: false },
       { x: 0, y: 0, rotation: 0, flipX: false, flipY: false, scaleX: 1, scaleY: 1, skewX: 0, skewY: 0, rotationX: 0, rotationY: 0 },
     );
     await page.mouse.click(target.x, target.y);
@@ -197,7 +197,7 @@ test("line tool chains segments until Enter or Escape @recent", async ({ page })
       { left: box.x, top: box.y, width: box.width, height: box.height },
       8,
       8,
-      { zoom: state.zoom, panX: 0, panY: 0, rotation: state.rotation, flipX: false, flipY: false },
+      { zoom: state.zoom, panX: state.panX, panY: state.panY, rotation: state.rotation, flipX: false, flipY: false },
       { x: 0, y: 0, rotation: 0, flipX: false, flipY: false, scaleX: 1, scaleY: 1, skewX: 0, skewY: 0, rotationX: 0, rotationY: 0 },
     );
     await page.mouse.click(target.x, target.y);
@@ -245,7 +245,7 @@ test("bucket fill closes small gaps instead of leaking @recent", async ({ page }
       { left: box.x, top: box.y, width: box.width, height: box.height },
       64,
       64,
-      { zoom: state.zoom, panX: 0, panY: 0, rotation: state.rotation, flipX: false, flipY: false },
+      { zoom: state.zoom, panX: state.panX, panY: state.panY, rotation: state.rotation, flipX: false, flipY: false },
       { x: 0, y: 0, rotation: 0, flipX: false, flipY: false, scaleX: 1, scaleY: 1, skewX: 0, skewY: 0, rotationX: 0, rotationY: 0 },
     );
     await page.mouse.click(target.x, target.y);
@@ -335,7 +335,7 @@ test("brush and line previews follow the mouse", async ({ page }) => {
     { left: box.x, top: box.y, width: box.width, height: box.height },
     64,
     64,
-    { zoom: state.zoom, panX: 0, panY: 0, rotation: state.rotation, flipX: false, flipY: false },
+    { zoom: state.zoom, panX: state.panX, panY: state.panY, rotation: state.rotation, flipX: false, flipY: false },
     { x: 0, y: 0, rotation: 0, flipX: false, flipY: false, scaleX: 1, scaleY: 1, skewX: 0, skewY: 0, rotationX: 0, rotationY: 0 },
   );
   await page.mouse.click(target.x, target.y);
@@ -402,7 +402,7 @@ test("brush anti-aliasing smooths diagonal edges", async ({ page }) => {
   const dragDiagonal = async (): Promise<void> => {
     const state = await getViewState(page);
     const rect = { left: box.x, top: box.y, width: box.width, height: box.height };
-    const view = { zoom: state.zoom, panX: 0, panY: 0, rotation: state.rotation, flipX: false, flipY: false };
+    const view = { zoom: state.zoom, panX: state.panX, panY: state.panY, rotation: state.rotation, flipX: false, flipY: false };
     const layer = { x: 0, y: 0, rotation: 0, flipX: false, flipY: false, scaleX: 1, scaleY: 1, skewX: 0, skewY: 0, rotationX: 0, rotationY: 0 };
     const start = layerPixelToScreen(1, 1, rect, 8, 8, view, layer);
     const end = layerPixelToScreen(6, 6, rect, 8, 8, view, layer);
@@ -523,7 +523,7 @@ test("curve tool draws cubic beziers with two control clicks", async ({ page }) 
       { left: box.x, top: box.y, width: box.width, height: box.height },
       8,
       8,
-      { zoom: state.zoom, panX: 0, panY: 0, rotation: state.rotation, flipX: false, flipY: false },
+      { zoom: state.zoom, panX: state.panX, panY: state.panY, rotation: state.rotation, flipX: false, flipY: false },
       { x: 0, y: 0, rotation: 0, flipX: false, flipY: false, scaleX: 1, scaleY: 1, skewX: 0, skewY: 0, rotationX: 0, rotationY: 0 },
     );
   };
@@ -631,7 +631,7 @@ test("brush and line widths accept floats with AA-dependent rounding", async ({ 
       { left: box.x, top: box.y, width: box.width, height: box.height },
       8,
       8,
-      { zoom: state.zoom, panX: 0, panY: 0, rotation: state.rotation, flipX: false, flipY: false },
+      { zoom: state.zoom, panX: state.panX, panY: state.panY, rotation: state.rotation, flipX: false, flipY: false },
       { x: 0, y: 0, rotation: 0, flipX: false, flipY: false, scaleX: 1, scaleY: 1, skewX: 0, skewY: 0, rotationX: 0, rotationY: 0 },
     );
     await page.mouse.click(target.x, target.y);
@@ -790,7 +790,7 @@ test("normal blend accumulates translucent paint and eraser subtracts alpha", as
       { left: box.x, top: box.y, width: box.width, height: box.height },
       8,
       8,
-      { zoom: state.zoom, panX: 0, panY: 0, rotation: state.rotation, flipX: false, flipY: false },
+      { zoom: state.zoom, panX: state.panX, panY: state.panY, rotation: state.rotation, flipX: false, flipY: false },
       { x: 0, y: 0, rotation: 0, flipX: false, flipY: false, scaleX: 1, scaleY: 1, skewX: 0, skewY: 0, rotationX: 0, rotationY: 0 },
     );
     await page.mouse.click(target.x, target.y);
@@ -892,7 +892,7 @@ test("E toggles eraser and strokes can opt out of accumulation", async ({ page }
   const scrubBackAndForth = async (): Promise<void> => {
     const state = await getViewState(page);
     const rect = { left: box.x, top: box.y, width: box.width, height: box.height };
-    const view = { zoom: state.zoom, panX: 0, panY: 0, rotation: state.rotation, flipX: false, flipY: false };
+    const view = { zoom: state.zoom, panX: state.panX, panY: state.panY, rotation: state.rotation, flipX: false, flipY: false };
     const layer = { x: 0, y: 0, rotation: 0, flipX: false, flipY: false, scaleX: 1, scaleY: 1, skewX: 0, skewY: 0, rotationX: 0, rotationY: 0 };
     const start = layerPixelToScreen(1, 4, rect, 8, 8, view, layer);
     const end = layerPixelToScreen(6, 4, rect, 8, 8, view, layer);

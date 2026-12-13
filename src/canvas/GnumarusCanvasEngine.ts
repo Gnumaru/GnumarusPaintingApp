@@ -331,7 +331,9 @@ import {
   layerPixelCenterToProject,
   layerRotate3,
   normalizeRotation,
+  nudgePointOutward,
   orbitPanForRotation,
+  pixelSnapGrid,
   proportionalResizeScale,
   projectToLayerImageFloat,
   projectToLayerPixel,
@@ -339,6 +341,7 @@ import {
   rotatedBounds,
   screenToLayerPixel,
   screenToProject,
+  snapPanToPixelGrid,
   GNUMARUS_MAX_LAYER_DIMENSION,
 } from "./GnumarusViewportMath";
 import type {
@@ -1451,6 +1454,16 @@ export class GnumarusCanvasEngine {
   private panX = 0;
   private panY = 0;
   private rotation = 0;
+  /**
+   * Last laid-out viewport geometry (CSS pixels) plus backing-store scale,
+   * refreshed by layout()/layoutScene(). The pixel snap in viewTransform()
+   * reads this cache so pointer math never forces a synchronous layout.
+   */
+  private viewRectLeft = 0;
+  private viewRectTop = 0;
+  private viewRectWidth = 0;
+  private viewRectHeight = 0;
+  private viewDpr = 1;
   private rotationStepDeg = DEFAULT_ROTATION_SETTINGS.stepDeg;
   private flipX = false;
   private flipY = false;
@@ -4211,7 +4224,7 @@ export class GnumarusCanvasEngine {
     if (resolved === undefined || resolved.buffer === null || resolved.width < 1 || resolved.height < 1) {
       return null;
     }
-    const rect = this.container.getBoundingClientRect();
+    const rect = this.renderer.domElement.getBoundingClientRect();
     const local: GnumarusRect = {
       left: 0,
       top: 0,
@@ -12052,7 +12065,7 @@ export class GnumarusCanvasEngine {
     ty: number,
     tileSize: number,
   ): boolean {
-    const rect = this.container.getBoundingClientRect();
+    const rect = this.renderer.domElement.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) {
       return true;
     }
@@ -15025,7 +15038,7 @@ export class GnumarusCanvasEngine {
     if (layer === null || box === null) {
       return null;
     }
-    const rect = this.container.getBoundingClientRect();
+    const rect = this.renderer.domElement.getBoundingClientRect();
     const toClient = (imageX: number, imageY: number): { x: number; y: number } => {
       const project = layerImageToProject(imageX, imageY, layer.width, layer.height, layer.transform);
       const client = projectToScreen(
@@ -20406,7 +20419,7 @@ export class GnumarusCanvasEngine {
     if (plane === undefined || !plane.mesh.visible) {
       return null;
     }
-    const rect = this.container.getBoundingClientRect();
+    const rect = this.renderer.domElement.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) {
       return null;
     }
@@ -25691,7 +25704,7 @@ export class GnumarusCanvasEngine {
     // the floating placement instead of the identity map. Anything else
     // shifts the content by half its size and mirrors it vertically.
     const placement = this.floatingPlacement(floating);
-    const rect = this.container.getBoundingClientRect();
+    const rect = this.renderer.domElement.getBoundingClientRect();
     const w = Math.max(1, rect.width);
     const h = Math.max(1, rect.height);
     const local: GnumarusRect = { left: 0, top: 0, width: w, height: h };
@@ -29736,7 +29749,7 @@ export class GnumarusCanvasEngine {
     if (layer === null) {
       return null;
     }
-    const rect = this.container.getBoundingClientRect();
+    const rect = this.renderer.domElement.getBoundingClientRect();
     const toLocal = (imageX: number, imageY: number): { x: number; y: number } => {
       const project = layerImageToProject(imageX, imageY, layer.width, layer.height, layer.transform);
       const client = projectToScreen(
@@ -29783,7 +29796,7 @@ export class GnumarusCanvasEngine {
     if (layout === null) {
       return null;
     }
-    const rect = this.container.getBoundingClientRect();
+    const rect = this.renderer.domElement.getBoundingClientRect();
     const px = clientX - rect.left;
     const py = clientY - rect.top;
     const at: Record<string, { x: number; y: number }> = {};
@@ -31998,7 +32011,7 @@ export class GnumarusCanvasEngine {
 
   /** Fit the rotated canvas bbox on screen: fit zoom plus centered pan. */
   zoomToFit(): void {
-    const rect = this.container.getBoundingClientRect();
+    const rect = this.renderer.domElement.getBoundingClientRect();
     const bounds = rotatedBounds(this.imageWidth, this.imageHeight, this.rotation);
     if (rect.width > 0 && rect.height > 0 && bounds.width > 0 && bounds.height > 0) {
       const fit = Math.min(rect.width / bounds.width, rect.height / bounds.height);
@@ -32148,8 +32161,16 @@ export class GnumarusCanvasEngine {
     this.onToolChanged?.(tool);
   }
 
-  getViewState(): { zoom: number; rotation: number; flipX: boolean; flipY: boolean } {
-    return { zoom: this.zoom, rotation: this.rotation, flipX: this.flipX, flipY: this.flipY };
+  getViewState(): { zoom: number; rotation: number; flipX: boolean; flipY: boolean; panX: number; panY: number } {
+    const snapped = snapPanToPixelGrid(
+      this.panX,
+      this.panY,
+      { left: this.viewRectLeft, top: this.viewRectTop, width: this.viewRectWidth, height: this.viewRectHeight },
+      this.zoom,
+      this.rotation,
+      this.viewDpr,
+    );
+    return { zoom: this.zoom, rotation: this.rotation, flipX: this.flipX, flipY: this.flipY, panX: snapped.panX, panY: snapped.panY };
   }
 
   /** Holding Ctrl temporarily switches to the eyedropper, stashing the tool. */
@@ -32635,7 +32656,7 @@ export class GnumarusCanvasEngine {
       // only the project-wide canvas border stays visible.
       return null;
     }
-    const rect = this.container.getBoundingClientRect();
+    const rect = this.renderer.domElement.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) {
       return null;
     }
@@ -32650,12 +32671,27 @@ export class GnumarusCanvasEngine {
     const xEnd = toLocal(active.width, 0);
     const yEnd = toLocal(0, active.height);
     const far = toLocal(active.width, active.height);
-    return {
+    const segments = {
       x: { ax: origin.x, ay: origin.y, bx: xEnd.x, by: xEnd.y },
       y: { ax: origin.x, ay: origin.y, bx: yEnd.x, by: yEnd.y },
       right: { ax: xEnd.x, ay: xEnd.y, bx: far.x, by: far.y },
       bottom: { ax: yEnd.x, ay: yEnd.y, bx: far.x, by: far.y },
     };
+    if (!this.pixelSnapActive()) {
+      return segments;
+    }
+    // Same outward nudge as the canvas border: at snapped integer zooms the
+    // 1px axis lines sit exactly on texel boundaries and would tint the
+    // edge texels of the active cell.
+    const amount = 0.5 / this.viewDpr;
+    const cx = (origin.x + far.x) / 2;
+    const cy = (origin.y + far.y) / 2;
+    const push = (point: { ax: number; ay: number; bx: number; by: number }): { ax: number; ay: number; bx: number; by: number } => {
+      const a = nudgePointOutward(point.ax, point.ay, cx, cy, amount);
+      const b = nudgePointOutward(point.bx, point.by, cx, cy, amount);
+      return { ax: a.x, ay: a.y, bx: b.x, by: b.y };
+    };
+    return { x: push(segments.x), y: push(segments.y), right: push(segments.right), bottom: push(segments.bottom) };
   }
 
   /** Write one axis segment plus its end arrowhead into a line geometry. */
@@ -32673,10 +32709,13 @@ export class GnumarusCanvasEngine {
     let baseY = segment.by;
     let wingX = 0;
     let wingY = 0;
-    if (length > 1e-6) {
+    // At snapped integer zooms the 1px lines sit exactly on texel
+    // boundaries and the arrowhead wings (up to ~4px tall) would spill
+    // over edge texels: draw the plain shaft so every texel stays exact.
+    const head = this.pixelSnapActive() ? 0 : Math.min(9, length / 3);
+    if (length > 1e-9 && head > 0) {
       const ux = dx / length;
       const uy = dy / length;
-      const head = Math.min(9, length / 3);
       baseX = segment.bx - ux * head;
       baseY = segment.by - uy * head;
       wingX = -uy * head * 0.45;
@@ -32722,18 +32761,11 @@ export class GnumarusCanvasEngine {
   }
 
   /** Position the permanent canvas-limits outline (neutral rect, accent origin corner). */
-  private updateCanvasBorder(): void {
-    if (this.disposed) {
-      return;
-    }
-    if (this.imageWidth < 1 || this.imageHeight < 1) {
-      this.canvasBorderLine.visible = false;
-      return;
-    }
-    const rect = this.container.getBoundingClientRect();
-    if (rect.width <= 0 || rect.height <= 0) {
-      this.canvasBorderLine.visible = false;
-      return;
+  /** Canvas-limit corners in container-local CSS pixels (nudge applied). */
+  private canvasBorderCorners(): Array<{ x: number; y: number }> | null {
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    if (this.imageWidth < 1 || this.imageHeight < 1 || rect.width <= 0 || rect.height <= 0) {
+      return null;
     }
     const local: GnumarusRect = { left: 0, top: 0, width: rect.width, height: rect.height };
     const view = this.viewTransform();
@@ -32743,22 +32775,46 @@ export class GnumarusCanvasEngine {
       const projected = layerImageToProject(imageX, imageY, this.imageWidth, this.imageHeight, IDENTITY_LAYER_TRANSFORM);
       return projectToScreen(projected.x, projected.y, local, view);
     };
-    const tl = toLocal(0, 0);
-    const tr = toLocal(this.imageWidth, 0);
-    const br = toLocal(this.imageWidth, this.imageHeight);
-    const bl = toLocal(0, this.imageHeight);
+    const corners = [
+      toLocal(0, 0),
+      toLocal(this.imageWidth, 0),
+      toLocal(this.imageWidth, this.imageHeight),
+      toLocal(0, this.imageHeight),
+    ];
+    if (!this.pixelSnapActive()) {
+      return corners;
+    }
+    // At snapped integer zooms the 1px outline sits exactly on texel
+    // boundaries and would tint the edge texels: push it half a device
+    // pixel outward so every texel keeps its exact color.
+    const amount = 0.5 / this.viewDpr;
+    const cx = (corners[0]!.x + corners[2]!.x) / 2;
+    const cy = (corners[0]!.y + corners[2]!.y) / 2;
+    return corners.map((point) => nudgePointOutward(point.x, point.y, cx, cy, amount));
+  }
+
+  private updateCanvasBorder(): void {
+    if (this.disposed) {
+      return;
+    }
+    const corners = this.canvasBorderCorners();
+    if (corners === null) {
+      this.canvasBorderLine.visible = false;
+      return;
+    }
+    const rect = this.renderer.domElement.getBoundingClientRect();
     const width = Math.max(1, rect.width);
     const height = Math.max(1, rect.height);
     const z = this.layers.length * 0.01 + 0.03;
     const toScene = (point: { x: number; y: number }): [number, number] => [point.x - width / 2, height / 2 - point.y];
-    const corners = [tl, tr, br, bl].map(toScene);
+    const scene = corners.map(toScene);
     const attribute = this.canvasBorderLine.geometry.getAttribute("position") as THREE.BufferAttribute;
     // Top (accent), left (accent), right (neutral), bottom (neutral).
     const segments: Array<[[number, number], [number, number]]> = [
-      [corners[0] as [number, number], corners[1] as [number, number]],
-      [corners[0] as [number, number], corners[3] as [number, number]],
-      [corners[1] as [number, number], corners[2] as [number, number]],
-      [corners[3] as [number, number], corners[2] as [number, number]],
+      [scene[0] as [number, number], scene[1] as [number, number]],
+      [scene[0] as [number, number], scene[3] as [number, number]],
+      [scene[1] as [number, number], scene[2] as [number, number]],
+      [scene[3] as [number, number], scene[2] as [number, number]],
     ];
     for (let i = 0; i < segments.length; i += 1) {
       const [a, b] = segments[i] as [[number, number], [number, number]];
@@ -32781,7 +32837,7 @@ export class GnumarusCanvasEngine {
       this.borderLine.visible = false;
       return;
     }
-    const rect = this.container.getBoundingClientRect();
+    const rect = this.renderer.domElement.getBoundingClientRect();
     const width = Math.max(1, rect.width);
     const height = Math.max(1, rect.height);
     const z = this.layers.length * 0.01 + 0.03;
@@ -32828,9 +32884,9 @@ export class GnumarusCanvasEngine {
     accentColor: string;
     neutralColor: string;
   } {
-    const rect = this.container.getBoundingClientRect();
     const empty = { x: 0, y: 0 };
-    if (this.imageWidth < 1 || this.imageHeight < 1 || rect.width <= 0 || rect.height <= 0) {
+    const corners = this.canvasBorderCorners();
+    if (corners === null) {
       return {
         visible: false,
         tl: { ...empty },
@@ -32841,18 +32897,12 @@ export class GnumarusCanvasEngine {
         neutralColor: `#${new THREE.Color(CANVAS_BORDER_NEUTRAL).getHexString()}`,
       };
     }
-    const local: GnumarusRect = { left: 0, top: 0, width: rect.width, height: rect.height };
-    const view = this.viewTransform();
-    const toLocal = (imageX: number, imageY: number): { x: number; y: number } => {
-      const projected = layerImageToProject(imageX, imageY, this.imageWidth, this.imageHeight, IDENTITY_LAYER_TRANSFORM);
-      return projectToScreen(projected.x, projected.y, local, view);
-    };
     return {
       visible: this.canvasBorderLine.visible,
-      tl: toLocal(0, 0),
-      tr: toLocal(this.imageWidth, 0),
-      br: toLocal(this.imageWidth, this.imageHeight),
-      bl: toLocal(0, this.imageHeight),
+      tl: { ...corners[0]! },
+      tr: { ...corners[1]! },
+      br: { ...corners[2]! },
+      bl: { ...corners[3]! },
       accentColor: `#${new THREE.Color(CANVAS_BORDER_ACCENT).getHexString()}`,
       neutralColor: `#${new THREE.Color(CANVAS_BORDER_NEUTRAL).getHexString()}`,
     };
@@ -32879,7 +32929,7 @@ export class GnumarusCanvasEngine {
     }
     const segments = this.symmetryOverlaySegments();
     const visible = segments !== null;
-    const rect = this.container.getBoundingClientRect();
+    const rect = this.renderer.domElement.getBoundingClientRect();
     const width = Math.max(1, rect.width);
     const height = Math.max(1, rect.height);
     const lines = [this.symmetryLines[0], this.symmetryLines[1]];
@@ -32985,7 +33035,7 @@ export class GnumarusCanvasEngine {
     ) {
       return null;
     }
-    const rect = this.container.getBoundingClientRect();
+    const rect = this.renderer.domElement.getBoundingClientRect();
     const width = Math.max(1, rect.width);
     const height = Math.max(1, rect.height);
     const local: GnumarusRect = { left: 0, top: 0, width, height };
@@ -33143,7 +33193,7 @@ export class GnumarusCanvasEngine {
   }
 
   resetView(): void {
-    const rect = this.container.getBoundingClientRect();
+    const rect = this.renderer.domElement.getBoundingClientRect();
     if (rect.width > 0 && rect.height > 0) {
       const fit = Math.min(rect.width / this.imageWidth, rect.height / this.imageHeight);
       this.zoom = this.clampViewZoom(fit >= 1 ? Math.floor(fit) : fit);
@@ -36178,22 +36228,35 @@ export class GnumarusCanvasEngine {
   }
 
   private layout(): void {
-    const rect = this.container.getBoundingClientRect();
-    const width = Math.max(1, Math.floor(rect.width));
-    const height = Math.max(1, Math.floor(rect.height));
+    // Size from the container, but snap the canvas element itself to whole
+    // CSS pixels: otherwise a fractional element box (flex layout) against
+    // an integer drawing buffer makes the compositor resample every frame,
+    // and no view snap can be pixel-exact. The canvas stays top-left
+    // anchored (inset:0), so only a sub-pixel strip may show through.
+    const containerRect = this.container.getBoundingClientRect();
+    const width = Math.max(1, Math.floor(containerRect.width));
+    const height = Math.max(1, Math.floor(containerRect.height));
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     this.renderer.setPixelRatio(dpr);
     this.backgroundMaterial.uniforms["uPixelRatio"]!.value = dpr;
     this.renderer.setSize(width, height, false);
+    const style = this.renderer.domElement.style;
+    style.width = `${width}px`;
+    style.height = `${height}px`;
     this.layoutScene();
     this.render();
     this.updatePreviews();
   }
 
   private layoutScene(): void {
-    const rect = this.container.getBoundingClientRect();
+    const rect = this.renderer.domElement.getBoundingClientRect();
     const width = Math.max(1, rect.width);
     const height = Math.max(1, rect.height);
+    this.viewRectLeft = rect.left;
+    this.viewRectTop = rect.top;
+    this.viewRectWidth = width;
+    this.viewRectHeight = height;
+    this.viewDpr = Math.min(2, window.devicePixelRatio || 1);
     this.camera.left = -width / 2;
     this.camera.right = width / 2;
     this.camera.top = height / 2;
@@ -36203,14 +36266,31 @@ export class GnumarusCanvasEngine {
   }
 
   private viewTransform(): GnumarusViewTransform {
+    // Snap the pan to the device-pixel grid at integer zooms (axis-aligned
+    // views only): texel edges land exactly on device pixels, so the 100%
+    // render is history-independent and matches a CPU composite. Render and
+    // picking share this transform, so both stay consistent.
+    const snapped = snapPanToPixelGrid(
+      this.panX,
+      this.panY,
+      { left: this.viewRectLeft, top: this.viewRectTop, width: this.viewRectWidth, height: this.viewRectHeight },
+      this.zoom,
+      this.rotation,
+      this.viewDpr,
+    );
     return {
       zoom: this.zoom,
-      panX: this.panX,
-      panY: this.panY,
+      panX: snapped.panX,
+      panY: snapped.panY,
       rotation: this.rotation,
       flipX: this.flipX,
       flipY: this.flipY,
     };
+  }
+
+  /** True when the current view renders texel-exact (integer zoom, aligned). */
+  private pixelSnapActive(): boolean {
+    return pixelSnapGrid(this.zoom, this.rotation, this.viewDpr) !== null;
   }
 
   /**
@@ -36225,7 +36305,7 @@ export class GnumarusCanvasEngine {
     layer: GnumarusLayerTransform,
     z: number,
   ): void {
-    const rect = this.container.getBoundingClientRect();
+    const rect = this.renderer.domElement.getBoundingClientRect();
     const w = Math.max(1, rect.width);
     const h = Math.max(1, rect.height);
     const local: GnumarusRect = { left: 0, top: 0, width: w, height: h };

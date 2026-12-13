@@ -10360,6 +10360,31 @@ export class GnumarusShell extends LitElement {
     if (!this.isConnected) {
       return;
     }
+    // The canvas host can still be settling (matrix/panels painting late
+    // and resizing the host): wait for a stable height so the initial zoom
+    // matches what Reset Canvas Transform computes later.
+    const host =
+      this.shadowRoot?.getElementById(this.uiMode === "mobile" ? "mobileCanvasHost" : "canvasHost") ?? null;
+    if (host instanceof HTMLElement) {
+      const start = performance.now();
+      let last = -1;
+      let stable = 0;
+      while (this.isConnected && stable < 2 && performance.now() - start < 2000) {
+        const height = host.getBoundingClientRect().height;
+        if (height === last) {
+          stable += 1;
+        } else {
+          stable = 0;
+          last = height;
+        }
+        if (stable < 2) {
+          await new Promise((resolve) => requestAnimationFrame(resolve));
+        }
+      }
+    }
+    if (!this.isConnected) {
+      return;
+    }
     this.engine?.resetViewTransform();
   }
 

@@ -1048,3 +1048,90 @@ export function clipPolylineToRect(
   flush();
   return runs;
 }
+
+/**
+ * Device-pixel size of one texture texel when the view can render
+ * pixel-exact, or null when it cannot. Exactness needs an integer zoom, an
+ * integer number of device pixels per texel (zoom * dpr) and an
+ * axis-aligned view (rotation within 1e-9 of a 90-degree multiple; flips
+ * only mirror, so they stay exact). Anything else (fractional zoom or
+ * rotation, fractional-dpr texels) cannot land every texel on device
+ * pixels, so the renderer keeps the raw pan.
+ */
+export function pixelSnapGrid(zoom: number, rotation: number, dpr: number): number | null {
+  if (!Number.isFinite(zoom) || !Number.isFinite(rotation) || !Number.isFinite(dpr) || dpr <= 0) {
+    return null;
+  }
+  if (Math.abs(zoom - Math.round(zoom)) > 1e-6) {
+    return null;
+  }
+  const step = zoom * dpr;
+  const snapped = Math.round(step);
+  if (snapped < 1 || Math.abs(step - snapped) > 1e-6) {
+    return null;
+  }
+  const quarter = Math.PI / 2;
+  const normalized = ((rotation % (quarter * 4)) + quarter * 4) % (quarter * 4);
+  const nearest = Math.round(normalized / quarter) * quarter;
+  if (Math.abs(normalized - nearest) > 1e-9) {
+    return null;
+  }
+  return snapped;
+}
+
+/**
+ * Canonical pan for pixel-exact rendering: shifts the view so the project
+ * origin lands on a device-pixel boundary with a translation that is a
+ * whole number of texels (offset ≡ 0 mod step). With NearestFilter this
+ * makes every device pixel sample exactly one texel, so a 100% view is
+ * history-independent and matches a CPU composite (up to translation).
+ * Returns the input unchanged when `pixelSnapGrid` says exactness is
+ * impossible. Rotation only gates the snap: the origin projects to the
+ * viewport center regardless of rotation or flips.
+ */
+export function snapPanToPixelGrid(
+  panX: number,
+  panY: number,
+  rect: GnumarusRect,
+  zoom: number,
+  rotation: number,
+  dpr: number,
+): { panX: number; panY: number } {
+  const step = pixelSnapGrid(zoom, rotation, dpr);
+  if (step === null || rect.width <= 0 || rect.height <= 0) {
+    return { panX, panY };
+  }
+  const centerX = rect.left + rect.width / 2 + panX;
+  const centerY = rect.top + rect.height / 2 + panY;
+  const shiftX = -(((centerX * dpr) % step + step) % step);
+  const shiftY = -(((centerY * dpr) % step + step) % step);
+  if (shiftX === 0 && shiftY === 0) {
+    return { panX, panY };
+  }
+  return { panX: panX + shiftX / dpr, panY: panY + shiftY / dpr };
+}
+
+/**
+ * Push a point away from a rectangle center by `amount` CSS pixels along
+ * each axis (sign-preserving, zero stays). Used to slide 1px outline
+ * segments (canvas border, cell axes) just outside the artwork at snapped
+ * integer zooms, so the lines never cover texel interiors while staying
+ * glued to the edges.
+ */
+export function nudgePointOutward(
+  x: number,
+  y: number,
+  centerX: number,
+  centerY: number,
+  amount: number,
+): { x: number; y: number } {
+  if (!(amount > 0)) {
+    return { x, y };
+  }
+  const dx = x - centerX;
+  const dy = y - centerY;
+  return {
+    x: dx > 0 ? x + amount : dx < 0 ? x - amount : x,
+    y: dy > 0 ? y + amount : dy < 0 ? y - amount : y,
+  };
+}

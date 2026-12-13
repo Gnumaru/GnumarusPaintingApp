@@ -244,7 +244,7 @@ test("painting on canvas with adjust window open bakes the adjustment @recent", 
   }
   const size = await layerSize(page);
   const state = await getViewState(page);
-  const view = { zoom: state.zoom, panX: 0, panY: 0, rotation: state.rotation, flipX: false, flipY: false };
+  const view = { zoom: state.zoom, panX: state.panX, panY: state.panY, rotation: state.rotation, flipX: false, flipY: false };
   const layer = { x: 0, y: 0, rotation: 0, flipX: false, flipY: false, scaleX: 1, scaleY: 1, skewX: 0, skewY: 0, rotationX: 0, rotationY: 0 };
   const rect = { left: box.x, top: box.y, width: box.width, height: box.height };
   const at = (lx: number, ly: number): { x: number; y: number } =>

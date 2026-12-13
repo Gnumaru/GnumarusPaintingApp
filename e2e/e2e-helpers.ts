@@ -81,6 +81,9 @@ export interface GnumarusViewState {
   rotation: number;
   flipX: boolean;
   flipY: boolean;
+  /** Effective pan in CSS pixels (device-grid snapped at integer zooms). */
+  panX: number;
+  panY: number;
 }
 
 export async function getViewState(page: import("@playwright/test").Page): Promise<GnumarusViewState> {
@@ -720,7 +723,7 @@ export async function layerScreenTarget(
     { left: box.x, top: box.y, width: box.width, height: box.height },
     size.width,
     size.height,
-    { zoom: state.zoom, panX: 0, panY: 0, rotation: state.rotation, flipX: false, flipY: false },
+    { zoom: state.zoom, panX: state.panX, panY: state.panY, rotation: state.rotation, flipX: false, flipY: false },
     { x: 0, y: 0, rotation: 0, flipX: false, flipY: false, scaleX: 1, scaleY: 1, skewX: 0, skewY: 0, rotationX: 0, rotationY: 0 },
   );
 }

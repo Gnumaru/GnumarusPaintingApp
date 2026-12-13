@@ -23,8 +23,10 @@ import {
   layerPixelToScreen,
   layerRotate3,
   normalizeRotation,
+  nudgePointOutward,
   orbitPanForRotation,
   parseWrapMode,
+  pixelSnapGrid,
   proportionalResizeScale,
   wrapLayerPixel,
   wrapTileOffsets,
@@ -35,6 +37,7 @@ import {
   scrollIntoViewDelta,
   screenToImagePixel,
   screenToLayerPixel,
+  snapPanToPixelGrid,
   type GnumarusLayerTransform,
   type GnumarusViewTransform,
 } from "../src/canvas/GnumarusViewportMath";
@@ -790,5 +793,60 @@ describe("orbitPanForRotation", () => {
     expect(Math.hypot(tilted.panX, tilted.panY)).toBeCloseTo(Math.hypot(30, 10), 9);
     expect(tilted.panX).toBeCloseTo(30 * Math.cos(0.2618) - 10 * Math.sin(0.2618), 9);
     expect(tilted.panY).toBeCloseTo(30 * Math.sin(0.2618) + 10 * Math.cos(0.2618), 9);
+  });
+});
+
+describe("pixelSnapGrid", () => {
+  it("accepts integer zooms with integer device-pixel texels", () => {
+    expect(pixelSnapGrid(1, 0, 1)).toBe(1);
+    expect(pixelSnapGrid(4, 0, 2)).toBe(8);
+    expect(pixelSnapGrid(2, Math.PI / 2, 1)).toBe(2);
+    expect(pixelSnapGrid(3, Math.PI, 2)).toBe(6);
+  });
+
+  it("rejects fractional zooms, fractional device texels and tilted views", () => {
+    expect(pixelSnapGrid(1.5, 0, 1)).toBeNull();
+    expect(pixelSnapGrid(1, 0, 1.25)).toBeNull();
+    expect(pixelSnapGrid(1, 0.3, 1)).toBeNull();
+    expect(pixelSnapGrid(1, Math.PI / 2 + 1e-6, 1)).toBeNull();
+    expect(pixelSnapGrid(Number.NaN, 0, 1)).toBeNull();
+  });
+});
+
+describe("snapPanToPixelGrid", () => {
+  const rect = { left: 57, top: 103, width: 1000, height: 500 };
+
+  it("snaps fractional pans to device pixels at 100 percent", () => {
+    // Center (557, 353) is already integral: no shift.
+    expect(snapPanToPixelGrid(0, 0, rect, 1, 0, 1)).toEqual({ panX: 0, panY: 0 });
+    // +0.4px pan needs -0.4 to land back on the grid.
+    const snapped = snapPanToPixelGrid(7.4, 39.1, rect, 1, 0, 1);
+    expect(snapped.panX).toBeCloseTo(7, 9);
+    expect(snapped.panY).toBeCloseTo(39, 9);
+  });
+
+  it("snaps to whole texels, not just whole pixels, when zoomed in", () => {
+    // k = 2*2 = 4 device px per texel: center 557.3*2 = 1114.6 -> shift -2.6 device px -> 1112 (0 mod 4).
+    const snapped = snapPanToPixelGrid(0.3, 0, rect, 2, 0, 2);
+    expect(snapped.panX).toBeCloseTo(-1, 9);
+  });
+
+  it("leaves the pan alone when exactness is impossible", () => {
+    expect(snapPanToPixelGrid(7.4, 39.1, rect, 1.5, 0, 1)).toEqual({ panX: 7.4, panY: 39.1 });
+    expect(snapPanToPixelGrid(7.4, 39.1, rect, 1, 0, 1.25)).toEqual({ panX: 7.4, panY: 39.1 });
+    expect(snapPanToPixelGrid(7.4, 39.1, rect, 1, 0.5, 1)).toEqual({ panX: 7.4, panY: 39.1 });
+  });
+});
+
+describe("nudgePointOutward", () => {
+  it("pushes points away from the center along each axis", () => {
+    expect(nudgePointOutward(10, 20, 0, 0, 0.5)).toEqual({ x: 10.5, y: 20.5 });
+    expect(nudgePointOutward(-10, -20, 0, 0, 0.5)).toEqual({ x: -10.5, y: -20.5 });
+    expect(nudgePointOutward(0, 5, 0, 0, 0.5)).toEqual({ x: 0, y: 5.5 });
+  });
+
+  it("is a no-op without a positive amount", () => {
+    expect(nudgePointOutward(10, 20, 0, 0, 0)).toEqual({ x: 10, y: 20 });
+    expect(nudgePointOutward(10, 20, 0, 0, -1)).toEqual({ x: 10, y: 20 });
   });
 });
