@@ -64,7 +64,13 @@ turn them back counter-clockwise. Four gutter options apply to every layout exce
 paints one solid corner pixel per exported frame — top-right red,
 bottom-left green, top-left blue, bottom-right yellow — so frame
 placement and orientation can be checked at a glance; packed or rotated
-frames carry their corners along.
+frames carry their corners along. Note: screenshots taken with the
+operating system (Print Screen, screenshot tools) pass through the
+monitor's color profile on Wayland/X11 and can differ from the exported
+file bytes by ~1 LSB per channel (e.g. ``#949494`` in the file vs
+``#939393`` in the screenshot, darkest shadows shifting a little more).
+The export always holds the true pixel values; the canvas itself renders
+those same bytes (verified pixel-exact at 100% zoom).
 A Godot 4 importer tool script
 (``godot/ToolGnumarusPaintAnimationPlayerImporterTool.gd``) builds
 ``AnimationPlayer`` animations from the sidecar in two ways — either

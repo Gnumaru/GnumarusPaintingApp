@@ -70,6 +70,13 @@ pixel sólido em cada quina de cada quadro exportado — superior direita
 vermelha, inferior esquerda verde, superior esquerda azul, inferior
 direita amarela — para conferir posição e orientação dos quadros de um
 relance; quadros empacotados ou girados levam suas quinas junto.
+Nota: capturas feitas pelo sistema operacional (Print Screen,
+ferramentas de screenshot) passam pelo perfil de cor do monitor no
+Wayland/X11 e podem diferir dos bytes do arquivo exportado em ~1 LSB
+por canal (ex.: ``#949494`` no arquivo vs ``#939393`` na captura,
+sombras escuras deslocando um pouco mais). A exportação sempre contém
+os valores verdadeiros dos pixels; o próprio canvas renderiza esses
+mesmos bytes (verificado pixel-exato em zoom 100%).
 Um script importador para Godot 4
 (``godot/ToolGnumarusPaintAnimationPlayerImporterTool.gd``) monta
 animações de ``AnimationPlayer`` a partir do JSON auxiliar: uma track
