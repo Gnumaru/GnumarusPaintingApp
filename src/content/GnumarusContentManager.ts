@@ -195,3 +195,35 @@ export function cellsAtFrame(
   }
   return out.sort((left, right) => left.layerName.localeCompare(right.layerName));
 }
+
+/**
+ * Free name for a duplicated cell content: the base name with its trailing
+ * number suffix incremented (`C5` → `C6`, `walk 12` → `walk 13`), or with a
+ * `1` suffix appended when there is no trailing number (`walk` → `walk1`).
+ * Colliding candidates keep incrementing until the name is unused, and the
+ * result is capped at 64 characters like renames. Pure over the taken names,
+ * so the engine wires its live content names in and unit tests cover it.
+ */
+export function duplicateContentName(existingNames: Iterable<string>, baseName: string): string {
+  const taken = new Set(existingNames);
+  const trimmed = baseName.trim().slice(0, 64);
+  const base = trimmed.length > 0 ? trimmed : "C";
+  const suffix = /^(.*?)(\d+)$/.exec(base);
+  let stem = suffix !== null ? (suffix[1] as string) : base;
+  let counter = suffix !== null ? Number.parseInt(suffix[2] as string, 10) : 0;
+  if (!Number.isSafeInteger(counter) || counter < 0) {
+    stem = base;
+    counter = 0;
+  }
+  for (;;) {
+    counter += 1;
+    const digits = String(counter);
+    if (stem.length + digits.length > 64) {
+      stem = stem.slice(0, Math.max(0, 64 - digits.length));
+    }
+    const candidate = `${stem}${digits}`;
+    if (!taken.has(candidate)) {
+      return candidate;
+    }
+  }
+}

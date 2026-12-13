@@ -35,6 +35,7 @@ import {
 } from "../atlas/GnumarusAtlas";
 import {
   countSvgElements,
+  duplicateContentName,
   type GnumarusContentSnapshot,
   type GnumarusManagedUsageCell,
 } from "../content/GnumarusContentManager";
@@ -4943,6 +4944,58 @@ export class GnumarusCanvasEngine {
     this.onLayersChanged?.();
     this.emitStats();
     return true;
+  }
+
+  /**
+   * Duplicate a cell's content: a new content copies every field of the
+   * current one (same payload references and transform) under a free
+   * incremented name, and the cell points at the copy. Like the other
+   * cell-content actions this is administrative, hence undo-free. Null when
+   * the cell has no content (the shell surfaces a toast).
+   */
+  duplicateCellContent(layerId: string, frame: number): { contentId: string; name: string } | null {
+    if (this.denyEditsLocked()) {
+      return null;
+    }
+    if (this.findLayer(layerId) === null) {
+      return null;
+    }
+    if (!Number.isInteger(frame) || frame < 0 || frame >= this.frameCount) {
+      return null;
+    }
+    const key = animationCellKey(layerId, frame);
+    const sourceId = this.cells.get(key);
+    const source = sourceId === undefined ? undefined : this.contents.get(sourceId);
+    if (source === undefined) {
+      return null;
+    }
+    const taken: string[] = [];
+    for (const entry of this.contents.values()) {
+      taken.push(entry.name);
+    }
+    const name = duplicateContentName(taken, source.name);
+    const contentId = this.nextContentId();
+    this.contents.set(contentId, {
+      id: contentId,
+      name,
+      textureId: source.textureId,
+      textId: source.textId,
+      svgId: source.svgId,
+      model3dId: source.model3dId,
+      tilemapId: source.tilemapId,
+      atlasId: source.atlasId,
+      panelId: source.panelId,
+      flyCam: source.flyCam === null ? null : { ...source.flyCam },
+      transform: { ...source.transform },
+    });
+    this.cells.set(key, contentId);
+    this.syncAllLayerRenders();
+    this.refreshLayerStacking();
+    this.render();
+    this.onPixelsChanged();
+    this.onLayersChanged?.();
+    this.emitStats();
+    return { contentId, name };
   }
 
   dissociateContentTexture(contentId: string): boolean {

@@ -9768,6 +9768,7 @@ export class GnumarusShell extends LitElement {
       }}></div>
       <div class="context-menu" style="left: ${menu.x}px; top: ${menu.y}px;">
         <button @click=${(): void => void this.onOpenContentPicker()}>${tr("matrix.selectContent")}</button>
+        <button @click=${(): void => this.onDuplicateCellContent()}>${tr("matrix.duplicateCellContent")}</button>
         <button @click=${(): void => void this.onOpenTextPicker()}>${tr("matrix.selectText")}</button>
         <button ?disabled=${cellTextId === null} @click=${(): void => this.onEditTextFromCell()}>
           ${tr("matrix.editText")}
@@ -18710,6 +18711,30 @@ export class GnumarusShell extends LitElement {
     this.refreshLayers();
     this.dirty = true;
     this.statusMessage = tr("status.atlasCreated");
+  }
+
+  /**
+   * Duplicate the menu target cell's content (single-cell menu only): the
+   * new content copies the current one and the cell points at the copy.
+   * Empty cell: error toast, like the other single-cell content actions.
+   */
+  private onDuplicateCellContent(): void {
+    const target = this.matrixCellTarget();
+    this.closeMatrixMenu();
+    if (target === null || this.engine === null) {
+      return;
+    }
+    if (this.denyEditWhileLocked()) {
+      return;
+    }
+    const duplicated = this.engine.duplicateCellContent(target.layerId, target.frame);
+    if (duplicated === null) {
+      this.showToast(tr("status.cellEmpty"));
+      return;
+    }
+    this.refreshLayers();
+    this.dirty = true;
+    this.statusMessage = tr("status.cellContentDuplicated", { name: duplicated.name });
   }
 
   private unlinkCellContent(targets: Array<{ layerId: string; frame: number }>): void {

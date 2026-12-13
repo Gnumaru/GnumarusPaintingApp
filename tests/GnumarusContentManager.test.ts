@@ -3,6 +3,7 @@ import {
   cellsAtFrame,
   cellsInLayer,
   countSvgElements,
+  duplicateContentName,
   formatContentBytes,
   modelMeta,
   searchManagedItems,
@@ -93,5 +94,25 @@ describe("GnumarusContentManager", () => {
     ]);
     expect(cellsAtFrame(usage, 1)).toEqual([{ layerId: "a", layerName: "A", frame: 1 }]);
     expect(cellsAtFrame(usage, 7)).toEqual([]);
+  });
+
+  it("increments the numeric suffix of duplicate names", () => {
+    expect(duplicateContentName([], "C5")).toBe("C6");
+    expect(duplicateContentName(["C6"], "C5")).toBe("C7");
+    expect(duplicateContentName(["C6", "C7"], "C5")).toBe("C8");
+    expect(duplicateContentName([], "walk 12")).toBe("walk 13");
+  });
+
+  it("adds a numeric suffix when the base name has none", () => {
+    expect(duplicateContentName([], "walk")).toBe("walk1");
+    expect(duplicateContentName(["walk1"], "walk")).toBe("walk2");
+    expect(duplicateContentName(["walk1", "walk2"], "walk")).toBe("walk3");
+  });
+
+  it("caps duplicate names at 64 characters", () => {
+    const long = `x${"y".repeat(70)}`;
+    const named = duplicateContentName([], long);
+    expect(named.length).toBeLessThanOrEqual(64);
+    expect(named.startsWith("x")).toBe(true);
   });
 });
