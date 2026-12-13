@@ -33,7 +33,7 @@ export interface GnumarusNamedAnimation {
   color: string;
 }
 
-/** Default tag color (Aseprite shows new tags in black). */
+/** Default tag color (new tags start black). */
 export const GNUMARUS_DEFAULT_ANIMATION_COLOR = "#000000";
 
 /** Validate a `#rrggbb` color, falling back to the default tag color. */
@@ -148,7 +148,7 @@ function parsePositiveSeconds(text: string, what: string): number {
 
 /**
  * Greedy lane assignment for tag segments (interval-graph coloring, like
- * Aseprite's stacked labels): sort by start, reuse the lowest lane whose
+ * stacked timeline labels): sort by start, reuse the lowest lane whose
  * last run ends strictly before this run starts (adjacent runs may share
  * a lane). Returns the lane per input run, in input order.
  */

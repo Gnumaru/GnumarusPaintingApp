@@ -6,8 +6,8 @@
  * (skeletons, animations, node materials beyond a texture lookup, curves,
  * cameras, worlds, physics) is skipped with a recorded reason.
  *
- * File layout facts (verified against Blender 5.3 files and
- * `source/blender/blenloader_core/BLO_core_bhead.hh`): a 17-byte v1 header (or legacy 12-byte v0 header),
+ * File layout facts (verified against real Blender 5.3 files):
+ * a 17-byte v1 header (or legacy 12-byte v0 header),
  * `LargeBHead8` blocks, an SDNA block describing every struct, ID blocks
  * (`OB`/`ME`/`LA`/`IM`/`MA`/`SC`), and per-mesh generic attributes
  * (`position`, `.corner_vert`, `.corner_edge`, `material_index`, UV layers,

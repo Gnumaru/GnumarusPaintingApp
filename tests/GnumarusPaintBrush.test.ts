@@ -110,7 +110,7 @@ describe("GnumarusPaintBrush", () => {
       expect(effectiveSoftHardness(0, diameter)).toBe(0);
       expect(effectiveSoftHardness(0.8, diameter)).toBe(0.8);
     }
-    // Size 200 with hardness 0.5 matches Krita's ~12px halo (hardness 0.88).
+    // Size 200 with hardness 0.5 matches the ~12px reference halo (hardness 0.88).
     expect(effectiveSoftHardness(0.5, 200)).toBeCloseTo(0.88, 10);
     // The cap scales with softness: full-soft keeps a 24px halo at size 200.
     expect(effectiveSoftHardness(0, 200)).toBeCloseTo(0.76, 10);
@@ -123,7 +123,7 @@ describe("GnumarusPaintBrush", () => {
     const red = { r: 255, g: 0, b: 0, a: 255 };
     const alphaAt = (buffer: Uint8ClampedArray, width: number, x: number, y: number): number =>
       buffer[(y * width + x) * 4 + 3] ?? 0;
-    // Big dab (size 200): opaque out to ~88% of the radius (Krita-like),
+    // Big dab (size 200): opaque out to ~88% of the radius (reference-like),
     // instead of fading from 50%.
     const big = new Uint8ClampedArray(256 * 256 * 4);
     paintSoftDab(big, 256, 256, 128, 128, 200, "soft", 0.5, null, red, 1);
@@ -600,9 +600,9 @@ describe("soft dab rim anti-aliasing", () => {
     expect(buffer[(15 * 16 + 15) * 4 + 3]).toBe(0);
   });
 
-  it("a size-1 soft dab centered on a pixel deposits a Krita-like partial dot", () => {
-    // Like Krita's tip, a tiny dab never punches a fully opaque
-    // peak: size 1 lands around 40% (matches a real Basic-2 Opacity stroke).
+  it("a size-1 soft dab centered on a pixel deposits a partial dot", () => {
+    // Like a resampled tip, a tiny dab never punches a fully opaque
+    // peak: size 1 lands around 40% (matches a real soft-brush stroke).
     const buffer = new Uint8ClampedArray(16 * 16 * 4);
     paintSoftDab(buffer, 16, 16, 8.5, 8.5, 1, "soft", 0.5, null, red, 1);
     const center = buffer[(8 * 16 + 8) * 4 + 3] ?? 0;

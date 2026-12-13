@@ -527,7 +527,7 @@ interface GnumarusMaskSampler {
  * Mask factor of a single mask texel (0..1): transparent texels are
  * identity (1, "no opinion", so fresh/empty masks show everything),
  * otherwise luminance × alpha × mask opacity. White opaque shows (1),
- * black opaque hides (0), matching Photoshop/Krita mask semantics.
+ * black opaque hides (0), the standard mask convention.
  */
 export function maskTexelFactor(r: number, g: number, b: number, a: number, maskOpacity: number): number {
   if (!(a > 0)) {
@@ -569,9 +569,9 @@ export function combineMasksForParent(
     return null;
   }
   // Fast path (the common case: same-size, untransformed layers): direct
-  // 1:1 texel walk, no per-pixel calls, no allocations. Krita does the same
-  // kind of fast/slow split in KisLayer::applyMasks (in-place fast path
-  // when rects don't vary, temp-device slow path otherwise).
+  // 1:1 texel walk, no per-pixel calls, no allocations. Same idea as
+  // other cached-mask pipelines: an in-place fast path when rects don't
+  // vary, a temp-buffer slow path otherwise.
   if (
     isIdentityTransform(parentTransform) &&
     usable.every(

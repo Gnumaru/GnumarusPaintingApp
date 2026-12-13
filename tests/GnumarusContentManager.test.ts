@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
+  cellsAtFrame,
+  cellsInLayer,
   countSvgElements,
   formatContentBytes,
   modelMeta,
   searchManagedItems,
   textureMeta,
+  type GnumarusContentSnapshot,
   type GnumarusManagedItem,
 } from "../src/content/GnumarusContentManager";
 
@@ -53,5 +56,42 @@ describe("GnumarusContentManager", () => {
     ]);
     expect(searchManagedItems(items, "wood").map((entry) => entry.name)).toEqual(["Wood tileset", "Wooden crate"]);
     expect(searchManagedItems(items, "zzz")).toEqual([]);
+  });
+
+  it("groups usage cells by layer and frame with dedupe", () => {
+    const usage: GnumarusContentSnapshot["usage"] = {
+      textures: {
+        t1: [
+          { layerId: "a", layerName: "A", frame: 0 },
+          { layerId: "a", layerName: "A", frame: 1 },
+        ],
+      },
+      contents: {
+        c1: [
+          { layerId: "a", layerName: "A", frame: 0 },
+          { layerId: "b", layerName: "B", frame: 0 },
+        ],
+      },
+      texts: {},
+      svgs: {},
+      models: {},
+      tilemaps: {},
+      atlases: {},
+      panels: {},
+    };
+    // Same cell via two payloads counts once, sorted by frame.
+    expect(cellsInLayer(usage, "a")).toEqual([
+      { layerId: "a", layerName: "A", frame: 0 },
+      { layerId: "a", layerName: "A", frame: 1 },
+    ]);
+    expect(cellsInLayer(usage, "b")).toEqual([{ layerId: "b", layerName: "B", frame: 0 }]);
+    expect(cellsInLayer(usage, "missing")).toEqual([]);
+    // Same frame via two payloads counts once per layer, sorted by name.
+    expect(cellsAtFrame(usage, 0)).toEqual([
+      { layerId: "a", layerName: "A", frame: 0 },
+      { layerId: "b", layerName: "B", frame: 0 },
+    ]);
+    expect(cellsAtFrame(usage, 1)).toEqual([{ layerId: "a", layerName: "A", frame: 1 }]);
+    expect(cellsAtFrame(usage, 7)).toEqual([]);
   });
 });

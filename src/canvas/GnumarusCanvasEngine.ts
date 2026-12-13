@@ -4523,6 +4523,11 @@ export class GnumarusCanvasEngine {
         holeCount: entry.document.holes.length,
         sizeBytes: encoder.encode(JSON.stringify(entry.document)).length,
       })),
+      layers: this.layers.map((layer) => ({ id: layer.id, name: layer.name })),
+      frames: Array.from({ length: this.frameCount }, (_unused, index) => ({
+        index,
+        name: this.getFrameName(index),
+      })),
       usage: {
         textures: Object.fromEntries(
           [...this.textures.values()].map((texture) => [texture.id, usageForTexture(texture.id)]),
@@ -7879,7 +7884,7 @@ export class GnumarusCanvasEngine {
    * Split one hole with the directed segment a->b, opening a gutter of
    * `gutter` px. The stroke is extended to the hole bounds (strokes that
    * never reach the hole miss), then each half is clipped directly
-   * against its gutter-parallel offset line — mirroring Krita's parallel
+   * against its gutter-parallel offset line — mirroring parallel
    * gap lines. New vertices land exactly on the original edges, so no
    * cut edge changes angle; both halves inherit the frame. Returns
    * "split", "unchanged" (miss) or "outside" (no panel/hole).
@@ -14147,6 +14152,68 @@ export class GnumarusCanvasEngine {
     return true;
   }
 
+  /**
+   * Rename one pool entry (texture, cell content, text, vector, 3D model,
+   * tilemap, atlas or comic panel) from the content manager. Same
+   * administrative semantics as layer rename: lock-guarded, trimmed to 64
+   * characters, no-op (false) on missing entries, blank names or unchanged
+   * names, and undo-free.
+   */
+  private renamePoolEntry<T extends { name: string }>(map: Map<string, T>, id: string, name: string): boolean {
+    if (this.denyEditsLocked()) {
+      return false;
+    }
+    const entry = map.get(id);
+    const trimmed = name.trim().slice(0, 64);
+    if (entry === undefined || trimmed.length === 0 || entry.name === trimmed) {
+      return false;
+    }
+    entry.name = trimmed;
+    this.emitStats();
+    this.onLayersChanged?.();
+    return true;
+  }
+
+  /** Rename one texture (content-manager action). */
+  renameTexture(id: string, name: string): boolean {
+    return this.renamePoolEntry(this.textures, id, name);
+  }
+
+  /** Rename one cell content (content-manager action). */
+  renameContent(id: string, name: string): boolean {
+    return this.renamePoolEntry(this.contents, id, name);
+  }
+
+  /** Rename one rich-text entry (content-manager action). */
+  renameText(id: string, name: string): boolean {
+    return this.renamePoolEntry(this.texts, id, name);
+  }
+
+  /** Rename one vector entry (content-manager action). */
+  renameSvg(id: string, name: string): boolean {
+    return this.renamePoolEntry(this.svgs, id, name);
+  }
+
+  /** Rename one 3D model entry (content-manager action). */
+  renameModel(id: string, name: string): boolean {
+    return this.renamePoolEntry(this.models3d, id, name);
+  }
+
+  /** Rename one tilemap entry (content-manager action). */
+  renameTilemap(id: string, name: string): boolean {
+    return this.renamePoolEntry(this.tilemaps, id, name);
+  }
+
+  /** Rename one texture-atlas entry (content-manager action). */
+  renameAtlas(id: string, name: string): boolean {
+    return this.renamePoolEntry(this.atlases, id, name);
+  }
+
+  /** Rename one comic-panel entry (content-manager action). */
+  renamePanel(id: string, name: string): boolean {
+    return this.renamePoolEntry(this.panels, id, name);
+  }
+
   setLayerVisible(id: string, visible: boolean): boolean {
     if (this.denyEditsLocked()) {
       return false;
@@ -15716,7 +15783,7 @@ export class GnumarusCanvasEngine {
   }
 
   /**
-   * Set the exclusive solo flag (Krita "snap to single line"): turning solo
+   * Set the exclusive solo flag ("snap to single line"): turning solo
    * on clears it everywhere else in the same history entry; turning it off
    * leaves every other assistant untouched.
    */
@@ -16043,7 +16110,7 @@ export class GnumarusCanvasEngine {
         }
       }
     }
-    // Dynamic vanishing-point rays (Krita-style): hover shows VP→cursor so
+    // Dynamic vanishing-point rays: hover shows VP→cursor so
     // the artist can aim, stroking locks to VP→strokeBegin (same infinite
     // line the snap projects onto, opposite side included).
     let dynamicIndex = 0;
@@ -16125,7 +16192,7 @@ export class GnumarusCanvasEngine {
             }
           }
         }
-        // Two-point rails (Krita-style): hover shows both VP rays plus the
+        // Two-point rails: hover shows both VP rays plus the
         // vertical through the cursor; stroking shows the locked rail solid.
         for (const assistant of ordered) {
           if (assistant.type !== "two-point" || !assistant.visible || !assistant.snapping) {
@@ -16149,7 +16216,7 @@ export class GnumarusCanvasEngine {
             continue;
           }
           const far = 1e6;
-          // Rays from each VP through the cursor (Krita: VP p1, mouse p2,
+          // Rays from each VP through the cursor (VP p1, mouse p2,
           // extendSecond only) plus the infinite vertical through the cursor.
           const rays: Array<{ x: number; y: number }> = [];
           const lockIndex = locked ? this.assistantTwoPointLock.get(assistant.id) : undefined;
@@ -16214,7 +16281,7 @@ export class GnumarusCanvasEngine {
             }
           }
         }
-        // Parallel-ruler temporaries (Krita-style): one infinite line per
+        // Parallel-ruler temporaries: one infinite line per
         // guide through the stroke origin, parallel to the base ruler.
         // Only while stroking (hover has no temporary); solid like a
         // locked VP ray. Vanishes with the stroke (no stored state).
@@ -16262,7 +16329,7 @@ export class GnumarusCanvasEngine {
               }
             }
           }
-          // Concentric-ellipse temporaries (Krita-style): one scaled ellipse
+          // Concentric-ellipse temporaries: one scaled ellipse
           // per guide through the stroke origin, same center/orientation/shape
           // as the base, radii scaled to pass through the origin. Only while
           // stroking; solid like a locked ray. Vanishes with the stroke.
@@ -16311,7 +16378,7 @@ export class GnumarusCanvasEngine {
               drawDynamic(screen, true);
             }
           }
-          // Fisheye temporaries (Krita-style): same diameter as the base,
+          // Fisheye temporaries: same diameter as the base,
           // second diameter from the stroke origin (central strip first,
           // then right/left neighbor strips). Only while stroking.
           for (const assistant of ordered) {
@@ -16635,7 +16702,7 @@ export class GnumarusCanvasEngine {
    * Direction-locked guides bypass the magnet threshold once the stroke has
    * begun: the whole stroke projects onto the VP→begin ray, the temporary
    * parallel through the stroke origin, or the temporary concentric
-   * ellipse through the stroke origin (Krita-style lock), competing by
+   * ellipse through the stroke origin (direction lock), competing by
    * nearest distance. Ruler projections past the segment tips also bypass
    * (paint path only): the stroke stays trapped at the endpoint instead of
    * escaping far outside the limits. When any listed
@@ -20211,7 +20278,7 @@ export class GnumarusCanvasEngine {
 
   /**
    * Rebuild the onion ghost textures from neighbor frames (past blue,
-   * future red like Pixelorama; white when tinting is off). Each side bakes
+   * future red; white when tinting is off). Each side bakes
    * up to N frames with 0.6/i alpha falloff, near frames first so farther
    * frames land on top. Hidden when disabled or friendless.
    */
@@ -20439,7 +20506,7 @@ export class GnumarusCanvasEngine {
    * so overlapping dab regions are applied exactly once.
    *
    * With `dirty`, only that bounding box is restored from the base and
-   * repainted (idea from Krita's fixed-size dab device + dstDabRect): a
+   * repainted (fixed-size dab buffer plus a destination-dab rect): a
    * 512px dab repaints ~0.3M px instead of the full 2M of a 1920x1080
    * layer. Without it (wrap-around scatters pixels everywhere) the full
    * layer is repainted as before.
@@ -22316,8 +22383,8 @@ export class GnumarusCanvasEngine {
   }
 
   /**
-   * Coalesced pointer events for a move (idea from Krita's freehand
-   * helper, which interpolates through every tablet sample instead of
+   * Coalesced pointer events for a move (interpolating through every
+   * tablet sample instead of
    * just the last one): when the main thread blocks on a big dab, the
    * browser coalesces intermediate moves; painting only the endpoints
    * turns a fast "C" into a straight line. Walking every coalesced
@@ -29706,7 +29773,7 @@ export class GnumarusCanvasEngine {
 
   /** Nearest pending-resize handle within grab radius, or null. */
   /**
-   * Continuous GIMP-style border hit test for a pending rect/ellipse: any
+   * Continuous border hit test for a pending rect/ellipse: any
    * point near the box outline grabs it (corners win ties), so zooming to
    * an arbitrary border point still allows precise resizing. Null when no
    * resizable pending selection applies.
@@ -30990,7 +31057,7 @@ export class GnumarusCanvasEngine {
           return;
         }
         if (this.panelDrag !== null && this.panelDrag.mode === "knife") {
-          // Center line plus the two gutter parallels (mirrors the Krita knife preview).
+          // Center line plus the two gutter parallels (mirrors the knife preview).
           const gutterHalf = this.panelGutter / 2;
           const dx = this.panelDrag.x1 - this.panelDrag.x0;
           const dy = this.panelDrag.y1 - this.panelDrag.y0;

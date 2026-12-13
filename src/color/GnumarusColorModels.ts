@@ -7,7 +7,7 @@
  * published Oklab/Okhsl/Okhsv specifications (matrices and constants are
  * numerical facts); the ARD model is our own cylindrical interpretation of
  * the angle/ratio/diagonal concept (polar coordinates around the RGB cube
- * main diagonal, inspired by Krita's Pigment.O plugin).
+ * main diagonal).
  */
 
 export type GnumarusColorModelId = "rgb" | "cmyk" | "hsv" | "hsl" | "okhsl" | "okhsv" | "ard";
@@ -1294,7 +1294,7 @@ export function imagePixelsToPaletteEntries(pixels: Uint8ClampedArray): Gnumarus
   return order.map((key) => (counts.get(key) as { entry: GnumarusPaletteEntry }).entry);
 }
 
-/** Maximum colors of a reduced image palette (GIMP optimum-palette default). */
+/** Maximum colors of a reduced image palette (256). */
 export const GNUMARUS_PALETTE_MAX_COLORS = 256;
 
 interface GnumarusPaletteBox {
@@ -1446,8 +1446,8 @@ export function paletteEntryLightness(entry: { r: number; g: number; b: number }
 
 /**
  * Sort palette entries by one criterion, ascending or descending.
- * Hue/saturation come from HSL, brightness is the channel sum (like the
- * GIMP indexed dialog sort), lightness is perceptual (Rec. 709 luma).
+ * Hue/saturation come from HSL, brightness is the channel sum,
+ * lightness is perceptual (Rec. 709 luma).
  * Ties keep the input order (stable).
  */
 export function sortPaletteEntries(

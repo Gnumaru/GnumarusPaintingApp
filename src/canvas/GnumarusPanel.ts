@@ -220,8 +220,8 @@ export function splitPolygonBySegment(
 /**
  * Clip an infinite line to a rect (Liang-Barsky): the segment of the line
  * through a->b inside the box, or null when the line misses it. Used to
- * extend a knife stroke to the hole bounds (mirroring Krita, which crops
- * its gap lines to the shapes' outline rect): strokes that never reach
+ * extend a knife stroke to the hole bounds (gap lines are cropped to
+ * the shapes' outline rect): strokes that never reach
  * the hole never cut it.
  */
 export function clipLineToRect(

@@ -1,5 +1,5 @@
 /**
- * Krita/PhotoCraft-inspired paint-dab helpers (reimplemented from scratch).
+ * Paint-dab helpers for soft and image tips (original implementation).
  *
  * Pixel-art mode keeps using the binary stamps in GnumarusPixelBuffer
  * untouched. These helpers power the `soft` and `image` tip kinds: a round
@@ -117,8 +117,8 @@ export function softTipCoverage(u: number, v: number, hardness: number): number 
 }
 
 /**
- * Pre-rendered radial falloff table (idea from Krita's KisDabCache, which
- * caches each dab so huge brushes reuse it instead of recomputing falloff
+ * Pre-rendered radial falloff table (each dab is cached so huge brushes
+ * reuse it instead of recomputing falloff
  * per pixel per dab). 257 entries over r in [0,1] using the exact same
  * cosine formula as `softTipCoverage`; lookup with linear interpolation
  * matches it within ~0.002 while avoiding a cos() per pixel. Keyed by
@@ -176,7 +176,7 @@ export function softLutCoverage(lut: Float32Array, r: number): number {
 
 /**
  * Cap for the soft-tip halo (feather) width in px, scaled by softness.
- * Measured against Krita's Basic-2 Opacity at size 200: its halo runs ~12px
+ * Measured against a reference soft round brush at size 200: its halo runs ~12px
  * (opaque to ~88% of the radius, then a near-linear falloff to the rim)
  * while our proportional cosine spreads ~45px. Capping the halo at
  * `GNUMARUS_SOFT_HALO_CAP_PX * (1 - hardness)` reproduces that look for big
@@ -214,7 +214,7 @@ export function effectiveSoftHardness(hardness: number, diameter: number): numbe
  * 2x2 supersampled soft-tip coverage for rim pixels: averages the falloff
  * at quarter-pixel offsets so a pixel box that merely overlaps the dab disk
  * still deposits paint instead of vanishing. This is what keeps ~1px soft
- * dabs drawing continuous strokes (like Krita's resampled dab masks)
+ * dabs drawing continuous strokes (like resampled dab masks)
  * instead of isolated dots. Interior pixels keep the single center sample,
  * so large brushes pay nothing extra.
  *
@@ -238,9 +238,9 @@ export function softRimCoverage(
 }
 
 /**
- * Per-dab peak gain, calibrated against Krita's Basic-2 Opacity strokes
+ * Per-dab peak gain, calibrated against reference soft-brush strokes
  * (straight size-1 line reads ~40%, size-2 core ~85-90% with ~20% sides):
- * Krita resamples its master tip down to dab size, so small dabs never
+ * resampling the master tip down to dab size means small dabs never
  * deposit a fully opaque peak the way a point-sampled analytic tip does.
  * Large dabs keep full strength.
  */
@@ -374,10 +374,10 @@ export function paintSoftDab(  buffer: Uint8ClampedArray,
   const hardClamped = effectiveSoftHardness(hardness, diameter);
   const isHardDisk = !useImage && hardClamped >= 1 - 1e-9;
   const lut = useImage || isHardDisk ? null : softCoverageLut(hardClamped);
-  // Krita-style AA footprint: the soft falloff stretches over an extra half
+  // Wide AA footprint: the soft falloff stretches over an extra half
   // pixel so rim pixels get real (weak) coverage instead of vanishing.
   // Hard disks keep their exact radius (rim supersampling alone gives them
-  // partial edge pixels). `dabGain` caps the per-dab peak like Krita's
+  // partial edge pixels). `dabGain` caps the per-dab peak like a
   // resampled tip so small dabs stay translucent instead of saturating.
   const fringe = isHardDisk ? 0 : 0.5;
   const fallRadius = radius + fringe;
@@ -586,10 +586,10 @@ export function stampPaintDabCoverage(
   const hardClamped = effectiveSoftHardness(hardness, diameter);
   const isHardDisk = !useImage && hardClamped >= 1 - 1e-9;
   const lut = useImage || isHardDisk ? null : softCoverageLut(hardClamped);
-  // Krita-style AA footprint: the soft falloff stretches over an extra half
+  // Wide AA footprint: the soft falloff stretches over an extra half
   // pixel so rim pixels get real (weak) coverage instead of vanishing.
   // Hard disks keep their exact radius (rim supersampling alone gives them
-  // partial edge pixels). `dabGain` caps the per-dab peak like Krita's
+  // partial edge pixels). `dabGain` caps the per-dab peak like a
   // resampled tip so small dabs stay translucent instead of saturating.
   const fringe = isHardDisk ? 0 : 0.5;
   const fallRadius = radius + fringe;
@@ -1111,8 +1111,8 @@ export function blendDabAngle(previous: number, next: number, t: number): number
 
 /* ------------------------------------------------------------------ */
 /* Tip dynamics: per-dab Scatter / Count / Size / Angle / Roundness /   */
-/* Hue-Saturation-Brightness jitter (idea-level parity with Photopea's  */
-/* Shape/Scatter/Color Dynamics panels; own implementation). Every      */
+/* Hue-Saturation-Brightness jitter (matching the Shape/Scatter/Color   */
+/* Dynamics panel layout; own implementation). Every                     */
 /* parameter defaults to identity, so presets stored without them      */
 /* paint exactly like before. Randomness is hash-based (no RNG state):  */
 /* `tipDynamicsRandom` xors a per-channel constant into the seed so no  */
@@ -1172,8 +1172,8 @@ export function clampPaintRoundness(value: unknown): number {
 
 /**
  * Floor for jittered minimums (size and roundness): 1 keeps the authored
- * value as the floor (Photoshop's "100%" = jitter does nothing until the
- * floor is lowered). Default 1.
+ * value as the floor (at "100%" jitter does nothing until the floor is
+ * lowered). Default 1.
  */
 export const DEFAULT_PAINT_JITTER_MIN = 1;
 

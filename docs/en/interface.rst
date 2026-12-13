@@ -79,10 +79,10 @@ canvas with internal zoom and any-button pan), the **background**
 window (same rows as Edit > Settings, live-applying), the **tool
 options** window, the **undo history** (``View`` menu: every undo
 state from the initial project state; clicking one jumps there with
-the needed undos/redos) and the **content manager** (read-only list
-of every texture, content, text, vector, 3D model and tilemap with
-usage, metadata and sizes, plus a per-file import for unreferenced
-project files).
+the needed undos/redos) and the **content manager** (list of every
+texture, content, text, vector, 3D model, tilemap, layer and frame
+with usage, metadata and sizes, per-row rename, plus a per-file
+import for unreferenced project files).
 
 Action palette
 --------------

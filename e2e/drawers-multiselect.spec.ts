@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { canvasBox, canvasScreenPixel, getLayers, getMatrix, layerToScreen, onionGhostBox, onionVisible, paintCenter, setBrushColor } from "./e2e-helpers";
+import { addAnimation, addFrames, canvasBox, canvasScreenPixel, getLayers, getMatrix, layerToScreen, onionGhostBox, onionVisible, paintCenter, selectAnimation, setBrushColor } from "./e2e-helpers";
 
 test("drawer flyout renders above the canvas instead of clipped @recent", async ({ page }) => {
   await page.goto("/");
@@ -414,4 +414,37 @@ test("drawer buttons carry a high-contrast amber marker @recent", async ({ page 
   expect(marker.paint).toBe("rgb(255, 179, 0)");
   expect(marker.view).toBe("rgb(255, 179, 0)");
   expect(marker.fill).toBe("rgb(255, 179, 0)");
+});
+
+test("cell selection outline wins over the active animation outline @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await page.getByRole("button", { name: "Add layer" }).click();
+  await addFrames(page, 1);
+  await addAnimation(page, "go,none,1,2");
+  await selectAnimation(page, "go");
+  const matrix = page.locator('gnumarus-shell [data-testid="animation-matrix"]');
+  const cell = (layer: string, frame: number): import("@playwright/test").Locator =>
+    matrix.locator(`[data-testid="anim-cell"][data-matrix-layer="${layer}"][data-matrix-frame="${frame}"]`);
+  const selectedCells = page.locator('gnumarus-shell [data-testid="anim-cell"].selected');
+  // Single-column (same frame) range on the current-frame column, which also
+  // carries the active-animation outline.
+  await cell("layer1", 0).click();
+  await cell("layer0", 0).click({ modifiers: ["Shift"] });
+  await expect(selectedCells).toHaveCount(2);
+  const shadows = await page.evaluate(() => {
+    const shell = document.querySelector("gnumarus-shell");
+    const root = shell?.shadowRoot;
+    if (root === null || root === undefined) {
+      return [];
+    }
+    return [...root.querySelectorAll("[data-testid='anim-cell'].selected")].map(
+      (el) => getComputedStyle(el).boxShadow,
+    );
+  });
+  expect(shadows).toHaveLength(2);
+  // Selection blue (#4da3ff), not the current/animation greens and blues.
+  for (const shadow of shadows) {
+    expect(shadow).toContain("rgb(77, 163, 255)");
+  }
 });

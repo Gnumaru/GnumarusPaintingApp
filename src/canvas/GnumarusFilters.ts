@@ -1,5 +1,5 @@
 /**
- * Destructive texture filters (Krita/GIMP style, original implementations).
+ * Destructive texture filters (original implementations).
  * Every kernel is pure: straight RGB in, straight RGB out, alpha preserved
  * unless stated. Coordinates are layer pixels; out-of-bounds reads clamp
  * to the edge. Callers mix the result over the base by selection mask.

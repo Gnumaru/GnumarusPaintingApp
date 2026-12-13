@@ -21,7 +21,7 @@ export interface GnumarusManagedUsage {
 
 /** One row of the content-manager dialog (thumbnails resolve in the shell). */
 export interface GnumarusManagedItem {
-  kind: "texture" | "content" | "text" | "svg" | "model3d" | "tilemap" | "atlas" | "panel";
+  kind: "texture" | "content" | "text" | "svg" | "model3d" | "tilemap" | "atlas" | "panel" | "layer" | "frame";
   id: string;
   name: string;
   sizeBytes: number;
@@ -56,6 +56,8 @@ export interface GnumarusContentSnapshot {
     sizeBytes: number;
   }>;
   panels: Array<{ id: string; name: string; holeCount: number; sizeBytes: number }>;
+  layers: Array<{ id: string; name: string }>;
+  frames: Array<{ index: number; name: string }>;
   usage: {
     textures: Record<string, GnumarusManagedUsageCell[]>;
     contents: Record<string, GnumarusManagedUsageCell[]>;
@@ -124,4 +126,72 @@ export function searchManagedItems(items: readonly GnumarusManagedItem[], query:
     .filter((entry) => entry.score > 0)
     .sort((left, right) => right.score - left.score || left.item.name.localeCompare(right.item.name))
     .map((entry) => entry.item);
+}
+
+/**
+ * Distinct usage cells in one layer across every payload usage map,
+ * deduplicated by frame and sorted by frame. Powers the Layers section of
+ * the content manager without the shell reaching into engine internals.
+ */
+export function cellsInLayer(
+  usage: GnumarusContentSnapshot["usage"],
+  layerId: string,
+): GnumarusManagedUsageCell[] {
+  const seen = new Set<number>();
+  const out: GnumarusManagedUsageCell[] = [];
+  const maps: Array<Record<string, GnumarusManagedUsageCell[]>> = [
+    usage.textures,
+    usage.contents,
+    usage.texts,
+    usage.svgs,
+    usage.models,
+    usage.tilemaps,
+    usage.atlases,
+    usage.panels,
+  ];
+  for (const map of maps) {
+    for (const cells of Object.values(map)) {
+      for (const cell of cells) {
+        if (cell.layerId === layerId && !seen.has(cell.frame)) {
+          seen.add(cell.frame);
+          out.push(cell);
+        }
+      }
+    }
+  }
+  return out.sort((left, right) => left.frame - right.frame);
+}
+
+/**
+ * Distinct usage cells at one frame across every payload usage map,
+ * deduplicated by layer and sorted by layer name. Powers the Frames
+ * section of the content manager.
+ */
+export function cellsAtFrame(
+  usage: GnumarusContentSnapshot["usage"],
+  frame: number,
+): GnumarusManagedUsageCell[] {
+  const seen = new Set<string>();
+  const out: GnumarusManagedUsageCell[] = [];
+  const maps: Array<Record<string, GnumarusManagedUsageCell[]>> = [
+    usage.textures,
+    usage.contents,
+    usage.texts,
+    usage.svgs,
+    usage.models,
+    usage.tilemaps,
+    usage.atlases,
+    usage.panels,
+  ];
+  for (const map of maps) {
+    for (const cells of Object.values(map)) {
+      for (const cell of cells) {
+        if (cell.frame === frame && !seen.has(cell.layerId)) {
+          seen.add(cell.layerId);
+          out.push(cell);
+        }
+      }
+    }
+  }
+  return out.sort((left, right) => left.layerName.localeCompare(right.layerName));
 }

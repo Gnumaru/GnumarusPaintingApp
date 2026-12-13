@@ -30,6 +30,8 @@ import {
 } from "../canvas/GnumarusSelectionBoolean";
 import { isHiddenByCollapse } from "../canvas/GnumarusLayerTree";
 import {
+  cellsAtFrame,
+  cellsInLayer,
   formatContentBytes,
   modelMeta,
   searchManagedItems,
@@ -1439,6 +1441,11 @@ export class GnumarusShell extends LitElement {
       box-shadow: inset 0 0 0 2px #ffd23f;
     }
     .anim-cell.selected {
+      box-shadow: inset 0 0 0 2px #4da3ff;
+    }
+    /* Selection always wins, even on the current-frame column of the active
+       animation (whose own outline is more specific and would paint over). */
+    .anim-cell.selected.current-frame.in-animation {
       box-shadow: inset 0 0 0 2px #4da3ff;
     }
     .anim-cell.shared-content {
@@ -3155,6 +3162,8 @@ export class GnumarusShell extends LitElement {
   declare contentManagerQuery: string;
   /** Read-only snapshot behind the content manager dialog. */
   private contentManagerData: GnumarusContentSnapshot | null = null;
+  /** Content-manager rename target (row kind + item id, frame index as string). */
+  private managerRenameTarget: { kind: GnumarusManagedItem["kind"]; id: string } | null = null;
   /** Resolved 3D-model vertex counts (absent while decoding). */
   private contentManagerVerts = new Map<string, number | null>();
   /** On-disk byte sizes by texture id (unsaved textures fall back to buffer bytes). */
@@ -3538,6 +3547,7 @@ export class GnumarusShell extends LitElement {
     this.embeddedDialogError = null;
     this.discoveredFiles = null;
     this.contentManagerQuery = "";
+    this.managerRenameTarget = null;
     this.layerAnchor = null;
     this.contextMenuLayerIds = null;
     this.deleteFramesTarget = null;
@@ -7161,6 +7171,7 @@ export class GnumarusShell extends LitElement {
           <button @click=${(): void => this.confirmLayerRename()}>${tr("btn.rename")}</button>
         </div>
       </dialog>
+      ${this.managerRenameTarget !== null ? this.renderManagerRenameDialog() : html``}
       ${this.embeddedOpenList !== null ? this.renderEmbeddedOpenDialog() : html``}
       ${this.embeddedSaveOpen ? this.renderSaveEmbeddedAsDialog() : html``}
       ${this.contentPickerTarget !== null || this.contentPickerMode === "relink" ? this.renderContentPickerDialog() : html``}
@@ -9414,7 +9425,7 @@ export class GnumarusShell extends LitElement {
             ),
           );
     const animationFrameCounts = countAnimationFrames(this.engine.getNamedAnimations());
-    // Tag lanes above the headers (Aseprite-style): one bracket per
+    // Tag lanes above the headers: one bracket per
     // contiguous frame run (segmented animations get several), stacked in
     // the lowest free lane so overlapping runs never collide.
     const tagAnimations = this.engine.getNamedAnimations();
@@ -12969,8 +12980,8 @@ export class GnumarusShell extends LitElement {
   }
 
   /**
-   * Publish copy memory as a PNG on the OS clipboard so other programs
-   * (Aseprite, Krita, GIMP) can paste it. Best-effort and silent: a
+   * Publish copy memory as a PNG on the OS clipboard so external painting
+   * apps can paste it. Best-effort and silent: a
    * denied permission or missing API never breaks the internal copy.
    */
   private async publishClipboardImage(): Promise<void> {
@@ -17911,6 +17922,131 @@ export class GnumarusShell extends LitElement {
     this.discoveredFiles = null;
   }
 
+  /** Current rename input, prefilled with the target's name. */
+  private managerRenameValue(): string {
+    const target = this.managerRenameTarget;
+    if (target === null || this.contentManagerData === null) {
+      return "";
+    }
+    const { kind, id } = target;
+    if (kind === "layer") {
+      return this.contentManagerData.layers.find((layer) => layer.id === id)?.name ?? "";
+    }
+    if (kind === "frame") {
+      return this.contentManagerData.frames.find((frame) => String(frame.index) === id)?.name ?? "";
+    }
+    const pools: Array<ReadonlyArray<{ id: string; name: string }>> = [
+      this.contentManagerData.textures,
+      this.contentManagerData.contents,
+      this.contentManagerData.texts,
+      this.contentManagerData.svgs,
+      this.contentManagerData.models,
+      this.contentManagerData.tilemaps,
+      this.contentManagerData.atlases,
+      this.contentManagerData.panels,
+    ];
+    for (const pool of pools) {
+      const found = pool.find((entry) => entry.id === id);
+      if (found !== undefined) {
+        return found.name;
+      }
+    }
+    return "";
+  }
+
+  private openManagerRename(kind: GnumarusManagedItem["kind"], id: string): void {
+    if (this.engine === null) {
+      return;
+    }
+    this.managerRenameTarget = { kind, id };
+    this.requestUpdate();
+    void this.updateComplete.then(() => {
+      const dialog = this.shadowRoot?.getElementById("managerRenameDialog") as HTMLDialogElement | null;
+      dialog?.showModal();
+    });
+  }
+
+  private closeManagerRename(): void {
+    const dialog = this.shadowRoot?.getElementById("managerRenameDialog") as HTMLDialogElement | null;
+    dialog?.close();
+    this.managerRenameTarget = null;
+  }
+
+  private confirmManagerRename(): void {
+    if (this.denyEditWhileLocked()) {
+      return;
+    }
+    const target = this.managerRenameTarget;
+    if (target === null || this.engine === null) {
+      this.closeManagerRename();
+      return;
+    }
+    const input = this.shadowRoot?.getElementById("managerRename") as HTMLInputElement | null;
+    const name = input?.value ?? "";
+    if (name.trim().length === 0) {
+      this.closeManagerRename();
+      return;
+    }
+    const renamed = this.renameManagedItem(target.kind, target.id, name);
+    if (renamed) {
+      this.dirty = true;
+      this.statusMessage = tr("manager.renamed", { name: name.trim() });
+      this.refreshLayers();
+      this.contentManagerData = this.engine.getContentManagerData();
+    }
+    this.closeManagerRename();
+  }
+
+  /** Dispatch one content-manager rename to the matching engine entry. */
+  private renameManagedItem(kind: GnumarusManagedItem["kind"], id: string, name: string): boolean {
+    const engine = this.engine;
+    if (engine === null) {
+      return false;
+    }
+    switch (kind) {
+      case "texture":
+        return engine.renameTexture(id, name);
+      case "content":
+        return engine.renameContent(id, name);
+      case "text":
+        return engine.renameText(id, name);
+      case "svg":
+        return engine.renameSvg(id, name);
+      case "model3d":
+        return engine.renameModel(id, name);
+      case "tilemap":
+        return engine.renameTilemap(id, name);
+      case "atlas":
+        return engine.renameAtlas(id, name);
+      case "panel":
+        return engine.renamePanel(id, name);
+      case "layer":
+        return engine.renameLayer(id, name);
+      case "frame":
+        return engine.renameFrame(Number(id), name);
+    }
+  }
+
+  private renderManagerRenameDialog() {
+    const target = this.managerRenameTarget;
+    if (target === null) {
+      return html``;
+    }
+    return html`
+      <dialog id="managerRenameDialog" data-testid="content-manager-rename-dialog">
+        <h3>${tr("manager.renameTitle", { name: this.managerRenameValue() })}</h3>
+        <label
+          >${tr("manager.renameName")}
+          <input type="text" id="managerRename" maxlength="64" .value=${this.managerRenameValue()} />
+        </label>
+        <div class="dialog-actions">
+          <button @click=${(): void => this.closeManagerRename()}>${tr("btn.cancel")}</button>
+          <button data-testid="content-manager-rename-confirm" @click=${(): void => this.confirmManagerRename()}>${tr("btn.rename")}</button>
+        </div>
+      </dialog>
+    `;
+  }
+
   /**
    * Scan the project content directories for files the project does not
    * reference yet. Runs on content-manager open; only the right type in
@@ -18146,6 +18282,30 @@ export class GnumarusShell extends LitElement {
         contents: refContents(data.refs.panels[panel.id]),
       });
     }
+    for (const layer of data.layers) {
+      const cells = cellsInLayer(data.usage, layer.id);
+      items.push({
+        kind: "layer",
+        id: layer.id,
+        name: layer.name,
+        sizeBytes: 0,
+        meta: "",
+        usage: { count: cells.length, cells },
+        contents: [],
+      });
+    }
+    for (const frame of data.frames) {
+      const cells = cellsAtFrame(data.usage, frame.index);
+      items.push({
+        kind: "frame",
+        id: String(frame.index),
+        name: frame.name,
+        sizeBytes: 0,
+        meta: "",
+        usage: { count: cells.length, cells },
+        contents: [],
+      });
+    }
     return items;
   }
 
@@ -18196,6 +18356,8 @@ export class GnumarusShell extends LitElement {
     const all = this.contentManagerItems();
     const filtered = searchManagedItems(all, this.contentManagerQuery);
     const sections: Array<{ kind: GnumarusManagedItem["kind"]; title: string }> = [
+      { kind: "layer", title: tr("manager.layers") },
+      { kind: "frame", title: tr("manager.frames") },
       { kind: "texture", title: tr("manager.textures") },
       { kind: "content", title: tr("manager.contents") },
       { kind: "text", title: tr("manager.texts") },
@@ -18246,9 +18408,11 @@ export class GnumarusShell extends LitElement {
                             ? html`<img class="picker-thumb" src=${thumb} alt="" />`
                             : html`<span class="picker-empty" aria-hidden="true">∅</span>`}
                           <span class="picker-name">${item.name}</span>
-                          <span class="manager-meta">${item.meta} · ${formatContentBytes(item.sizeBytes)}</span>
+                          ${item.meta === "" && item.sizeBytes === 0
+                            ? html``
+                            : html`<span class="manager-meta">${item.meta} · ${formatContentBytes(item.sizeBytes)}</span>`}
                           <span class="manager-meta">
-                            ${item.kind === "content"
+                            ${item.kind === "content" || item.kind === "layer" || item.kind === "frame"
                               ? item.usage.count > 0
                                 ? tr("manager.usedIn", { count: item.usage.count })
                                 : tr("manager.unused")
@@ -18256,7 +18420,7 @@ export class GnumarusShell extends LitElement {
                                 ? tr("manager.usedByContents", { count: item.contents.length })
                                 : tr("manager.unused")}
                           </span>
-                          ${item.kind === "content"
+                          ${item.kind === "content" || item.kind === "layer" || item.kind === "frame"
                             ? item.usage.cells.length > 0
                               ? html`<span class="manager-cells">
                                   ${item.usage.cells.map(
@@ -18275,6 +18439,15 @@ export class GnumarusShell extends LitElement {
                                   )}
                                 </span>`
                               : html``}
+                          <button
+                            data-testid="content-manager-rename"
+                            data-kind=${item.kind}
+                            data-item-id=${item.id}
+                            title=${tr("manager.renameTitle", { name: item.name })}
+                            @click=${(): void => this.openManagerRename(item.kind, item.id)}
+                          >
+                            ${tr("btn.rename")}
+                          </button>
                         </div>
                       `;
                     })}
@@ -24569,8 +24742,8 @@ export class GnumarusShell extends LitElement {
 
   /**
    * Reprocess every saved non-texture content (texts, vectors, 3D models)
-   * from the project directory: external edits made elsewhere (Inkscape,
-   * Blender, a text editor) show up in the app. Textures are untouched
+   * from the project directory: external edits made elsewhere (a vector
+   * editor, a 3D app, a text editor) show up in the app. Textures are untouched
    * (see Reload All Textures). Missing or undecodable files are skipped.
    */
   private async reloadAllContents(): Promise<void> {

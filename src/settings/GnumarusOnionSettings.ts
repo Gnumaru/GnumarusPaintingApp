@@ -1,7 +1,7 @@
 /**
  * Onion skinning settings: ghosted neighbor frames over the canvas while
- * animating. Past frames tint blue, future frames tint red (Pixelorama
- * convention); each side shows up to N frames with 0.6/i alpha falloff.
+ * animating. Past frames tint blue, future frames tint red; each side
+ * shows up to N frames with 0.6/i alpha falloff.
  */
 export interface GnumarusOnionSettings {
   /** Master switch for the ghost planes. */

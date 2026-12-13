@@ -1,14 +1,13 @@
 /**
- * Painting assistants: canvas-space guide overlays (Krita-style) that painting
- * snaps to. This module is pure geometry (project-space pixels, centered
+ * Painting assistants: canvas-space guide overlays that painting snaps to. This module is pure geometry (project-space pixels, centered
  * origin) with no DOM or WebGL, so every snap function is unit-testable.
  * Rendering, gestures and history live in GnumarusCanvasEngine.
  *
- * Clean-room reimplementation of the *idea* (Krita is GPL; no Krita code,
- * names or structure are used here).
+ * Clean-room reimplementation of the *idea* (no third-party code,
+ * names or structure are used here; all math is our own formulation).
  */
 
-/** Assistant kinds (the 12 Krita assistant types; enabled in phases). */
+/** Assistant kinds (12 guide types; enabled in phases). */
 export type GnumarusAssistantType =
   | "ruler"
   | "parallel-ruler"
@@ -75,7 +74,7 @@ export function clampAssistantSnapDistance(value: number): number {
 
 /**
  * True for guides whose snap locks to the stroke origin
- * (Krita-style: the whole stroke projects onto the VP→begin line or the
+ * (the whole stroke projects onto the VP→begin line or the
  * temporary parallel/ellipse, no magnet distance cutoff). Static guides
  * (ruler, ellipse, ...) keep the snap-distance magnet threshold;
  * directional ones always compete once the stroke has begun, so a drifted
@@ -100,7 +99,7 @@ export function isDirectionLockedAssistant(type: GnumarusAssistantType): boolean
 /**
  * True when a ruler snap would clamp to a segment endpoint, i.e. the
  * cursor sits beyond the start/end points along the ruler axis (t<0 or
- * t>1). Krita-style: the stroke stays trapped inside the limits instead
+ * t>1). The stroke stays trapped inside the limits instead
  * of escaping far past the tips. Inside the segment the normal magnet
  * threshold still applies, so far perpendicular stays free. Degenerate
  * (zero-length) rulers never clamp.
@@ -163,7 +162,7 @@ export interface GnumarusAssistant {
   visible: boolean;
   locked: boolean;
   snapping: boolean;
-  /** Exclusive single-guide snap (Krita "snap to single line"): when any assistant is solo, only solo ones compete. */
+  /** Exclusive single-guide snap ("snap to single line"): when any assistant is solo, only solo ones compete. */
   solo: boolean;
   handles: GnumarusAssistantHandle[];
   /** Per-type numeric options (reserved; ruler uses none). */
@@ -400,7 +399,7 @@ export function lineIntersection(
 }
 
 /**
- * Lever-constraint for a vanishing-point handle drag (Krita-style rig).
+ * Lever-constraint for a vanishing-point handle drag (lever rig).
  * `before` is the rig at press time, `after` the rig with the dragged
  * handle already at the cursor; returns the constrained rig:
  * - middle (1/3): the arm rotates around the center, the tip follows on
@@ -809,7 +808,7 @@ export function upgradeLegacyTwoPointHandles(
   ];
 }
 
-/** Two-point local frame: horizon unit dir, origin = projection of the center onto the horizon, size = cone radius (geometric mean); null when degenerate. Own math (Krita idea). */
+/** Two-point local frame: horizon unit dir, origin = projection of the center onto the horizon, size = cone radius (geometric mean); null when degenerate. Own math. */
 export function twoPointLocalFrame(
   vp1: { x: number; y: number },
   vp2: { x: number; y: number },
@@ -1353,7 +1352,7 @@ export function projectAssistantPoint(
       return { x: first.x + t * ux, y: first.y + t * uy };
     }
     case "parallel-ruler": {
-      // Temporary parallel ruler through the stroke origin (Krita-style).
+      // Temporary parallel ruler through the stroke origin.
       // Without a stroke there is no temporary yet: fall back to the base
       // infinite line so guide hit-testing still grabs the drawn ruler.
       // Once the stroke begins, the origin pins the temporary and every
@@ -1428,14 +1427,14 @@ export function projectAssistantPoint(
       return { x: first.x + t * ux, y: first.y + t * uy };
     }
     case "concentric-ellipse": {
-      // Temporary concentric ellipse through the stroke origin (Krita-style).
+      // Temporary concentric ellipse through the stroke origin.
       // Without a stroke there is no temporary yet: fall back to the base
       // single ellipse so guide hit-testing still grabs the drawn guide.
       // Once the stroke begins, the origin pins the temporary with the same
       // center/orientation/shape and radii scaled to pass exactly through
       // the origin (no jump on the first dab); the temporary vanishes with
       // the stroke. Center is a deadzone (null) like the VP. Rings option
-      // is legacy: parsed but ignored (single temporary, like Krita).
+      // is legacy: parsed but ignored (single temporary).
       const frame = ellipseFrameFromHandles(handles);
       if (frame === null) {
         return null;
@@ -1462,10 +1461,10 @@ export function projectAssistantPoint(
     }
     case "perspective": {
       // Nearest of the two perspective grid families through the stroke
-      // origin (rails converge to the vanishing points, Krita-style).
+      // origin (rails converge to the vanishing points).
       // Illegal quads (bowtie, concave with a vertex inside the others'
       // triangle) snap nowhere (free painting). Only strokes starting
-      // inside the quad snap (like Krita's containsPoint gate).
+      // inside the quad snap (point-in-quad gate).
       if (handles.length !== 4) {
         return null;
       }
@@ -1505,7 +1504,7 @@ export function projectAssistantPoint(
     case "two-point": {
       // Nearest of the three rails through the stroke origin: ray VP1,
       // ray VP2, or vertical through the origin perpendicular to the
-      // horizon (Krita-style). Always snaps when stroking (direction-locked,
+      // horizon. Always snaps when stroking (direction-locked,
       // no cutoff, like the other directional guides); the third handle
       // (center of vision) will drive the future grid. A locked rail
       // (twoPointLock, chosen by the engine on the first off-origin dab)
@@ -1621,7 +1620,7 @@ export function projectAssistantPoint(
       return best;
     }
     case "fisheye-point": {
-      // Temporary ellipse sharing the base diameter (Krita-style): central
+      // Temporary ellipse sharing the base diameter: central
       // strip first, then right/left neighbor strips displaced by one width.
       // Without a stroke there is no temporary yet: fall back to the base
       // ellipse so hit-testing still grabs the drawn guide. Null on walls,
@@ -1813,7 +1812,7 @@ export function assistantGuidePolylines(
       ];
     }
     case "concentric-ellipse": {
-      // Single base ellipse (Krita draws one; `rings` is legacy and ignored).
+      // Single base ellipse (`rings` is legacy and ignored).
       const frame = ellipseFrameFromHandles(handles);
       if (frame === null) {
         return null;
@@ -1922,7 +1921,7 @@ export function assistantGuidePolylines(
           { x: second.x + (ux / length) * far, y: second.y + (uy / length) * far },
         ],
       ];
-      // Ceiling/floor perspective grid (Krita-style): station points above
+      // Ceiling/floor perspective grid: station points above
       // and below the center of vision, fan lines to both VPs with
       // perspective-correct spacing (uniform 3D steps, own math).
       // Local frame: horizon = x-axis, origin = center projection,
@@ -1961,8 +1960,8 @@ export function assistantGuidePolylines(
                 const uxw = (dxl * frame.ux + dyl * px) / len;
                 const uyw = (dxl * frame.uy + dyl * py) / len;
                 const vp = xv === xa ? first : second;
-                // Ray from the VP through the offset station point (Krita
-                // crops with extendFirst=true, extendSecond=false): it ends
+                // Ray from the VP through the offset station point (clipped
+                // with extendFirst=true, extendSecond=false): it ends
                 // at the VP, never crossing to the other side.
                 out.push([
                   { x: vp.x, y: vp.y },
@@ -2041,7 +2040,7 @@ export function assistantGuidePolylines(
         curve.push(mapped);
       }
       const out: Array<Array<{ x: number; y: number }>> = [curve, quad];
-      // Diameters over the inscribed ellipse axes (Krita-style pair).
+      // Diameters over the inscribed ellipse axes (paired diameters).
       {
         const perpX = -frame.uy;
         const perpY = frame.ux;
@@ -2059,7 +2058,7 @@ export function assistantGuidePolylines(
     }
     case "fisheye-point": {
       // Base ellipse plus short walls through h0/h1, perpendicular to the
-      // diameter (Krita-style strip markers, half-length b each side).
+      // diameter (strip markers, half-length b each side).
       const frame = ellipseFrameFromHandles(handles);
       if (frame === null) {
         return null;

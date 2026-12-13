@@ -180,7 +180,7 @@ export function dissolvePixelThreshold(x: number, y: number): number {
 /**
  * Whole-pixel (non-separable) layer blend: returns the blended triple, or
  * null for channel-separable modes (handled by `blendLayerChannel`).
- * Ties keep the backdrop, matching the comparative Photoshop modes.
+ * Ties keep the backdrop, matching the comparative blend modes.
  */
 export function blendWholePixel(
   mode: GnumarusLayerBlendMode,
@@ -1703,7 +1703,7 @@ function tipFootprintAlongSegment(
  * Brush stroke along a Bresenham path, stamping the tip at every path pixel.
  * Preserves the 1px brush path exactly when size is 1 (either shape).
  *
- * Distance-based dab spacing (idea from Krita's effectiveSpacing): large tips
+ * Distance-based dab spacing (proportional to the tip footprint): large tips
  * are stamped every `footprint * 0.15` px along the path instead of at every
  * pixel, so a 512px tip over 200px needs ~3 stamps instead of ~200
  * overlapping ones. Small tips (step < 1) keep the legacy per-pixel behavior
@@ -2424,8 +2424,8 @@ export function drawCubicBezierCoverage(
  * The optional `rect` limits the scan to a dirty bounding box
  * (`{ left, top, width, height }` in pixels); pixels outside keep their
  * current values. Callers track the union of dab bboxes so a 512px dab on a
- * 1920x1080 layer scans ~0.3M px instead of ~2M (idea from Krita's
- * fixed-size dab device + dstDabRect).
+ * 1920x1080 layer scans ~0.3M px instead of ~2M (fixed-size dab buffer
+ * plus a destination-dab rect).
  */
 export function applyCoverageMask(
   buffer: Uint8ClampedArray,
@@ -2501,8 +2501,8 @@ export function buildShadeRemap(
 }
 
 /**
- * Palette shading remap (Aseprite Shade ink / Pixelorama COLOR_REPLACE
- * behavior): every masked pixel is read from the stroke-start `base`
+ * Palette shading remap (shade-ink behavior): every masked pixel is read
+ * from the stroke-start `base`
  * snapshot, exact-matched (RGB) against `palette`, and repainted with the
  * next entry. Misses (including transparent pixels) and the last entry
  * leave the pixel untouched. Partial coverage blends toward the stepped

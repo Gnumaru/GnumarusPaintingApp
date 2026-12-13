@@ -87,9 +87,9 @@ das Configurações, aplicando ao vivo), a janela de **opções da
 ferramenta**, o **histórico de desfazer** (menu **Ver**: cada estado de
 desfazer desde o estado inicial do projeto; clicar pula até lá com os
 desfazer/refazer necessários) e o **gerenciador de conteúdo** (lista
-somente-leitura de cada textura, conteúdo, texto, vetor, modelo 3D e
-tilemap com uso, metadados e tamanhos, mais importação por arquivo para
-arquivos de projeto não referenciados).
+de cada textura, conteúdo, texto, vetor, modelo 3D, tilemap, camada e
+quadro com uso, metadados e tamanhos, renomear por linha, mais
+importação por arquivo para arquivos de projeto não referenciados).
 
 Paleta de ações
 ---------------

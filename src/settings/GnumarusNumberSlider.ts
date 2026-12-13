@@ -1,7 +1,7 @@
 import { tr } from "../i18n/GnumarusI18n";
 
 /**
- * Aseprite-style numeric slider: focusing any `<input type="number">` shows a
+ * Desktop-style numeric slider with popup: focusing any `<input type="number">` shows a
  * floating slider right below it spanning the input's min..max, with two-way
  * sync (typing moves the slider, the slider writes back through regular
  * input/change events). PageUp/PageDown on a focused number input step ∓10
