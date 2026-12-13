@@ -12,7 +12,24 @@ test("content manager dialog lists every project content @recent", async ({ page
   await page.getByRole("button", { name: "Content manager" }).click();
   const dialog = page.locator('gnumarus-shell dialog#contentManagerDialog');
   await expect(dialog).toBeVisible();
-  await expect(dialog.locator('[data-testid="content-manager-section"]')).toHaveText(["Layers (1)", "Frames (1)", "Textures (1)", "Cell contents (1)"]);
+  // One tab per kind, with live counts; the dialog opens on Cell contents.
+  const tabs = dialog.locator('[data-testid="content-manager-tab"]');
+  await expect(tabs).toHaveText([
+    "Layers (1)",
+    "Frames (1)",
+    "Textures (1)",
+    "Cell contents (1)",
+    "Texts (0)",
+    "Vectors (0)",
+    "3D models (0)",
+    "Tilemaps (0)",
+    "Texture atlases (0)",
+    "Comic panels (0)",
+  ]);
+  await expect(dialog.locator('[data-testid="content-manager-tab"][data-kind="content"]')).toHaveAttribute("aria-pressed", "true");
+  await expect(dialog.locator('[data-testid="content-manager-section"]')).toHaveText(["Cell contents (1)"]);
+  const textureTab = dialog.locator('[data-testid="content-manager-tab"][data-kind="texture"]');
+  await textureTab.click();
   const textureItem = dialog.locator('[data-testid="content-manager-item"][data-kind="texture"]');
   await expect(textureItem).toHaveCount(1);
   await expect(textureItem).toContainText("64 × 64");
@@ -27,6 +44,7 @@ test("content manager dialog lists every project content @recent", async ({ page
     "data-content-id",
     paintedContent,
   );
+  await dialog.locator('[data-testid="content-manager-tab"][data-kind="content"]').click();
   const contentItem = dialog.locator('[data-testid="content-manager-item"][data-kind="content"]');
   await expect(contentItem).toHaveCount(1);
   await expect(contentItem).toContainText("Used in 1 cells");
@@ -56,11 +74,17 @@ test("content manager search filters by name similarity @recent", async ({ page 
   });
   expect(textureName).not.toBe("");
   await search.fill(textureName);
+  // Search combines with the active tab: the default Cell contents tab stays empty.
+  await expect(dialog.locator('[data-testid="content-manager-empty"]')).toBeVisible();
+  await expect(dialog.locator('[data-testid="content-manager-item"]')).toHaveCount(0);
+  await dialog.locator('[data-testid="content-manager-tab"][data-kind="texture"]').click();
   await expect(dialog.locator('[data-testid="content-manager-item"]')).toHaveCount(1);
   await expect(dialog.locator('[data-testid="content-manager-section"]')).toHaveText(["Textures (1)"]);
   // Layers/Frames rows never match a texture name.
-  await expect(dialog.locator('[data-testid="content-manager-item"][data-kind="layer"]')).toHaveCount(0);
-  await expect(dialog.locator('[data-testid="content-manager-item"][data-kind="frame"]')).toHaveCount(0);
+  await dialog.locator('[data-testid="content-manager-tab"][data-kind="layer"]').click();
+  await expect(dialog.locator('[data-testid="content-manager-empty"]')).toBeVisible();
+  await dialog.locator('[data-testid="content-manager-tab"][data-kind="frame"]').click();
+  await expect(dialog.locator('[data-testid="content-manager-empty"]')).toBeVisible();
 });
 
 test("content manager shows on-disk sizes for saved textures @recent", async ({ page }) => {
@@ -94,6 +118,7 @@ test("content manager shows on-disk sizes for saved textures @recent", async ({ 
   await page.getByRole("button", { name: "Content manager" }).click();
   const dialog = page.locator('gnumarus-shell dialog#contentManagerDialog');
   await expect(dialog).toBeVisible();
+  await dialog.locator('[data-testid="content-manager-tab"][data-kind="texture"]').click();
   const item = dialog.locator('[data-testid="content-manager-item"][data-kind="texture"]');
   await expect(item).toHaveCount(1);
   await expect(item).toContainText(formatBytes(fileBytes));
@@ -108,8 +133,25 @@ test("new project lists one layer and one frame, nothing else @recent", async ({
   await palette.locator('[data-testid="action-palette-item"][data-action-id="content-manager"]').click();
   const dialog = page.locator('gnumarus-shell dialog#contentManagerDialog');
   await expect(dialog).toBeVisible();
-  await expect(dialog.locator('[data-testid="content-manager-section"]')).toHaveText(["Layers (1)", "Frames (1)"]);
-  await expect(dialog.locator('[data-testid="content-manager-item"]')).toHaveCount(2);
+  const tabs = dialog.locator('[data-testid="content-manager-tab"]');
+  await expect(tabs).toHaveText([
+    "Layers (1)",
+    "Frames (1)",
+    "Textures (0)",
+    "Cell contents (0)",
+    "Texts (0)",
+    "Vectors (0)",
+    "3D models (0)",
+    "Tilemaps (0)",
+    "Texture atlases (0)",
+    "Comic panels (0)",
+  ]);
+  // The dialog opens on the empty Cell contents tab.
+  await expect(dialog.locator('[data-testid="content-manager-empty"]')).toBeVisible();
+  await dialog.locator('[data-testid="content-manager-tab"][data-kind="layer"]').click();
+  await expect(dialog.locator('[data-testid="content-manager-item"]')).toHaveCount(1);
+  await dialog.locator('[data-testid="content-manager-tab"][data-kind="frame"]').click();
+  await expect(dialog.locator('[data-testid="content-manager-item"]')).toHaveCount(1);
 });
 
 test("adding layers and frames creates no textures or contents @recent", async ({ page }) => {
@@ -127,8 +169,22 @@ test("adding layers and frames creates no textures or contents @recent", async (
   const dialog = page.locator('gnumarus-shell dialog#contentManagerDialog');
   await expect(dialog).toBeVisible();
   // Only the painted cell's texture and content exist, plus the 2 layers / 2 frames.
-  await expect(dialog.locator('[data-testid="content-manager-item"]')).toHaveCount(6);
-  await expect(dialog.locator('[data-testid="content-manager-section"]')).toHaveText(["Layers (2)", "Frames (2)", "Textures (1)", "Cell contents (1)"]);
+  await expect(dialog.locator('[data-testid="content-manager-tab"]')).toHaveText([
+    "Layers (2)",
+    "Frames (2)",
+    "Textures (1)",
+    "Cell contents (1)",
+    "Texts (0)",
+    "Vectors (0)",
+    "3D models (0)",
+    "Tilemaps (0)",
+    "Texture atlases (0)",
+    "Comic panels (0)",
+  ]);
+  await dialog.locator('[data-testid="content-manager-tab"][data-kind="texture"]').click();
+  await expect(dialog.locator('[data-testid="content-manager-item"]')).toHaveCount(1);
+  await dialog.locator('[data-testid="content-manager-tab"][data-kind="content"]').click();
+  await expect(dialog.locator('[data-testid="content-manager-item"]')).toHaveCount(1);
 });
 
 test("new animation dialog lists the selected frames @recent", async ({ page }) => {
@@ -418,6 +474,7 @@ test("content manager renames textures, contents, layers and frames @recent", as
   const renameDialog = page.locator("gnumarus-shell dialog#managerRenameDialog");
   const menu = page.locator('[data-testid="content-manager-actions-menu"]');
   const rename = async (kind: string, name: string): Promise<void> => {
+    await dialog.locator(`[data-testid="content-manager-tab"][data-kind="${kind}"]`).click();
     if (kind === "layer" || kind === "frame") {
       await dialog.locator(`[data-testid="content-manager-rename"][data-kind="${kind}"]`).click();
     } else {
@@ -440,6 +497,7 @@ test("content manager renames textures, contents, layers and frames @recent", as
   await rename("frame", "First");
   await expect(dialog.locator('[data-testid="content-manager-item"][data-kind="frame"] .picker-name')).toHaveText("First");
   // Blank names cancel without renaming.
+  await dialog.locator('[data-testid="content-manager-tab"][data-kind="texture"]').click();
   await dialog.locator('[data-testid="content-manager-actions"][data-kind="texture"]').click();
   await menu.getByRole("button", { name: "Rename", exact: true }).click();
   await expect(renameDialog).toBeVisible();
@@ -464,6 +522,8 @@ test("content manager renames textures, contents, layers and frames @recent", as
   await expect(matrix.locator('[data-testid="anim-frame"][data-frame="0"]')).toContainText("First");
   await page.getByRole("button", { name: "File" }).click();
   await page.getByRole("button", { name: "Content manager" }).click();
+  await dialog.locator('[data-testid="content-manager-tab"][data-kind="texture"]').click();
   await expect(dialog.locator('[data-testid="content-manager-item"][data-kind="texture"] .picker-name')).toHaveText("RedTex");
+  await dialog.locator('[data-testid="content-manager-tab"][data-kind="content"]').click();
   await expect(dialog.locator('[data-testid="content-manager-item"][data-kind="content"] .picker-name')).toHaveText("RedCell");
 });

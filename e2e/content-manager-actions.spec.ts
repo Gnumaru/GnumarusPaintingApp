@@ -19,21 +19,63 @@ function actionsMenu(page: import("@playwright/test").Page) {
   return page.locator('[data-testid="content-manager-actions-menu"]');
 }
 
+async function openManagerTab(dialog: import("@playwright/test").Locator, kind: string): Promise<void> {
+  await dialog.locator(`[data-testid="content-manager-tab"][data-kind="${kind}"]`).click();
+  await expect(dialog.locator(`[data-testid="content-manager-tab"][data-kind="${kind}"]`)).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+}
+
+test("tabs show one kind at a time with live counts @recent", async ({ page }) => {
+  const dialog = await openManager(page);
+  const tabs = dialog.locator('[data-testid="content-manager-tab"]');
+  await expect(tabs).toHaveText([
+    "Layers (1)",
+    "Frames (1)",
+    "Textures (1)",
+    "Cell contents (1)",
+    "Texts (0)",
+    "Vectors (0)",
+    "3D models (0)",
+    "Tilemaps (0)",
+    "Texture atlases (0)",
+    "Comic panels (0)",
+  ]);
+  // The dialog opens on Cell contents.
+  await expect(dialog.locator('[data-testid="content-manager-tab"][data-kind="content"]')).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(dialog.locator('[data-testid="content-manager-item"]')).toHaveCount(1);
+  await openManagerTab(dialog, "texture");
+  await expect(dialog.locator('[data-testid="content-manager-item"]')).toHaveCount(1);
+  await expect(dialog.locator('[data-testid="content-manager-section"]')).toHaveText(["Textures (1)"]);
+  await openManagerTab(dialog, "model3d");
+  await expect(dialog.locator('[data-testid="content-manager-empty"]')).toBeVisible();
+  await expect(dialog.locator('[data-testid="content-manager-item"]')).toHaveCount(0);
+});
+
 test("actions menu offers rename, delete and duplicate @recent", async ({ page }) => {
   const dialog = await openManager(page);
+  await openManagerTab(dialog, "texture");
   await dialog.locator('[data-testid="content-manager-actions"][data-kind="texture"]').click();
   const menu = actionsMenu(page);
   await expect(menu.getByRole("button", { name: "Rename", exact: true })).toBeVisible();
   await expect(menu.getByRole("button", { name: "Delete", exact: true })).toBeVisible();
   await expect(menu.getByRole("button", { name: "Duplicate", exact: true })).toBeVisible();
-  // Layers and frames keep the direct rename button (no Actions menu).
+  // Dismiss the menu, then layers and frames keep the direct rename button (no Actions menu).
+  await page.locator('[data-testid="content-manager-actions-blocker"]').click();
+  await openManagerTab(dialog, "layer");
   await expect(dialog.locator('[data-testid="content-manager-rename"][data-kind="layer"]')).toBeVisible();
   await expect(dialog.locator('[data-testid="content-manager-actions"][data-kind="layer"]')).toHaveCount(0);
+  await openManagerTab(dialog, "frame");
   await expect(dialog.locator('[data-testid="content-manager-actions"][data-kind="frame"]')).toHaveCount(0);
 });
 
 test("duplicate prefills an incremented name and validates it @recent", async ({ page }) => {
   const dialog = await openManager(page);
+  await openManagerTab(dialog, "texture");
   await dialog.locator('[data-testid="content-manager-actions"][data-kind="texture"]').click();
   await actionsMenu(page).getByRole("button", { name: "Duplicate", exact: true }).click();
   const duplicateDialog = page.locator('gnumarus-shell dialog#managerDuplicateDialog');
@@ -64,6 +106,7 @@ test("duplicate prefills an incremented name and validates it @recent", async ({
 
 test("deleting a used texture asks for confirmation and dissociates contents @recent", async ({ page }) => {
   const dialog = await openManager(page);
+  await openManagerTab(dialog, "texture");
   await dialog.locator('[data-testid="content-manager-actions"][data-kind="texture"]').click();
   await actionsMenu(page).getByRole("button", { name: "Delete", exact: true }).click();
   const deleteDialog = page.locator('gnumarus-shell dialog#managerDeleteDialog');
@@ -87,6 +130,7 @@ test("deleting a layer-owned texture is refused @recent", async ({ page }) => {
   await page.getByRole("button", { name: "Content manager" }).click();
   const dialog = page.locator('gnumarus-shell dialog#contentManagerDialog');
   await expect(dialog).toBeVisible();
+  await openManagerTab(dialog, "texture");
   // Imported layers back their pixels with a layer-owned texture row.
   await expect(dialog.locator('[data-testid="content-manager-item"][data-kind="texture"]')).toHaveCount(1);
   await dialog.locator('[data-testid="content-manager-actions"][data-kind="texture"]').click();
@@ -101,6 +145,7 @@ test("deleting a layer-owned texture is refused @recent", async ({ page }) => {
 
 test("deleting an unused texture reports zero users @recent", async ({ page }) => {
   const dialog = await openManager(page);
+  await openManagerTab(dialog, "texture");
   // Create an unused texture by duplicating the painted one, then delete the copy.
   await dialog.locator('[data-testid="content-manager-actions"][data-kind="texture"]').click();
   await actionsMenu(page).getByRole("button", { name: "Duplicate", exact: true }).click();

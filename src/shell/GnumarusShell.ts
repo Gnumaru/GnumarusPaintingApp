@@ -2173,6 +2173,30 @@ export class GnumarusShell extends LitElement {
       line-height: 1.6;
       white-space: nowrap;
     }
+    .manager-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      margin: 0 0 8px;
+    }
+    .manager-tabs button {
+      background: transparent;
+      color: #e6e6e6;
+      border: 1px solid #555;
+      border-radius: 4px;
+      padding: 4px 10px;
+      font-size: 12px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .manager-tabs button:hover {
+      border-color: #0e639c;
+    }
+    .manager-tabs button[aria-pressed="true"] {
+      background: #0e639c;
+      border-color: #0e639c;
+      font-weight: bold;
+    }
     .tile-window-body {
       flex: 1 1 auto;
       overflow: auto;
@@ -2796,6 +2820,7 @@ export class GnumarusShell extends LitElement {
     embeddedDialogError: { type: String },
     discoveredFiles: { type: Array },
     contentManagerQuery: { type: String },
+    contentManagerTab: { type: String },
     managerDuplicateName: { type: String },
     deleteFramesTarget: { type: Array },
     brushSize: { type: Number },
@@ -3167,6 +3192,8 @@ export class GnumarusShell extends LitElement {
   declare embeddedDialogError: string | null;
   declare discoveredFiles: GnumarusDiscoveredContentFile[] | null;
   declare contentManagerQuery: string;
+  /** Active content-manager tab (one pool kind at a time). */
+  declare contentManagerTab: GnumarusManagedItem["kind"];
   declare managerDuplicateName: string;
   /** Read-only snapshot behind the content manager dialog. */
   private contentManagerData: GnumarusContentSnapshot | null = null;
@@ -3563,6 +3590,7 @@ export class GnumarusShell extends LitElement {
     this.embeddedDialogError = null;
     this.discoveredFiles = null;
     this.contentManagerQuery = "";
+    this.contentManagerTab = "content";
     this.managerRenameTarget = null;
     this.managerActionsTarget = null;
     this.managerDeleteTarget = null;
@@ -17925,6 +17953,7 @@ export class GnumarusShell extends LitElement {
     this.contentManagerVerts = new Map();
     this.contentManagerDiskSizes = new Map();
     this.contentManagerQuery = "";
+    this.contentManagerTab = "content";
     this.managerActionsTarget = null;
     this.managerDeleteTarget = null;
     this.managerDuplicateTarget = null;
@@ -18305,7 +18334,7 @@ export class GnumarusShell extends LitElement {
       return html``;
     }
     return html`
-      <div class="context-blocker" @click=${(): void => this.closeManagerActions()} @contextmenu=${(event: Event): void => {
+      <div class="context-blocker" data-testid="content-manager-actions-blocker" @click=${(): void => this.closeManagerActions()} @contextmenu=${(event: Event): void => {
         event.preventDefault();
         this.closeManagerActions();
       }}></div>
@@ -18699,6 +18728,11 @@ export class GnumarusShell extends LitElement {
       { kind: "atlas", title: tr("manager.atlases") },
       { kind: "panel", title: tr("manager.panels") },
     ];
+    const counts = new Map(sections.map((section) => [section.kind, filtered.filter((item) => item.kind === section.kind).length] as const));
+    const active = sections.some((section) => section.kind === this.contentManagerTab)
+      ? this.contentManagerTab
+      : "content";
+    const activeRows = filtered.filter((item) => item.kind === active);
     return html`
       <dialog id="contentManagerDialog" data-testid="content-manager-dialog" @close=${(): void => this.onContentManagerClosed()}>
         <h3>${tr("manager.title")}</h3>
@@ -18712,16 +18746,31 @@ export class GnumarusShell extends LitElement {
             this.contentManagerQuery = input?.value ?? "";
           }}
         />
-        ${data === null
-          ? html``
-          : filtered.length === 0
-            ? html`<p data-testid="content-manager-empty">${tr("manager.noResults")}</p>`
-            : sections.map((section) => {
-                const rows = filtered.filter((item) => item.kind === section.kind);
-                if (rows.length === 0) {
-                  return html``;
-                }
-                return html`
+        <div class="manager-tabs" data-testid="content-manager-tabs" role="tablist">
+          ${sections.map((section) => html`
+            <button
+              role="tab"
+              data-testid="content-manager-tab"
+              data-kind=${section.kind}
+              aria-selected=${section.kind === active ? "true" : "false"}
+              aria-pressed=${section.kind === active ? "true" : "false"}
+              @click=${(): void => {
+                this.managerActionsTarget = null;
+                this.contentManagerTab = section.kind;
+              }}
+            >
+              ${section.title} (${counts.get(section.kind) ?? 0})
+            </button>
+          `)}
+        </div>
+        ${data === null || activeRows.length === 0
+          ? html`<p data-testid="content-manager-empty">${tr("manager.noResults")}</p>`
+          : sections.map((section) => {
+              if (section.kind !== active) {
+                return html``;
+              }
+              const rows = activeRows;
+              return html`
                   <h4 data-testid="content-manager-section" data-kind=${section.kind}>
                     ${section.title} (${rows.length})
                   </h4>
