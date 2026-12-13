@@ -2173,6 +2173,28 @@ export class GnumarusShell extends LitElement {
       line-height: 1.6;
       white-space: nowrap;
     }
+    .project-loading {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, -50%);
+      z-index: 30;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      background: rgba(0, 0, 0, 0.65);
+      color: #e6e6e6;
+      border: 1px solid #111;
+      border-radius: 8px;
+      padding: 12px 18px;
+      font-size: 13px;
+      pointer-events: none;
+      white-space: nowrap;
+    }
+    .project-loading .adjust-spinner-ring {
+      width: 22px;
+      height: 22px;
+    }
     .manager-tabs {
       display: flex;
       flex-wrap: wrap;
@@ -2813,6 +2835,7 @@ export class GnumarusShell extends LitElement {
     selectedCells: { type: Array },
     contentPickerMode: { type: String },
     contentManagerOpen: { type: Boolean },
+    projectLoading: { type: Boolean },
     embeddedOpenList: { type: Array },
     embeddedOpenSelected: { type: String },
     embeddedSaveOpen: { type: Boolean },
@@ -3185,6 +3208,15 @@ export class GnumarusShell extends LitElement {
   declare selectedCells: Array<{ layerId: string; frame: number }>;
   declare contentPickerMode: "single" | "relink";
   declare contentManagerOpen: boolean;
+  /** Project-load overlay visible (spinner centered on the canvas). */
+  declare projectLoading: boolean;
+  /**
+   * Minimum on-screen time of the project-loading overlay in milliseconds.
+   * Test hook (e2e pins a long minimum to observe the spinner without a
+   * giant project); production default 0 (overlay lives exactly as long as
+   * the load after the painted frames).
+   */
+  projectLoadingMinMs = 0;
   declare embeddedOpenList: string[] | null;
   declare embeddedOpenSelected: string;
   declare embeddedSaveOpen: boolean;
@@ -3583,6 +3615,7 @@ export class GnumarusShell extends LitElement {
     this.selectedCells = [];
     this.contentPickerMode = "single";
     this.contentManagerOpen = false;
+    this.projectLoading = false;
     this.embeddedOpenList = null;
     this.embeddedOpenSelected = "";
     this.embeddedSaveOpen = false;
@@ -4032,7 +4065,8 @@ export class GnumarusShell extends LitElement {
     const brushActive = this.tool === "brush" && !eraserActive;
     return html`
       <div class="mobile-shell" data-testid="mobile-shell">
-        <div class="mobile-canvas-host" id="mobileCanvasHost" style="background:${this.outOfCanvasColor}"></div>
+        <div class="mobile-canvas-host" id="mobileCanvasHost" style="background:${this.outOfCanvasColor}">
+          ${this.projectLoading ? this.renderProjectLoading() : html``}</div>
         ${this.mobileSheetOpen
           ? html`
               <div class="mobile-sheet" data-testid="mobile-sheet">
@@ -4625,6 +4659,7 @@ export class GnumarusShell extends LitElement {
           </button>
         </div>
         <div class="canvas-host" id="canvasHost" style="background:${this.outOfCanvasColor}">
+          ${this.projectLoading ? this.renderProjectLoading() : html``}
           ${this.bcOpen
             ? html`
               <div
@@ -25933,6 +25968,16 @@ export class GnumarusShell extends LitElement {
     }
   }
 
+  /** Centered canvas overlay while a project loads (spinner + Opening status). */
+  private renderProjectLoading() {
+    return html`
+      <div class="project-loading" data-testid="project-loading-overlay" role="status" aria-label=${tr("status.opening")}>
+        <span class="adjust-spinner-ring" aria-hidden="true"></span>
+        <span>${tr("status.opening")}</span>
+      </div>
+    `;
+  }
+
   /**
    * Load a project from any directory handle (a native picked folder or an
    * embedded OPFS subdirectory): the same call path for both backends.
@@ -25948,7 +25993,18 @@ export class GnumarusShell extends LitElement {
     }
     this.stopPlayback();
     this.exitFlycam();
-    {
+    // Show the loading overlay first and let it paint before the heavy
+    // synchronous work below blocks the main thread (same two-frame yield
+    // the filter/hue previews use). The finally always hides it again,
+    // holding at least projectLoadingMinMs so the feedback is observable
+    // (and e2e-testable without a giant project).
+    const loadStart = Date.now();
+    this.projectLoading = true;
+    this.statusMessage = tr("status.opening");
+    this.requestUpdate();
+    await this.updateComplete;
+    await this.nextPaintedFrame();
+    try {
       const { project, fileBlobs } = await readProjectFiles(dir);
       const textures: GnumarusTexturePixels[] = [];
       for (const texture of project.animation.textures) {
@@ -26073,6 +26129,12 @@ export class GnumarusShell extends LitElement {
       this.selectSingleFrame(this.engine?.getCurrentFrame() ?? 0);
       this.collapseLayerSelectionToActive();
       this.statusMessage = tr("status.opened", { dir: displayName, cleanup: "" });
+    } finally {
+      const remaining = this.projectLoadingMinMs - (Date.now() - loadStart);
+      if (remaining > 0) {
+        await new Promise<void>((resolve) => setTimeout(resolve, remaining));
+      }
+      this.projectLoading = false;
     }
   }
 
