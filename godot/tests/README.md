@@ -5,9 +5,10 @@ Run from the repository root (`GnumarusPaintingAndAnimationApp/`):
 ```
 /sync/opt/godot/godot4.x86_64 --headless --script godot/tests/flip_warning_test.gd
 /sync/opt/godot/godot4.x86_64 --headless --script godot/tests/atlas_margin_test.gd
+/sync/opt/godot/godot4.x86_64 --headless --script godot/tests/frame_reset_test.gd
 ```
 
-Both must print their `PASS` line and exit 0 (any `FAIL` line means exit 1).
+All three must print their `PASS` line and exit 0 (any `FAIL` line means exit 1).
 
 - `flip_warning_test.gd`: flip-warning helpers — detects trimmed sidecars
   (`_frames_have_trim`) and pins the region-offset math
@@ -22,3 +23,10 @@ Both must print their `PASS` line and exit 0 (any `FAIL` line means exit 1).
   and asserts `Sprite2D.get_rect()` centers every frame on the full box.
   A `FAIL` here means the offset/margin contract changed and the
   region/atlas/SpriteFrames imports must be re-checked.
+- `frame_reset_test.gd`: fixed-geometry reset end-to-end — builds a real
+  `AnimationPlayer` + `Sprite2D` with dirty `frame`/`frame_coords`/`hframes`/`vframes`
+  state plus a sidecar in `./tmp`, runs both `_execute_atlas_import()` and
+  `_execute_region_import()`, and asserts every generated animation carries
+  the four discrete reset tracks (`frame=0`, `frame_coords=(0,0)`,
+  `hframes=1`, `vframes=1`, single t=0 key) and the live sprite is reset.
+  A `FAIL` here means a fixed-grid leftover can leak into playback.

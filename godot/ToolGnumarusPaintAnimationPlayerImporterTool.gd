@@ -45,12 +45,16 @@ extends Node
 ## rect), key times accumulated from `secs` (single-frame animations get
 ## 0.1 s so keys stay visible), plus reset keys at time 0 turning
 ## `region_enabled` off and zeroing `region_rect`/`offset` so leftover
-## region state never leaks into atlas playback. Region mode: one animation per sidecar
-## animation with four discrete tracks on the sprite (`texture` holding
+## region state never leaks into atlas playback, plus reset keys zeroing
+## the fixed-grid state (`frame`, `frame_coords`) and restoring single
+## cell (`hframes`, `vframes`) so a sprite previously driven by a
+## fixed-geometry sheet cannot keep slicing the new keys. Region mode: one animation per sidecar
+## animation with discrete tracks on the sprite (`texture` holding
 ## the sheet, `region_enabled` true, `region_rect` per frame, `offset`
 ## per frame as (ox + w/2 - fw/2, oy + h/2 - fh/2) so trims stay
 ## anchored — consecutive duplicate offsets collapse to one key, since
-## discrete tracks hold their value); the sprite keeps the whole sheet texture.
+## discrete tracks hold their value) plus the same four fixed-geometry
+## reset keys; the sprite keeps the whole sheet texture.
 ## AnimatedSprite2D mode: one SpriteFrames animation per sidecar
 ## animation (speed 1.0, per-frame duration = `secs`, loop from
 ## `loop`/`pingpong`), frames as AtlasTextures with the same margins.
@@ -166,6 +170,12 @@ func _get_configuration_warnings() -> PackedStringArray:
 func execute() -> int:
 	if not Engine.is_editor_hint():
 		return ERR_UNAVAILABLE
+	return _execute_atlas_import()
+
+
+## AtlasTexture import core (editor-hint-free so headless tests can drive
+## it; the wrapper above keeps the editor-only gate for the toolbar).
+func _execute_atlas_import() -> int:
 	var v_animator: AnimationPlayer = _find_animator()
 	if v_animator == null:
 		_print('AnimationPlayer not found. aborting')
@@ -240,6 +250,11 @@ func execute() -> int:
 		v_animation.track_insert_key(v_indices[1], 0.0, false)
 		v_animation.track_insert_key(v_indices[2], 0.0, Rect2(0, 0, 0, 0))
 		v_animation.track_insert_key(v_indices[3], 0.0, Vector2.ZERO)
+		# Fixed-grid leftovers (frame/frame_coords/hframes/vframes from a
+		# previous fixed-geometry setup) would still slice every key, so
+		# reset them on dedicated tracks and on the sprite itself.
+		_reset_sprite_fixed_geometry(v_sprite)
+		_add_fixed_geometry_reset_tracks(v_animation, v_root_to_sprite)
 
 		var v_time: float = 0.0
 		for i_key: Dictionary in v_keys:
@@ -282,11 +297,17 @@ func execute() -> int:
 
 
 func execute_region_import() -> int:
-	## AnimationPlayer import driving the sprite itself: the sprite keeps
-	## the whole sheet texture while region_enabled/region_rect/offset
-	## tracks select each frame (all discrete, like the atlas keys).
 	if not Engine.is_editor_hint():
 		return ERR_UNAVAILABLE
+	return _execute_region_import()
+
+
+## Region import core (editor-hint-free so headless tests can drive it;
+## the wrapper above keeps the editor-only gate for the toolbar).
+## AnimationPlayer import driving the sprite itself: the sprite keeps
+## the whole sheet texture while region_enabled/region_rect/offset
+## tracks select each frame (all discrete, like the atlas keys).
+func _execute_region_import() -> int:
 	var v_animator: AnimationPlayer = _find_animator()
 	if v_animator == null:
 		_print('AnimationPlayer not found. aborting')
@@ -353,6 +374,10 @@ func execute_region_import() -> int:
 		v_animation.length = v_total_time
 		v_animation.track_insert_key(v_indices[0], 0.0, v_sheet)
 		v_animation.track_insert_key(v_indices[1], 0.0, true)
+		# Same fixed-grid guard as the atlas import: a sprite previously
+		# driven by frame/frame_coords/hframes/vframes must start clean.
+		_reset_sprite_fixed_geometry(v_sprite)
+		_add_fixed_geometry_reset_tracks(v_animation, v_root_to_sprite)
 		var v_time: float = 0.0
 		var v_have_offset := false
 		var v_prev_offset := Vector2.ZERO
@@ -503,6 +528,43 @@ func _anim_loops(p_entry: Dictionary) -> bool:
 	## forever, both off plays once. The `reverse` flag needs no handling
 	## (the unwound frame list already encodes direction and repeats).
 	return bool(p_entry.get('loop', false)) or bool(p_entry.get('pingpong', false))
+
+
+## Fixed-grid state from a previous fixed-geometry spritesheet setup
+## (`frame`, `frame_coords`, `hframes`, `vframes`) that must never leak
+## into our playback: [track suffix, reset value] pairs, discrete with a
+## single key at time 0.
+static func _fixed_geometry_reset_keys() -> Array:
+	return [
+		[':frame', 0],
+		[':frame_coords', Vector2i.ZERO],
+		[':hframes', 1],
+		[':vframes', 1],
+	]
+
+
+## Adds the fixed-geometry reset tracks to an animation (replacing stale
+## tracks on the same paths first, like the main track builders do).
+func _add_fixed_geometry_reset_tracks(p_animation: Animation, p_sprite_path: String) -> void:
+	for i_reset: Array in _fixed_geometry_reset_keys():
+		var v_path := NodePath(p_sprite_path + str(i_reset[0]))
+		var v_old: int = p_animation.find_track(v_path, Animation.TrackType.TYPE_VALUE)
+		if v_old > -1:
+			p_animation.remove_track(v_old)
+		var v_idx: int = p_animation.add_track(Animation.TrackType.TYPE_VALUE, p_animation.get_track_count())
+		p_animation.track_set_path(v_idx, v_path)
+		p_animation.value_track_set_update_mode(v_idx, Animation.UpdateMode.UPDATE_DISCRETE)
+		p_animation.track_set_interpolation_type(v_idx, Animation.InterpolationType.INTERPOLATION_NEAREST)
+		p_animation.track_insert_key(v_idx, 0.0, i_reset[1])
+
+
+## Resets the live fixed-geometry state on a sprite (mirrors the reset
+## tracks, so the current pose is clean even before any key applies).
+func _reset_sprite_fixed_geometry(p_sprite: Sprite2D) -> void:
+	p_sprite.frame = 0
+	p_sprite.frame_coords = Vector2i.ZERO
+	p_sprite.hframes = 1
+	p_sprite.vframes = 1
 
 
 func _cleanup_library(p_lib: AnimationLibrary) -> void:

@@ -89,7 +89,10 @@ os nomes das animações de três jeitos — ou keys discretas de ``AtlasTexture
 com o botão de região, o sprite mantém a textura da folha inteira
 enquanto tracks de ``region_enabled``/``region_rect``/``offset``
 selecionam cada quadro (valores de ``offset`` duplicados em sequência
-colapsam para uma única chave, já que tracks discretas mantêm o valor) — além de um terceiro botão que importa direto
+colapsam para uma única chave, já que tracks discretas mantêm o valor) — os dois modos com keys de reset zerando
+o estado de grade fixa (``frame``, ``frame_coords``) e restaurando
+célula única (``hframes``, ``vframes``), para que um sprite antes
+animado por spritesheet de geometria fixa não continue fatiando — além de um terceiro botão que importa direto
 para um ``AnimatedSprite2D`` (``SpriteFrames`` com duração por quadro,
 loop e autoplay, sem precisar de player ou sprite). Todos os três leem
 o JSON do seletor ``m_sidecar_json_path`` quando preenchido, então uma

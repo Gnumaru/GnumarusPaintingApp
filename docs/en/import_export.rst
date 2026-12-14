@@ -79,7 +79,10 @@ discrete ``AtlasTexture`` keys on the sprite's ``texture`` property
 ``region_rect``/``offset``), or, with the region button, the sprite keeps the
 whole sheet texture while ``region_enabled``/``region_rect``/``offset``
 tracks select each frame (consecutive duplicate ``offset`` values collapse
-to a single key, since discrete tracks hold their value) — plus a third button importing straight into
+to a single key, since discrete tracks hold their value) — both modes with reset keys zeroing
+the fixed-grid state (``frame``, ``frame_coords``) and restoring a
+single cell (``hframes``, ``vframes``), so a sprite previously driven
+by a fixed-geometry sheet cannot keep slicing the new keys — plus a third button importing straight into
 an ``AnimatedSprite2D`` (``SpriteFrames`` with per-frame durations,
 loop and autoplay, no player or sprite needed), all with key times from
 ``secs``, prefix/postfix renaming, optional loop, autoplay and cleanup
