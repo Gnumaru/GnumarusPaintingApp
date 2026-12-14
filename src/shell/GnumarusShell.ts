@@ -2135,6 +2135,13 @@ export class GnumarusShell extends LitElement {
     }
     #contentManagerDialog {
       min-width: min(640px, 90vw);
+      width: min(920px, 94vw);
+    }
+    #contentManagerDialog .picker-grid {
+      min-width: 0;
+      max-width: none;
+      width: 100%;
+      box-sizing: border-box;
     }
     #contentManagerDialog input[type="search"] {
       width: 100%;

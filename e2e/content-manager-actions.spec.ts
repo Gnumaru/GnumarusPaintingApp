@@ -64,6 +64,51 @@ async function thumbBuilds(page: import("@playwright/test").Page): Promise<numbe
   });
 }
 
+test("manager grid fills the dialog width @recent", async ({ page }) => {
+  const dialog = await openManager(page);
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await expect(dialog).toBeHidden();
+  await page.evaluate(() => {
+    const root = window as unknown as { __gnumarus?: { engine?: Record<string, unknown> } };
+    const engine = root.__gnumarus?.engine as unknown as {
+      registerTexturePixels(name: string, width: number, height: number, buffer: Uint8ClampedArray): string | null;
+    };
+    for (let i = 0; i < 8; i += 1) {
+      const buffer = new Uint8ClampedArray(16 * 16 * 4);
+      buffer.fill((i * 37) % 256);
+      for (let p = 3; p < buffer.length; p += 4) {
+        buffer[p] = 255;
+      }
+      engine.registerTexturePixels(`fill${i}`, 16, 16, buffer);
+    }
+  });
+  await page.getByRole("button", { name: "File" }).click();
+  await page.getByRole("button", { name: "Content manager" }).click();
+  await expect(dialog).toBeVisible();
+  await openManagerTab(dialog, "texture");
+  const layout = await page.evaluate(() => {
+    const root = document.querySelector("gnumarus-shell")?.shadowRoot;
+    const dialogElement = root?.getElementById("contentManagerDialog") as HTMLElement | null;
+    const grid = root?.querySelector('[data-testid="content-manager-grid"][data-kind="texture"]') as HTMLElement | null;
+    if (dialogElement === null || grid === null) {
+      return null;
+    }
+    const firstTop = grid.querySelector('[data-testid="content-manager-item"]')?.getBoundingClientRect().top ?? 0;
+    const columns = [...grid.querySelectorAll('[data-testid="content-manager-item"]')].filter(
+      (item) => Math.abs(item.getBoundingClientRect().top - firstTop) < 1,
+    ).length;
+    return {
+      dialogWidth: dialogElement.getBoundingClientRect().width,
+      gridWidth: grid.getBoundingClientRect().width,
+      columns,
+    };
+  });
+  expect(layout).not.toBeNull();
+  expect(layout?.dialogWidth ?? 0).toBeGreaterThan(750);
+  expect((layout?.gridWidth ?? 0) - (layout?.dialogWidth ?? 0)).toBeGreaterThan(-60);
+  expect(layout?.columns ?? 0).toBeGreaterThanOrEqual(5);
+});
+
 test("switching tabs and searching reuses cached thumbnails @recent", async ({ page }) => {
   const dialog = await openManager(page);
   // Opening builds only the active (Cell contents) tab rows.
