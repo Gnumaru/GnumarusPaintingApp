@@ -50,7 +50,10 @@ extends Node
 ## cell (`hframes`, `vframes`) so a sprite previously driven by a
 ## fixed-geometry sheet cannot keep slicing the new keys; rotated frames
 ## are compensated with a discrete `rotation` track (-PI/2 on rotated
-## frames, 0.0 elsewhere) plus a spun per-frame `offset`. Region mode: one animation per sidecar
+## frames, 0.0 elsewhere) plus a spun per-frame `offset` (snap-aware:
+## when the project snaps 2D transforms to pixels, the offset spins the
+## snapped unrotated center instead of the exact one, since snap rounds
+## every drawn top-left to integers first). Region mode: one animation per sidecar
 ## animation with discrete tracks on the sprite (`texture` holding
 ## the sheet, `region_enabled` true, `region_rect` per frame, `offset`
 ## per frame as (ox + w/2 - fw/2, oy + h/2 - fh/2) so trims stay
@@ -189,6 +192,10 @@ func _execute_atlas_import() -> int:
 	if v_sprite == null:
 		_print('sprite not found. aborting')
 		return ERR_CANT_RESOLVE
+	# Pixel snap rounds every drawn top-left to integers, so rotated
+	# offsets must anchor on the snapped unrotated center to stay aligned
+	# with their siblings (see _rotated_draw_offset).
+	var v_snap_2d: bool = bool(ProjectSettings.get_setting("rendering/2d/snap/snap_2d_transforms_to_pixel", false))
 	var v_json_data: Dictionary = _get_json_data()
 	if v_json_data.is_empty():
 		return ERR_PARSE_ERROR
@@ -298,7 +305,7 @@ func _execute_atlas_import() -> int:
 				v_have_rotation = true
 			var v_off := Vector2.ZERO
 			if v_frame_rotated:
-				v_off = _rotated_draw_offset(v_rect_data, v_name, v_frame_no)
+				v_off = _rotated_draw_offset(v_rect_data, v_name, v_frame_no, v_snap_2d)
 			if not v_have_offset or v_off != v_prev_offset:
 				v_animation.track_insert_key(v_indices[3], v_time, v_off)
 				v_prev_offset = v_off
@@ -342,6 +349,8 @@ func _execute_region_import() -> int:
 	if v_sprite == null:
 		_print('sprite not found. aborting')
 		return ERR_CANT_RESOLVE
+	# Same snap-aware anchoring as the atlas import (see above).
+	var v_snap_2d: bool = bool(ProjectSettings.get_setting("rendering/2d/snap/snap_2d_transforms_to_pixel", false))
 	var v_json_data: Dictionary = _get_json_data()
 	if v_json_data.is_empty():
 		return ERR_PARSE_ERROR
@@ -428,7 +437,7 @@ func _execute_region_import() -> int:
 				# Rotated crops always anchor through the spun offset (even
 				# at ox=oy=0 a trim off the top-left needs it); the ox/oy
 				# gate below stays untouched for unrotated frames.
-				v_offset = _rotated_draw_offset(v_rect_data, v_name, v_frame_no)
+				v_offset = _rotated_draw_offset(v_rect_data, v_name, v_frame_no, v_snap_2d)
 			elif v_ox != 0.0 or v_oy != 0.0:
 				v_offset = _trim_draw_offset(v_rect_data, v_name, v_frame_no)
 			v_animation.track_insert_key(v_indices[2], v_time, Rect2(float(v_rect_data.get('x', 0.0)), float(v_rect_data.get('y', 0.0)), float(v_rect_data.get('w', 0.0)), float(v_rect_data.get('h', 0.0))))
@@ -691,9 +700,12 @@ func _trim_draw_offset(p_rect_data: Dictionary, p_anim_name: String, p_frame_no:
 ## first (w_u = h, h_u = w), anchor like a normal frame, then spin the
 ## vector by +90 degrees: the sprite itself carries -90 degrees, and
 ## R(-90) * R(+90) * o_u puts the content center exactly where an
-## unrotated frame would land. Falls back to zero with a warning when
+## unrotated frame would land. With p_snap_2d (matching the project's
+## "Snap 2D Transforms to Pixel"), anchor on the snapped unrotated
+## center instead, since snap rounds the siblings' drawn top-left to
+## integers first. Falls back to zero with a warning when
 ## the rect carries no usable fw/fh (legacy sidecars).
-static func _rotated_draw_offset(p_rect_data: Dictionary, p_anim_name: String, p_frame_no: int) -> Vector2:
+static func _rotated_draw_offset(p_rect_data: Dictionary, p_anim_name: String, p_frame_no: int, p_snap_2d: bool = false) -> Vector2:
 	var v_ox: float = float(p_rect_data.get('ox', 0.0))
 	var v_oy: float = float(p_rect_data.get('oy', 0.0))
 	var v_wu: float = float(p_rect_data.get('h', 0.0))
@@ -704,7 +716,14 @@ static func _rotated_draw_offset(p_rect_data: Dictionary, p_anim_name: String, p
 		push_warning('anim "%s": frame %s is rotated but has no full-frame size in the sidecar; offset falls back to zero' % [p_anim_name, p_frame_no])
 		return Vector2.ZERO
 	var v_ou := Vector2(v_ox + v_wu * 0.5 - v_fw * 0.5, v_oy + v_hu * 0.5 - v_fh * 0.5)
-	return Vector2(-v_ou.y, v_ou.x)
+	var v_anchor := v_ou
+	if p_snap_2d:
+		# Snap rounds the drawn top-left (offset - size/2) to integers, so
+		# anchor on the snapped unrotated center instead: with snap on, the
+		# sibling frames render at SnappedTopLeft + size/2, and spinning
+		# that point keeps the rotated frame exactly aligned with them.
+		v_anchor = (v_ou - Vector2(v_wu, v_hu) * 0.5 + Vector2(0.5, 0.5)).floor() + Vector2(v_wu, v_hu) * 0.5
+	return Vector2(-v_anchor.y, v_anchor.x)
 
 
 func _find_animated_sprite() -> AnimatedSprite2D:

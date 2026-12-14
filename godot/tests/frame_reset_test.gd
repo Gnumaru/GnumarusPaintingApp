@@ -181,6 +181,10 @@ func _init() -> void:
 	var v_real: Dictionary = {"ox": 16.0, "oy": 32.0, "w": 23.0, "h": 49.0, "fw": 71.0, "fh": 55.0, "rotated": true}
 	if v_tool.call("_rotated_draw_offset", v_real, "t", 1) != Vector2(-16.0, 5.0):
 		_failures.push_back("rotated offset is %s, want (-16, 5)" % str(v_tool.call("_rotated_draw_offset", v_real, "t", 1)))
+	# With pixel snap on, the siblings render at the snapped unrotated
+	# center (5.5, 16.5), so spinning that point keeps exact alignment.
+	if v_tool.call("_rotated_draw_offset", v_real, "t", 1, true) != Vector2(-16.5, 5.5):
+		_failures.push_back("snap-aware rotated offset is %s, want (-16.5, 5.5)" % str(v_tool.call("_rotated_draw_offset", v_real, "t", 1, true)))
 	# Missing full-frame size still falls back to zero (legacy sidecars).
 	var v_nofull: Dictionary = {"ox": 16.0, "oy": 32.0, "w": 23.0, "h": 49.0, "rotated": true}
 	if v_tool.call("_rotated_draw_offset", v_nofull, "t", 1) != Vector2.ZERO:

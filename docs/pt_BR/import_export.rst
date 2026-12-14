@@ -94,7 +94,8 @@ o estado de grade fixa (``frame``, ``frame_coords``) e restaurando
 célula única (``hframes``, ``vframes``), para que um sprite antes
 animado por spritesheet de geometria fixa não continue fatiando — nos dois modos quadros girados são
 compensados com uma track discreta de ``rotation`` (-PI/2 nos quadros girados, 0.0 nos demais) mais um
-``offset`` por quadro girado, então tocam na vertical — além de um terceiro botão que importa direto
+``offset`` por quadro girado, então tocam na vertical (ciente de snap: com "Snap 2D Transforms to Pixel"
+ligado no projeto, o offset gira o centro não-girado já arredondado, alinhando exatamente com os vizinhos) — além de um terceiro botão que importa direto
 para um ``AnimatedSprite2D`` (``SpriteFrames`` com duração por quadro,
 loop e autoplay, sem precisar de player ou sprite). Todos os três leem
 o JSON do seletor ``m_sidecar_json_path`` quando preenchido, então uma

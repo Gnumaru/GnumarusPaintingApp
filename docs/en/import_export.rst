@@ -85,7 +85,9 @@ single cell (``hframes``, ``vframes``), so a sprite previously driven
 by a fixed-geometry sheet cannot keep slicing the new keys — in both
 modes rotated frames are compensated with a discrete ``rotation``
 track (-PI/2 on rotated frames, 0.0 elsewhere) plus a spun per-frame
-``offset``, so they play upright — plus a third button importing straight into
+``offset``, so they play upright (snap-aware: with the project's "Snap
+2D Transforms to Pixel" on, the offset spins the snapped unrotated
+center, matching the snapped siblings exactly) — plus a third button importing straight into
 an ``AnimatedSprite2D`` (``SpriteFrames`` with per-frame durations,
 loop and autoplay, no player or sprite needed), all with key times from
 ``secs``, prefix/postfix renaming, optional loop, autoplay and cleanup
