@@ -82,7 +82,10 @@ tracks select each frame (consecutive duplicate ``offset`` values collapse
 to a single key, since discrete tracks hold their value) — both modes with reset keys zeroing
 the fixed-grid state (``frame``, ``frame_coords``) and restoring a
 single cell (``hframes``, ``vframes``), so a sprite previously driven
-by a fixed-geometry sheet cannot keep slicing the new keys — plus a third button importing straight into
+by a fixed-geometry sheet cannot keep slicing the new keys — in both
+modes rotated frames are compensated with a discrete ``rotation``
+track (-PI/2 on rotated frames, 0.0 elsewhere) plus a spun per-frame
+``offset``, so they play upright — plus a third button importing straight into
 an ``AnimatedSprite2D`` (``SpriteFrames`` with per-frame durations,
 loop and autoplay, no player or sprite needed), all with key times from
 ``secs``, prefix/postfix renaming, optional loop, autoplay and cleanup

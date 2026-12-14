@@ -18,11 +18,11 @@ func _write_sidecar() -> void:
 		"default_frame_time": 0.25,
 		"frames": {
 			"1": {"x": 0.0, "y": 0.0, "w": 32.0, "h": 32.0, "ox": 0.0, "oy": 0.0, "fw": 32.0, "fh": 32.0, "rotated": false},
-			"2": {"x": 32.0, "y": 0.0, "w": 32.0, "h": 32.0, "ox": 0.0, "oy": 0.0, "fw": 32.0, "fh": 32.0, "rotated": false},
+			"2": {"x": 32.0, "y": 0.0, "w": 16.0, "h": 32.0, "ox": 8.0, "oy": 8.0, "fw": 32.0, "fh": 32.0, "rotated": true},
 		},
 		"animations": {
 			"walk": {"name": "walk", "loop": true, "pingpong": false, "reverse": false,
-				"frames": [{"frame": 1, "secs": 0.25}, {"frame": 2, "secs": 0.25}]},
+				"frames": [{"frame": 1, "secs": 0.25}, {"frame": 2, "secs": 0.25}, {"frame": 1, "secs": 0.25}]},
 		},
 	}
 	var v_file := FileAccess.open(SIDECAR_PATH, FileAccess.WRITE)
@@ -105,18 +105,60 @@ func _run_mode(p_tool, p_entry: String, p_mode: String) -> void:
 		v_sprite.free()
 		return
 	var v_lib: AnimationLibrary = v_player.get_animation_library(v_names[0])
-	if not v_lib.has_animation("gnumarus_walk_gnumarus"):
+	if not v_lib.has_animation("fba_walk_fba"):
 		_failures.push_back("%s: walk animation missing" % p_mode)
 		v_player.free()
 		v_sprite.free()
 		return
-	var v_anim: Animation = v_lib.get_animation("gnumarus_walk_gnumarus")
-	if v_anim.get_track_count() != 8:
-		_failures.push_back("%s: want 4 base + 4 reset tracks, got %s" % [p_mode, str(v_anim.get_track_count())])
+	var v_anim: Animation = v_lib.get_animation("fba_walk_fba")
+	if v_anim.get_track_count() != 9:
+		_failures.push_back("%s: want 4 base + 4 reset + 1 rotation tracks, got %s" % [p_mode, str(v_anim.get_track_count())])
 	_check_reset_tracks(v_anim, "Sprite", p_mode)
+	_check_rotation_tracks(v_anim, "Sprite", p_mode)
+	_check_offset_keys(v_anim, "Sprite", p_mode)
+	if p_mode == "region":
+		_check_region_rect_keys(v_anim, "Sprite", p_mode)
 	_check_live_reset(v_sprite, p_mode)
 	v_player.free()
 	v_sprite.free()
+
+
+## Rotated middle frame (1,2,1): rotation compensates with -90 degrees
+## only while the rotated frame plays, offset carries the spun anchor.
+func _check_rotation_tracks(p_anim: Animation, p_sprite_path: String, p_mode: String) -> void:
+	_check_key_sequence(p_anim, p_sprite_path + ":rotation", p_mode, "rotation",
+		[[0.0, 0.0], [0.25, -PI / 2.0], [0.5, 0.0]])
+
+
+func _check_offset_keys(p_anim: Animation, p_sprite_path: String, p_mode: String) -> void:
+	# Frame 1 (unrotated 32x32 in a 32x32 box): (0, 0). Frame 2 (stored
+	# 16x32, i.e. unrotated 32x16 at ox=8, oy=8): (8, 0) spun to (0, 8).
+	_check_key_sequence(p_anim, p_sprite_path + ":offset", p_mode, "offset",
+		[[0.0, Vector2.ZERO], [0.25, Vector2(0.0, 8.0)], [0.5, Vector2.ZERO]])
+
+
+func _check_region_rect_keys(p_anim: Animation, p_sprite_path: String, p_mode: String) -> void:
+	_check_key_sequence(p_anim, p_sprite_path + ":region_rect", p_mode, "region_rect",
+		[[0.0, Rect2(0.0, 0.0, 32.0, 32.0)], [0.25, Rect2(32.0, 0.0, 16.0, 32.0)], [0.5, Rect2(0.0, 0.0, 32.0, 32.0)]])
+
+
+func _check_key_sequence(p_anim: Animation, p_path: String, p_mode: String, p_label: String, p_want: Array) -> void:
+	var v_idx: int = p_anim.find_track(NodePath(p_path), Animation.TrackType.TYPE_VALUE)
+	if v_idx < 0:
+		_failures.push_back("%s: missing %s track %s" % [p_mode, p_label, p_path])
+		return
+	if p_anim.value_track_get_update_mode(v_idx) != Animation.UpdateMode.UPDATE_DISCRETE:
+		_failures.push_back("%s: %s is not discrete" % [p_mode, p_path])
+	if p_anim.track_get_interpolation_type(v_idx) != Animation.InterpolationType.INTERPOLATION_NEAREST:
+		_failures.push_back("%s: %s is not nearest" % [p_mode, p_path])
+	if p_anim.track_get_key_count(v_idx) != p_want.size():
+		_failures.push_back("%s: %s has %s keys, want %s" % [p_mode, p_label, str(p_anim.track_get_key_count(v_idx)), str(p_want.size())])
+		return
+	for i: int in range(p_want.size()):
+		if p_anim.track_get_key_time(v_idx, i) != float(p_want[i][0]):
+			_failures.push_back("%s: %s key %s at %s, want %s" % [p_mode, p_label, str(i), str(p_anim.track_get_key_time(v_idx, i)), str(p_want[i][0])])
+		if p_anim.track_get_key_value(v_idx, i) != p_want[i][1]:
+			_failures.push_back("%s: %s key %s is %s, want %s" % [p_mode, p_label, str(i), str(p_anim.track_get_key_value(v_idx, i)), str(p_want[i][1])])
 
 
 func _init() -> void:
@@ -134,6 +176,15 @@ func _init() -> void:
 	var v_want_contract: Array = [[":frame", 0], [":frame_coords", Vector2i.ZERO], [":hframes", 1], [":vframes", 1]]
 	if str(v_contract) != str(v_want_contract):
 		_failures.push_back("reset contract is %s, want %s" % [str(v_contract), str(v_want_contract)])
+	# Real exporter numbers (StoneGolem frame: ox=16, oy=32, stored
+	# 23x49 in a 71x55 box): unrotated anchor (5, 16) spun to (-16, 5).
+	var v_real: Dictionary = {"ox": 16.0, "oy": 32.0, "w": 23.0, "h": 49.0, "fw": 71.0, "fh": 55.0, "rotated": true}
+	if v_tool.call("_rotated_draw_offset", v_real, "t", 1) != Vector2(-16.0, 5.0):
+		_failures.push_back("rotated offset is %s, want (-16, 5)" % str(v_tool.call("_rotated_draw_offset", v_real, "t", 1)))
+	# Missing full-frame size still falls back to zero (legacy sidecars).
+	var v_nofull: Dictionary = {"ox": 16.0, "oy": 32.0, "w": 23.0, "h": 49.0, "rotated": true}
+	if v_tool.call("_rotated_draw_offset", v_nofull, "t", 1) != Vector2.ZERO:
+		_failures.push_back("rotated offset without fw/fh must fall back to zero")
 	_run_mode(v_tool, "_execute_atlas_import", "atlas")
 	_run_mode(v_tool, "_execute_region_import", "region")
 	v_tool.free()

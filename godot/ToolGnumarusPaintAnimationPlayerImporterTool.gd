@@ -48,13 +48,16 @@ extends Node
 ## region state never leaks into atlas playback, plus reset keys zeroing
 ## the fixed-grid state (`frame`, `frame_coords`) and restoring single
 ## cell (`hframes`, `vframes`) so a sprite previously driven by a
-## fixed-geometry sheet cannot keep slicing the new keys. Region mode: one animation per sidecar
+## fixed-geometry sheet cannot keep slicing the new keys; rotated frames
+## are compensated with a discrete `rotation` track (-PI/2 on rotated
+## frames, 0.0 elsewhere) plus a spun per-frame `offset`. Region mode: one animation per sidecar
 ## animation with discrete tracks on the sprite (`texture` holding
 ## the sheet, `region_enabled` true, `region_rect` per frame, `offset`
 ## per frame as (ox + w/2 - fw/2, oy + h/2 - fh/2) so trims stay
 ## anchored — consecutive duplicate offsets collapse to one key, since
 ## discrete tracks hold their value) plus the same four fixed-geometry
-## reset keys; the sprite keeps the whole sheet texture.
+## reset keys and the same `rotation` compensation for rotated frames;
+## the sprite keeps the whole sheet texture.
 ## AnimatedSprite2D mode: one SpriteFrames animation per sidecar
 ## animation (speed 1.0, per-frame duration = `secs`, loop from
 ## `loop`/`pingpong`), frames as AtlasTextures with the same margins.
@@ -64,12 +67,14 @@ extends Node
 ## on the same box instead of jumping (Godot sizes the virtual texture as
 ## region.size + margin.size and draws the crop at margin.position, so the
 ## size must be the full pre-trim size minus the crop). Sidecars
-## written before `fw`/`fh` existed (or frames rotated in the sheet)
-## still import with the crop rect as-is, warned per frame.
-## Limitations: rotated frames have no AtlasTexture equivalent (imported
-## unrotated with a warning — re-export without rotation to fix); frames
-## with a crop offset but no `fw`/`fh` in the sidecar also import with
-## the crop rect as-is (re-export to get margins); a flipped target
+## written before `fw`/`fh` existed still import with the crop rect
+## as-is, warned per frame. Rotated frames are compensated in both
+## AnimationPlayer modes with a discrete `rotation` track (-PI/2 on
+## rotated frames, 0.0 elsewhere) plus a spun `offset` (the unrotated
+## anchor rotated +90 degrees into sprite-local space, since the sprite
+## itself carries -90 degrees); unrotated margins stay byte-identical.
+## Limitations: frames with a crop offset but no `fw`/`fh` in the
+## sidecar import with the crop rect as-is (re-export to get margins); a flipped target
 ## sprite (flip_h/flip_v) drifts trimmed region offsets (Godot mirrors
 ## each crop about its own rect and does not mirror offset — drive facing
 ## from a parent scale instead; atlas/SpriteFrames imports pad every
@@ -86,8 +91,8 @@ extends Node
 @export_node_path('Sprite2D') var m_sprite_path: NodePath
 @export_node_path('AnimatedSprite2D') var m_animated_sprite_path: NodePath
 @export_file('*.json') var m_sidecar_json_path: String = '' ## sidecar json driving the imports; when set, the sprite texture is never used for discovery (avoids stale-texture confusion)
-@export var m_prefix: String = 'gnumarus_'
-@export var m_postfix: String = '_gnumarus'
+@export var m_prefix: String = 'fba_' ## 'fba' stands for 'flip-book animation' (or 'frame based animation' if you prefer) to diferentiate pure frame-by-frame animations from other kinds of animations
+@export var m_postfix: String = '_fba'
 @export var m_clean_matching_animations: bool = true ## if true, remove animations matching prefix/postfix before importing
 @export var m_wipe_all_animations: bool = false ## if true, remove every animation (except RESET) from the default library before importing
 @export var m_autoplay_animation: String = '' ## animation name (without prefix/postfix) to set as autoplay when non-empty
@@ -228,6 +233,7 @@ func _execute_atlas_import() -> int:
 			NodePath(v_root_to_sprite + ':region_enabled'),
 			NodePath(v_root_to_sprite + ':region_rect'),
 			NodePath(v_root_to_sprite + ':offset'),
+			NodePath(v_root_to_sprite + ':rotation'),
 		]
 		var v_indices: Array[int] = []
 		for i_path: NodePath in v_track_paths:
@@ -249,14 +255,21 @@ func _execute_atlas_import() -> int:
 		v_sprite.offset = Vector2.ZERO
 		v_animation.track_insert_key(v_indices[1], 0.0, false)
 		v_animation.track_insert_key(v_indices[2], 0.0, Rect2(0, 0, 0, 0))
-		v_animation.track_insert_key(v_indices[3], 0.0, Vector2.ZERO)
 		# Fixed-grid leftovers (frame/frame_coords/hframes/vframes from a
 		# previous fixed-geometry setup) would still slice every key, so
 		# reset them on dedicated tracks and on the sprite itself.
 		_reset_sprite_fixed_geometry(v_sprite)
 		_add_fixed_geometry_reset_tracks(v_animation, v_root_to_sprite)
+		# The offset track is owned by the per-frame loop below (first
+		# frame always writes, then only on change): unrotated frames hold
+		# 0.0 (the margin anchors them) while rotated frames hold the spun
+		# offset that matches the -90-degree rotation track.
 
 		var v_time: float = 0.0
+		var v_have_rotation := false
+		var v_prev_rotation := 0.0
+		var v_have_offset := false
+		var v_prev_offset := Vector2.ZERO
 		for i_key: Dictionary in v_keys:
 			var v_frame_no: int = int(i_key.get('frame', 1))
 			var v_secs: float = float(i_key.get('secs', v_default_secs))
@@ -265,8 +278,9 @@ func _execute_atlas_import() -> int:
 				_print('anim "%s": frame %s has no rect in the sidecar, skipping key' % [v_name, v_frame_no])
 				v_time += v_secs
 				continue
-			if bool(v_rect_data.get('rotated', false)):
-				push_warning('anim "%s": frame %s is rotated in the sheet and AtlasTexture cannot rotate it; key uses the unrotated rect' % [v_name, v_frame_no])
+			var v_frame_rotated: bool = bool(v_rect_data.get('rotated', false))
+			if v_frame_rotated:
+				_print('anim "%s": frame %s is rotated in the sheet; compensating with a -90-degree rotation track' % [v_name, v_frame_no])
 			var v_ox: float = float(v_rect_data.get('ox', 0.0))
 			var v_oy: float = float(v_rect_data.get('oy', 0.0))
 			var v_w: float = float(v_rect_data.get('w', 0.0))
@@ -274,9 +288,21 @@ func _execute_atlas_import() -> int:
 			var v_atlas := AtlasTexture.new()
 			v_atlas.atlas = v_sheet
 			v_atlas.region = Rect2(float(v_rect_data.get('x', 0.0)), float(v_rect_data.get('y', 0.0)), v_w, v_h)
-			if v_ox != 0.0 or v_oy != 0.0:
+			if (v_ox != 0.0 or v_oy != 0.0) and not v_frame_rotated:
 				_apply_trim_margin(v_atlas, v_rect_data, v_name, v_frame_no)
 			v_animation.track_insert_key(v_track_idx, v_time, v_atlas)
+			var v_rot: float = -PI / 2.0 if v_frame_rotated else 0.0
+			if not v_have_rotation or v_rot != v_prev_rotation:
+				v_animation.track_insert_key(v_indices[4], v_time, v_rot)
+				v_prev_rotation = v_rot
+				v_have_rotation = true
+			var v_off := Vector2.ZERO
+			if v_frame_rotated:
+				v_off = _rotated_draw_offset(v_rect_data, v_name, v_frame_no)
+			if not v_have_offset or v_off != v_prev_offset:
+				v_animation.track_insert_key(v_indices[3], v_time, v_off)
+				v_prev_offset = v_off
+				v_have_offset = true
 			v_time += v_secs
 		v_imported.push_back(v_name)
 
@@ -359,6 +385,7 @@ func _execute_region_import() -> int:
 			NodePath(v_root_to_sprite + ':region_enabled'),
 			NodePath(v_root_to_sprite + ':region_rect'),
 			NodePath(v_root_to_sprite + ':offset'),
+			NodePath(v_root_to_sprite + ':rotation'),
 		]
 		var v_indices: Array[int] = []
 		for i_path: NodePath in v_paths:
@@ -381,6 +408,8 @@ func _execute_region_import() -> int:
 		var v_time: float = 0.0
 		var v_have_offset := false
 		var v_prev_offset := Vector2.ZERO
+		var v_have_rotation := false
+		var v_prev_rotation := 0.0
 		for i_key: Dictionary in v_keys:
 			var v_frame_no: int = int(i_key.get('frame', 1))
 			var v_secs: float = float(i_key.get('secs', v_default_secs))
@@ -389,21 +418,32 @@ func _execute_region_import() -> int:
 				_print('anim "%s": frame %s has no rect in the sidecar, skipping key' % [v_name, v_frame_no])
 				v_time += v_secs
 				continue
-			if bool(v_rect_data.get('rotated', false)):
-				push_warning('anim "%s": frame %s is rotated in the sheet and the region shows it unrotated; re-export without rotation to fix' % [v_name, v_frame_no])
+			var v_frame_rotated: bool = bool(v_rect_data.get('rotated', false))
+			if v_frame_rotated:
+				_print('anim "%s": frame %s is rotated in the sheet; compensating with a -90-degree rotation track' % [v_name, v_frame_no])
 			var v_ox: float = float(v_rect_data.get('ox', 0.0))
 			var v_oy: float = float(v_rect_data.get('oy', 0.0))
 			var v_offset := Vector2.ZERO
-			if v_ox != 0.0 or v_oy != 0.0:
+			if v_frame_rotated:
+				# Rotated crops always anchor through the spun offset (even
+				# at ox=oy=0 a trim off the top-left needs it); the ox/oy
+				# gate below stays untouched for unrotated frames.
+				v_offset = _rotated_draw_offset(v_rect_data, v_name, v_frame_no)
+			elif v_ox != 0.0 or v_oy != 0.0:
 				v_offset = _trim_draw_offset(v_rect_data, v_name, v_frame_no)
 			v_animation.track_insert_key(v_indices[2], v_time, Rect2(float(v_rect_data.get('x', 0.0)), float(v_rect_data.get('y', 0.0)), float(v_rect_data.get('w', 0.0)), float(v_rect_data.get('h', 0.0))))
 			# Discrete tracks hold their value until the next key, so a key
-			# repeating the previous offset is pure noise: always write the
+			# repeating the previous value is pure noise: always write the
 			# first frame (it sets the t=0 state), then only on change.
 			if not v_have_offset or v_offset != v_prev_offset:
 				v_animation.track_insert_key(v_indices[3], v_time, v_offset)
 				v_prev_offset = v_offset
 				v_have_offset = true
+			var v_rot: float = -PI / 2.0 if v_frame_rotated else 0.0
+			if not v_have_rotation or v_rot != v_prev_rotation:
+				v_animation.track_insert_key(v_indices[4], v_time, v_rot)
+				v_prev_rotation = v_rot
+				v_have_rotation = true
 			v_time += v_secs
 		v_imported.push_back(v_name)
 	if m_autoplay_animation != '':
@@ -629,6 +669,8 @@ func _trim_draw_offset(p_rect_data: Dictionary, p_anim_name: String, p_frame_no:
 	## with a warning when the rect carries no usable fw/fh (legacy
 	## sidecars). Rotated rects also fall back silently: every caller
 	## warns about rotation itself with the accurate message.
+	## (Rotated frames with rotation compensation use _rotated_draw_offset
+	## below instead of this helper.)
 	var v_ox: float = float(p_rect_data.get('ox', 0.0))
 	var v_oy: float = float(p_rect_data.get('oy', 0.0))
 	var v_w: float = float(p_rect_data.get('w', 0.0))
@@ -641,6 +683,28 @@ func _trim_draw_offset(p_rect_data: Dictionary, p_anim_name: String, p_frame_no:
 		return Vector2(v_ox + v_w * 0.5 - v_fw * 0.5, v_oy + v_h * 0.5 - v_fh * 0.5)
 	push_warning('anim "%s": frame %s has a crop offset (ox=%s, oy=%s) with no full-frame size in the sidecar; key uses the crop rect as-is' % [p_anim_name, p_frame_no, p_rect_data.get('ox'), p_rect_data.get('oy')])
 	return Vector2.ZERO
+
+
+## Draw offset anchoring a ROTATED crop on its full box. The sidecar
+## stores the crop rotated 90 degrees clockwise (w/h are post-rotation)
+## while ox/oy stay in unrotated full-frame space, so un-rotate the dims
+## first (w_u = h, h_u = w), anchor like a normal frame, then spin the
+## vector by +90 degrees: the sprite itself carries -90 degrees, and
+## R(-90) * R(+90) * o_u puts the content center exactly where an
+## unrotated frame would land. Falls back to zero with a warning when
+## the rect carries no usable fw/fh (legacy sidecars).
+static func _rotated_draw_offset(p_rect_data: Dictionary, p_anim_name: String, p_frame_no: int) -> Vector2:
+	var v_ox: float = float(p_rect_data.get('ox', 0.0))
+	var v_oy: float = float(p_rect_data.get('oy', 0.0))
+	var v_wu: float = float(p_rect_data.get('h', 0.0))
+	var v_hu: float = float(p_rect_data.get('w', 0.0))
+	var v_fw: float = float(p_rect_data.get('fw', 0.0))
+	var v_fh: float = float(p_rect_data.get('fh', 0.0))
+	if not (v_fw > 0.0 and v_fh > 0.0):
+		push_warning('anim "%s": frame %s is rotated but has no full-frame size in the sidecar; offset falls back to zero' % [p_anim_name, p_frame_no])
+		return Vector2.ZERO
+	var v_ou := Vector2(v_ox + v_wu * 0.5 - v_fw * 0.5, v_oy + v_hu * 0.5 - v_fh * 0.5)
+	return Vector2(-v_ou.y, v_ou.x)
 
 
 func _find_animated_sprite() -> AnimatedSprite2D:
