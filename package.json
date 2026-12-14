@@ -19,7 +19,8 @@
     "fflate": "^0.8.3",
     "gifenc": "^1.0.3",
     "lit": "3.3.3",
-    "three": "0.187.0"
+    "three": "0.187.0",
+    "vite-plugin-pwa": "^2.0.0"
   },
   "devDependencies": {
     "@playwright/test": "1.64.1",

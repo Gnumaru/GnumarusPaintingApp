@@ -10,6 +10,16 @@ Requirements
 * A GPU with WebGL2. The app refuses to start without it and shows an
   explicit message instead of a broken canvas.
 
+Installing the app
+------------------
+
+* The app is installable as a PWA: in Chrome/Edge, open the page and
+  use Install (address-bar icon or the browser menu) to get a
+  standalone window with its own icon; on phones, "Add to Home
+  screen" does the same. The service worker precaches the app shell
+  and the bundled codecs, so an installed copy keeps opening offline.
+  Updates apply automatically on the next launch.
+
 Mobile interface
 ----------------
 

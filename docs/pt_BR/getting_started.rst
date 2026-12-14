@@ -11,6 +11,16 @@ Requisitos
 * Uma GPU com WebGL2. Sem ele, o aplicativo se recusa a iniciar e
   mostra uma mensagem explícita em vez de um canvas quebrado.
 
+Instalando o aplicativo
+-----------------------
+
+* O aplicativo é instalável como PWA: no Chrome/Edge, abra a página e
+  use Instalar (ícone da barra de endereço ou menu do navegador) para
+  ter uma janela própria com ícone; em celulares, "Adicionar à tela
+  inicial" faz o mesmo. O service worker pré-carrega a interface e os
+  codecs embutidos, então a cópia instalada continua abrindo offline.
+  Atualizações se aplicam sozinhas na próxima abertura.
+
 Interface móvel
 ---------------
 

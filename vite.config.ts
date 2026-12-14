@@ -1,4 +1,5 @@
 import { defineConfig } from "vitest/config";
+import { VitePWA } from "vite-plugin-pwa";
 // @ts-ignore node builtin types would need @types/node; the import itself is standard in Vite configs.
 import { execSync } from "node:child_process";
 
@@ -24,6 +25,49 @@ export default defineConfig({
   define: {
     __GNUMARUS_BUILD_SHA__: JSON.stringify(buildCommitSha()),
   },
+  plugins: [
+    // Installable PWA: web manifest (relative URLs so nested hosting
+    // keeps working) + generated service worker precaching the app shell
+    // and the bundled WASM codecs for offline use. Registration is
+    // injected automatically; updates apply on next load.
+    VitePWA({
+      registerType: "autoUpdate",
+      manifestFilename: "manifest.webmanifest",
+      manifest: {
+        name: "Gnumaru's Painting and Animation App",
+        short_name: "Gnumarus Paint",
+        description:
+          "Frontend-only WebGL2 painting, pixel art and frame-by-frame animation.",
+        id: ".",
+        start_url: ".",
+        scope: ".",
+        display: "standalone",
+        orientation: "any",
+        background_color: "#1e1e1e",
+        theme_color: "#1e1e1e",
+        categories: ["graphics", "productivity"],
+        icons: [
+          { src: "pwa-192x192.png", sizes: "192x192", type: "image/png" },
+          { src: "pwa-512x512.png", sizes: "512x512", type: "image/png" },
+          {
+            src: "pwa-maskable-512x512.png",
+            sizes: "512x512",
+            type: "image/png",
+            purpose: "maskable",
+          },
+        ],
+      },
+      workbox: {
+        // Precache the hashed app shell plus the WASM codecs; the
+        // 2.5 MB JS bundle and the 2.5/3.5 MB shims exceed the 2 MB
+        // default cap. Test fixtures under public/ stay out of the cache.
+        globPatterns: ["**/*.{js,css,html,svg,png,wasm,webmanifest}"],
+        globIgnores: ["**/test-fixtures/**"],
+        maximumFileSizeToCacheInBytes: 12 * 1024 * 1024,
+        navigateFallback: "index.html",
+      },
+    }),
+  ],
   build: {
     outDir: "dist",
     sourcemap: false,

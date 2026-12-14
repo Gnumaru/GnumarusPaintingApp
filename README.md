@@ -73,7 +73,7 @@ Classic desktop-like painting app (top menu bar, central canvas, bottom status b
 
 ## Hosting
 
-The build uses relative asset URLs (`base: './'`), so the app works at the domain root (`http://localhost/`) and at any nested path (`http://localhost/my/web/app/path`).
+The build uses relative asset URLs (`base: './'`), so the app works at the domain root (`http://localhost/`) and at any nested path (`http://localhost/my/web/app/path`). The build is also installable as a PWA (web manifest with relative `start_url`/`scope`, maskable + any-purpose icons, generated service worker precaching the shell and the bundled WASM codecs for offline use, auto-updating on next launch) — `e2e/pwa-installability.spec.ts` proves the manifest criteria and the active-worker precache against a production preview build.
 
 ## Tech stack
 
