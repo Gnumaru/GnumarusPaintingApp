@@ -56,6 +56,39 @@ test("tabs show one kind at a time with live counts @recent", async ({ page }) =
   await expect(dialog.locator('[data-testid="content-manager-item"]')).toHaveCount(0);
 });
 
+async function thumbBuilds(page: import("@playwright/test").Page): Promise<number> {
+  return page.evaluate(() => {
+    const root = window as unknown as { __gnumarus?: { shell?: Record<string, unknown> } };
+    const builds = root.__gnumarus?.shell?.["managerThumbBuilds"];
+    return typeof builds === "number" ? builds : -1;
+  });
+}
+
+test("switching tabs and searching reuses cached thumbnails @recent", async ({ page }) => {
+  const dialog = await openManager(page);
+  // Opening builds only the active (Cell contents) tab rows.
+  const afterOpen = await thumbBuilds(page);
+  expect(afterOpen).toBeGreaterThan(0);
+  // Switching tabs builds just the newly shown rows.
+  await openManagerTab(dialog, "texture");
+  const afterTextures = await thumbBuilds(page);
+  expect(afterTextures).toBeGreaterThan(afterOpen);
+  await openManagerTab(dialog, "content");
+  expect(await thumbBuilds(page)).toBe(afterTextures);
+  // Searching filters without rebuilding thumbnails.
+  await dialog.locator('[data-testid="content-manager-search"]').fill("zzz-nothing-matches");
+  await expect(dialog.locator('[data-testid="content-manager-empty"]')).toBeVisible();
+  expect(await thumbBuilds(page)).toBe(afterTextures);
+  await dialog.locator('[data-testid="content-manager-search"]').fill("");
+  await expect(dialog.locator('[data-testid="content-manager-item"]')).toHaveCount(1);
+  expect(await thumbBuilds(page)).toBe(afterTextures);
+  // Thumbnails still render correctly from the cache.
+  await openManagerTab(dialog, "texture");
+  const images = dialog.locator('[data-testid="content-manager-grid"][data-kind="texture"] img');
+  await expect(images).toHaveCount(1);
+  await expect(images.first()).toBeVisible();
+});
+
 test("actions menu offers rename, delete and duplicate @recent", async ({ page }) => {
   const dialog = await openManager(page);
   await openManagerTab(dialog, "texture");

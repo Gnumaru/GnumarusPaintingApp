@@ -3229,6 +3229,16 @@ export class GnumarusShell extends LitElement {
   declare managerDuplicateName: string;
   /** Read-only snapshot behind the content manager dialog. */
   private contentManagerData: GnumarusContentSnapshot | null = null;
+  /**
+   * Per-open thumbnail cache (kind:id → data URL, or null when the row has
+   * no image). Rebuilding every row's canvas + PNG on each render (open,
+   * every search keystroke, every background refresh) is the dominant
+   * content-manager cost, so rows reuse the open-time pixels; the modal
+   * dialog blocks painting, and mutations clear the affected keys.
+   */
+  private managerThumbCache = new Map<string, string | null>();
+  /** Test hook: thumbnail builds (cache misses) since the dialog opened. */
+  managerThumbBuilds = 0;
   /** Content-manager rename target (row kind + item id, frame index as string). */
   private managerRenameTarget: { kind: GnumarusManagedItem["kind"]; id: string } | null = null;
   /** Content-manager Actions menu anchor (row kind + item id + click point). */
@@ -17987,6 +17997,8 @@ export class GnumarusShell extends LitElement {
     this.contentManagerData = this.engine.getContentManagerData();
     this.contentManagerVerts = new Map();
     this.contentManagerDiskSizes = new Map();
+    this.managerThumbCache.clear();
+    this.managerThumbBuilds = 0;
     this.contentManagerQuery = "";
     this.contentManagerTab = "content";
     this.managerActionsTarget = null;
@@ -18050,6 +18062,7 @@ export class GnumarusShell extends LitElement {
     this.contentManagerOpen = false;
     this.contentManagerData = null;
     this.discoveredFiles = null;
+    this.managerThumbCache.clear();
     this.managerActionsTarget = null;
     this.managerDeleteTarget = null;
     this.managerDuplicateTarget = null;
@@ -18229,6 +18242,7 @@ export class GnumarusShell extends LitElement {
     this.dirty = true;
     this.statusMessage = tr("manager.deleted", { name });
     this.refreshLayers();
+    this.managerThumbCache.clear();
     this.contentManagerData = this.engine.getContentManagerData();
     this.closeManagerDelete();
   }
@@ -18291,6 +18305,7 @@ export class GnumarusShell extends LitElement {
     this.dirty = true;
     this.statusMessage = tr("manager.duplicated", { name: created.name });
     this.refreshLayers();
+    this.managerThumbCache.clear();
     this.contentManagerData = this.engine.getContentManagerData();
     this.closeManagerDuplicate();
   }
@@ -18525,6 +18540,7 @@ export class GnumarusShell extends LitElement {
       return;
     }
     this.importedDiscoveredFiles.add(file);
+    this.managerThumbCache.clear();
     this.contentManagerData = this.engine.getContentManagerData();
     this.refreshLayers();
     this.dirty = true;
@@ -18707,6 +18723,17 @@ export class GnumarusShell extends LitElement {
 
   /** Thumbnail for a managed row (null until the raster decodes). */
   private contentManagerThumb(item: GnumarusManagedItem): string | null {
+    const key = `${item.kind}:${item.id}`;
+    if (this.managerThumbCache.has(key)) {
+      return this.managerThumbCache.get(key) ?? null;
+    }
+    this.managerThumbBuilds += 1;
+    const built = this.buildManagerThumb(item);
+    this.managerThumbCache.set(key, built);
+    return built;
+  }
+
+  private buildManagerThumb(item: GnumarusManagedItem): string | null {
     switch (item.kind) {
       case "texture":
         return this.thumbnailDataUrl(item.id);
