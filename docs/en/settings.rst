@@ -16,7 +16,7 @@ reports to the status bar, each row has a reset arrow):
   resolution, cached frames).
 * Import cleanup (none/fit/crop/crop+fit) and texture cleanup alpha
   threshold, cell texture expand step, empty-cell handling.
-* Default frame duration, toast display time.
+* Default frame duration, default frames per second (linked 1/x views of the same value; fps is not stored), toast display time.
 * Save undo history with the project (off by default; capped by max
   steps and max texture megabytes) so undo/redo stacks reload on open.
 * Allow changes while playing, wide spritesheet packs.

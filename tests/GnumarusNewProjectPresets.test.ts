@@ -2,13 +2,17 @@ import { describe, expect, it } from "vitest";
 import {
   allNewProjectPresets,
   applyNewProjectPreset,
+  clampSettingsFps,
   fpsToFrametimeSec,
   frametimeSecToFps,
   GNUMARUS_NEW_PROJECT_PRESETS,
   isNewFilePresetNameTaken,
   isPartialDecimal,
   parseNewFilePresetList,
+  parseSettingsFps,
   serializeNewFilePresetList,
+  settingsDurationSecForFps,
+  settingsFpsForDurationSec,
   sortNewFilePresets,
   type GnumarusNewProjectPreset,
 } from "../src/settings/GnumarusNewProjectPresets";
@@ -130,6 +134,37 @@ describe("GnumarusNewProjectPresets", () => {
     expect(frametimeSecToFps(100)).toBe(0.016667);
     expect(frametimeSecToFps(0)).toBe(12);
     expect(fpsToFrametimeSec(Number.NaN)).toBe(0.25);
+  });
+
+  it("links the settings fps field to the duration without rounding", () => {
+    expect(settingsFpsForDurationSec(0.25)).toBe(4);
+    expect(settingsFpsForDurationSec(0.125)).toBe(8);
+    // Fractional rates survive: nothing is forced to an integer.
+    expect(settingsFpsForDurationSec(0.3)).toBe(3.333333);
+    expect(settingsDurationSecForFps(4)).toBe(0.25);
+    expect(settingsDurationSecForFps(2.5)).toBe(0.4);
+    // Typing the displayed fps back yields the same duration (no drift).
+    expect(settingsDurationSecForFps(settingsFpsForDurationSec(0.125))).toBe(0.125);
+    expect(settingsFpsForDurationSec(7.5)).toBe(0.133333);
+  });
+
+  it("clamps the settings fps field into 1..24", () => {
+    expect(clampSettingsFps(0.5)).toBe(1);
+    expect(clampSettingsFps(25)).toBe(24);
+    expect(clampSettingsFps(Number.NaN)).toBe(4);
+    expect(clampSettingsFps(12)).toBe(12);
+    expect(settingsDurationSecForFps(25)).toBe(fpsToFrametimeSec(24));
+    expect(settingsDurationSecForFps(0)).toBe(fpsToFrametimeSec(1));
+  });
+
+  it("parses settings fps text with the mid-typing guards", () => {
+    expect(parseSettingsFps("4")).toBe(4);
+    expect(parseSettingsFps("2.5")).toBe(2.5);
+    expect(parseSettingsFps("")).toBeNull();
+    expect(parseSettingsFps("1.")).toBeNull();
+    expect(parseSettingsFps("abc")).toBeNull();
+    expect(parseSettingsFps("0")).toBeNull();
+    expect(parseSettingsFps("-3")).toBeNull();
   });
 
   it("spots unfinished decimal input", () => {

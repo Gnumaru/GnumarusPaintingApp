@@ -243,9 +243,16 @@ import {
   GNUMARUS_NEW_FILE_PRESET_STORAGE_KEY,
   GNUMARUS_NEW_PROJECT_DEFAULT_FPS,
   GNUMARUS_NEW_PROJECT_PRESETS,
+  GNUMARUS_SETTINGS_FPS_DEFAULT,
+  GNUMARUS_SETTINGS_FPS_MAX,
+  GNUMARUS_SETTINGS_FPS_MIN,
   isNewFilePresetNameTaken,
   isPartialDecimal,
   parseNewFilePresetList,
+  parseSettingsFps,
+  clampSettingsFps,
+  settingsDurationSecForFps,
+  settingsFpsForDurationSec,
   serializeNewFilePresetList,
   sortNewFilePresets,
   type GnumarusNewProjectPreset,
@@ -3776,6 +3783,37 @@ export class GnumarusShell extends LitElement {
     `;
   }
 
+  /** Default fps row, linked to the duration above (same sfx plumbing). */
+  private renderDefaultFpsRow(sfx: "" | "Mobile"): unknown {
+    return html`
+        <div class="setting-row">
+          <label
+            >${tr("setting.defaultFps")}
+            <input
+              type="number"
+              id="defaultFps${sfx}"
+              min="1"
+              max="24"
+              step="any"
+              .value=${String(settingsFpsForDurationSec(this.defaultFrameDuration))}
+              @input=${(): void => this.applyDefaultFpsFromDialog(sfx)}
+              @change=${(): void => this.commitDefaultFpsFromDialog(sfx)}
+            />
+          </label>
+          ${settingsFpsForDurationSec(this.defaultFrameDuration) !== GNUMARUS_SETTINGS_FPS_DEFAULT
+            ? html`<button
+                class="reset-btn"
+                aria-label=${tr("a11y.resetDefaultFps")}
+                title=${tr("a11y.resetToDefault")}
+                @click=${(): void => this.resetDefaultFrameDuration()}
+              >
+                ↻
+              </button>`
+            : html``}
+        </div>
+    `;
+  }
+
   /**
    * Toggle the mobile strip for one kind (layers/frames are mutually
    * exclusive; tapping the open kind closes the strip). Always closes the
@@ -4127,6 +4165,7 @@ export class GnumarusShell extends LitElement {
               <div class="mobile-sheet mobile-settings-sheet" data-testid="mobile-settings-sheet">
                 <div class="settings-section">${tr("setting.animation")}</div>
                 ${this.renderDefaultFrameDurationRow("Mobile")}
+                ${this.renderDefaultFpsRow("Mobile")}
                 ${this.renderBackgroundSettingsRows("Mobile")}
               </div>
             `
@@ -5890,6 +5929,7 @@ export class GnumarusShell extends LitElement {
         </div>
         <div class="settings-section">${tr("setting.animation")}</div>
         ${this.renderDefaultFrameDurationRow("")}
+        ${this.renderDefaultFpsRow("")}
         <div class="setting-row">
           <label
             >${tr("setting.emptyCells")}
@@ -21193,6 +21233,47 @@ export class GnumarusShell extends LitElement {
     this.refreshLayers();
     this.dirty = true;
     this.statusMessage = tr("status.defaultDurationReset");
+  }
+
+  private applyDurationFromFps(fps: number): void {
+    const duration = settingsDurationSecForFps(fps);
+    this.defaultFrameDuration = duration;
+    this.engine?.setDefaultFrameDuration(duration);
+    this.refreshLayers();
+    this.dirty = true;
+    this.statusMessage = tr("status.defaultDuration", { value: duration });
+  }
+
+  /** Track manual fps edits (duration follows as 1/fps); partial text waits. */
+  private applyDefaultFpsFromDialog(sfx: "" | "Mobile" = ""): void {
+    if (this.denyEditWhileLocked()) {
+      return;
+    }
+    const input = this.shadowRoot?.getElementById(`defaultFps${sfx}`) as HTMLInputElement | null;
+    const fps = parseSettingsFps((input?.value ?? "").trim());
+    if (fps === null || fps < GNUMARUS_SETTINGS_FPS_MIN || fps > GNUMARUS_SETTINGS_FPS_MAX) {
+      return;
+    }
+    this.applyDurationFromFps(fps);
+  }
+
+  /** Commit manual fps edits (empty restores, out-of-range clamps like duration). */
+  private commitDefaultFpsFromDialog(sfx: "" | "Mobile" = ""): void {
+    if (this.denyEditWhileLocked()) {
+      return;
+    }
+    const input = this.shadowRoot?.getElementById(`defaultFps${sfx}`) as HTMLInputElement | null;
+    const raw = (input?.value ?? "").trim();
+    if (raw !== "") {
+      const parsed = parseSettingsFps(raw);
+      const fps = parsed === null ? GNUMARUS_SETTINGS_FPS_DEFAULT : clampSettingsFps(parsed);
+      this.applyDurationFromFps(fps);
+    }
+    // Sync the display even when the commit lands on the current value
+    // (no reactive change, so no re-render would fix the text).
+    if (input !== null) {
+      input.value = String(settingsFpsForDurationSec(this.defaultFrameDuration));
+    }
   }
 
   private openFrameDurationDialog(frame: number): void {

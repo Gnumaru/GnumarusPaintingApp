@@ -148,6 +148,11 @@ export interface GnumarusNewProjectFields {
 /** Fallback animation rate for the dialog when no preset applies. */
 export const GNUMARUS_NEW_PROJECT_DEFAULT_FPS = 12;
 
+/** Settings "Default frames per second" field: float, clamped 1..24, default 4. */
+export const GNUMARUS_SETTINGS_FPS_MIN = 1;
+export const GNUMARUS_SETTINGS_FPS_MAX = 24;
+export const GNUMARUS_SETTINGS_FPS_DEFAULT = 4;
+
 /**
  * Frametime in seconds for an fps rate, clamped to the project duration
  * range and rounded to 9 decimals for stable display (1/12 = 0.083333333).
@@ -176,6 +181,47 @@ export function frametimeSecToFps(frametimeSec: number): number {
 export function isPartialDecimal(raw: string): boolean {
   const text = raw.trim();
   return text === "" || text.endsWith(".") || text.endsWith("e") || text.endsWith("E");
+}
+
+/**
+ * Parse a "Default frames per second" settings field value: the fps number
+ * when the text is a usable positive rate, null while it is empty, partial
+ * or garbage (same mid-typing guards as the new-project fps field).
+ */
+export function parseSettingsFps(raw: string): number | null {
+  if (isPartialDecimal(raw)) {
+    return null;
+  }
+  const fps = Number(raw);
+  if (!Number.isFinite(fps) || fps <= 0) {
+    return null;
+  }
+  return fps;
+}
+
+/** Clamp a frame rate into the settings field range (float, 1..24). */
+export function clampSettingsFps(fps: number): number {
+  if (!Number.isFinite(fps)) {
+    return GNUMARUS_SETTINGS_FPS_DEFAULT;
+  }
+  return Math.min(GNUMARUS_SETTINGS_FPS_MAX, Math.max(GNUMARUS_SETTINGS_FPS_MIN, fps));
+}
+
+/**
+ * Duration in seconds for a settings fps value (clamped 1..24, then the
+ * same 1/x mapping with 9-decimal rounding as the new-project dialog).
+ */
+export function settingsDurationSecForFps(fps: number): number {
+  return fpsToFrametimeSec(clampSettingsFps(fps));
+}
+
+/**
+ * Frames per second displayed for a project duration: exact 1/x mapping
+ * with the new-project 6-decimal rounding, so fractional rates are never
+ * rounded away (duration 0.3 s shows 3.333333 fps).
+ */
+export function settingsFpsForDurationSec(durationSec: number): number {
+  return frametimeSecToFps(durationSec);
 }
 
 /** Look up a preset by name, normalizing its storage values. */

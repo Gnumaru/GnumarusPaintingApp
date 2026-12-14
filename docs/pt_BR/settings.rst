@@ -19,7 +19,7 @@ redefinição):
   azul/vermelho, resolução do cache, quadros em cache).
 * Limpeza de importação (nenhuma/ajustar/cortar/cortar+ajustar) e
   limiar de textura, passo de expansão de célula, células vazias.
-* Duração padrão de quadro, tempo do aviso flutuante.
+* Duração padrão de quadro, quadros por segundo padrão (visões ligadas por 1/x do mesmo valor; o fps não é salvo), tempo do aviso flutuante.
 * Salvar histórico de desfazer com o projeto (desligado por padrão;
   limitado por passos máximos e megabytes de textura) para as pilhas
   de desfazer/refazer recarregarem ao abrir.
