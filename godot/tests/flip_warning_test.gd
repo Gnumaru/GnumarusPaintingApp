@@ -84,6 +84,25 @@ func _init() -> void:
 		if v_virtual != Vector2(float(v_rect_data["fw"]), float(v_rect_data["fh"])):
 			v_failures.push_back("virtual size %s != full %s" % [str(v_virtual), str(Vector2(float(v_rect_data["fw"]), float(v_rect_data["fh"])))])
 		# NOTE: no free() here — AtlasTexture is RefCounted, freed automatically.
+
+	# Rotated trims fall back silently (callers warn accurately): margin
+	# untouched, offset zeroed — same fallback as a genuinely missing
+	# fw/fh, which keeps its "no full-frame size" warning.
+	var v_rotated: Dictionary = {"x": 32.0, "y": 467.0, "w": 23.0, "h": 49.0, "ox": 16.0, "oy": 32.0, "fw": 71.0, "fh": 55.0, "rotated": true}
+	var v_atlas_rotated := AtlasTexture.new()
+	v_atlas_rotated.margin = Rect2(9.0, 9.0, 9.0, 9.0)
+	v_tool.call("_apply_trim_margin", v_atlas_rotated, v_rotated, "t", 1)
+	if v_atlas_rotated.margin != Rect2(9.0, 9.0, 9.0, 9.0):
+		v_failures.push_back("rotated margin must stay untouched")
+	if v_tool.call("_trim_draw_offset", v_rotated, "t", 1) != Vector2.ZERO:
+		v_failures.push_back("rotated offset must fall back to zero")
+	var v_nofull: Dictionary = {"x": 0.0, "y": 0.0, "w": 23.0, "h": 49.0, "ox": 16.0, "oy": 32.0, "rotated": false}
+	var v_atlas_nofull := AtlasTexture.new()
+	v_tool.call("_apply_trim_margin", v_atlas_nofull, v_nofull, "t", 1)
+	if v_atlas_nofull.margin != Rect2(0.0, 0.0, 0.0, 0.0):
+		v_failures.push_back("missing fw/fh must leave the default margin")
+	if v_tool.call("_trim_draw_offset", v_nofull, "t", 1) != Vector2.ZERO:
+		v_failures.push_back("missing fw/fh must fall back to zero")
 	v_tool.free()
 	if v_failures.is_empty():
 		print("PASS: atlas margins rebuild the full frame")

@@ -594,14 +594,18 @@ func _get_or_create_player_anim(p_animator: AnimationPlayer, p_lib: AnimationLib
 func _apply_trim_margin(p_atlas: AtlasTexture, p_rect_data: Dictionary, p_anim_name: String, p_frame_no: int) -> void:
 	## Margin compensation for one trimmed crop (call only with non-zero
 	## ox/oy). Warns and leaves the crop as-is when the rect carries no
-	## usable fw/fh (or is rotated, which AtlasTexture cannot represent).
+	## usable fw/fh (legacy sidecars). Rotated rects also fall back
+	## silently: every caller warns about rotation itself with the accurate
+	## message, so a second warning here would only mislabel the cause.
 	var v_ox: float = float(p_rect_data.get('ox', 0.0))
 	var v_oy: float = float(p_rect_data.get('oy', 0.0))
 	var v_w: float = float(p_rect_data.get('w', 0.0))
 	var v_h: float = float(p_rect_data.get('h', 0.0))
 	var v_fw: float = float(p_rect_data.get('fw', 0.0))
 	var v_fh: float = float(p_rect_data.get('fh', 0.0))
-	if v_fw > 0.0 and v_fh > 0.0 and not bool(p_rect_data.get('rotated', false)):
+	if bool(p_rect_data.get('rotated', false)):
+		return
+	if v_fw > 0.0 and v_fh > 0.0:
 		# Godot sizes the virtual texture as region.size + margin.size and
 		# draws the region at margin.position, so margin.size must be the
 		# FULL pre-trim size minus the crop (not just the right/bottom
@@ -622,14 +626,18 @@ static func _frames_have_trim(p_frames: Dictionary) -> bool:
 
 func _trim_draw_offset(p_rect_data: Dictionary, p_anim_name: String, p_frame_no: int) -> Vector2:	## Draw offset anchoring a trimmed crop on its full box (assumes the
 	## sprite draws centered, the Sprite2D default). Falls back to zero
-	## with the same warning the margin path emits.
+	## with a warning when the rect carries no usable fw/fh (legacy
+	## sidecars). Rotated rects also fall back silently: every caller
+	## warns about rotation itself with the accurate message.
 	var v_ox: float = float(p_rect_data.get('ox', 0.0))
 	var v_oy: float = float(p_rect_data.get('oy', 0.0))
 	var v_w: float = float(p_rect_data.get('w', 0.0))
 	var v_h: float = float(p_rect_data.get('h', 0.0))
 	var v_fw: float = float(p_rect_data.get('fw', 0.0))
 	var v_fh: float = float(p_rect_data.get('fh', 0.0))
-	if v_fw > 0.0 and v_fh > 0.0 and not bool(p_rect_data.get('rotated', false)):
+	if bool(p_rect_data.get('rotated', false)):
+		return Vector2.ZERO
+	if v_fw > 0.0 and v_fh > 0.0:
 		return Vector2(v_ox + v_w * 0.5 - v_fw * 0.5, v_oy + v_h * 0.5 - v_fh * 0.5)
 	push_warning('anim "%s": frame %s has a crop offset (ox=%s, oy=%s) with no full-frame size in the sidecar; key uses the crop rect as-is' % [p_anim_name, p_frame_no, p_rect_data.get('ox'), p_rect_data.get('oy')])
 	return Vector2.ZERO
