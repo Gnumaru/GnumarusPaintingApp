@@ -237,6 +237,7 @@ export const GNUMARUS_DEFAULT_SHORTCUTS: GnumarusShortcutDef[] = [
   // takes the Ctrl modifier, which no factory default claims with Enter.
   { id: "action-play-stop-animation", keyboard: k("Enter", { ctrl: true }), mouse: "" },
   { id: "action-manual", keyboard: NONE, mouse: "" },
+  { id: "action-clean-window", keyboard: NONE, mouse: "" },
   { id: "action-source-code", keyboard: NONE, mouse: "" },
   { id: "action-licenses", keyboard: NONE, mouse: "" },
 ];

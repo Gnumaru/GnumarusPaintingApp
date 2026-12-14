@@ -4517,6 +4517,7 @@ export class GnumarusShell extends LitElement {
                   <button title=${tr("menu.manualTitle")} @click=${(): void => void this.runAction("manual")}>${tr("menu.manual")}</button>
                   <button title=${tr("menu.licensesTitle")} @click=${(): void => void this.runAction("licenses")}>${tr("menu.licenses")}</button>
                   <button title=${tr("menu.sourceCodeTitle")} @click=${(): void => void this.runAction("source-code")}>${tr("menu.sourceCode")}</button>
+                  <button title=${tr("menu.cleanWindowTitle")} @click=${(): void => void this.runAction("clean-window")}>${tr("menu.cleanWindow")}</button>
                   <button
                     data-testid="menu-mobile-version"
                     title=${tr("mobile.switchToMobile")}
@@ -11992,6 +11993,14 @@ export class GnumarusShell extends LitElement {
         this.openSourceCode();
       },
     });
+    this.actionRegistry.register({
+      id: "clean-window",
+      name: tr("menu.cleanWindow"),
+      requirements: [],
+      run: (): void => {
+        this.openCleanWindow();
+      },
+    });
     // No point offering a ride to where we already are.
     if (!isGitHubPagesDeploy(window.location.hostname, window.location.pathname)) {
       this.actionRegistry.register({
@@ -12736,6 +12745,7 @@ export class GnumarusShell extends LitElement {
       "action-invert": "action.invert",
       "action-adjust": "action.adjust",
       "action-manual": "menu.manual",
+      "action-clean-window": "menu.cleanWindow",
       "action-source-code": "menu.sourceCode",
       "action-licenses": "action.showLicenses",
     };
@@ -25599,6 +25609,22 @@ export class GnumarusShell extends LitElement {
   private openSourceCode(): void {
     this.helpMenuOpen = false;
     window.open(GNUMARUS_SOURCE_URL, "_blank", "noopener");
+  }
+
+  /** Open the current page (whatever the URL is) in a minimal popup window. */
+  private openCleanWindow(): void {
+    this.helpMenuOpen = false;
+    const features = [
+      "width=1280",
+      "height=720",
+      "menubar=no",
+      "toolbar=no",
+      "location=no",
+      "status=no",
+      "resizable=yes",
+      "scrollbars=yes",
+    ].join(",");
+    window.open(window.location.href, "GnumarusCleanWindow", features);
   }
 
   /** True on the production Pages deploy (hides the Pages shortcut there). */

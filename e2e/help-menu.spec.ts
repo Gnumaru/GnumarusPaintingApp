@@ -57,6 +57,43 @@ test("the deploy item opens the public build in a new tab @recent", async ({ pag
   await page.context().unroute("https://gnumaru.github.io/**");
 });
 
+test("help menu opens the current page in a clean popup window @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  await page.getByRole("button", { name: "Help", exact: true }).click();
+  const entry = page
+    .locator("gnumarus-shell .menu .dropdown")
+    .getByRole("button", { name: "Open new clean window", exact: true });
+  await expect(entry).toBeVisible();
+  await expect(entry).toHaveAttribute("title", /.+/);
+  const [popup] = await Promise.all([
+    page.waitForEvent("popup"),
+    entry.click(),
+  ]);
+  await popup.waitForLoadState("domcontentloaded");
+  expect(new URL(popup.url()).href).toBe(new URL(page.url()).href);
+  await popup.close();
+  await page.keyboard.press("Escape");
+});
+
+test("the clean window action opens the current page in a popup @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  await page.keyboard.press("Control+K");
+  const palette = page.locator("gnumarus-shell dialog#actionPaletteDialog");
+  await expect(palette).toBeVisible();
+  await palette.locator("input").fill("Open new clean window");
+  const [popup] = await Promise.all([
+    page.waitForEvent("popup"),
+    palette.locator('[data-testid="action-palette-item"][data-action-id="clean-window"]').click(),
+  ]);
+  await popup.waitForLoadState("domcontentloaded");
+  expect(new URL(popup.url()).href).toBe(new URL(page.url()).href);
+  await popup.close();
+});
+
 test("the app serves an svg favicon @recent", async ({ page }) => {
   await page.goto("/");
   await page.waitForSelector("gnumarus-shell canvas");
