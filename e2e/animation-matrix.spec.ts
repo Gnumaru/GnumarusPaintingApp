@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
-import { getMatrix, layerSize, loadBlankProject, paintCenter, readPixel, setEmptyCellHold, setBrushColor } from "./e2e-helpers";
+import { projectToScreen } from "../src/canvas/GnumarusViewportMath";
+import { getMatrix, getViewState, layerSize, loadBlankProject, clickLayerPoint, paintCenter, readPixel, setEmptyCellHold, setBrushColor } from "./e2e-helpers";
 
 test("animation matrix shows one row per layer and one column per frame", async ({ page }) => {
   await page.goto("/");
@@ -166,7 +167,7 @@ test("fit texture to size crops transparent borders and keeps apparent position"
   await page.waitForSelector("gnumarus-shell canvas");
   await loadBlankProject(page, 64);
   await page.locator('gnumarus-shell [aria-label="Brush options"] select#brushPreset').selectOption("Pixel Hard");
-  await paintCenter(page);
+  await clickLayerPoint(page, 32, 32);
   expect(await readPixel(page, 32, 32)).toEqual({ r: 0, g: 0, b: 0, a: 255 });
   const matrix = page.locator('gnumarus-shell [data-testid="animation-matrix"]');
   const cell = matrix.locator('[data-testid="anim-cell"][data-matrix-layer="layer0"][data-matrix-frame="0"]');
@@ -181,7 +182,22 @@ test("fit texture to size crops transparent borders and keeps apparent position"
   await expect(page.locator('gnumarus-shell [data-layer-id="layer0"]')).toContainText("1×1");
   expect(await readPixel(page, 0, 0)).toEqual({ r: 0, g: 0, b: 0, a: 255 });
   await setBrushColor(page, "#ff0000");
-  await paintCenter(page);
+  // The fitted 1x1 texture keeps its apparent position through a layer
+  // offset, so the canvas midpoint addresses just outside it; click the
+  // project center instead (the dot's visual middle, robust to sub-texel
+  // view shifts).
+  const fitBox = await page.locator("gnumarus-shell canvas").boundingBox();
+  if (fitBox === null) {
+    throw new Error("canvas has no bounding box");
+  }
+  const fitState = await getViewState(page);
+  const fitTarget = projectToScreen(
+    0.5,
+    0.5,
+    { left: fitBox.x, top: fitBox.y, width: fitBox.width, height: fitBox.height },
+    { zoom: fitState.zoom, panX: fitState.panX, panY: fitState.panY, rotation: fitState.rotation, flipX: false, flipY: false },
+  );
+  await page.mouse.click(fitTarget.x, fitTarget.y);
   expect(await readPixel(page, 0, 0)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
   await page.keyboard.press("Control+z");
   expect(await readPixel(page, 0, 0)).toEqual({ r: 0, g: 0, b: 0, a: 255 });

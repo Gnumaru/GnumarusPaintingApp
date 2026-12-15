@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { loadBlankProject, paintCenter, paintedPixelCount, readPixel, setBrushColor, setPaintDynamics, setPaintTip } from "./e2e-helpers";
+import { clickLayerPoint, loadBlankProject, paintCenter, paintedPixelCount, readPixel, setBrushColor, setPaintDynamics, setPaintTip } from "./e2e-helpers";
 
 interface TipDynamics {
   scatter: number;
@@ -131,13 +131,13 @@ test("pixel tips scatter and replay deterministically @recent", async ({ page })
   await setBrushColor(page, "#ff0000");
   await page.locator('gnumarus-shell [aria-label="Brush options"] select#brushPreset').selectOption("Pixel Hard");
   await setTipDynamics(page, { ...ACTIVE, hueJitter: 0, sizeJitter: 0 });
-  await paintCenter(page);
+  await clickLayerPoint(page, 32, 32);
   const spread = await paintedPixelCount(page);
   expect(spread).toBeGreaterThan(1);
   const first = await textureHash(page);
   await page.keyboard.press("Control+z");
   expect(await paintedPixelCount(page)).toBe(0);
-  await paintCenter(page);
+  await clickLayerPoint(page, 32, 32);
   expect(await textureHash(page)).toBe(first);
 });
 

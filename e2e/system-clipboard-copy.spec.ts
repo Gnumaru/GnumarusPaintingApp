@@ -3,7 +3,7 @@ import {
   dragRect,
   getFloatingSelection,
   loadBlankProject,
-  paintCenter,
+  clickLayerPoint,
   paintDot,
   readFloatingPixel,
   readPixel,
@@ -76,7 +76,7 @@ test("copy selection publishes a PNG to the OS clipboard @recent", async ({ page
   await page.locator('gnumarus-shell [aria-label="Brush options"] select#brushPreset').selectOption("Pixel Hard");
   await stubClipboardWrite(page);
   await setBrushColor(page, "#ff0000");
-  await paintCenter(page);
+  await clickLayerPoint(page, 32, 32);
   await selectTool(page, "Rectangular selection");
   await dragRect(page, 28, 28, 36, 36);
   await page.evaluate(() => {
@@ -120,7 +120,7 @@ test("a denied OS write keeps the internal copy working @recent", async ({ page 
     };
   });
   await setBrushColor(page, "#00ff00");
-  await paintCenter(page);
+  await clickLayerPoint(page, 32, 32);
   await selectTool(page, "Rectangular selection");
   await dragRect(page, 28, 28, 36, 36);
   await page.evaluate(() => {

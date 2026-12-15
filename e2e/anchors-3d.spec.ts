@@ -679,8 +679,22 @@ test("painting on a tilted layer lands in layer space", async ({ page }) => {
   if (box === null) {
     throw new Error("canvas has no bounding box");
   }
-  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-  expect(await readPixel(page, 32, 32)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
+  const cx = box.x + box.width / 2;
+  const cy = box.y + box.height / 2;
+  await page.mouse.click(cx, cy);
+  // Tilt is about the layer center, so the canvas midpoint addresses the
+  // center texel up to the sub-texel view shift the pixel snap applies:
+  // exactly one opaque dot lands in the 3x3 around the layer center.
+  const hits: Array<[number, number]> = [];
+  for (let y = 31; y <= 33; y += 1) {
+    for (let x = 31; x <= 33; x += 1) {
+      const pixel = await readPixel(page, x, y);
+      if (pixel !== null && pixel.r === 255 && pixel.g === 0 && pixel.b === 0 && pixel.a === 255) {
+        hits.push([x, y]);
+      }
+    }
+  }
+  expect(hits).toHaveLength(1);
 });
 
 /** Build a minimal 2-layer, 2-frame .ase file inside the page (zlib via CompressionStream). */

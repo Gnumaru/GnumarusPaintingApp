@@ -4,6 +4,7 @@ import {
   floatingRect,
   getFloatingSelection,
   loadBlankProject,
+  clickLayerPoint,
   paintCenter,
   paintDot,
   readFloatingPixel,
@@ -119,7 +120,7 @@ test("persisting a paste keeps what transparent pixels cover @recent", async ({ 
   await loadBlankProject(page, 64);
   await page.locator('gnumarus-shell [aria-label="Brush options"] select#brushPreset').selectOption("Pixel Hard");
   await setBrushColor(page, "#ff0000");
-  await paintCenter(page);
+  await clickLayerPoint(page, 32, 32);
   await selectTool(page, "Rectangular selection");
   // Box larger than the dot: floating holds red plus transparent surroundings.
   await dragRect(page, 24, 24, 40, 40);

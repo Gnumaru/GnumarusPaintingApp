@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { SIMPLE_STL, borderedPngBytes, cellModel3dId, flyPoseOf, getLayers, layerCount, layerScreenTarget, loadBlankProject, modelPaintedPixels, modelViewOf, paintCenter, readPixel, redPngBytes, selectTool, selectionMaskDisplay, setBrushColor, setupTileBrushStroke, stubImagePicker, stubModelPicker, stubProjectDirectory, textPaintedPixels, tileBrushState, tileKeys, tileRubberState, tilemapTiles } from "./e2e-helpers";
+import { SIMPLE_STL, borderedPngBytes, cellModel3dId, flyPoseOf, getLayers, layerCount, layerScreenTarget, loadBlankProject, clickLayerPoint, modelPaintedPixels, modelViewOf, paintCenter, readPixel, redPngBytes, selectTool, selectionMaskDisplay, setBrushColor, setupTileBrushStroke, stubImagePicker, stubModelPicker, stubProjectDirectory, textPaintedPixels, tileBrushState, tileKeys, tileRubberState, tilemapTiles } from "./e2e-helpers";
 
 test("import 3d model renders into an empty cell", async ({ page }) => {
   await page.goto("/");
@@ -97,7 +97,7 @@ test("tile brush creates a tilemap and places a tile", async ({ page }) => {
   await page.locator('gnumarus-shell [data-testid="tile-window-toggle"]').click();
   await expect(page.locator('gnumarus-shell [data-testid="tile-window"]')).toBeVisible();
   await page.locator('gnumarus-shell [data-testid="tile-cell"][data-tx="2"][data-ty="2"]').click();
-  await paintCenter(page);
+  await clickLayerPoint(page, 40, 40);
   const tiles = await tilemapTiles(page);
   expect(tiles).toHaveLength(1);
   expect(tiles?.[0]).toMatchObject({ x: 2, y: 2, tx: 2, ty: 2, flipH: false, flipV: false, rot: 0 });
@@ -121,7 +121,7 @@ test("tile brush transforms tiles and resets on tile change", async ({ page }) =
   await page.keyboard.press("h");
   await page.keyboard.press("r");
   expect(await tileBrushState(page)).toMatchObject({ flipH: true, rot: 90 });
-  await paintCenter(page);
+  await clickLayerPoint(page, 40, 40);
   expect(await tilemapTiles(page)).toEqual([
     { x: 2, y: 2, tx: 0, ty: 0, flipH: true, flipV: false, rot: 90 },
   ]);

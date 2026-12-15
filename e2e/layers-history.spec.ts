@@ -343,7 +343,8 @@ test("non-destructive cell transform tool moves, rotates and flips the active la
   await page.mouse.up();
   let transform = (await getLayers(page)).layers[0]?.transform;
   expect(transform?.x ?? 0).toBeCloseTo(0, 4);
-  expect(transform?.y ?? 0).toBeCloseTo(40 / zoomBefore, 4);
+  // Untransformed cells move in whole pixels (quantized from the drag start).
+  expect(transform?.y ?? 0).toBe(Math.round(40 / zoomBefore));
 
   await page.mouse.move(cx + 60, cy);
   await page.mouse.down({ button: "right" });

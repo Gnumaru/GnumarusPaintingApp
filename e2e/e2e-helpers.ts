@@ -2656,7 +2656,9 @@ export async function setupTileBrushStroke(page: import("@playwright/test").Page
   await selectTool(page, "Tile brush");
   await page.locator('gnumarus-shell [data-testid="tile-tileset"]').click();
   await page.locator('gnumarus-shell [data-testid="texture-picker-item"]').first().click();
-  await paintCenter(page);
+  // Tile (2,2): centering the click on the texel keeps the floor mapping on
+  // the intended tile whatever sub-texel view shift the pixel snap applies.
+  await clickLayerPoint(page, 40, 40);
   expect(await tilemapTiles(page)).toHaveLength(1);
 }
 
@@ -2815,14 +2817,20 @@ export async function previewRgba(page: import("@playwright/test").Page, x: numb
 
 export async function layerToScreen(page: import("@playwright/test").Page, x: number, y: number): Promise<{ x: number; y: number }> {
   const box = await canvasBox(page);
-  const zoom = await page.evaluate(() => {
-    const root = window as unknown as { __gnumarus?: { engine?: { getViewState(): { zoom: number } } } };
-    return root.__gnumarus?.engine?.getViewState().zoom ?? 1;
+  const state = await page.evaluate(() => {
+    const root = window as unknown as { __gnumarus?: { engine?: { getViewState(): GnumarusViewState } } };
+    return root.__gnumarus?.engine?.getViewState() ?? null;
   });
   const size = await layerSize(page);
+  // Corner mapping (like the selection-rect corners dragLayerBox targets),
+  // including the effective pan: integer-zoom views snap the pan so image
+  // edges land on device pixels, and ignoring it shifts drags by half a texel.
+  const zoom = state?.zoom ?? 1;
+  const panX = state?.panX ?? 0;
+  const panY = state?.panY ?? 0;
   return {
-    x: box.x + box.width / 2 + (x - size.width / 2) * zoom,
-    y: box.y + box.height / 2 + (y - size.height / 2) * zoom,
+    x: box.x + box.width / 2 + panX + (x - size.width / 2) * zoom,
+    y: box.y + box.height / 2 + panY + (y - size.height / 2) * zoom,
   };
 }
 

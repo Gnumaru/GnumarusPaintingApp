@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { canvasBox, canvasCenter, dragCanvas, layerScreenTarget, loadBlankProject, mouseDot, paintCenter, paintedPixelCount, penDot, readPixel, selectTool, setBrushColor, stubPenPointerCapture, textureDims } from "./e2e-helpers";
+import { canvasBox, canvasCenter, clickLayerPoint, dragCanvas, layerScreenTarget, loadBlankProject, mouseDot, paintCenter, paintedPixelCount, penDot, readPixel, selectTool, setBrushColor, stubPenPointerCapture, textureDims } from "./e2e-helpers";
 
 test("brush size range paints max without pressure response @recent", async ({ page }) => {
   await page.goto("/");
@@ -153,14 +153,15 @@ test("shading tool lightens pixels and undoes @recent", async ({ page }) => {
   await page.waitForSelector("gnumarus-shell canvas");
   await loadBlankProject(page, 64);
   await setBrushColor(page, "#808080");
-  const box = await canvasBox(page);
-  await mouseDot(page, box.width / 2, box.height / 2);
+  // Texel-centered click: the snapped view shifts the canvas midpoint by
+  // half a texel, so a raw midpoint click would miss the asserted pixel.
+  await clickLayerPoint(page, 32, 32);
   expect(await readPixel(page, 32, 32)).toEqual({ r: 128, g: 128, b: 128, a: 255 });
   await page.keyboard.press("s");
   await expect(page.locator("gnumarus-shell")).toContainText("shading");
   await page.locator('gnumarus-shell [data-testid="tool-options"] #brushPreset').selectOption("Pixel Hard");
   await page.locator("gnumarus-shell input#shadeAmount").fill("100");
-  await mouseDot(page, box.width / 2, box.height / 2);
+  await clickLayerPoint(page, 32, 32);
   expect(await readPixel(page, 32, 32)).toEqual({ r: 255, g: 255, b: 255, a: 255 });
   await page.keyboard.press("Control+z");
   expect(await readPixel(page, 32, 32)).toEqual({ r: 128, g: 128, b: 128, a: 255 });
@@ -172,12 +173,11 @@ test("blur tool softens a hard dot @recent", async ({ page }) => {
   await loadBlankProject(page, 64);
   await page.locator('gnumarus-shell [aria-label="Brush options"] select#brushPreset').selectOption("Pixel Hard");
   await setBrushColor(page, "#000000");
-  const box = await canvasBox(page);
-  await mouseDot(page, box.width / 2, box.height / 2);
+  await clickLayerPoint(page, 32, 32);
   await page.keyboard.press("i");
   await expect(page.locator("gnumarus-shell")).toContainText("blur");
   await page.locator('gnumarus-shell [data-testid="tool-options"] #brushSize').fill("8");
-  await mouseDot(page, box.width / 2, box.height / 2);
+  await clickLayerPoint(page, 32, 32);
   const center = await readPixel(page, 32, 32);
   expect(center === null || center.a < 255).toBe(true);
   expect(await paintedPixelCount(page)).toBeGreaterThan(1);

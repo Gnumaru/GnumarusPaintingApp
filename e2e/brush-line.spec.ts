@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { loadBlankProject, paintCenter, readPixel, setBrushColor } from "./e2e-helpers";
+import { clickLayerPoint, loadBlankProject, readPixel, setBrushColor } from "./e2e-helpers";
 
 async function setBrush(page: import("@playwright/test").Page, shape: string, angle: number, size: number): Promise<void> {
   await page.evaluate(
@@ -33,7 +33,7 @@ test("line brush paints a straight horizontal dab at angle 0 @recent", async ({ 
   await page.locator('gnumarus-shell [aria-label="Brush options"] select#brushPreset').selectOption("Pixel Hard");
   await setBrushColor(page, "#ff0000");
   await setBrush(page, "line", 0, 5);
-  await paintCenter(page);
+  await clickLayerPoint(page, 32, 32);
   // Length-5 horizontal line through the center pixel.
   for (const x of [30, 31, 32, 33, 34]) {
     expect(await readPixel(page, x, 32)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
@@ -55,7 +55,7 @@ test("line brush rotates to vertical at 90 degrees @recent", async ({ page }) =>
   await page.locator('gnumarus-shell [aria-label="Brush options"] select#brushPreset').selectOption("Pixel Hard");
   await setBrushColor(page, "#ff0000");
   await setBrush(page, "line", 90, 5);
-  await paintCenter(page);
+  await clickLayerPoint(page, 32, 32);
   for (const y of [30, 31, 32, 33, 34]) {
     expect(await readPixel(page, 32, y)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
   }
@@ -86,7 +86,7 @@ test("brush options expose the line shape and angle control @recent", async ({ p
     const root = window as unknown as { __gnumarus?: { shell?: { setBrushSize(size: number): void } } };
     root.__gnumarus?.shell?.setBrushSize(5);
   });
-  await paintCenter(page);
+  await clickLayerPoint(page, 32, 32);
   expect(await readPixel(page, 32, 30)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
   expect(await readPixel(page, 32, 34)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
   expect(await readPixel(page, 30, 32)).toEqual({ r: 0, g: 0, b: 0, a: 0 });

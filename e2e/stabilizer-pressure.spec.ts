@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { layerPixelToScreen } from "../src/canvas/GnumarusViewportMath";
-import { blurActiveElement, canvasCenter, getViewState, loadBlankProject, loadTinyLayer, paintedNeighborStats, paintedPixelCount, penDot, penTiltDot, readPixel, selectTool, setBrushColor, setPaintTip, stubPenPointerCapture } from "./e2e-helpers";
+import { blurActiveElement, canvasCenter, getViewState, layerScreenTarget, loadBlankProject, loadTinyLayer, paintedNeighborStats, paintedPixelCount, penDot, penTiltDot, readPixel, selectTool, setBrushColor, setPaintTip, stubPenPointerCapture } from "./e2e-helpers";
 
 test("brush stabilizer dropdown defaults to none with conditional rope and follow settings", async ({ page }) => {
   await page.goto("/");
@@ -348,7 +348,9 @@ test("brush pressure none ignores pen pressure", async ({ page }) => {
   await page.locator('gnumarus-shell [aria-label="Brush options"] select#brushPreset').selectOption("Pixel Hard");
   await expect(page.locator("gnumarus-shell select#pressureResponse")).toHaveValue("none");
   await page.locator("gnumarus-shell input#brushSize").fill("10");
-  const center = await canvasCenter(page);
+  // Texel-centered pen point: the snapped view shifts the canvas midpoint
+  // by half a texel, which would move the size-1 dot off the asserted pixel.
+  const center = await layerScreenTarget(page, 32, 32);
   await penDot(page, center.x, center.y, 0.5);
   expect(await paintedPixelCount(page)).toBeGreaterThan(50);
   await blurActiveElement(page);

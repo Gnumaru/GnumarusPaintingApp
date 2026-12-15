@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { buildXcfBytes, getLayers, getMatrix, loadBlankProject, paintCenter, readPixel, runPaletteAction, setImportCleanup, setBrushColor, stubAsepritePicker, stubDirectoryWithFileStore } from "./e2e-helpers";
+import { buildXcfBytes, getLayers, getMatrix, loadBlankProject, clickLayerPoint, paintCenter, readPixel, runPaletteAction, setImportCleanup, setBrushColor, stubAsepritePicker, stubDirectoryWithFileStore } from "./e2e-helpers";
 
 test("quick action palette filters and runs actions", async ({ page }) => {
   await page.goto("/");
@@ -123,7 +123,7 @@ test("Fit All Textures to Size (trim transparent borders) fits every texture at 
   await loadBlankProject(page, 64);
   await page.locator('gnumarus-shell [aria-label="Brush options"] select#brushPreset').selectOption("Pixel Hard");
   await setBrushColor(page, "#ff0000");
-  await paintCenter(page);
+  await clickLayerPoint(page, 32, 32);
   await page.getByRole("button", { name: "Add layer" }).click();
   await page.keyboard.press("Control+K");
   const dialog = page.locator("gnumarus-shell dialog#actionPaletteDialog");

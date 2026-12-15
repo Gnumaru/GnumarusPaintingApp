@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { canvasScreenPixel, dragRect, engineBrushSize, floatingRect, getFloatingSelection, getPendingResizeHandle, getViewState, layerScreenTarget, loadBlankProject, paintCenter, paintDot, paintLayerRect, readFloatingPixel, readPixel, selectTool, selectionMaskDisplay, selectionMaskMoves, selectionOverlayDisplay, setBrushColor } from "./e2e-helpers";
+import { canvasScreenPixel, dragRect, engineBrushSize, floatingRect, getFloatingSelection, getPendingResizeHandle, getViewState, layerScreenTarget, loadBlankProject, clickLayerPoint, paintCenter, paintDot, paintLayerRect, readFloatingPixel, readPixel, selectTool, selectionMaskDisplay, selectionMaskMoves, selectionOverlayDisplay, setBrushColor } from "./e2e-helpers";
 
 test("final preview shows the canvas background", async ({ page }) => {
   await page.goto("/");
@@ -675,7 +675,7 @@ test("pending rect resizes via corner handle without touching pixels @recent", a
   await loadBlankProject(page, 64);
   await page.locator('gnumarus-shell [aria-label="Brush options"] select#brushPreset').selectOption("Pixel Hard");
   await setBrushColor(page, "#ff0000");
-  await paintCenter(page);
+  await clickLayerPoint(page, 32, 32);
   await selectTool(page, "Rectangular selection");
   await dragRect(page, 28, 28, 36, 36);
   const zoom = (await getViewState(page)).zoom;

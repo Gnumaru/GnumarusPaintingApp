@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { blurActiveElement, buildXcfBytes, decodeJxlInPage, getLayers, layerScreenTarget, loadBlankProject, openPicker, paintCenter, paintedPixelCount, readPixel, setImportCleanup, setPaintDynamics, setPaintTip, setBrushColor, stubAsepritePicker, stubProjectDirectory, textureDims } from "./e2e-helpers";
+import { blurActiveElement, buildXcfBytes, clickLayerPoint, decodeJxlInPage, getLayers, layerScreenTarget, loadBlankProject, openPicker, paintCenter, paintedPixelCount, readPixel, setImportCleanup, setPaintDynamics, setPaintTip, setBrushColor, stubAsepritePicker, stubProjectDirectory, textureDims } from "./e2e-helpers";
 
 test("import cleanup setting is configurable and persists", async ({ page }) => {
   await page.goto("/");
@@ -331,11 +331,11 @@ test("new built-in presets apply and erase @recent", async ({ page }) => {
   // Eraser Hard actually erases painted pixels and undoes cleanly.
   await setBrushColor(page, "#ff0000");
   await bar.locator("select#brushPreset").selectOption("Pixel Hard");
-  await paintCenter(page);
+  await clickLayerPoint(page, 32, 32);
   expect(await readPixel(page, 32, 32)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
   await bar.locator("select#brushPreset").selectOption("Eraser Hard");
   await expect(page.locator("gnumarus-shell")).toContainText("Preset: Eraser Hard");
-  await paintCenter(page);
+  await clickLayerPoint(page, 32, 32);
   expect(await readPixel(page, 32, 32)).toEqual({ r: 255, g: 0, b: 0, a: 0 });
   await page.keyboard.press("Control+z");
   expect(await readPixel(page, 32, 32)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
@@ -367,14 +367,14 @@ test("pixel-art spray dither and palette shade @recent", async ({ page }) => {
   await loadBlankProject(page, 64);
   await bar.locator("select#brushPreset").selectOption("Pixel Hard");
   await setEngine("engine.setBrushSize(8)");
-  await paintCenter(page);
+  await clickLayerPoint(page, 32, 32);
   const solid = await paintedPixelCount(page);
   expect(solid).toBeGreaterThan(20);
 
   // Pixel Spray keeps a deterministic subset of the same stamp.
   await loadBlankProject(page, 64);
   await bar.locator("select#brushPreset").selectOption("Pixel Spray");
-  await paintCenter(page);
+  await clickLayerPoint(page, 32, 32);
   const sprayed = await paintedPixelCount(page);
   expect(sprayed).toBeGreaterThan(0);
   expect(sprayed).toBeLessThan(solid);
@@ -383,7 +383,7 @@ test("pixel-art spray dither and palette shade @recent", async ({ page }) => {
   await loadBlankProject(page, 64);
   await bar.locator("select#brushPreset").selectOption("Pixel Dither");
   await setEngine("engine.setBrushFlow(0.4)");
-  await paintCenter(page);
+  await clickLayerPoint(page, 32, 32);
   const dithered = await paintedPixelCount(page);
   expect(dithered).toBeGreaterThan(0);
   expect(dithered).toBeLessThan(solid);
@@ -409,13 +409,13 @@ test("pixel-art spray dither and palette shade @recent", async ({ page }) => {
   const second = await paletteEntry(7);
   await setBrushColor(page, toHex(source));
   await bar.locator("select#brushPreset").selectOption("Pixel Hard");
-  await paintCenter(page);
+  await clickLayerPoint(page, 32, 32);
   expect(await readPixel(page, 32, 32)).toEqual({ ...source, a: 255 });
   await bar.locator("select#brushPreset").selectOption("Palette Shade");
-  await paintCenter(page);
+  await clickLayerPoint(page, 32, 32);
   expect(await readPixel(page, 32, 32)).toEqual({ ...first, a: 255 });
   // The second stroke reads the first stroke's result and steps again.
-  await paintCenter(page);
+  await clickLayerPoint(page, 32, 32);
   expect(await readPixel(page, 32, 32)).toEqual({ ...second, a: 255 });
   // Backward direction walks toward the start of the palette instead.
   await bar.locator("select#brushShadeDirection").selectOption("backward");
@@ -426,12 +426,12 @@ test("pixel-art spray dither and palette shade @recent", async ({ page }) => {
     return root.__gnumarus?.engine?.getShadeDirection() ?? "";
   });
   expect(direction).toBe("backward");
-  await paintCenter(page);
+  await clickLayerPoint(page, 32, 32);
   expect(await readPixel(page, 32, 32)).toEqual({ ...first, a: 255 });
   // Transparent pixels and off-palette colors are left alone.
   await loadBlankProject(page, 64);
   await bar.locator("select#brushPreset").selectOption("Palette Shade");
-  await paintCenter(page);
+  await clickLayerPoint(page, 32, 32);
   expect(await paintedPixelCount(page)).toBe(0);
 
   // Re-sorting the palette panel reorders the shading sequence live.
