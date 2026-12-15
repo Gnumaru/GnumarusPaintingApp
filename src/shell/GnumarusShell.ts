@@ -12525,6 +12525,16 @@ export class GnumarusShell extends LitElement {
     return true;
   }
 
+  /** Test hook: ids of every registered run action (menu coverage audits). */
+  listActionIds(): string[] {
+    return this.actionRegistry.actions().map((action) => action.id);
+  }
+
+  /** Test hook: every tool reachable from the Tools menu (toolbar drawers). */
+  listMenuTools(): GnumarusCanvasTool[] {
+    return this.allMenuTools();
+  }
+
   private paletteResults(): GnumarusAction[] {
     return searchActions(this.actionRegistry.actions(), this.actionPaletteQuery);
   }
