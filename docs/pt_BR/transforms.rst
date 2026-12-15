@@ -16,8 +16,8 @@ desfazer) e persiste ao salvar/reabrir; ``Esc`` cancela o arrasto sem
 empilhar histórico. Confirmar funde o resultado; giros
 que crescem expandem a textura para caber.
 
-Rotação 3D (Y) e 3D de seleção (U)
-----------------------------------
+Rotação 3D da célula (Y) e 3D destrutivo de seleção (U)
+-------------------------------------------------------
 
 Incline a camada com o gizmo trackball (anéis giram um eixo); as
 variantes destrutivas transformam o conteúdo flutuante. Cada arrasto 3D
@@ -54,5 +54,5 @@ O conta-gotas pega a cor composta; segurar ``Ctrl`` torna
 qualquer outra ferramenta um conta-gotas temporário.
 O pincel de azulejo pinta células de tilemap usando qualquer textura
 como tileset (azulejos retangulares, espelho e giros de 90° por
-azulejo, ``Shift`` + clique traça linhas, ``Ctrl+Shift`` + clique
+azulejo — giro só em azulejos quadrados —, ``Shift`` + clique traça linhas, ``Ctrl+Shift`` + clique
 retângulos, botão direito apaga).

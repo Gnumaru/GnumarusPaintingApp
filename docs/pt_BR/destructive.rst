@@ -1,10 +1,12 @@
-Ferramentas destrutivas de corte
-==================================
+Ferramentas destrutivas de seleção e corte
+==========================================
 
-A gaveta destrutiva também tem duas ferramentas de corte de célula (a
-transformação destrutiva de seleção está em :doc:`selections`). Ambas
-recusam células vazias, confirmam uma única entrada desfazível e nunca
-tocam outras células.
+A gaveta destrutiva tem quatro ferramentas: a **transformação
+destrutiva de seleção** (``V``) e sua **variante 3D trackball**
+(``U``) aplicam os movimentos da seleção flutuante na célula
+(veja :doc:`selections`), mais duas ferramentas de corte de célula.
+As de corte recusam células vazias, confirmam uma única entrada
+desfazível e nunca tocam outras células.
 
 * **Cortar** (sem atalho): arraste uma caixa sobre a textura da célula
   ativa para cortá-la; soltar confirma. A barra de opções mostra só

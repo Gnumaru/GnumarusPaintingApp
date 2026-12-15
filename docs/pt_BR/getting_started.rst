@@ -19,7 +19,9 @@ Instalando o aplicativo
   ter uma janela própria com ícone; em celulares, "Adicionar à tela
   inicial" faz o mesmo. O service worker pré-carrega a interface e os
   codecs embutidos, então a cópia instalada continua abrindo offline.
-  Atualizações se aplicam sozinhas na próxima abertura.
+  Quando há atualização pronta, um aviso oferece recarregar com um
+  clique; senão, as atualizações se aplicam sozinhas na próxima
+  abertura.
 
 Interface móvel
 ---------------
@@ -28,12 +30,13 @@ Interface móvel
   abre um shell otimizado para toque: canvas em tela cheia e uma única
   barra inferior (ferramentas roláveis — pincel, borracha, desfazer,
   refazer, painel de cor/tamanho, balde, conta-gotas, camadas, quadros —
-  mais um botão de menu fixo com Abrir, Salvar e a troca para versão desktop).
-  Camadas/Quadros abrem uma faixa horizontal fina acima da barra (um
+  mais um botão de menu fixo com Abrir, Salvar, Configurações e a troca
+  para versão desktop, além de um botão ▶/■ de reprodução). Camadas/Quadros abrem uma faixa horizontal fina acima da barra (um
   botão por camada/quadro, toque seleciona, + adiciona, segurar o botão
-  abre ocultar/excluir); um botão ▶/■ toca e para todos os quadros.
+  abre ocultar/excluir).
   Uma entrada Configurações no hambúrguer abre as configurações do
-  projeto (duração padrão do quadro mais as opções de fundo).
+  projeto (duração padrão do quadro, o campo ligado de quadros por
+  segundo, mais as opções de fundo).
 * Um dedo pinta; dois dedos aproximam (pinça) e arrastam, e girar com
   dois dedos rotaciona o canvas. Camadas, quadros, reprodução e
   configurações funcionam; exportar, gerenciar animações nomeadas e os
@@ -58,12 +61,14 @@ Projetos
 
 * **Arquivo > Novo projeto** cria um projeto em branco (largura, altura,
   predefinições de armazenamento das texturas e um par ligado FPS /
-  tempo de quadro que define a duração padrão de quadro da nova
-  animação). O botão Salvar configurações como preset do diálogo guarda
+  tempo de quadro — 12 fps com o preset padrão — que define a duração
+  padrão de quadro da nova animação). O botão Salvar configurações como preset do diálogo guarda
   as configurações atuais sob um nome único; os presets do usuário vêm
   em ordem alfabética após os embutidos e levam prefixo ``*`` na lista.
 * **Arquivo > Abrir projeto** lê de volta uma pasta de projeto
-  (``project.json`` mais uma textura por célula de camada). Soltar uma pasta
+  (``project.gpa`` — ou um ``project.json`` simples — mais uma textura
+  por célula de camada, com pastas irmãs ``texts/``, ``svgs/``,
+  ``3dmodels/`` e ``history/``). Soltar uma pasta
   de projeto sobre o app também a abre (só Chromium): pastas sem
   ``project.json`` nem ``project.gpa`` são recusadas com um aviso, e a
   permissão de escrita é pedida uma vez via um arquivo de prova que é
@@ -83,8 +88,10 @@ Onde fica o quê
 * À esquerda: a barra de ferramentas (gavetas de pintura, retoque, preenchimento, visão, forma, seleção, destrutivas, transformação e 3D) e os potes de cor.
 * À direita: painel de camadas e, embaixo, a matriz de animação.
 * Embaixo: a barra de status (ferramenta, cor, pixel do cursor,
-  tamanhos do canvas e da camada, zoom, rotação, nome do projeto).
+  tamanhos do canvas e da camada, zoom, rotação, espelhamentos, nome do
+  projeto).
 
 Pressione ``Ctrl+K`` em qualquer lugar para abrir a paleta de
-ações: todo item de menu, ferramenta e filtro pode ser invocado pelo
-nome. Veja :doc:`interface`.
+ações: toda ação registrada — itens de menu, ferramentas, filtros e
+operações de camada/quadro/contexto — pode ser invocada pelo nome.
+Veja :doc:`interface`.

@@ -27,7 +27,8 @@ The action palette lists tools and filters too
 
 Yes — every ``tool-<name>`` and ``filter-<id>`` runs from
 ``Ctrl+K`` by name, including the floating-selection-gated ones
-(which report why they are blocked).
+(which report why they are blocked). The palette also lists the
+layer/frame/context operations that have no other button.
 
 An import failed
 ----------------

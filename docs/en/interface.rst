@@ -4,21 +4,29 @@ Interface
 Menu bar
 --------
 
-* **File**: New/Open/Save/Save-as project, upload and embedded-project
-  variants, full-project import (Aseprite, PSD, XCF, Kra/Krz),
-  SVG/3D-model/raster import, content manager, still/animated/sheet
-  export.
+* **File**: New/Open/Save/Save-as project, full-project import
+  (Aseprite, PSD, XCF, Kra/Krz), SVG/3D-model/raster import, content
+  manager, still/animated/sheet export — plus the folder variants
+  (open/save/save-as) on Chromium or the embedded-storage variants
+  (upload/open/save/save-as) elsewhere, never both at once.
 * **Edit**: Undo/Redo, cut/copy/paste of the floating selection, copy
-  merged, create-brush-from-selection, settings, brightness/contrast and
-  hue/saturation adjustments, canvas-transform reset.
+  merged, create-brush-from-selection, settings, brightness/contrast
+  and hue/saturation adjustments, canvas-transform reset, shortcuts
+  editor. The invert-colors and adjust-colors dialogs live in the
+  cell context menu instead; Merge Down (``Ctrl+E``) is
+  palette/shortcut/context only.
 * **View**: the undo-history window.
-* **Tools**: every paint, shape, retouch, selection, destructive,
-  transform and 3D tool, grouped in drawer submenus.
+* **Tools**: every paint, fill, shape, view, retouch, selection,
+  destructive, transform and 3D tool, grouped in drawer submenus
+  (fill adds bucket/eyedropper/panel/text; view adds
+  loupe/pan/rotate/assistants).
 * **Filters**: all destructive filters grouped by theme (blur, enhance,
   artistic, edge, noise, colors, decor, distort).
-* **Help**: this manual, the shortcuts list, the third-party licenses
-  list, the source code page and a shortcut to the public GitHub
-  Pages build.
+* **Help**: this manual, the third-party licenses list, the source
+  code page, a clean-window popup without browser chrome, the mobile
+  version switch, and — outside the GitHub Pages build — a shortcut
+  to the public GitHub Pages build. (The shortcuts list lives under
+  **Edit > Edit shortcuts**.)
 
 Tool options bar
 ----------------
@@ -45,8 +53,9 @@ canvas, assistants), shapes, selection (incl. regions), destructive,
 transform and 3D models — front tool paints,
 right-click opens the flyout. There are no standalone tool buttons.
 Below them sit the foreground/background wells (click to edit,
-``X`` swaps) and the brush color picker, whose side panel docks the
-same brush settings as the options bar.
+``X`` swaps), the brush color picker (whose side panel docks the
+same brush settings as the options bar), and a ``⊞`` button toggling
+the final-preview window.
 
 Layers panel and animation matrix
 ---------------------------------
@@ -88,7 +97,8 @@ Action palette
 --------------
 
 ``Ctrl+K`` (``Cmd+K`` on macOS) opens the run-action dialog.
-Type a few letters — every menu item, tool (``tool-brush`` and
-friends) and filter (``filter-levels`` and friends) is listed and runs
-on ``Enter``. ``0`` resets the canvas transform; ``Tab`` hides the
-interface chrome.
+Type a few letters — every registered action is listed and runs
+on ``Enter``: menu items, tools (``tool-brush`` and friends),
+filters (``filter-levels`` and friends) and the layer/frame/context
+operations from the palette. ``0`` resets the canvas transform;
+``Tab`` hides the interface chrome.

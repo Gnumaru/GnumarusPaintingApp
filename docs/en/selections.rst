@@ -4,12 +4,12 @@ Selections
 Selection tools
 ---------------
 
-Five tools share the selection drawer: **rectangular** and
-**elliptical** (drag; ``Shift`` adds, ``Ctrl+Shift`` intersects,
+Five tools share the selection drawer: **rectangular** (``R``) and
+**elliptical** (``O``) (drag; ``Shift`` adds, ``Ctrl+Shift`` intersects,
 ``Alt+Shift`` subtracts, pending shapes show resize handles),
-**lasso**, **polygonal lasso** (holding ``Shift`` snaps each edge to
-15-degree steps) and **color select** (threshold plus
-contiguous toggle). ``R``/``O`` jump to the selection tools.
+**lasso** (``L``), **polygonal lasso** (``P``; holding ``Shift`` snaps
+each edge to 15-degree steps) and **color select** (``W``; threshold plus
+contiguous toggle).
 
 Regions
 -------
@@ -29,8 +29,8 @@ Painting inside a selection, or moving it, lifts the content into a
 you commit (``Enter``) or cancel (``Esc``, restoring the snapshot).
 Dragging a selection with no rotation, scale, skew or 3D tilt moves it
 in whole pixels; any such transform keeps the free fractional
-placement. Every stroke on a floating selection is a single undo entry. The
-**Deselect** state is just the absence of a floating selection.
+placement. Every stroke on a floating selection is a single undo entry. There is no Deselect tool:
+the absence of a floating selection is the deselected state.
 
 Clipboard
 ---------
@@ -48,8 +48,11 @@ Boolean and reshape operations
 ------------------------------
 
 Add, intersect and subtract combine the pending shape with the current
-selection; **feather** softens the merged edge, **grow/shrink** expand
-or contract the masked area by pixels, and invert flips it.
+selection. With content floating, the destructive transform tools
+(``V`` 2D, ``U`` 3D trackball — see :doc:`destructive`) offer
+**feather** (softens the merged edge, radius 0..32) and
+**grow/shrink** (expands or contracts the masked area by 1..64
+pixels) on the mask.
 
 Transforming selections
 -----------------------
@@ -57,7 +60,8 @@ Transforming selections
 With content floating, drag anchors to move, resize, rotate, skew and
 flip; the center handle resets the transform. Holding ``Ctrl`` while
 dragging a corner rotate handle snaps the rotation to 15-degree
-steps. Grabbing the pixels cuts
+steps. The destructive selection 3D tool (``U``) transforms with a
+trackball instead of flat handles. Grabbing the pixels cuts
 them out of the home layer first ("Cut selection (…)" in
 View > Undo history), every drag is one undoable step
 ("Transform selection (…kinds…)" with the changed aspects, just like

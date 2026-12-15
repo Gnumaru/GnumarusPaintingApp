@@ -23,7 +23,9 @@ Gerenciador
 
 **Predefinições** abre o diálogo: escolha uma para aplicar, nomeie as
 configurações atuais e **Salve** como personalizada (persistem no
-localStorage), **Exclua** personalizadas, **Exporte** qualquer uma em
+localStorage; salvar sob um nome personalizado existente substitui em
+silêncio), **Exclua** personalizadas (excluir a ativa volta para o
+Soft Round), **Exporte** qualquer uma em
 JSON ou **Importe** um arquivo (importar já aplica).
 
 Pincel de seleção
@@ -47,8 +49,10 @@ Pontas duplas e importação
 
 Uma segunda máscara de imagem pode multiplicar o ponto principal
 (preto bloqueia, branco passa) com força/tamanho próprios; **Limpar**
-remove. **Importar** carrega um PNG como ponta (limiar de auto-ajuste,
-limite de 128 px) e o arquiva para reuso.
+remove. **Importar** carrega uma imagem como ponta: só PNG decodifica
+(outras escolhas falham), limiar de auto-ajuste, limite de 128 px,
+arquivada como JXL com perdas em ``brushes/`` do OPFS. Não há
+biblioteca de pontas: importe o arquivo de novo para reusar.
 
 Seletor de cores e paletas
 --------------------------
@@ -66,6 +70,8 @@ Amostras salvas (até 64: ``+`` adiciona a cor atual, ``×`` remove) e
 cores recentes (até 10, uma por gesto concluído) persistem no
 navegador; clicar aplica. Uma seta abre o painel lateral de paleta de
 imagem: a referência de 120 cores em ordem de folha por padrão,
-ordenação de matiz/saturação/brilho/luminosidade nos dois sentidos, e
+ordenação de matiz/saturação/brilho/luminosidade nos dois sentidos,
+ordem manual por arrastar (uma ordenação personalizada que o
+sombreamento do pincel segue ao vivo), e
 importação de raster (alfa descartado, redução por corte de mediana
 além de 256 cores).

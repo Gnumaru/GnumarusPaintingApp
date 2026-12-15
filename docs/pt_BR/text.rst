@@ -11,6 +11,7 @@ selecionado com Enter, no botão Definir ou ao perder o foco.
 
 Pintar sobre o texto, ou **Rasterizar texto**, consolida os glifos em
 pixels comuns (ainda uma entrada de desfazer). Conteúdos de texto
-persistem nos projetos (modos raw ou zip), sobrevivem à reabertura e
+persistem nos projetos (embutido inline como padrão, ``html`` ou
+``htmlZip`` de arquivo único), sobrevivem à reabertura e
 exportam com selo; arquivos corrompidos relatam estado obsoleto em
 vez de perder a célula.

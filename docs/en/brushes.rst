@@ -23,7 +23,9 @@ Preset manager
 
 **Presets** opens the manager dialog: pick a preset to apply, name the
 current settings and **Save** them as a custom preset (customs persist
-in localStorage), **Delete** customs, **Export** any preset as JSON or
+in localStorage; saving under an existing custom name silently
+replaces it), **Delete** customs (deleting the active preset falls
+back to Soft Round), **Export** any preset as JSON or
 **Import** a preset file (importing applies it immediately).
 
 Selection brush
@@ -47,8 +49,10 @@ Dual tips and tip import
 
 A second image mask can multiply the primary dab (black blocks, white
 passes) with its own strength/size; **Clear** removes it. **Import**
-loads a PNG as the image tip (auto-fit threshold, 128 px cap) and
-archives it for reuse.
+loads an image as the tip: only PNG decodes (other picks fail),
+auto-fit threshold, 128 px cap, archived as lossy JXL under OPFS
+``brushes/``. There is no tip library UI: re-import the file to use
+it again.
 
 Color picker and palettes
 -------------------------
@@ -66,5 +70,7 @@ Saved swatches (up to 64: ``+`` adds the current color, ``×``
 removes) and recent colors (up to 10, one entry per finished gesture)
 persist in the browser; click applies. An arrow opens the image
 palette side panel: the 120-color reference in sheet order by
-default, hue/saturation/brightness/lightness sorting both ways, and
-raster import (alpha dropped, median-cut reduction past 256 colors).
+default, hue/saturation/brightness/lightness sorting both ways,
+manual drag-and-drop order (a custom sort the brush shading follows
+live), and raster import (alpha dropped, median-cut reduction past
+256 colors).

@@ -4,12 +4,12 @@ Seleções
 Ferramentas
 -----------
 
-Cinco ferramentas dividem a gaveta: **retangular** e **elíptica**
-(arraste; ``Shift`` soma, ``Ctrl+Shift`` intersecta, ``Alt+Shift``
-subtrai, formas pendentes mostram alças), **laço**, **laço poligonal**
-(segurar ``Shift`` fixa cada aresta em passos de 15 graus)
-e **seleção por cor** (limiar mais contíguo). ``R``/``O`` pulam para
-as ferramentas de seleção.
+Cinco ferramentas dividem a gaveta: **retangular** (``R``) e
+**elíptica** (``O``) (arraste; ``Shift`` soma, ``Ctrl+Shift``
+intersecta, ``Alt+Shift`` subtrai, formas pendentes mostram alças),
+**laço** (``L``), **laço poligonal** (``P``; segurar ``Shift`` fixa
+cada aresta em passos de 15 graus)
+e **seleção por cor** (``W``; limiar mais contíguo).
 
 Regiões
 -------
@@ -49,8 +49,11 @@ Operações booleanas
 -------------------
 
 Somar, intersectar e subtrair combinam a forma pendente com a seleção
-atual; **suavizar borda** amacia a margem, **expandir/encolher** cresce
-ou contrai a área em pixels, e inverter troca tudo.
+atual. Com conteúdo flutuante, as ferramentas destrutivas de
+transformação (``V`` 2D, ``U`` trackball 3D — veja
+:doc:`destructive`) oferecem **suavizar borda** (amacia a margem, raio
+0..32) e **expandir/encolher** (cresce ou contrai a área em 1..64
+pixels) na máscara.
 
 Transformando seleções
 -----------------------
@@ -58,7 +61,8 @@ Transformando seleções
 Com conteúdo flutuante, arraste âncoras para mover, redimensionar,
 girar, inclinar e espelhar; a alça central redefine. Segurar ``Ctrl``
 ao arrastar a alça de giro do canto trava a rotação em passos de 15
-graus. Agarrar os pixels
+graus. A ferramenta destrutiva 3D de seleção (``U``) transforma com
+trackball em vez de alças planas. Agarrar os pixels
 recorta-os da camada primeiro ("Recortar seleção (…)" em
 Exibir > Histórico de desfazer), cada arrasto é um passo desfazível
 ("Transformar seleção (…tipos…)" com os aspectos alterados, como nas

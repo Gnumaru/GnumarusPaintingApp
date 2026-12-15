@@ -4,25 +4,33 @@ Interface
 Barra de menus
 --------------
 
-* **Arquivo**: novo/abrir/salvar/salvar-como projeto, envio e
-  variantes de projeto embutido, importação de projetos inteiros
+* **Arquivo**: novo/abrir/salvar/salvar-como projeto, importação de projetos inteiros
   (Aseprite, PSD, XCF, Kra/Krz), importação de SVG/modelo
   3D/imagem, gerenciador de conteúdo, exportação de
-  quadros/animação/spritesheet.
+  quadros/animação/spritesheet — mais as variantes de pasta
+  (abrir/salvar/salvar-como) no Chromium ou as variantes de
+  armazenamento embutido (enviar/abrir/salvar/salvar-como) nos demais,
+  nunca as duas ao mesmo tempo.
 * **Editar**: desfazer/refazer, recortar/copiar/colar da seleção
   flutuante, copiar fundido, criar pincel da seleção,
   configurações, ajustes de brilho/contraste e matiz/saturação,
-  redefinição da transformação do canvas.
+  redefinição da transformação do canvas, editor de atalhos. Os
+  diálogos de inverter cores e ajustar cores ficam no menu de contexto
+  da célula; Fundir abaixo (``Ctrl+E``) é só paleta/atalho/contexto.
 * **Ver**: a janela de histórico de desfazer.
-* **Ferramentas**: todas as ferramentas de pintura, forma, retoque,
-  seleção, destrutivas, transformação e 3D, agrupadas em submenus de
-  gaveta.
+* **Ferramentas**: todas as ferramentas de pintura, preenchimento,
+  forma, visão, retoque, seleção, destrutivas, transformação e 3D,
+  agrupadas em submenus de gaveta (preenchimento soma
+  balde/conta-gotas/painel/texto; visão soma
+  lupa/pan/girar/assistentes).
 * **Filtros**: todos os filtros destrutivos agrupados por tema
   (desfoque, realce, artístico, bordas, ruído, cores, decoração,
   distorção).
-* **Ajuda**: este manual, a lista de atalhos, a lista de licenças
-  de terceiros, a página do código-fonte e um atalho para a versão
-  pública no GitHub Pages.
+* **Ajuda**: este manual, a lista de licenças
+  de terceiros, a página do código-fonte, uma janela limpa sem o
+  navegador, a troca para a versão móvel e — fora da versão do
+  GitHub Pages — um atalho para a versão pública no GitHub Pages.
+  (A lista de atalhos fica em **Editar > Editar atalhos**.)
 
 Barra de opções da ferramenta
 -----------------------------
@@ -50,15 +58,16 @@ assistentes), formas, seleção (incl. regiões), destrutivas,
 transformação e modelos 3D — a
 ferramenta da frente pinta, o botão direito abre o menu. Não há botões
 avulsos de ferramenta. Abaixo ficam os potes
-de cor de frente/fundo (clique para editar, ``X`` troca) e o seletor
-de cor do pincel, cujo painel lateral traz as mesmas configurações de
-pincel da barra de opções.
+de cor de frente/fundo (clique para editar, ``X`` troca), o seletor
+de cor do pincel (cujo painel lateral traz as mesmas configurações de
+pincel da barra de opções) e um botão ``⊞`` que alterna a janela da
+prévia final.
 
 Painel de camadas e matriz de animação
 --------------------------------------
 
 O painel direito lista as camadas (visibilidade, opacidade, modo de
-mesclagem, travas de canal V/V/A/A, renomear, redimensionar,
+mesclagem, travas de canal vermelho/verde/azul/alfa, renomear, redimensionar,
 reordenar, fundir, máscaras) e redimensiona arrastando sua borda
 esquerda (140..560 px). Abaixo, a matriz de animação mostra
 camadas contra quadros com seletores de conteúdo por célula,
@@ -95,7 +104,8 @@ Paleta de ações
 ---------------
 
 ``Ctrl+K`` (``Cmd+K`` no macOS) abre o diálogo de ações.
-Digite algumas letras — todo item de menu, ferramenta (``tool-brush``
-e outros) e filtro (``filter-levels`` e outros) aparece na lista e
-executa com ``Enter``. ``0`` redefine a transformação do canvas;
-``Tab`` oculta a interface.
+Digite algumas letras — toda ação registrada aparece na lista e
+executa com ``Enter``: itens de menu, ferramentas (``tool-brush`` e
+outros), filtros (``filter-levels`` e outros) e as operações de
+camada/quadro/contexto da paleta. ``0`` redefine a transformação do
+canvas; ``Tab`` oculta a interface.

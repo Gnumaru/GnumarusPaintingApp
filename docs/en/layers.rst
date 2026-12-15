@@ -13,7 +13,12 @@ luminosity, dissolve), R/G/B/A channel locks,
 rename, resize, and
 per-row move/delete. Every mode composites identically on the canvas,
 the final preview, the flattened export and the JSON sidecar data. Multi-select layers with ``Ctrl``/``Shift`` for
-bulk delete; drag layer names to reparent under nesting masks.
+bulk delete; drag layer names to reparent under nesting masks
+(``Alt+Left``/``Alt+Right`` nest out/in, ``Shift+ArrowUp``/
+``Shift+ArrowDown`` move the layer, ``PageUp``/``PageDown`` select
+above/below, ``Insert`` adds a layer); collapsed parents hide their
+children. Non-destructive cell moves live in the transform tools —
+see :doc:`transforms`.
 
 Channel locks
 -------------
@@ -45,5 +50,7 @@ Cells
 -----
 
 Every layer × frame slot is a cell: empty cells materialize a content
-(and a texture when missing) on first paint. Crop empties back to
-transparent; context menus unlink/relink shared cell contents.
+(and a texture when missing) on first paint. The empty-cell mode
+decides what an empty cell shows — **hold** (default) replays the
+last non-empty frame, **nothing** shows transparency. Crop empties
+back to transparency; context menus unlink/relink shared cell contents.

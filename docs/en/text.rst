@@ -10,6 +10,7 @@ area, and the size field commits to the selected text on Enter, the Set button, 
 
 Painting over text, or choosing **Rasterize text**, bakes the laid-out
 glyphs into plain pixels (still one undo entry). Text contents persist
-in projects in raw or zip storage modes, survive reopen, and export
+in projects in embedded (inline, the default), ``html`` or ``htmlZip`` single-file
+storage modes, survive reopen, and export
 with a picker badge; corrupt archives report stale state instead of
 losing the cell.

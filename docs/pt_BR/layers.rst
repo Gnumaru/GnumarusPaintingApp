@@ -10,12 +10,16 @@ diferença, exclusão, subtrair, dividir, desviar cores, queimar cores,
 queimar linear, sobrepor, luz suave, luz intensa, luz vívida, luz linear,
 luz do pino, mistura dura, cor mais escura, cor mais clara, matiz,
 saturação, cor, luminosidade, dissolver),
-travas de canal
-V/V/A/A, renomear, redimensionar e mover/excluir por linha. Todo modo
-compõe igual no canvas, na prévia final, na exportação achatada e nos
-dados do JSON auxiliar. Selecione
+travas de canal vermelho/verde/azul/alfa, renomear, redimensionar e
+mover/excluir por linha. Todo modo compõe igual no canvas, na prévia
+final, na exportação achatada e nos dados do JSON auxiliar. Selecione
 várias com ``Ctrl``/``Shift`` para excluir em massa; arraste nomes
-para aninhar sob máscaras.
+para aninhar sob máscaras (``Alt+Left``/``Alt+Right`` aninha
+fora/dentro, ``Shift+ArrowUp``/``Shift+ArrowDown`` movem a camada,
+``PageUp``/``PageDown`` selecionam acima/abaixo, ``Insert`` adiciona
+uma camada); pais recolhidos escondem os filhos. Movimentos não
+destrutivos de célula ficam nas ferramentas de transformação —
+veja :doc:`transforms`.
 
 Travas de canal
 ---------------
@@ -48,5 +52,7 @@ Células
 -------
 
 Cada posição camada × quadro é uma célula: células vazias materializam
-conteúdo (e textura, se faltar) na primeira pintura. Recortar volta a
+conteúdo (e textura, se faltar) na primeira pintura. O modo de célula
+vazia decide o que ela mostra — **segurar** (padrão) repete o último
+quadro não vazio, **nada** mostra transparência. Recortar volta a
 transparente; menus desvinculam/religam conteúdos compartilhados.

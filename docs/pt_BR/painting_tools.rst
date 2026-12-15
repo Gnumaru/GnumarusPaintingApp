@@ -9,7 +9,11 @@ interpola entre eles pela curva de tamanho; sem resposta à pressão, o
 máximo sempre pinta. Pontas: ``quadrada``, ``circular`` (teste de
 disco) ou ``linha`` (traço reto estilo Aseprite girado pelo ângulo do
 pincel, sempre serrilhado — feito para quem usa mouse). Círculos
-ignoram o ângulo (``-180…180``).
+ignoram o ângulo (``-180..180``). Duas caixas afinam a ponta:
+**anti-serrilhado** (desligado pinta pontos arredondados em inteiros) e
+**pixel perfect** (trava a faixa de tamanho em 1; só pontas de 1 px
+sem anti-serrilhado e sem repetição pintam exatamente um pixel por
+passo).
 
 Pressão, inclinação e velocidade
 --------------------------------
@@ -103,9 +107,25 @@ Os contornos de **retângulo/elipse/polígono** também pintam com o
 preset ativo do pincel (mesmas linhas menos o estabilizador, mais um
 interruptor de preenchimento; formas preenchidas somam o
 preenchimento sólido sob o contorno do pincel). As formas de
-**gradiente** e o **balde**
-(mesclagem e fechar vãos, que emenda vãos na borda em vez de vazar por
-eles) completam a gaveta.
+**gradiente** somam um menu de modo (linear/radial) e um interruptor
+de dithering; o **balde** (mesclagem e fechar vãos 0..16, que emenda
+vãos na borda em vez de vazar por eles) completa a gaveta de
+pintura. A gaveta de preenchimento tem ainda o **conta-gotas** (veja
+:doc:`transforms`), a ferramenta de **painel** de quadrinhos (veja
+:doc:`panel`) e a ferramenta de **texto** (veja :doc:`text`) — e o
+pincel de azulejo ganha seção própria abaixo.
+
+Pincel de azulejo
+-------------------
+
+O **pincel de azulejo** pinta células de tilemap a partir de qualquer
+textura do projeto como tileset: escolha o tileset, defina o tamanho
+do azulejo (1..1024) e abra a janela de azulejos para escolher a
+célula. Clique carimba um azulejo, ``Shift``-clique desenha uma
+linha com prévia, ``Ctrl+Shift``-clique preenche um retângulo e o
+botão direito apaga. Espelho por azulejo e rotações de 90° valem
+(rotação só em azulejos quadrados). Cada traço é uma entrada de
+desfazer.
 
 Resposta ao vivo
 ----------------

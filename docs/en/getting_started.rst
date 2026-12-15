@@ -18,7 +18,8 @@ Installing the app
   standalone window with its own icon; on phones, "Add to Home
   screen" does the same. The service worker precaches the app shell
   and the bundled codecs, so an installed copy keeps opening offline.
-  Updates apply automatically on the next launch.
+  When an update is staged, a banner offers a one-click reload;
+  otherwise updates apply automatically on the next launch.
 
 Mobile interface
 ----------------
@@ -27,12 +28,12 @@ Mobile interface
   touch-optimized shell: full-screen canvas and a single bottom bar
   (scrollable tools — brush, eraser, undo, redo, color/size sheet,
   bucket, eyedropper, layers, frames — plus a fixed menu button
-  holding Open, Save and the Desktop version switch). Layers/Frames open a
+  holding Open, Save, Settings and the Desktop version switch, and a
+  ▶/■ transport button). Layers/Frames open a
   slim horizontal strip above the bar (one chip per layer/frame, tap
-  selects, + adds, long-press a chip for hide/delete); a ▶/■ button
-  plays and stops all frames. A Settings entry in the hamburger
-  menu opens the project settings (default frame duration plus the
-  background settings).
+  selects, + adds, long-press a chip for hide/delete). A Settings entry in the hamburger
+  menu opens the project settings (default frame duration, the linked
+  frames-per-second field, plus the background settings).
 * One finger paints; two fingers pinch-zoom and pan, and a two-finger
   twist rotates the canvas. Layers, frames, playback and project
   settings all work; export, named-animation management and the other
@@ -56,13 +57,16 @@ Projects
 --------
 
 * **File > New Project** creates a blank project (width, height,
-  storage presets for textures, and a linked FPS / frame-time pair
-  that seeds the new animation's default frame duration). The dialog's
+  storage presets for textures, and a linked FPS / frame-time pair —
+  12 fps with the default preset — that seeds the new animation's
+  default frame duration). The dialog's
   Save settings as preset button stores the current settings under a
   unique name; user presets sort alphabetically after the built-ins
   and carry a ``*`` prefix in the dropdown.
-* **File > Open Project** reads a project folder back (``project.json``
-  plus one texture per layer cell). Dropping a project folder onto the app
+* **File > Open Project** reads a project folder back (``project.gpa``
+  — or a plain ``project.json`` — plus one texture per layer cell,
+  with sibling ``texts/``, ``svgs/``, ``3dmodels/`` and ``history/``
+  folders). Dropping a project folder onto the app
   opens it too (Chromium only): folders without ``project.json`` or
   ``project.gpa`` are refused with a toast, and write permission is
   requested once via a probe file that is deleted right away.
@@ -82,7 +86,9 @@ Where things are
   destructive, transform and 3D drawers) and the color wells.
 * Right: layers panel and, at the bottom, the animation matrix.
 * Bottom: the status bar (tool, color, cursor pixel, canvas and layer
-  sizes, zoom, rotation, project name).
+  sizes, zoom, rotation, flips, project name).
 
-Press ``Ctrl+K`` anywhere to open the action palette: every menu
-item, tool and filter is invokable by name. See :doc:`interface`.
+Press ``Ctrl+K`` anywhere to open the action palette: every
+registered action — menu items, tools, filters and the
+layer/frame/context operations — is invokable by name. See
+:doc:`interface`.

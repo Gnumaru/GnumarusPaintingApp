@@ -9,7 +9,10 @@ between them through the size curve; without pressure response the
 maximum always paints. Tips: ``square``, ``circle`` (disk test) or
 ``line`` (an Aseprite-style straight dab rotated by the brush angle,
 always aliased — aimed at mouse users). Circles ignore the brush angle
-(``-180…180``).
+(``-180..180``). Two checkboxes tune the tip: **anti-aliasing** (off
+paints integer-rounded dabs) and **pixel perfect** (snaps the size
+range to 1; only 1 px tips without anti-aliasing and wrap-off paint
+exactly one pixel per step).
 
 Pressure, tilt and speed
 ------------------------
@@ -98,9 +101,25 @@ snap, not brush-size resize). Their bars show the same brush options
 as the brush tool (minus the stabilizer).
 **Rectangle/ellipse/polygon** outlines paint with the active brush
 preset too (same rows minus the stabilizer, plus a fill toggle;
-filled shapes add the solid fill under the brush outline). **Gradient** shapes and the **bucket** fill
-(blend option, plus Close gaps to bridge boundary gaps instead of
-leaking through them) complete the paint drawer.
+filled shapes add the solid fill under the brush outline). **Gradient**
+shapes add a mode dropdown (linear/radial) and a dither toggle; the
+**bucket** fill (blend option, plus Close gaps 0..16 to bridge
+boundary gaps instead of leaking through them) completes the paint
+drawer. The fill drawer also holds the **eyedropper** (see
+:doc:`transforms`), the comic **panel** tool (see :doc:`panel`) and
+the **text** tool (see :doc:`text`) — and the tile brush gets its own
+section below.
+
+Tile brush
+-----------
+
+The **tile brush** paints tilemap cells from any project texture as
+the tileset: pick the tileset, set the tile size (1..1024), and open
+the tile window to choose a cell. Click stamps one tile,
+``Shift``-click draws a tile line with preview,
+``Ctrl+Shift``-click fills a tile rectangle, and right-click erases.
+Per-tile flip and 90° rotations apply (rotation needs square tiles).
+Every stroke is a single undo entry.
 
 Live feedback
 -------------

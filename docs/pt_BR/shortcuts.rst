@@ -5,20 +5,46 @@ Pintura
 -------
 
 * ``B`` pincel, ``N`` linha, ``C`` curva, ``G`` balde (``F``
-  continua funcionando com os padrões de fábrica), ``T``
-  transformação, ``Y`` rotação 3D, ``U`` 3D de seleção
+  continua funcionando com os padrões de fábrica), ``D`` retângulo,
+  ``H`` elipse, ``J`` polígono, ``K`` gradiente, ``T``
+  transformação, ``Y`` rotação 3D da célula, ``V`` transformação
+  destrutiva, ``U`` 3D destrutivo de seleção
 * ``R`` seleção retangular, ``O`` elipse, ``L`` laço, ``P`` laço
   poligonal, ``W`` seleção por cor
 * ``S`` sombreamento, ``I`` desfoque, ``A`` clone, ``Q`` recolorir
   (misturar, cortar, expandir-ou-cortar, regiões, transformar modelo,
   câmera livre, texto, pincel de azulejo, painel, assistentes, pan,
-  girar canvas e conta-gotas não têm atalho — use barra, menus ou
-  paleta)
+  girar canvas e conta-gotas não têm atalho de troca de ferramenta —
+  use barra, menus ou paleta; com essas ferramentas ativas, o pincel
+  de azulejo responde ``R`` girar (só azulejos quadrados), ``H``/``V``
+  espelhar, a vista do modelo responde ``R`` redefinir e a câmera
+  livre responde ``WASD`` mover, ``QE`` descer/subir, ``ZC`` orbitar,
+  ``JL`` virar, ``IK`` inclinar, ``R`` redefinir)
 * ``X`` trocar cores, ``E`` borracha, segurar ``Ctrl`` conta-gotas
   temporário, segurar ``Ctrl+Espaço`` zoom da lupa
 * ``Enter`` confirma flutuante/transformação, ``Esc`` cancela
 * ``Shift+arrastar`` redimensiona ao vivo, ``Shift``/``Ctrl+Shift``/
   ``Alt+Shift`` modificadores de seleção
+
+Camadas
+-------
+
+* ``PageUp``/``PageDown`` selecionam a camada acima/abaixo (setas
+  ``ArrowUp``/``ArrowDown`` puras também valem com os padrões de
+  fábrica), ``Shift+ArrowUp``/``Shift+ArrowDown`` movem a camada,
+  ``Alt+ArrowLeft``/``Alt+ArrowRight`` aninham fora/dentro,
+  ``Insert`` nova camada, ``Ctrl+Shift+ArrowUp``/
+  ``Ctrl+Shift+ArrowDown`` nova camada acima/abaixo, setas
+  ``Ctrl+Alt`` expandem a textura da célula atual para aquele lado
+  (desfazível)
+
+Quadros
+-------
+
+* ``ArrowLeft``/``ArrowRight`` puras selecionam o quadro
+  anterior/próximo; com ``Shift`` segurado, o quadro se move (dando
+  a volta); com ``Ctrl+Shift`` segurado, um quadro é inserido
+  antes/depois
 
 Canvas
 ------
@@ -32,13 +58,14 @@ Canvas
 Ações
 -----
 
-* ``Ctrl+Z``/``Ctrl+Y`` desfazer/refazer, ``Ctrl+X/C/V``
+* ``Ctrl+Z``/``Ctrl+Y`` desfazer/refazer (``Ctrl+Shift+Z`` também
+  refaz com os padrões de fábrica), ``Ctrl+X/C/V``
   recortar/copiar/colar, ``Ctrl+Shift+C`` copiar fundido, ``Ctrl+E``
   fundir abaixo
 * ``Ctrl+S`` salvar, ``Ctrl+Alt+N``/``Ctrl+Alt+O`` novo/abrir
-  projeto, setas ``Ctrl+Alt`` expandem a textura da célula atual
-  para aquele lado (desfazível), ``Ctrl+G`` tons de cinza,
-  ``Ctrl+K`` paleta de ações, ``Tab`` ocultar interface, ``Z`` lupa
+  projeto, ``Ctrl+G`` tons de cinza, ``Ctrl+Enter`` tocar/parar a
+  animação atual, ``Ctrl+K`` paleta de ações, ``Tab`` ocultar
+  interface, ``Z`` lupa
 
 Todas as combinações acima são o padrão de fábrica: abra **Editar >
 Editar atalhos** (ou execute a ação ``edit shortcuts``) para remapear a parte do

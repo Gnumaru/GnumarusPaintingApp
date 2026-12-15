@@ -8,21 +8,31 @@ Linhas são camadas (de cima para baixo, como no painel), colunas são
 quadros. Cabeçalhos renomeiam inline (duplo clique, ``Enter``
 confirma, ``Esc`` sai), definem duração por quadro e adicionam/removem
 quadros; ``+`` anexa um quadro. Clique seleciona, ``Ctrl`` alterna
-quadros descontínuos, ``Shift`` une o intervalo. Células escolhem
-camada × quadro ativos; vazias materializam na primeira pintura.
+quadros descontínuos, ``Shift`` une o intervalo.
+``Shift+Left``/``Shift+Right`` movem o quadro atual (dando a volta);
+o menu da matriz também adiciona quadros antes/depois do atual.
+Células escolhem camada × quadro ativos; vazias materializam na
+primeira pintura, mostrando o último quadro não vazio (**segurar**,
+o padrão) ou nada, conforme a configuração de célula vazia.
 
 Onion skin
 ----------
 
 Fantasmas dos quadros vizinhos ladeiam o atual (contagem por lado,
-alternância + configurações persistem) para manter os intervalos no
+padrão 1 atrás e 1 adiante com matiz azul-atrás/vermelho-frente; a
+alternância e o cache persistem) para manter os intervalos no
 modelo.
 
 Reprodução e duração
 --------------------
 
 O transporte toca do quadro atual, avançando pela duração de cada
-quadro (configuração de duração padrão inclusa). O botão no canto da
+quadro: segundos próprios quando definidos, senão o padrão do
+projeto (**0,25 s**, editável em Editar > Configurações com seta de
+redefinir, mais um campo ligado não salvo de quadros por segundo;
+faixa 0,001..60 s, fps 1..24). O projeto guarda `defaultFrameDuration`
+e `frameDurations` por quadro (segundos; arquivos versão 1 usavam
+milissegundos). O botão no canto da
 matriz, a ação ``Reproduzir/parar animação atual`` e o atalho
 ``Ctrl+Enter`` alternam o mesmo transporte. Durante a
 reprodução, a barra de status fica vermelha; a menos que a

@@ -4,19 +4,30 @@ Import and export
 Project format
 --------------
 
-A folder project is ``project.json`` (layers, transforms, locks,
-cells, animations, a ``storage`` section with the texture format
-settings used at save time, plus a ``toolOptions`` snapshot with the
-brush preset and every tool setting) plus one texture per cell under
-``textures/`` (WebP by default; JXL/AVIF/JPEG/PNG per the storage
-setting; legacy PNG cells still open via automatic migration). Native
+A folder project is ``project.gpa`` (zipped JSON; plain
+``project.json`` when that project-file mode is selected) holding
+layers, transforms, locks, cells, animations, a ``storage`` section
+with the texture format settings used at save time, a ``toolOptions``
+snapshot with the brush preset and every tool setting, an export
+dialog snapshot, assistants and (when enabled) the undo history, plus
+one texture per cell under ``textures/`` (WebP by default; JXL/AVIF/JPEG/PNG per the
+storage setting; JPEG textures carry a grayscale ``.alpha.jpg``
+companion; legacy PNG cells still open via automatic migration).
+Every save also creates the sibling ``texts/``, ``svgs/``,
+``3dmodels/`` and ``history/`` folders (even empty), deletes files
+orphaned by a format change, and never touches unreferenced drop-ins
+(the content manager can import those per file). Native
 opens never alter stored textures, except that opening a project
 whose texture files disagree with its ``storage`` section (or, for
 legacy projects without one, with the sniffed majority format) marks
-the project dirty so the next save re-encodes them; a
-``.gpp`` package uploads the same content into browser storage.
-Reopening a saved project restores the saved tool options and adopts
+the project dirty so the next save re-encodes them. A ``.gpp``
+package is a different thing: a zip holding exactly one such folder
+for uploading the whole project into browser storage (Firefox/Safari
+flow). Reopening a saved project restores the saved tool options and adopts
 its ``storage`` section for future saves.
+Full-project imports run the **texture cleanup** setting (none, fit
+transparent borders, crop to canvas, or crop+fit, default crop+fit)
+with a per-outcome toast; native opens never clean.
 
 Stills and sheets
 -----------------
@@ -95,8 +106,10 @@ track (-PI/2 on rotated frames, 0.0 elsewhere) plus a spun per-frame
 center, matching the snapped siblings exactly) — plus a third button importing straight into
 an ``AnimatedSprite2D`` (``SpriteFrames`` with per-frame durations,
 loop and autoplay, no player or sprite needed), all with key times from
-``secs``, prefix/postfix renaming, optional loop, autoplay and cleanup
-plus animation-name enum generation. All three read the sidecar from
+``secs``; animation-name prefix (default ``fba_``) and postfix
+(default ``_fba``) renaming, optional loop, autoplay and cleanup,
+single-frame animations padded to a 0.1 s minimum, plus a button that
+writes the animation-name enum (``<Sheet>AnimationNamesEnum.gd``). All three read the sidecar from
 the ``m_sidecar_json_path`` file picker when set, so a stale texture on
 the sprite can never leak into the keys.
 Trimmed frames keep their anchor: when ``ox``/``oy`` are non-zero the
@@ -130,11 +143,20 @@ of the last frame so VLC shows the true last frame.
 Vectors, 3D and tilemaps
 ------------------------
 
-SVG imports render into the current layer (invalid features warn, and
-compressed ``.svgz`` works). 3D models (``.blend``/``.glb`` render,
-packed textures included) import as layers with orbit lighting. Any
+SVG imports render into the layer (invalid features warn, and
+compressed ``.svgz`` works); raster images decode the first frame.
+Supported 3D formats are ``.glb``, ``.obj``, ``.stl``, ``.ply``,
+``.fbx``, ``.dae``, ``.3mf``, ``.amf`` and ``.blend`` (packed textures
+included; compressed ``.blend`` files are refused with a message).
+Imported models render with orbit lighting and respect the 3D
+lighting default (flat unlit colors unless the scene lights are
+enabled). Any
 project texture becomes a tileset for the tile brush; tilemaps store
 inline in ``project.json``.
+Dropping files is strict: raster, vector, model and rich-text drops
+only land on an empty cell, otherwise an error asks for one —
+while the **File** menu importers insert a new layer above when the
+current cell is occupied instead of erroring.
 
 Third-party projects
 --------------------

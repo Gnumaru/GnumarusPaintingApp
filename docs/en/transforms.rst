@@ -16,8 +16,8 @@ View > Undo history) and persists across save/reopen; ``Esc`` cancels
 the in-progress drag without pushing history. Committing merges
 the result; growing rotations expand the home texture to fit.
 
-3D cell rotation (Y) and selection 3D (U)
------------------------------------------
+Cell 3D rotation (Y) and destructive selection 3D (U)
+-----------------------------------------------------
 
 Tilt the layer with a trackball gizmo (rings rotate one axis); the
 destructive selection variants transform the floating content instead.
@@ -53,6 +53,6 @@ The eyedropper picks the
 composited color; holding ``Ctrl`` makes any other tool a temporary
 eyedropper.
 The tile brush paints tilemap cells from any project texture as
-tileset (rectangular tiles, per-tile flip and 90° rotations,
-``Shift``-click lines, ``Ctrl+Shift``-click rectangles, right-click
+tileset (rectangular tiles, per-tile flip and 90° rotations — rotation
+needs square tiles — ``Shift``-click lines, ``Ctrl+Shift``-click rectangles, right-click
 erases).

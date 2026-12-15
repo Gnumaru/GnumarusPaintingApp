@@ -5,18 +5,24 @@ The retouch drawer paints corrections straight onto the active cell:
 shading, blur, clone, recolor and jumble all use the brush size;
 every stroke paints with left-drag, commits a single undoable history
 entry, and ``Esc`` cancels the stroke restoring the snapshot. All five
-respect wrap/symmetry/selection like the brush. All honor per-channel
+respect wrap/symmetry/selection like the brush on plain layers (on
+atlas cells there is no wrap and no paper grain, the selection-brush
+source is blocked, and Blur/Clone/Jumble always paint direct with
+cross-tile sampling while Shading keeps the union mask for soft tips
+— see :doc:`atlas`). All honor per-channel
 locks.
 
 * **Shading** (``S``): paint to lighten toward warm white (hue drifts to
   yellow 60), darken toward cool black (hue drifts to blue 240) or shift
-  the hue by the configured amount. Shading paints with the full brush
+  the hue by the configured amount. The options bar sets the shade
+  mode and amount (default 0.2). Shading paints with the full brush
   engine (preset, size, tip incl. soft, spacing, pressure, stabilizer;
   blend ignored, selection-brush captures fall back to the tip). With the
   Accumulate option on (default) overlapping dabs compound,
   off repaints once from the stroke-start snapshot.
 * **Blur** (``I``): paint to blur or sharpen, fully
-  transparency-aware. Blur paints with the full brush engine
+  transparency-aware; the options bar selects the blur/sharpen mode.
+  Blur paints with the full brush engine
   (preset, size, tip incl. soft, spacing, pressure, stabilizer;
   blend ignored, selection-brush captures fall back to the tip). With the
   Accumulate option on (default) overlapping dabs compound,
@@ -28,8 +34,8 @@ locks.
   blend and accumulate ignored, selection-brush captures fall back to
   the tip) and always samples the stroke-start snapshot, so strokes
   never smear themselves.
-* **Recolor** (``Q``): repaints similar colors within a tolerance
-  toward the paint hue. Recolor paints with the full brush engine
+* **Recolor** (``Q``): repaints similar colors within the configured
+  tolerance (0..100) toward the paint hue. Recolor paints with the full brush engine
   (preset, size, tip incl. soft, spacing, pressure, stabilizer;
   blend and accumulate ignored, selection-brush captures fall back to
   the tip) and only touches pixels inside the tolerance, so it never

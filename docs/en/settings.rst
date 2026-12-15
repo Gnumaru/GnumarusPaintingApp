@@ -2,27 +2,46 @@ Settings
 ========
 
 **Edit > Settings** gathers every default in one dialog (each change
-reports to the status bar, each row has a reset arrow):
+reports to the status bar, most rows carry their own reset arrow):
 
-* Canvas background (checkerboard colors/size or solid color).
-* Pixel grid (minimum zoom, opacity), rotation step, zoom limits.
-* Project texture format (WebP/JXL/AVIF/JPEG/PNG sharing one lossy quality,
-  default 95; plus PNG level; every visit starts at lossless WebP),
-  brush tip JXL quality (default 95), maximum brush size,
-  project
-  data file (``.gpa`` zip or plain JSON), rich text storage
-  (embedded/HTML/zip), vector storage (raw/compressed/embedded),
-  3D model lighting (unlit/lit).
-* Onion skin (show ghosts, past/future counts, blue/red tint, cache
-  resolution, cached frames).
-* Import cleanup (none/fit/crop/crop+fit) and texture cleanup alpha
-  threshold, cell texture expand step, empty-cell handling.
-* Default frame duration, default frames per second (linked 1/x views of the same value; fps is not stored), toast display time.
+* Canvas background: checkerboard (16x16 image-space squares,
+  ``#c7c7c7``/``#949494``) or a solid color (default ``#808080``),
+  plus an out-of-canvas color (default ``#333333``).
+* Pixel grid (shown from 200% zoom up regardless; minimum zoom
+  default ``1000%``, opacity default ``100%``), rotation step
+  (default ``15°``), minimum zoom (default ``1%``).
+* Project texture format (WebP/JXL/AVIF/JPEG; lossless WebP by
+  default, JPEG always lossy) sharing one lossy quality (default 95;
+  the selector hides while lossless), PNG compression level (default
+  9), brush tip JXL quality (default 95), maximum brush size (default
+  512, up to 2048), project data file (``.gpa`` zip default, plain
+  JSON option), rich text storage (Embedded inline default, HTML
+  files in ``texts/``, or compacted HTML ``texts/*.zip``), vector
+  storage (compacted SVG ``svgs/*.zip`` default, SVG ``svgs/``
+  files, or embedded), 3D model lighting (``unlit`` flat colors default, or lit
+  by the scene lights).
+* Onion skin (off by default; 1 past / 1 future ghost, blue-past /
+  red-future tint on, full-resolution cache of 10 frames).
+* Import cleanup (none/fit/crop/crop+fit, default crop+fit) for
+  full-project imports; Fit texture default alpha threshold (default
+  0); cell texture expand step (default ``16`` px); empty cells (hold
+  the last frame by default, or show nothing).
+* Default frame duration (default ``0.25`` s; range 0.001..60),
+  default frames per second (default ``4``; range 1..24; a linked 1/x
+  view of the same value, never stored), toast display time (default
+  ``2.0`` s).
 * Save undo history with the project (off by default; capped by max
-  steps and max texture megabytes) so undo/redo stacks reload on open.
-* Allow changes while playing, wide spritesheet packs.
-* Color picker "switch out of black".
+  steps, default 200, and max texture megabytes, default 10) so
+  undo/redo stacks reload on open.
+* Allow changes while playing (default off), wide spritesheet packs
+  (default on).
+* Color picker "switch out of black" (default on).
 * Language (system/English/Português) — the manual link in Help
   follows this setting.
 
-**Reset defaults** restores everything at once.
+**Reset defaults** restores the canvas, grid, background, rotation,
+zoom, toast, onion skin, language, texture format/mode/quality/brush
+quality, import cleanup and history rows; the fit threshold,
+empty-cell, playback-lock, pack, black-switch, expand-step,
+max-brush-size, duration/FPS and project/text/vector/lighting/PNG
+rows keep their values.

@@ -5,19 +5,44 @@ Painting
 --------
 
 * ``B`` brush, ``N`` line, ``C`` curve, ``G`` bucket (``F`` still
-  works while factory defaults are untouched), ``T`` transform,
-  ``Y`` 3D rotation, ``U`` selection 3D
+  works while factory defaults are untouched), ``D`` rectangle,
+  ``H`` ellipse, ``J`` polygon, ``K`` gradient, ``T`` transform,
+  ``Y`` cell 3D rotation, ``V`` destructive transform, ``U``
+  destructive selection 3D
 * ``R`` rectangular selection, ``O`` ellipse, ``L`` lasso,
   ``P`` polygonal lasso, ``W`` color select
 * ``S`` shading, ``I`` blur, ``A`` clone, ``Q`` recolor (jumble,
   crop, grow-or-crop, regions, model transform, fly camera, text,
   tile brush, panel, assistants, pan, rotate canvas and eyedropper
-  have no shortcut — run them from the toolbar, menus or palette)
+  have no tool-switch shortcut — run them from the toolbar, menus or
+  palette; the tile brush answers ``R`` rotate (square tiles only),
+  ``H``/``V`` flip, the model view answers ``R`` reset, and the fly
+  camera answers ``WASD`` move, ``QE`` down/up, ``ZC`` orbit,
+  ``JL`` turn, ``IK`` pitch, ``R`` reset while those tools are
+  active)
 * ``X`` swap colors, ``E`` toggle eraser, hold ``Ctrl`` temporary
   eyedropper, hold ``Ctrl+Space`` loupe zoom
 * ``Enter`` commit floating selection/transform, ``Esc`` cancel
 * ``Shift+Left-drag`` live tool resize, ``Shift``/``Ctrl+Shift``/
   ``Alt+Shift`` selection modifiers
+
+Layers
+------
+
+* ``PageUp``/``PageDown`` select the layer above/below (plain
+  ``ArrowUp``/``ArrowDown`` work too while factory defaults are
+  untouched), ``Shift+ArrowUp``/``Shift+ArrowDown`` move the layer,
+  ``Alt+ArrowLeft``/``Alt+ArrowRight`` nest out/in, ``Insert`` a new
+  layer, ``Ctrl+Shift+ArrowUp``/``Ctrl+Shift+ArrowDown`` a new layer
+  above/below, ``Ctrl+Alt`` arrows expand the current cell texture
+  toward that side (undoable)
+
+Frames
+------
+
+* Plain ``ArrowLeft``/``ArrowRight`` select the previous/next frame;
+  with ``Shift`` held, the frame moves instead (wrapping around);
+  with ``Ctrl+Shift`` held, a frame is inserted before/after
 
 Canvas
 ------
@@ -30,12 +55,13 @@ Canvas
 Actions
 -------
 
-* ``Ctrl+Z``/``Ctrl+Y`` undo/redo, ``Ctrl+X/C/V`` cut/copy/paste,
+* ``Ctrl+Z``/``Ctrl+Y`` undo/redo (``Ctrl+Shift+Z`` also redoes
+  while factory defaults are untouched), ``Ctrl+X/C/V`` cut/copy/paste,
   ``Ctrl+Shift+C`` copy merged, ``Ctrl+E`` merge down
 * ``Ctrl+S`` save, ``Ctrl+Alt+N``/``Ctrl+Alt+O`` new/open project,
-  ``Ctrl+Alt`` arrows expand the current cell texture toward that
-  side (undoable), ``Ctrl+G`` toggle grayscale preview,
-  ``Ctrl+K`` action palette, ``Tab`` hide interface, ``Z`` loupe
+  ``Ctrl+G`` toggle grayscale preview, ``Ctrl+Enter`` play/stop the
+  current animation, ``Ctrl+K`` action palette, ``Tab`` hide
+  interface, ``Z`` loupe
 
 Every binding above is a factory default: open **Edit > Edit shortcuts**
 (or run the ``edit shortcuts`` action) to remap the keyboard part of any

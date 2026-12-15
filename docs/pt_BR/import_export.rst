@@ -4,20 +4,33 @@ Importar e exportar
 Formato do projeto
 ------------------
 
-Um projeto em pasta é ``project.json`` (camadas, transformações,
-travas, células, animações, uma seção ``storage`` com as configurações
-de formato de textura usadas ao salvar, mais um instantâneo
-``toolOptions`` com o preset do pincel e todas as configurações de
-ferramenta) mais uma textura por célula em ``textures/`` (WebP por
-padrão; JXL/AVIF/JPEG/PNG conforme a configuração de armazenamento;
-células PNG legadas ainda abrem por migração automática). Aberturas
-nativas nunca alteram as texturas guardadas, exceto que abrir um
-projeto cujos arquivos de textura discordem da seção ``storage``
-(ou, em projetos legados sem ela, do formato majoritário farejado)
-marca o projeto como alterado para que o próximo save as recodifique;
-um pacote ``.gpp`` sobe o mesmo conteúdo para o armazenamento do
-navegador. Reabrir um projeto salvo restaura as opções de ferramenta
-salvas e adota sua seção ``storage`` para os próximos saves.
+Um projeto em pasta é ``project.gpa`` (JSON zipado; ``project.json``
+simples quando esse modo é selecionado) com camadas, transformações,
+travas, células, animações, uma seção ``storage`` com as
+configurações de formato de textura usadas ao salvar, um
+instantâneo ``toolOptions`` com o preset do pincel e todas as
+configurações de ferramenta, um instantâneo do diálogo de
+exportação, assistentes e (quando ativo) o histórico de desfazer,
+mais uma textura por célula em ``textures/`` (WebP por padrão;
+JXL/AVIF/JPEG/PNG conforme a configuração; texturas JPEG levam um
+companheiro ``.alpha.jpg`` em tons de cinza; células PNG legadas
+ainda abrem por migração automática). Cada save também cria as
+pastas irmãs ``texts/``, ``svgs/``, ``3dmodels/`` e ``history/``
+(mesmo vazias), apaga arquivos orfãos de uma troca de formato e nunca
+toca em arquivos avulsos (o gerenciador de conteúdo pode importar
+cada um). Aberturas nativas nunca alteram as texturas guardadas,
+exceto que abrir um projeto cujos arquivos de textura discordem da
+seção ``storage`` (ou, em projetos legados sem ela, do formato
+majoritário farejado) marca o projeto como alterado para que o
+próximo save as recodifique. Um pacote ``.gpp`` é outra coisa: um
+zip com exatamente uma pasta dessas para enviar o projeto inteiro ao
+armazenamento do navegador (fluxo Firefox/Safari). Reabrir um projeto
+salvo restaura as opções de ferramenta salvas e adota sua seção
+``storage`` para os próximos saves. Importações de projetos
+inteiros rodam a configuração de **limpeza de textura** (nenhuma,
+ajustar bordas transparentes, cortar no canvas, ou cortar+ajustar,
+padrão cortar+ajustar) com aviso por resultado; aberturas nativas
+nunca limpam.
 
 Quadros e folhas
 ----------------
@@ -103,7 +116,12 @@ compensados com uma track discreta de ``rotation`` (-PI/2 nos quadros girados, 0
 ``offset`` por quadro girado, então tocam na vertical (ciente de snap: com "Snap 2D Transforms to Pixel"
 ligado no projeto, o offset gira o centro não-girado já arredondado, alinhando exatamente com os vizinhos) — além de um terceiro botão que importa direto
 para um ``AnimatedSprite2D`` (``SpriteFrames`` com duração por quadro,
-loop e autoplay, sem precisar de player ou sprite). Todos os três leem
+loop e autoplay, sem precisar de player ou sprite), todos com tempos de
+chave vindos de ``secs``; renomeação com prefixo (padrão ``fba_``) e
+posfixo (padrão ``_fba``), loop opcional, autoplay e limpeza,
+animações de um quadro só estendidas ao mínimo de 0,1 s, mais um
+botão que grava o enum de nomes de animação
+(``<Sheet>AnimationNamesEnum.gd``). Todos os três leem
 o JSON do seletor ``m_sidecar_json_path`` quando preenchido, então uma
 textura velha no sprite nunca vaza para as chaves.
 Quadros cortados mantêm a âncora: quando
@@ -125,7 +143,8 @@ texturas novas (desfazível).
 Arquivos animados
 -----------------
 
-JXL, WebP, AVIF (sem perda, o primeiro quadro serve também como imagem
+JXL (parado/com-perdas/animado/folha), WebP, AVIF (parado/com-perdas/
+animado), APNG (sem perda, o primeiro quadro serve também como imagem
 estática) e GIF respeitam as durações dos quadros; o diálogo de
 duração total divide igualmente pelo intervalo. WebM e MKV exportam
 vídeo VP9 e MP4 exporta vídeo H.264 (todos pelo codificador da
@@ -137,10 +156,20 @@ do último quadro para o VLC exibir o verdadeiro último quadro.
 Vetores, 3D e azulejos
 ----------------------
 
-SVG importa renderizado na camada atual (recursos inválidos avisam;
-``.svgz`` funciona). Modelos 3D (``.blend``/``.glb`` com texturas)
-viram camadas com iluminação orbital. Qualquer textura vira tileset
-para o pincel de azulejo; tilemaps ficam inline no ``project.json``.
+SVG importa renderizado na camada (recursos inválidos avisam;
+``.svgz`` funciona); imagens raster decodificam o primeiro quadro.
+Formatos 3D suportados: ``.glb``, ``.obj``, ``.stl``, ``.ply``,
+``.fbx``, ``.dae``, ``.3mf``, ``.amf`` e ``.blend`` (texturas
+embutidas inclusas; ``.blend`` comprimidos são recusados com
+mensagem). Modelos importados renderizam com iluminação orbital e
+respeitam o padrão de iluminação 3D (cores chapadas sem luz salvo se
+as luzes da cena estiverem ativas). Qualquer
+textura vira tileset para o pincel de azulejo; tilemaps ficam inline
+no ``project.json``.
+Soltar arquivos é rígido: raster, vetor, modelo e texto só caem em
+célula vazia, senão um erro pede uma — enquanto os importadores do
+menu **Arquivo** inserem uma camada acima quando a célula atual está
+ocupada em vez de errar.
 
 Projetos de terceiros
 ---------------------
