@@ -10284,6 +10284,8 @@ export class GnumarusShell extends LitElement {
     const storedLocale = this.loadLocaleSettings();
     this.locale = storedLocale.locale;
     this.applyActiveLocale();
+    // A fresh boot always starts from the default project.
+    this.projectName = tr("project.untitled");
     const storedFit = this.loadFitSettings();
     const storedEmptyCells = this.loadEmptyCellSettings();
     this.emptyCellMode = storedEmptyCells.mode;
@@ -11948,7 +11950,7 @@ export class GnumarusShell extends LitElement {
     this.actionRegistry.register({
       id: "cut",
       name: tr("menu.cut"),
-      requirements: [requireFloatingSelection()],
+      requirements: [requireFloatingSelection(tr("requirement.floatingSelection"))],
       run: (): void => {
         this.cutSelectionToMemory();
       },
@@ -11956,7 +11958,7 @@ export class GnumarusShell extends LitElement {
     this.actionRegistry.register({
       id: "copy-selection",
       name: tr("menu.copySelection"),
-      requirements: [requireFloatingSelection()],
+      requirements: [requireFloatingSelection(tr("requirement.floatingSelection"))],
       run: (): void => {
         this.copySelectionToMemory();
       },
@@ -11964,7 +11966,7 @@ export class GnumarusShell extends LitElement {
     this.actionRegistry.register({
       id: "create-brush-from-selection",
       name: tr("menu.createBrushFromSelection"),
-      requirements: [requireFloatingSelection()],
+      requirements: [requireFloatingSelection(tr("requirement.floatingSelection"))],
       run: (): void => {
         this.createBrushFromSelection();
       },
@@ -12690,10 +12692,11 @@ export class GnumarusShell extends LitElement {
     }
     if (id.startsWith("tool-")) {
       const tool = id.slice("tool-".length) as GnumarusCanvasTool;
-      try {
+      // Only real tools take the tool label; gesture-only ids (like the
+      // wheel resize) fall through to the sc table below instead of
+      // leaking the raw i18n key through the tr() fallback.
+      if ((this.allMenuTools() as string[]).includes(tool)) {
         return this.toolMenuLabel(tool);
-      } catch {
-        return id;
       }
     }
     const scMap: Record<string, GnumarusMessageKey> = {
@@ -12737,6 +12740,7 @@ export class GnumarusShell extends LitElement {
       "frame-new-left": "sc.newFrameLeft",
       "frame-new-right": "sc.newFrameRight",
       "tool-brush": "sc.toolBrush",
+      "tool-brush-resize-wheel": "sc.toolBrushResizeWheel",
       "tool-bucket": "sc.toolBucket",
       "tool-line": "sc.toolLine",
       "tool-curve": "sc.toolCurve",
@@ -19379,7 +19383,7 @@ export class GnumarusShell extends LitElement {
       return;
     }
     if (contentId === "new-text") {
-      const created = this.engine.createTextContent(target.layerId, target.frame);
+      const created = this.engine.createTextContent(target.layerId, target.frame, this.defaultTextHtml());
       if (created === null) {
         this.statusMessage = tr("status.contentCreateFailed");
         this.closeContentPicker();
@@ -19639,6 +19643,11 @@ export class GnumarusShell extends LitElement {
     this.textPickerTarget = null;
   }
 
+  /** Localized starter document for a newly created text content. */
+  private defaultTextHtml(): string {
+    return `<div>${tr("text.defaultContent")}</div>`;
+  }
+
   private onTextPickerSelect(textId: string): void {
     if (this.denyEditWhileLocked()) {
       return;
@@ -19649,7 +19658,7 @@ export class GnumarusShell extends LitElement {
       return;
     }
     if (textId === "new") {
-      const created = this.engine.createTextContent(target.layerId, target.frame);
+      const created = this.engine.createTextContent(target.layerId, target.frame, this.defaultTextHtml());
       if (created === null) {
         this.statusMessage = tr("status.contentCreateFailed");
         this.closeTextPicker();
@@ -25818,7 +25827,7 @@ export class GnumarusShell extends LitElement {
     this.collapseLayerSelectionToActive();
     this.directoryHandle = null;
     this.embeddedProjectName = null;
-    this.projectName = "Untitled";
+    this.projectName = tr("project.untitled");
     this.dirty = true;
     this.statusMessage = tr("status.newCanvas", { width: this.newWidth, height: this.newHeight });
     this.closeNewDialog();
@@ -27665,7 +27674,7 @@ export class GnumarusShell extends LitElement {
       this.statusMessage = tr("status.embeddedNoOpfs");
       return;
     }
-    this.embeddedSaveName = this.embeddedProjectName ?? (this.projectName === "Untitled" ? "" : this.projectName);
+    this.embeddedSaveName = this.embeddedProjectName ?? (this.projectName === tr("project.untitled") ? "" : this.projectName);
     this.embeddedDialogError = null;
     this.embeddedSaveOpen = true;
     await this.updateComplete;

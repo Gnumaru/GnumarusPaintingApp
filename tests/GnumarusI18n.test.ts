@@ -7,6 +7,10 @@ import {
   tr,
   type GnumarusMessageKey,
 } from "../src/i18n/GnumarusI18n";
+import { GNUMARUS_FILTERS } from "../src/canvas/GnumarusFilters";
+import { GNUMARUS_ASSISTANT_TYPES } from "../src/canvas/GnumarusAssistants";
+import { cellTransformKinds } from "../src/history/GnumarusHistory";
+import type { GnumarusLayerTransform } from "../src/canvas/GnumarusViewportMath";
 
 describe("GnumarusI18n", () => {
   it("resolves system to the browser language with English fallback", () => {
@@ -47,5 +51,53 @@ describe("GnumarusI18n", () => {
     expect(tr("locale.language")).toBe("Idioma");
     expect(tr("status.language", { value: "Português (Brasil)" })).toBe("Idioma: Português (Brasil)");
     setActiveLocale("en");
+  });
+
+  it("covers every dynamically built filter, assistant and transform key", () => {
+    const covered = (key: string): void => {
+      expect(key in EN_STRINGS).toBe(true);
+      expect(key in PT_BR_STRINGS).toBe(true);
+    };
+    for (const def of GNUMARUS_FILTERS) {
+      covered(`filter.${def.id}`);
+      covered(`filter.${def.id}Hint`);
+      covered(`filter.theme.${def.theme}`);
+      for (const param of def.params) {
+        covered(`filter.${def.id}.${param.key}`);
+        covered(`filter.${def.id}.${param.key}Hint`);
+        for (const option of param.options ?? []) {
+          covered(`filter.opt.${option.value}`);
+        }
+      }
+    }
+    for (const type of GNUMARUS_ASSISTANT_TYPES) {
+      covered(`tool.assistantKind.${type}`);
+    }
+    // One-aspect diffs surface every transform kind the history names.
+    const base: GnumarusLayerTransform = {
+      x: 0, y: 0, rotation: 0, flipX: false, flipY: false,
+      scaleX: 1, scaleY: 1, skewX: 0, skewY: 0, rotationX: 0, rotationY: 0,
+    };
+    const variants: GnumarusLayerTransform[] = [
+      { ...base, x: 1 },
+      { ...base, rotation: 1 },
+      { ...base, flipX: true },
+      { ...base, flipY: true },
+      { ...base, scaleX: 2 },
+      { ...base, skewX: 1 },
+      { ...base, skewY: 1 },
+      { ...base, rotationX: 1 },
+      { ...base, rotationY: 1 },
+    ];
+    const kinds = new Set<string>();
+    for (const variant of variants) {
+      for (const kind of cellTransformKinds(base, variant)) {
+        kinds.add(kind);
+      }
+    }
+    expect(kinds.size).toBeGreaterThan(0);
+    for (const kind of kinds) {
+      covered(`history.cellTransformKind.${kind}`);
+    }
   });
 });
