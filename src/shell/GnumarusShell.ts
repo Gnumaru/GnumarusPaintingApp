@@ -116,12 +116,14 @@ import {
   model3dFilePath,
   parseModel3dExtension,
   serializeProject,
+  sniffTextureStorageFormat,
   staleTextureCandidates,
   svgArchivePath,
   svgFilePath,
   textArchivePath,
   textFilePath,
   textureFilePath,
+  textureFileStorageFormat,
   type GnumarusContentMeta,
   type GnumarusExportDialogOptions,
   type GnumarusModel3dMeta,
@@ -10297,6 +10299,12 @@ export class GnumarusShell extends LitElement {
     this.storageFormat = storedStorage.format;
     this.storagePngLevel = storedStorage.pngLevel;
     this.brushQuality = storedStorage.brushQuality;
+    // Direct URL access and refresh always start from WebP lossless
+    // textures (never persisted here, so the dialog still offers every
+    // format in-session); opening a project adopts its own stored values
+    // and File > New takes the dialog values.
+    this.storageFormat = "webp";
+    this.storageLossless = true;
     this.importCleanup = this.loadImportCleanup();
     const storedExpand = this.loadExpandSettings();
     this.expandStep = storedExpand.step;
@@ -16039,6 +16047,36 @@ export class GnumarusShell extends LitElement {
     };
   }
 
+  /**
+   * Adopt the texture storage settings carried by an opened project.
+   * Projects saved without the section keep the current settings, except
+   * that the format is sniffed from the stored texture files. Returns true
+   * when a stored texture file disagrees with the adopted format: the
+   * pixels still load normally, but the project is marked dirty so the
+   * next save re-encodes them.
+   */
+  private adoptProjectTextureStorage(project: GnumarusProjectMeta): boolean {
+    const saved = project.storage;
+    const files = project.animation.textures.map((texture) => texture.file);
+    if (saved !== undefined) {
+      this.storageFormat = parseStorageFormat(saved.format);
+      this.storageLossless = saved.lossless;
+      this.storageQuality = clampStorageQuality(saved.quality);
+      this.storagePngLevel = clampStoragePngLevel(saved.pngLevel);
+    } else {
+      const sniffed = sniffTextureStorageFormat(files);
+      if (sniffed !== null) {
+        this.storageFormat = sniffed;
+      }
+    }
+    this.persistStorage();
+    const expected = this.storageFormat;
+    return files.some((file) => {
+      const actual = textureFileStorageFormat(file);
+      return actual !== null && actual !== expected;
+    });
+  }
+
   /** Restore tool options saved in the project (validated on load). */
   private applyToolOptionsSnapshot(tools: GnumarusToolOptions): void {
     // Session-only: loading a project must not rewrite the global maximum.
@@ -17045,6 +17083,7 @@ export class GnumarusShell extends LitElement {
     this.persistLocale();
     this.applyActiveLocale();
     const storageSettings = { ...DEFAULT_STORAGE_SETTINGS };
+    this.storageFormat = storageSettings.format;
     this.storageLossless = storageSettings.lossless;
     this.storageQuality = storageSettings.quality;
     this.brushQuality = storageSettings.brushQuality;
@@ -26261,12 +26300,18 @@ export class GnumarusShell extends LitElement {
       if (project.exportDialog !== undefined) {
         this.applyExportDialogSnapshot(project.exportDialog);
       }
+      const textureStorageMismatch = this.adoptProjectTextureStorage(project);
       await this.restoreHistoryFromProject(project, dir, textures);
       this.refreshLayers();
       this.directoryHandle = dir;
       this.embeddedProjectName = embeddedName;
       this.projectName = displayName;
       this.dirty = false;
+      // Texture files stored in another format load normally and stay exact,
+      // but the adopted format re-encodes them on the next save.
+      if (textureStorageMismatch) {
+        this.dirty = true;
+      }
       this.selectSingleFrame(this.engine?.getCurrentFrame() ?? 0);
       this.collapseLayerSelectionToActive();
       this.statusMessage = tr("status.opened", { dir: displayName, cleanup: "" });
@@ -27339,6 +27384,12 @@ export class GnumarusShell extends LitElement {
       },
       toolOptions: this.collectToolOptions(),
       exportDialog: this.collectExportDialogOptions(),
+      storage: {
+        format: this.storageFormat,
+        lossless: this.storageLossless,
+        quality: this.storageQuality,
+        pngLevel: this.storagePngLevel,
+      },
       assistants: (this.engine?.exportAssistants() ?? []).map((entry) => ({
         id: entry.id,
         name: entry.name,

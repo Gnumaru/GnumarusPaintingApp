@@ -207,7 +207,7 @@ describe("GnumarusNewProjectPresets", () => {
       parseNewFilePresetList(
         JSON.stringify([{ name: "  Big  ", width: 99999, height: 0.5, format: "mystery", lossless: false, quality: 500, fps: 30 }]),
       ),
-    ).toEqual([{ name: "Big", width: 16384, height: 1, format: "jxl", lossless: false, quality: 100, fps: 30 }]);
+    ).toEqual([{ name: "Big", width: 16384, height: 1, format: "webp", lossless: false, quality: 100, fps: 30 }]);
     // PNG is always lossless.
     expect(parseNewFilePresetList(JSON.stringify([{ name: "P", width: 8, height: 8, format: "png", lossless: false, quality: 10, fps: 4 }]))).toEqual([
       { name: "P", width: 8, height: 8, format: "png", lossless: true, quality: 10, fps: 4 },

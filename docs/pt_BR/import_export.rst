@@ -5,13 +5,19 @@ Formato do projeto
 ------------------
 
 Um projeto em pasta é ``project.json`` (camadas, transformações,
-travas, células, animações, mais um instantâneo ``toolOptions`` com o
-preset do pincel e todas as configurações de ferramenta) mais uma textura por
-célula em ``textures/`` (JXL por padrão, WebP/AVIF/JPEG/PNG conforme a
-configuração de armazenamento; células PNG legadas ainda abrem por
-migração automática). Aberturas nativas nunca alteram as texturas
-guardadas; um pacote ``.gpp`` sobe o mesmo conteúdo para o
-armazenamento do navegador. Reabrir um projeto salvo restaura as opções de ferramenta salvas.
+travas, células, animações, uma seção ``storage`` com as configurações
+de formato de textura usadas ao salvar, mais um instantâneo
+``toolOptions`` com o preset do pincel e todas as configurações de
+ferramenta) mais uma textura por célula em ``textures/`` (WebP por
+padrão; JXL/AVIF/JPEG/PNG conforme a configuração de armazenamento;
+células PNG legadas ainda abrem por migração automática). Aberturas
+nativas nunca alteram as texturas guardadas, exceto que abrir um
+projeto cujos arquivos de textura discordem da seção ``storage``
+(ou, em projetos legados sem ela, do formato majoritário farejado)
+marca o projeto como alterado para que o próximo save as recodifique;
+um pacote ``.gpp`` sobe o mesmo conteúdo para o armazenamento do
+navegador. Reabrir um projeto salvo restaura as opções de ferramenta
+salvas e adota sua seção ``storage`` para os próximos saves.
 
 Quadros e folhas
 ----------------

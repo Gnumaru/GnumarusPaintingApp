@@ -85,6 +85,11 @@ test("project textures save as lossless JXL named tN and reopen", async ({ page 
   });
   await setBrushColor(page, "#ff0000");
   await paintCenter(page);
+  // Boot forces WebP: pick JXL explicitly for this JXL round-trip.
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await page.getByRole("button", { name: "Settings" }).click();
+  await page.locator("gnumarus-shell dialog#settingsDialog select#storageFormat").selectOption("jxl");
+  await page.locator("gnumarus-shell dialog#settingsDialog").getByRole("button", { name: "Close" }).click();
   const project = await stubProjectDirectory(page);
   await page.getByRole("button", { name: "File" }).click();
   await page.getByRole("button", { name: "Save Project", exact: true }).click();
@@ -113,7 +118,8 @@ test("project texture lossy setting is honored and persists", async ({ page }) =
   await page.getByRole("button", { name: "Settings" }).click();
   await expect(page.locator("gnumarus-shell")).toContainText("Project texture format");
   const dialog = page.locator("gnumarus-shell dialog#settingsDialog");
-  await expect(dialog.locator("select#storageFormat")).toHaveValue("jxl");
+  await expect(dialog.locator("select#storageFormat")).toHaveValue("webp");
+  await dialog.locator("select#storageFormat").selectOption("jxl");
   await dialog.locator("select#storageJxlMode").selectOption("lossy");
   await dialog.locator("input#storageQuality").fill("10");
   await expect(page.locator("gnumarus-shell")).toContainText("Project textures save as lossy JXL (quality 10)");
@@ -139,7 +145,7 @@ test("project texture lossy setting is honored and persists", async ({ page }) =
   await page.getByRole("button", { name: "Edit", exact: true }).click();
   await page.getByRole("button", { name: "Settings" }).click();
   await page.locator('gnumarus-shell [aria-label="Reset project texture format to default"]').click();
-  await expect(page.locator("gnumarus-shell select#storageFormat")).toHaveValue("jxl");
+  await expect(page.locator("gnumarus-shell select#storageFormat")).toHaveValue("webp");
 });
 
 test("project textures save as PNG with a compression level and reopen", async ({ page }) => {
@@ -241,10 +247,10 @@ test("project meta saves zipped by default and reopens", async ({ page }) => {
   await page.getByRole("button", { name: "Save Project", exact: true }).click();
   await expect(page.locator("gnumarus-shell")).toContainText("Saved to MockProject");
   const files = await project.writtenBlobs();
-  expect(Object.keys(files).sort()).toEqual(["project.gpa", "textures/t1.jxl"]);
+  expect(Object.keys(files).sort()).toEqual(["project.gpa", "textures/t1.webp"]);
   expect(files["project.gpa"]?.slice(0, 2)).toEqual([0x50, 0x4b]);
   const meta = await project.writtenProject();
-  expect(meta).toContain('"textures/t1.jxl"');
+  expect(meta).toContain('"textures/t1.webp"');
   await page.getByRole("button", { name: "File" }).click();
   await page.getByRole("button", { name: "Open Project" }).click();
   await expect(page.locator("gnumarus-shell")).toContainText("Opened MockProject");
@@ -265,7 +271,7 @@ test("project meta plain mode writes project.json and removes project.gpa", asyn
   await page.getByRole("button", { name: "File" }).click();
   await page.getByRole("button", { name: "Save Project", exact: true }).click();
   await expect(page.locator("gnumarus-shell")).toContainText("Saved to MockProject");
-  expect(Object.keys(await project.writtenBlobs()).sort()).toEqual(["project.gpa", "textures/t1.jxl"]);
+  expect(Object.keys(await project.writtenBlobs()).sort()).toEqual(["project.gpa", "textures/t1.webp"]);
   await page.getByRole("button", { name: "Edit", exact: true }).click();
   await page.getByRole("button", { name: "Settings" }).click();
   const dialog = page.locator("gnumarus-shell dialog#settingsDialog");
@@ -277,8 +283,8 @@ test("project meta plain mode writes project.json and removes project.gpa", asyn
   await page.getByRole("button", { name: "File" }).click();
   await page.getByRole("button", { name: "Save Project", exact: true }).click();
   await expect(page.locator("gnumarus-shell")).toContainText("Saved to MockProject");
-  expect(Object.keys(await project.writtenBlobs()).sort()).toEqual(["project.json", "textures/t1.jxl"]);
-  expect(await project.writtenProject()).toContain('"textures/t1.jxl"');
+  expect(Object.keys(await project.writtenBlobs()).sort()).toEqual(["project.json", "textures/t1.webp"]);
+  expect(await project.writtenProject()).toContain('"textures/t1.webp"');
   await page.getByRole("button", { name: "Edit", exact: true }).click();
   await page.getByRole("button", { name: "Settings" }).click();
   await page.locator("gnumarus-shell dialog#settingsDialog select#storageProjectFile").selectOption("gpa");
@@ -286,7 +292,7 @@ test("project meta plain mode writes project.json and removes project.gpa", asyn
   await page.getByRole("button", { name: "File" }).click();
   await page.getByRole("button", { name: "Save Project", exact: true }).click();
   await expect(page.locator("gnumarus-shell")).toContainText("Saved to MockProject");
-  expect(Object.keys(await project.writtenBlobs()).sort()).toEqual(["project.gpa", "textures/t1.jxl"]);
+  expect(Object.keys(await project.writtenBlobs()).sort()).toEqual(["project.gpa", "textures/t1.webp"]);
   await page.getByRole("button", { name: "File" }).click();
   await page.getByRole("button", { name: "Open Project" }).click();
   await expect(page.locator("gnumarus-shell")).toContainText("Opened MockProject");
@@ -316,7 +322,7 @@ test("changing texture storage removes stale texture files", async ({ page }) =>
     await page.locator("gnumarus-shell dialog#settingsDialog").getByRole("button", { name: "Close" }).click();
   };
   await save();
-  expect(Object.keys(await project.writtenBlobs()).sort()).toEqual(["project.gpa", "textures/t1.jxl"]);
+  expect(Object.keys(await project.writtenBlobs()).sort()).toEqual(["project.gpa", "textures/t1.webp"]);
   await setFormat("png");
   await save();
   expect(Object.keys(await project.writtenBlobs()).sort()).toEqual(["project.gpa", "textures/t1.png"]);

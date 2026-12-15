@@ -8,9 +8,10 @@ redefinição):
 * Fundo do canvas (quadriculado cor/tamanho ou cor sólida).
 * Grade de pixels (zoom mínimo, opacidade), passo de rotação, limites
   de zoom.
-* Formato de textura do projeto (JXL/WebP/AVIF/JPEG/PNG com uma única
-  qualidade com perdas, padrão 95; mais nível PNG), qualidade JXL das
-  pontas,
+* Formato de textura do projeto (WebP/JXL/AVIF/JPEG/PNG com uma única
+  qualidade com perdas, padrão 95; mais nível PNG; toda visita começa em
+  WebP sem perdas),
+  qualidade JXL das pontas (padrão 95),
   tamanho máximo do pincel, arquivo de dados (``.gpa`` zip ou JSON
   puro), armazenamento de rich text (embutido/HTML/zip), de vetor
   (cru/comprimido/embutido), iluminação de modelo 3D (chapada/da

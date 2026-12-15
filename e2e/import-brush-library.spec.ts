@@ -80,9 +80,9 @@ test("brush quality setting persists and tips archive as JXL", async ({ page }) 
   await page.getByRole("button", { name: "Edit" }).click();
   await page.getByRole("button", { name: "Settings" }).click();
   const dialog = page.locator("gnumarus-shell dialog#settingsDialog");
-  await expect(dialog.locator("input#brushQuality")).toHaveValue("90");
+  await expect(dialog.locator("input#brushQuality")).toHaveValue("95");
   await dialog.locator("input#brushQuality").fill("70");
-  await expect(page.locator("gnumarus-shell")).toContainText("Project textures save as lossless JXL");
+  await expect(page.locator("gnumarus-shell")).toContainText("Project textures save as lossless WebP");
   const persisted = await page.evaluate(() => window.localStorage.getItem("gnumarus.settings.storage.v1"));
   expect(persisted).toContain('"brushQuality": 70');
   await dialog.getByRole("button", { name: "Close" }).click();

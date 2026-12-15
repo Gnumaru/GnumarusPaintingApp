@@ -22,7 +22,14 @@ import {
 } from "../atlas/GnumarusAtlas";
 import type { GnumarusTextDocument } from "../text/GnumarusText";
 import { parseFlyCamPose, type GnumarusFlyPose } from "../canvas/GnumarusFlyCamera";
-import { parseModelLighting, type GnumarusModelLighting } from "../settings/GnumarusStorageSettings";
+import {
+  clampStoragePngLevel,
+  clampStorageQuality,
+  parseModelLighting,
+  parseStorageFormat,
+  type GnumarusModelLighting,
+  type GnumarusStorageFormat,
+} from "../settings/GnumarusStorageSettings";
 import type { GnumarusLayerTransform } from "../canvas/GnumarusViewportMath";
 import { IDENTITY_LAYER_TRANSFORM } from "../canvas/GnumarusViewportMath";
 import { parseChannelLock, parseLayerBlendMode, type GnumarusChannelLock, type GnumarusLayerBlendMode } from "../canvas/GnumarusPixelBuffer";
@@ -258,6 +265,12 @@ export interface GnumarusProjectMeta {
   height: number;
   layers: GnumarusLayerMeta[];
   animation: GnumarusAnimationMeta;
+  /**
+   * Texture storage settings at save time (format, lossless mode, lossy
+   * quality, PNG level): reopening adopts them for future saves. Absent
+   * in legacy files means sniff the format from the texture files.
+   */
+  storage?: GnumarusProjectTextureStorage;
   /** Snapshot of the tool options at save time; absent means keep current settings. */
   toolOptions?: GnumarusToolOptions;
   /** Snapshot of the export dialog at save time; absent means keep current settings. */
@@ -782,6 +795,92 @@ export function findStaleProjectPaths(
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/**
+ * Texture storage settings carried by a project: the format (plus
+ * lossless mode, lossy quality and PNG level) used for its texture files.
+ * Reopening adopts them for future saves.
+ */
+export interface GnumarusProjectTextureStorage {
+  format: GnumarusStorageFormat;
+  lossless: boolean;
+  quality: number;
+  pngLevel: number;
+}
+
+/**
+ * Parse the project texture storage section. Lenient by design (absent,
+ * null or malformed means undefined, so the opener sniffs the texture
+ * files instead): storage preferences must never block opening a project.
+ */
+export function parseProjectTextureStorage(value: unknown): GnumarusProjectTextureStorage | undefined {
+  if (value === undefined || value === null || !isRecord(value)) {
+    return undefined;
+  }
+  return {
+    format: parseStorageFormat(value.format),
+    lossless: typeof value.lossless === "boolean" ? value.lossless : true,
+    quality: clampStorageQuality(typeof value.quality === "number" ? value.quality : 95),
+    pngLevel: clampStoragePngLevel(typeof value.pngLevel === "number" ? value.pngLevel : 9),
+  };
+}
+
+/** Texture file extension mapped to its storage format (companions count as JPEG). */
+export function textureFileStorageFormat(file: unknown): GnumarusStorageFormat | null {
+  if (typeof file !== "string") {
+    return null;
+  }
+  const lower = file.toLowerCase();
+  if (lower.endsWith(".alpha.jpg")) {
+    return "jpg";
+  }
+  if (lower.endsWith(".jxl")) {
+    return "jxl";
+  }
+  if (lower.endsWith(".webp")) {
+    return "webp";
+  }
+  if (lower.endsWith(".avif")) {
+    return "avif";
+  }
+  if (lower.endsWith(".png")) {
+    return "png";
+  }
+  if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) {
+    return "jpg";
+  }
+  return null;
+}
+
+/**
+ * Sniff a project texture format from its texture file list: the majority
+ * extension wins, ties keep the first-seen format, unrecognized files are
+ * ignored. Null when nothing recognizable is stored (keep current settings).
+ */
+export function sniffTextureStorageFormat(files: ReadonlyArray<string>): GnumarusStorageFormat | null {
+  const counts = new Map<GnumarusStorageFormat, number>();
+  const order: GnumarusStorageFormat[] = [];
+  for (const file of files) {
+    const format = textureFileStorageFormat(file);
+    if (format === null) {
+      continue;
+    }
+    if (!counts.has(format)) {
+      order.push(format);
+    }
+    counts.set(format, (counts.get(format) ?? 0) + 1);
+  }
+  let best: GnumarusStorageFormat | null = null;
+  let bestCount = 0;
+  for (const format of order) {
+    const count = counts.get(format) ?? 0;
+    if (count > bestCount) {
+      best = format;
+      bestCount = count;
+    }
+  }
+  return best;
 }
 
 function parseFinite(value: unknown, what: string, min: number, max: number): number {
@@ -2041,7 +2140,7 @@ export function parseProject(jsonText: string): GnumarusProjectMeta {
   if (!isRecord(parsed)) {
     throw new GnumarusProjectError("project.json root must be an object");
   }
-  const { app, version, width, height, layers, animation, toolOptions, exportDialog, assistants, history } = parsed;
+  const { app, version, width, height, layers, animation, storage, toolOptions, exportDialog, assistants, history } = parsed;
   if (app !== GNUMARUS_APP_ID) {
     throw new GnumarusProjectError("project.json app id mismatch");
   }
@@ -2172,6 +2271,7 @@ export function parseProject(jsonText: string): GnumarusProjectMeta {
     height: Math.floor(height),
     layers: checkedLayers,
     animation: checkedAnimation,
+    storage: parseProjectTextureStorage(storage),
     toolOptions: parseToolOptions(toolOptions),
     exportDialog: parseExportDialogOptions(exportDialog),
     // Absent (or emptied) in the file means none; keeps legacy round-trips stable.

@@ -28,6 +28,9 @@ import {
   parseModel3dExtension,
   parseModel3dFilePath,
   parseSvgFilePath,
+  sniffTextureStorageFormat,
+  parseProjectTextureStorage,
+  textureFileStorageFormat,
   svgArchivePath,
   svgFilePath,
   textArchivePath,
@@ -1583,5 +1586,59 @@ describe("GnumarusHistoryManifest", () => {
     const rawBad = JSON.parse(serializeProject(project)) as Record<string, unknown>;
     rawBad["history"] = { version: 1, undo: [{ type: "nope" }], redo: [], textures: [] };
     expect(parseProject(JSON.stringify(rawBad)).history).toBeUndefined();
+  });
+
+  it("round-trips the project texture storage section", () => {
+    const project = createDefaultProject(64, 64);
+    expect(parseProject(serializeProject(project)).storage).toBeUndefined();
+    project.storage = { format: "jxl", lossless: false, quality: 34, pngLevel: 1 };
+    const parsed = parseProject(serializeProject(project));
+    expect(parsed.storage).toEqual({ format: "jxl", lossless: false, quality: 34, pngLevel: 1 });
+  });
+
+  it("parses the project texture storage section leniently", () => {
+    expect(parseProjectTextureStorage(undefined)).toBeUndefined();
+    expect(parseProjectTextureStorage(null)).toBeUndefined();
+    expect(parseProjectTextureStorage(42)).toBeUndefined();
+    expect(parseProjectTextureStorage({})).toEqual({ format: "webp", lossless: true, quality: 95, pngLevel: 9 });
+    expect(parseProjectTextureStorage({ format: "png", lossless: true, quality: 250, pngLevel: -3 })).toEqual({
+      format: "png",
+      lossless: true,
+      quality: 100,
+      pngLevel: 0,
+    });
+    expect(parseProjectTextureStorage({ format: "bogus", lossless: "yes" })).toEqual({
+      format: "webp",
+      lossless: true,
+      quality: 95,
+      pngLevel: 9,
+    });
+    // A corrupt-but-present section is adopted with per-field fallbacks;
+    // only a missing (or non-object) section sniffs the texture files.
+    const legacy = createDefaultProject(8, 8);
+    const rawWithJunk = JSON.parse(serializeProject(legacy)) as Record<string, unknown>;
+    rawWithJunk["storage"] = { format: "jxl", lossless: "yes", quality: "high" };
+    expect(parseProject(JSON.stringify(rawWithJunk)).storage).toEqual({
+      format: "jxl",
+      lossless: true,
+      quality: 95,
+      pngLevel: 9,
+    });
+  });
+
+  it("sniffs the texture format from file extensions", () => {
+    expect(sniffTextureStorageFormat([])).toBeNull();
+    expect(sniffTextureStorageFormat(["textures/t1.webp"])).toBe("webp");
+    expect(sniffTextureStorageFormat(["textures/t1.jxl", "textures/t2.jxl"])).toBe("jxl");
+    expect(sniffTextureStorageFormat(["textures/t1.jpg", "textures/t1.alpha.jpg"])).toBe("jpg");
+    // Majority wins; ties keep the first-seen format; unknown files are ignored.
+    expect(sniffTextureStorageFormat(["textures/a.png", "textures/b.webp", "textures/c.webp"])).toBe("webp");
+    expect(sniffTextureStorageFormat(["textures/a.png", "textures/b.webp"])).toBe("png");
+    expect(sniffTextureStorageFormat(["readme.txt", "textures/a.avif"])).toBe("avif");
+    expect(sniffTextureStorageFormat(["readme.txt"])).toBeNull();
+    expect(textureFileStorageFormat("textures/T1.WEBP")).toBe("webp");
+    expect(textureFileStorageFormat("textures/t1.alpha.jpg")).toBe("jpg");
+    expect(textureFileStorageFormat("textures/t1.jpeg")).toBe("jpg");
+    expect(textureFileStorageFormat(42)).toBeNull();
   });
 });

@@ -1,6 +1,6 @@
 /**
  * Project texture storage settings: how layer textures are encoded when
- * the project is saved. `format` selects the container (default JXL);
+ * the project is saved. `format` selects the container (default WebP);
  * `lossless`/`quality` tune the lossy output of every lossy-capable format
  * (JPEG, JXL, WebP and AVIF; JPEG is always lossy), `pngLevel` tunes PNG
  * output. JPEG output is a color file plus a grayscale alpha companion.
@@ -48,7 +48,7 @@ export type GnumarusSvgStorage = "raw" | "compressed" | "embedded";
 export type GnumarusModelLighting = "unlit" | "lit";
 
 export interface GnumarusStorageSettings {
-  /** Texture container format, default JXL. */
+  /** Texture container format, default WebP. */
   format: GnumarusStorageFormat;
   /** Lossless output when true (default) for every lossy-capable format, lossy otherwise. */
   lossless: boolean;
@@ -56,7 +56,7 @@ export interface GnumarusStorageSettings {
   quality: number;
   /** PNG compression level 0..9, default 9. */
   pngLevel: number;
-  /** Brush tip JXL lossy quality 0..100, default 90. */
+  /** Brush tip JXL lossy quality 0..100, default 95. */
   brushQuality: number;
   /** Project data file format, default zipped JSON. */
   projectFile: GnumarusProjectFileFormat;
@@ -69,11 +69,11 @@ export interface GnumarusStorageSettings {
 }
 
 export const DEFAULT_STORAGE_SETTINGS: GnumarusStorageSettings = {
-  format: "jxl",
+  format: "webp",
   lossless: true,
   quality: 95,
   pngLevel: 9,
-  brushQuality: 90,
+  brushQuality: 95,
   projectFile: "gpa",
   textStorage: "embedded",
   svgStorage: "compressed",
@@ -124,7 +124,7 @@ export function clampBrushQuality(value: number): number {
 }
 
 export function parseStorageFormat(value: unknown): GnumarusStorageFormat {
-  return value === "webp" || value === "avif" || value === "jpg" || value === "png" ? value : "jxl";
+  return value === "jxl" || value === "avif" || value === "jpg" || value === "png" ? value : "webp";
 }
 
 export function parseProjectFileFormat(value: unknown): GnumarusProjectFileFormat {
