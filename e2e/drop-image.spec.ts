@@ -1,11 +1,15 @@
 import { expect, test } from "@playwright/test";
 import {
   animationFrameCount,
+  getFloatingSelection,
+  getFloatingTransform,
   getLayers,
   getMatrixFrame,
   layerCount,
+  layerScreenTarget,
   loadBlankProject,
   paintLayerRect,
+  readFloatingPixel,
   readPixel,
   stubProjectDirectory,
 } from "./e2e-helpers";
@@ -144,6 +148,7 @@ test("dropping a raster image offers every option and cancel ignores it @recent"
   );
   expect(labels).toEqual([
     "Open image as new project",
+    "Insert as floating selection content",
     "Replace current cell content",
     "Insert as new layer above current",
     "Insert as new layer below current",
@@ -221,6 +226,67 @@ test("open image as new project sizes the canvas, forces WebP lossless and fills
   await page.getByRole("button", { name: "Save Project", exact: true }).click();
   await expect(page.locator("gnumarus-shell")).toContainText("Saved to DroppedImageProject");
   expect(Object.keys(await project.writtenBlobs()).sort()).toEqual(["project.gpa", "textures/t1.webp"]);
+});
+
+test("insert as floating selection content creates an exact-size floating selection and selects destructive selection transform @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  const bytes = await solidPngBytes(page, 10, 6, "#0000ff");
+
+  await dropFiles(page, [{ name: "blue.png", type: "image/png", bytes }]);
+  await chooseImageDropOption(page, "image-drop-floating");
+  await expect(page.locator("gnumarus-shell")).toContainText('Image "blue" inserted as a floating selection');
+  await expect(page.locator('gnumarus-shell [data-testid="tool-options"]')).toHaveAttribute(
+    "aria-label",
+    "Destructive selection transform options",
+  );
+  await expect
+    .poll(() => getFloatingSelection(page))
+    .toEqual({ x: 27, y: 29, width: 10, height: 6, selected: 60 });
+  expect(await readFloatingPixel(page, 0, 0)).toEqual({ r: 0, g: 0, b: 255, a: 255 });
+  expect(await readFloatingPixel(page, 9, 5)).toEqual({ r: 0, g: 0, b: 255, a: 255 });
+
+  // The automatically selected destructive selection transform tool moves it.
+  const before = await getFloatingTransform(page);
+  expect(before).not.toBeNull();
+  const grab = await layerScreenTarget(page, 32, 32);
+  const drop = await layerScreenTarget(page, 40, 32);
+  await page.mouse.move(grab.x, grab.y);
+  await page.mouse.down();
+  await page.mouse.move(drop.x, drop.y, { steps: 5 });
+  await page.mouse.up();
+  const moved = await getFloatingTransform(page);
+  expect((moved?.cx ?? 0) - (before?.cx ?? 0)).toBeCloseTo(8, 0);
+
+  await page
+    .locator('gnumarus-shell [data-testid="tool-options"]')
+    .getByRole("button", { name: "Commit selection", exact: true })
+    .click();
+  await expect(page.locator("gnumarus-shell")).toContainText("Floating selection merged");
+  expect(await getFloatingSelection(page)).toBeNull();
+  expect(await readPixel(page, 40, 32)).toEqual({ r: 0, g: 0, b: 255, a: 255 });
+  expect(await readPixel(page, 32, 32)).toEqual({ r: 0, g: 0, b: 0, a: 0 });
+});
+
+test("insert as floating selection content keeps an image larger than the cell uncropped @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  const bytes = await solidPngBytes(page, 80, 70, "#0000ff");
+
+  await dropFiles(page, [{ name: "large.png", type: "image/png", bytes }]);
+  await chooseImageDropOption(page, "image-drop-floating");
+  await expect(page.locator("gnumarus-shell")).toContainText('Image "large" inserted as a floating selection');
+  await expect
+    .poll(() => getFloatingSelection(page))
+    .toEqual({ x: -8, y: -3, width: 80, height: 70, selected: 5600 });
+  expect(await readFloatingPixel(page, 0, 0)).toEqual({ r: 0, g: 0, b: 255, a: 255 });
+  expect(await readFloatingPixel(page, 79, 69)).toEqual({ r: 0, g: 0, b: 255, a: 255 });
+  await expect(page.locator('gnumarus-shell [data-testid="tool-options"]')).toHaveAttribute(
+    "aria-label",
+    "Destructive selection transform options",
+  );
 });
 
 test("replace current cell content swaps the cell and keeps the old content orphaned @recent", async ({ page }) => {

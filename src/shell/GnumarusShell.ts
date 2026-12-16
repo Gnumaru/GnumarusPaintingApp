@@ -654,6 +654,7 @@ interface GnumarusDecodedRaster {
 /** What to do with a raster image dropped onto the app window. */
 type GnumarusImageDropAction =
   | "new-project"
+  | "floating"
   | "replace"
   | "layer-above"
   | "layer-below"
@@ -6800,6 +6801,13 @@ export class GnumarusShell extends LitElement {
             @click=${(): void => this.confirmImageDrop("new-project")}
           >
             ${tr("dialog.imageDropNewProject")}
+          </button>
+          <button
+            id="imageDropFloating"
+            data-testid="image-drop-floating"
+            @click=${(): void => this.confirmImageDrop("floating")}
+          >
+            ${tr("dialog.imageDropFloating")}
           </button>
           <button
             id="imageDropReplace"
@@ -26783,13 +26791,32 @@ export class GnumarusShell extends LitElement {
     }
     this.stopPlayback();
     this.exitFlycam();
-    if (action === "replace") {
+    if (action === "floating") {
+      this.insertImageAsFloating(name, decoded);
+    } else if (action === "replace") {
       this.replaceCurrentCellWithImage(name, decoded);
     } else if (action === "layer-above" || action === "layer-below") {
       this.insertImageLayer(action === "layer-above", name, decoded);
     } else {
       this.insertImageFrame(action === "frame-before", name, decoded);
     }
+  }
+
+  /** Insert the image as a floating selection and activate destructive selection transform. */
+  private insertImageAsFloating(name: string, decoded: GnumarusDecodedRaster): void {
+    if (this.engine === null) {
+      return;
+    }
+    if (!this.engine.insertFloatingImage(decoded.buffer, decoded.width, decoded.height)) {
+      this.statusMessage = tr("status.floatingImageBlocked");
+      this.showToast(this.statusMessage);
+      return;
+    }
+    this.refreshLayers();
+    this.dirty = true;
+    this.selectDrawerTool("destructive", "destransform", true);
+    this.statusMessage = tr("status.imageInsertedFloating", { name });
+    this.showToast(this.statusMessage);
   }
 
   /** Replace (not delete) the current cell content with a texture from the dropped image. */

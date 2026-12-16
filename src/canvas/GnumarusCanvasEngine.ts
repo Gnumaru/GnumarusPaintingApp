@@ -22688,6 +22688,107 @@ export class GnumarusCanvasEngine {
     this.updatePreviews();
     return true;
   }
+
+  /**
+   * Create a materialized floating selection from an external image at the
+   * image's own dimensions (no clipping, even when larger than the cell
+   * texture), centered on the current cell texture with a full opaque mask.
+   * Commits any active floating first, materializes the cell when empty,
+   * supports atlas cells and leaves copy memory untouched. Merging stays a
+   * separate undoable step.
+   */
+  insertFloatingImage(buffer: Uint8ClampedArray, width: number, height: number): boolean {
+    if (this.denyEditsLocked()) {
+      return false;
+    }
+    if (!(buffer instanceof Uint8ClampedArray)) {
+      return false;
+    }
+    if (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1) {
+      return false;
+    }
+    if (buffer.length !== width * height * 4) {
+      return false;
+    }
+    const layer = this.activeLayer();
+    if (layer === null) {
+      return false;
+    }
+    if (this.denyEditIfLayerNotEditable(layer.id)) {
+      return false;
+    }
+    const atlasId = this.getCellAtlasId(layer.id, this.currentFrame);
+    if (atlasId !== null) {
+      if (width > GNUMARUS_MAX_TEXTURE_DIM || height > GNUMARUS_MAX_TEXTURE_DIM) {
+        this.onNotice?.("atlas-paint-blocked");
+        return false;
+      }
+      this.syncLayerRender(layer);
+      this.refreshLayerStacking();
+      const minX = Math.floor(this.imageWidth / 2 - width / 2);
+      const minY = Math.floor(this.imageHeight / 2 - height / 2);
+      const mask = new Uint8Array(width * height).fill(255);
+      return this.placeAtlasFloating(atlasId, buffer.slice(), width, height, mask, minX, minY);
+    }
+    const ensured = this.ensureCellContent(layer.id, this.currentFrame);
+    if (ensured === null) {
+      return false;
+    }
+    const tex = ensured.texture;
+    this.commitFloating();
+    const minX = Math.round((tex.width - width) / 2);
+    const minY = Math.round((tex.height - height) / 2);
+    const mask = new Uint8Array(width * height).fill(255);
+    this.floating = {
+      buffer: buffer.slice(),
+      width,
+      height,
+      mask,
+      maskFull: true,
+      cx: minX + width / 2,
+      cy: minY + height / 2,
+      rotation: 0,
+      scaleX: 1,
+      scaleY: 1,
+      skewX: 0,
+      skewY: 0,
+      rotationX: 0,
+      rotationY: 0,
+      flipX: false,
+      flipY: false,
+      initial: {
+        cx: minX + width / 2,
+        cy: minY + height / 2,
+        rotation: 0,
+        scaleX: 1,
+        scaleY: 1,
+        skewX: 0,
+        skewY: 0,
+        rotationX: 0,
+        rotationY: 0,
+        flipX: false,
+        flipY: false,
+      },
+      layerId: layer.id,
+      frame: this.currentFrame,
+      textureId: tex.id,
+      cutDepth: this.history.undoDepth(),
+      active: true,
+      pendingCut: false,
+      selectionKind: null,
+    };
+    this.markTextureViewsDirty(tex.id);
+    this.syncAllLayerRenders();
+    this.syncFloatingPlane();
+    this.refreshLayerStacking();
+    this.render();
+    this.onPixelsChanged();
+    this.onLayersChanged?.();
+    this.emitStats();
+    this.updatePreviews();
+    return true;
+  }
+
   private floatingPlacement(floating: GnumarusFloatingSelection): GnumarusSelectionPlacement {
     return {
       cx: floating.cx,

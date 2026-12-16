@@ -179,12 +179,16 @@ PSD/XCF em camadas (mesclagens do PSD mapeadas quando o modo é suportado,
 senão normal; mesclagens do XCF, máscaras e grupos ignorados) e Kra/Krz, com
 tratamento de ocupação, corrupção e cancelamento — importação falha
 nunca toca o projeto atual. Soltar um arquivo de imagem raster em
-qualquer lugar do app abre um diálogo com sete opções: **Abrir imagem
+qualquer lugar do app abre um diálogo com oito opções: **Abrir imagem
 como novo projeto** (fecha o projeto atual, cria um novo projeto com as
 dimensões da imagem, storage de textura WebP sem perdas e a imagem na
-única célula), **Substituir conteúdo da célula atual** (troca a célula
-atual por um novo conteúdo de textura; o conteúdo anterior é mantido no
-projeto e fica órfão quando nenhuma outra célula o usa), **Inserir como
+única célula), **Inserir como conteúdo da seleção flutuante** (cria uma
+seleção flutuante materializada com as dimensões e pixels exatos da
+imagem, centralizada na célula atual, e muda para a ferramenta de
+transformação destrutiva de seleção), **Substituir conteúdo da célula
+atual** (troca a célula atual por um novo conteúdo de textura; o
+conteúdo anterior é mantido no projeto e fica órfão quando nenhuma outra
+célula o usa), **Inserir como
 nova camada acima da atual**, **Inserir como nova camada abaixo da
 atual**, **Inserir como novo quadro antes do atual**, **Inserir como
 novo quadro depois do atual** (cada opção cria a camada/quadro, muda
