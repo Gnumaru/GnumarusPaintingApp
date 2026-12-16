@@ -3,7 +3,9 @@
  * the project is saved. `format` selects the container (default WebP);
  * `lossless`/`quality` tune the lossy output of every lossy-capable format
  * (JPEG, JXL, WebP and AVIF; JPEG is always lossy), `pngLevel` tunes PNG
- * output. JPEG output is a color file plus a grayscale alpha companion.
+ * output and `jxlEffort` tunes the libjxl encoder effort (1..10, default 1)
+ * when textures are saved as JXL. JPEG output is a color file plus a
+ * grayscale alpha companion.
  * `projectFile` selects the project data file itself:
  * zipped JSON (default) or plain JSON. Loading sniffs `.gpa`/`.json` and
  * `.jxl`/`.webp`/`.avif`/`.jpg`/`.png` per file, so these settings only
@@ -56,6 +58,8 @@ export interface GnumarusStorageSettings {
   quality: number;
   /** PNG compression level 0..9, default 9. */
   pngLevel: number;
+  /** JXL texture encoder effort 1..10, default 1. */
+  jxlEffort: number;
   /** Brush tip JXL lossy quality 0..100, default 95. */
   brushQuality: number;
   /** Project data file format, default zipped JSON. */
@@ -73,6 +77,7 @@ export const DEFAULT_STORAGE_SETTINGS: GnumarusStorageSettings = {
   lossless: true,
   quality: 95,
   pngLevel: 9,
+  jxlEffort: 1,
   brushQuality: 95,
   projectFile: "gpa",
   textStorage: "embedded",
@@ -87,6 +92,9 @@ export const GNUMARUS_MAX_STORAGE_QUALITY = 100;
 
 export const GNUMARUS_MIN_STORAGE_PNG_LEVEL = 0;
 export const GNUMARUS_MAX_STORAGE_PNG_LEVEL = 9;
+
+export const GNUMARUS_MIN_JXL_EFFORT = 1;
+export const GNUMARUS_MAX_JXL_EFFORT = 10;
 
 export class GnumarusStorageSettingsError extends Error {
   constructor(message: string) {
@@ -114,6 +122,13 @@ export function clampStoragePngLevel(value: number): number {
     GNUMARUS_MAX_STORAGE_PNG_LEVEL,
     Math.max(GNUMARUS_MIN_STORAGE_PNG_LEVEL, Math.floor(value)),
   );
+}
+
+export function clampJxlEffort(value: number): number {
+  if (!Number.isFinite(value)) {
+    return DEFAULT_STORAGE_SETTINGS.jxlEffort;
+  }
+  return Math.min(GNUMARUS_MAX_JXL_EFFORT, Math.max(GNUMARUS_MIN_JXL_EFFORT, Math.floor(value)));
 }
 
 export function clampBrushQuality(value: number): number {
@@ -181,7 +196,7 @@ export function parseStorageSettings(jsonText: string): GnumarusStorageSettings 
   if (!isRecord(parsed)) {
     throw new GnumarusStorageSettingsError("storage settings root must be an object");
   }
-  const { format, lossless, quality, pngLevel, brushQuality, projectFile, textStorage, svgStorage, modelLighting } = parsed;
+  const { format, lossless, quality, pngLevel, jxlEffort, brushQuality, projectFile, textStorage, svgStorage, modelLighting } = parsed;
   if (typeof lossless !== "boolean") {
     throw new GnumarusStorageSettingsError("storage settings have invalid fields");
   }
@@ -190,6 +205,7 @@ export function parseStorageSettings(jsonText: string): GnumarusStorageSettings 
     lossless,
     quality: parseUnifiedLossyQuality(quality, parsed.jpgQuality),
     pngLevel: typeof pngLevel === "number" ? clampStoragePngLevel(pngLevel) : DEFAULT_STORAGE_SETTINGS.pngLevel,
+    jxlEffort: typeof jxlEffort === "number" ? clampJxlEffort(jxlEffort) : DEFAULT_STORAGE_SETTINGS.jxlEffort,
     brushQuality:
       typeof brushQuality === "number" ? clampBrushQuality(brushQuality) : DEFAULT_STORAGE_SETTINGS.brushQuality,
     projectFile: parseProjectFileFormat(projectFile),
@@ -206,6 +222,7 @@ export function serializeStorageSettings(settings: GnumarusStorageSettings): str
       lossless: settings.lossless,
       quality: clampStorageQuality(settings.quality),
       pngLevel: clampStoragePngLevel(settings.pngLevel),
+      jxlEffort: clampJxlEffort(settings.jxlEffort),
       brushQuality: clampBrushQuality(settings.brushQuality),
       projectFile: parseProjectFileFormat(settings.projectFile),
       textStorage: parseTextStorage(settings.textStorage),

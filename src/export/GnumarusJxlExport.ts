@@ -47,7 +47,7 @@ export interface GnumarusJxlQuality {
   effort?: number;
 }
 
-/** Project texture storage always encodes as fast as possible. */
+/** Fast JXL effort used for internal caches (brush tips/history). */
 export const JXL_STORAGE_EFFORT = 1;
 
 /**

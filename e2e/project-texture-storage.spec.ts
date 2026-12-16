@@ -65,9 +65,9 @@ test("saved projects carry the texture storage section and reopen adopted @recen
   await page.getByRole("button", { name: "Save Project", exact: true }).click();
   await expect(page.locator("gnumarus-shell")).toContainText("Saved to MockProject");
   const meta = JSON.parse((await project.writtenProject()) ?? "") as {
-    storage?: { format: string; lossless: boolean; quality: number; pngLevel: number };
+    storage?: { format: string; lossless: boolean; quality: number; pngLevel: number; jxlEffort: number };
   };
-  expect(meta.storage).toEqual({ format: "webp", lossless: true, quality: 95, pngLevel: 9 });
+  expect(meta.storage).toEqual({ format: "webp", lossless: true, quality: 95, pngLevel: 9, jxlEffort: 1 });
   // Switch away in-session, then reopen: the project values win and the open is clean.
   await page.evaluate(() => {
     const root = window as unknown as { __gnumarus?: { shell?: { setProjectStorage(l: boolean, q: number, f: string): void } } };
@@ -163,4 +163,65 @@ test("mismatched texture files load normally but mark the project dirty @recent"
   await expect(page.locator("gnumarus-shell")).toContainText("Saved to MockProject");
   expect(Object.keys(await project.writtenBlobs()).sort()).toEqual(["project.json", "textures/t1.jxl"]);
   expect(await project.writtenProject()).toContain('"textures/t1.jxl"');
+});
+
+test("JXL encoding effort defaults to 1, saves in the project storage and reopens adopted @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  await setBrushColor(page, "#ff0000");
+  await paintCenter(page);
+  const dialog = await storageDialog(page);
+  await expect(dialog.locator("input#storageJxlEffort")).toHaveCount(0);
+  await dialog.locator("select#storageFormat").selectOption("jxl");
+  const effort = dialog.locator("input#storageJxlEffort");
+  await expect(effort).toHaveValue("1");
+  await expect(effort).toHaveAttribute("min", "1");
+  await expect(effort).toHaveAttribute("max", "10");
+  await effort.fill("10");
+  await expect.poll(() => page.evaluate(() => window.localStorage.getItem("gnumarus.settings.storage.v1"))).toContain(
+    '"jxlEffort": 10',
+  );
+  await dialog.locator("select#storageProjectFile").selectOption("json");
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await expect(page.locator("gnumarus-shell")).toContainText("Project textures save as lossless JXL");
+
+  const project = await stubProjectDirectory(page, "JxlEffortProject");
+  await page.getByRole("button", { name: "File" }).click();
+  await page.getByRole("button", { name: "Save Project", exact: true }).click();
+  await expect(page.locator("gnumarus-shell")).toContainText("Saved to JxlEffortProject");
+  expect(Object.keys(await project.writtenBlobs()).sort()).toEqual(["project.json", "textures/t1.jxl"]);
+  const raw = JSON.parse((await project.writtenProject()) ?? "") as {
+    storage?: { format: string; lossless: boolean; quality: number; pngLevel: number; jxlEffort: number };
+    animation?: { textures?: Array<{ file: string }> };
+  };
+  expect(raw.storage).toEqual({
+    format: "jxl",
+    lossless: true,
+    quality: 95,
+    pngLevel: 9,
+    jxlEffort: 10,
+  });
+  expect(raw.animation?.textures?.[0]?.file).toBe("textures/t1.jxl");
+
+  // Change settings in-session, then reopen: the project's effort wins.
+  await page.evaluate(() => {
+    const root = window as unknown as {
+      __gnumarus?: {
+        shell?: { setProjectStorage(l: boolean, q: number, f: string, p: number, b: number, pf: string, t: string, sv: string, ml: string, je: number): void };
+      };
+    };
+    root.__gnumarus?.shell?.setProjectStorage(true, 95, "webp", 9, 95, "gpa", "embedded", "compressed", "unlit", 4);
+  });
+  await page.getByRole("button", { name: "File" }).click();
+  await page.getByRole("button", { name: "Open Project" }).click();
+  await expect(page.locator("gnumarus-shell")).toContainText("Opened JxlEffortProject");
+  const reopened = await storageDialog(page);
+  await expect(reopened.locator("select#storageFormat")).toHaveValue("jxl");
+  await expect(reopened.locator("input#storageJxlEffort")).toHaveValue("10");
+  // Reset restores the default 1 (and WebP, so select JXL again to see it).
+  await reopened.locator('[aria-label="Reset JXL encoding effort to default"]').click();
+  await expect(reopened.locator("select#storageFormat")).toHaveValue("webp");
+  await reopened.locator("select#storageFormat").selectOption("jxl");
+  await expect(reopened.locator("input#storageJxlEffort")).toHaveValue("1");
 });

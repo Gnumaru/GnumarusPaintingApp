@@ -14,7 +14,9 @@ própria seta de redefinição):
 * Formato de textura do projeto (WebP/JXL/AVIF/JPEG; WebP sem perdas
   por padrão, JPEG sempre com perdas) com uma única qualidade com
   perdas (padrão 95; o seletor some no modo sem perdas), nível de
-  compressão PNG (padrão 9), qualidade JXL das pontas (padrão 95),
+  compressão PNG (padrão 9), esforço de codificação JXL (inteiro 1..10,
+  padrão 1, exibido quando o formato JXL do projeto está selecionado),
+  qualidade JXL das pontas (padrão 95),
   tamanho máximo do pincel (padrão 512, até 2048), arquivo de dados
   (``.gpa`` zipado padrão, JSON puro como opção), armazenamento de
   rich text (Embutido inline padrão, arquivos HTML em ``texts/``, ou
@@ -44,8 +46,8 @@ própria seta de redefinição):
   esta configuração.
 
 **Redefinir padrões** restaura canvas, grade, fundo, rotação, zoom,
-aviso, onion skin, idioma, formato/modo/qualidade de
-textura/qualidade do pincel, limpeza de importação e histórico; as
+aviso, onion skin, idioma, formato/modo/qualidade de textura/esforço
+de codificação JXL/qualidade do pincel, limpeza de importação e histórico; as
 linhas de limiar de ajuste, célula vazia, trava de reprodução,
 pacotes, preto, passo de expansão, tamanho máximo do pincel,
 duração/FPS e projeto/texto/vetor/iluminação/PNG mantêm seus valores.

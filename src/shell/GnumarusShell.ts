@@ -263,6 +263,7 @@ import {
   DEFAULT_STORAGE_SETTINGS,
   STORAGE_SETTINGS_STORAGE_KEY,
   clampBrushQuality,
+  clampJxlEffort,
   clampStoragePngLevel,
   clampStorageQuality,
   parseProjectFileFormat,
@@ -2864,6 +2865,7 @@ export class GnumarusShell extends LitElement {
     storageQuality: { type: Number },
     storageFormat: { type: String },
     storagePngLevel: { type: Number },
+    jxlEffort: { type: Number },
     storageProjectFile: { type: String },
     storageTextStorage: { type: String },
     storageSvgStorage: { type: String },
@@ -3239,6 +3241,7 @@ export class GnumarusShell extends LitElement {
   declare storageQuality: number;
   declare storageFormat: GnumarusStorageFormat;
   declare storagePngLevel: number;
+  declare jxlEffort: number;
   declare storageProjectFile: GnumarusProjectFileFormat;
   declare storageTextStorage: GnumarusTextStorage;
   declare storageSvgStorage: GnumarusSvgStorage;
@@ -3657,6 +3660,7 @@ export class GnumarusShell extends LitElement {
     this.storageQuality = DEFAULT_STORAGE_SETTINGS.quality;
     this.storageFormat = DEFAULT_STORAGE_SETTINGS.format;
     this.storagePngLevel = DEFAULT_STORAGE_SETTINGS.pngLevel;
+    this.jxlEffort = DEFAULT_STORAGE_SETTINGS.jxlEffort;
     this.storageProjectFile = DEFAULT_STORAGE_SETTINGS.projectFile;
     this.storageTextStorage = DEFAULT_STORAGE_SETTINGS.textStorage;
     this.storageSvgStorage = DEFAULT_STORAGE_SETTINGS.svgStorage;
@@ -6395,6 +6399,32 @@ export class GnumarusShell extends LitElement {
                 ? html`<button
                     class="reset-btn"
                     aria-label=${tr("a11y.resetPngLevel")}
+                    title=${tr("a11y.resetToDefault")}
+                    @click=${(): void => this.resetStorageToDefault()}
+                  >
+                    ↻
+                  </button>`
+                : html``}
+            </div>`
+          : html``}
+        ${this.storageFormat === "jxl"
+          ? html`<div class="setting-row">
+              <label
+                >${tr("setting.jxlEffort")}
+                <input
+                  type="number"
+                  id="storageJxlEffort"
+                  min="1"
+                  max="10"
+                  step="1"
+                  .value=${String(this.jxlEffort)}
+                  @input=${(): void => this.applyStorageFromDialog()}
+                />
+              </label>
+              ${this.jxlEffort !== DEFAULT_STORAGE_SETTINGS.jxlEffort
+                ? html`<button
+                    class="reset-btn"
+                    aria-label=${tr("a11y.resetJxlEffort")}
                     title=${tr("a11y.resetToDefault")}
                     @click=${(): void => this.resetStorageToDefault()}
                   >
@@ -10402,6 +10432,7 @@ export class GnumarusShell extends LitElement {
     this.engine?.setModelLighting(this.storageModelLighting);
     this.storageFormat = storedStorage.format;
     this.storagePngLevel = storedStorage.pngLevel;
+    this.jxlEffort = storedStorage.jxlEffort;
     this.brushQuality = storedStorage.brushQuality;
     // Direct URL access and refresh always start from WebP lossless
     // textures (never persisted here, so the dialog still offers every
@@ -14128,6 +14159,7 @@ export class GnumarusShell extends LitElement {
           lossless: this.storageLossless,
           quality: this.storageQuality,
           pngLevel: this.storagePngLevel,
+          jxlEffort: this.jxlEffort,
           brushQuality: this.brushQuality,
           projectFile: this.storageProjectFile,
           textStorage: this.storageTextStorage,
@@ -14146,6 +14178,7 @@ export class GnumarusShell extends LitElement {
       this.storageLossless === DEFAULT_STORAGE_SETTINGS.lossless &&
       this.storageQuality === DEFAULT_STORAGE_SETTINGS.quality &&
       this.storagePngLevel === DEFAULT_STORAGE_SETTINGS.pngLevel &&
+      this.jxlEffort === DEFAULT_STORAGE_SETTINGS.jxlEffort &&
       this.brushQuality === DEFAULT_STORAGE_SETTINGS.brushQuality &&
       this.storageProjectFile === DEFAULT_STORAGE_SETTINGS.projectFile &&
       this.storageTextStorage === DEFAULT_STORAGE_SETTINGS.textStorage &&
@@ -14203,6 +14236,15 @@ export class GnumarusShell extends LitElement {
     }
     const raw = Number(input.value);
     return clampStoragePngLevel(Number.isFinite(raw) ? Math.floor(raw) : DEFAULT_STORAGE_SETTINGS.pngLevel);
+  }
+
+  private currentDialogJxlEffort(): number {
+    const input = this.shadowRoot?.getElementById("storageJxlEffort") as HTMLInputElement | null;
+    if (input === null) {
+      return this.jxlEffort;
+    }
+    const raw = Number(input.value);
+    return clampJxlEffort(Number.isFinite(raw) ? Math.floor(raw) : DEFAULT_STORAGE_SETTINGS.jxlEffort);
   }
 
   private storageFormatLabel(): string {
@@ -14354,6 +14396,7 @@ export class GnumarusShell extends LitElement {
     this.storageLossless = this.currentDialogStorageLossless();
     this.storageQuality = this.currentDialogStorageQuality();
     this.storagePngLevel = this.currentDialogStoragePngLevel();
+    this.jxlEffort = this.currentDialogJxlEffort();
     this.brushQuality = this.currentDialogBrushQuality();
     this.persistStorage();
     this.statusMessage = this.storageStatusMessage();
@@ -14364,6 +14407,7 @@ export class GnumarusShell extends LitElement {
     this.storageQuality = DEFAULT_STORAGE_SETTINGS.quality;
     this.storageFormat = DEFAULT_STORAGE_SETTINGS.format;
     this.storagePngLevel = DEFAULT_STORAGE_SETTINGS.pngLevel;
+    this.jxlEffort = DEFAULT_STORAGE_SETTINGS.jxlEffort;
     this.storageProjectFile = DEFAULT_STORAGE_SETTINGS.projectFile;
     this.storageTextStorage = DEFAULT_STORAGE_SETTINGS.textStorage;
     this.storageSvgStorage = DEFAULT_STORAGE_SETTINGS.svgStorage;
@@ -14408,6 +14452,7 @@ export class GnumarusShell extends LitElement {
     textStorage: GnumarusTextStorage = DEFAULT_STORAGE_SETTINGS.textStorage,
     svgStorage: GnumarusSvgStorage = DEFAULT_STORAGE_SETTINGS.svgStorage,
     modelLighting: GnumarusModelLighting = DEFAULT_STORAGE_SETTINGS.modelLighting,
+    jxlEffort = DEFAULT_STORAGE_SETTINGS.jxlEffort,
   ): void {
     this.storageProjectFile = parseProjectFileFormat(projectFile);
     this.storageTextStorage = parseTextStorage(textStorage);
@@ -14417,6 +14462,7 @@ export class GnumarusShell extends LitElement {
     this.storageLossless = lossless;
     this.storageQuality = clampStorageQuality(quality);
     this.storagePngLevel = clampStoragePngLevel(pngLevel);
+    this.jxlEffort = clampJxlEffort(jxlEffort);
     this.brushQuality = clampBrushQuality(brushQuality);
     this.persistStorage();
     this.engine?.setModelLighting(this.storageModelLighting);
@@ -16179,6 +16225,7 @@ export class GnumarusShell extends LitElement {
       this.storageLossless = saved.lossless;
       this.storageQuality = clampStorageQuality(saved.quality);
       this.storagePngLevel = clampStoragePngLevel(saved.pngLevel);
+      this.jxlEffort = clampJxlEffort(saved.jxlEffort);
     } else {
       const sniffed = sniffTextureStorageFormat(files);
       if (sniffed !== null) {
@@ -17202,6 +17249,7 @@ export class GnumarusShell extends LitElement {
     this.storageFormat = storageSettings.format;
     this.storageLossless = storageSettings.lossless;
     this.storageQuality = storageSettings.quality;
+    this.jxlEffort = storageSettings.jxlEffort;
     this.brushQuality = storageSettings.brushQuality;
     this.persistStorage();
     const importSettings = DEFAULT_IMPORT_CLEANUP;
@@ -27550,7 +27598,7 @@ export class GnumarusShell extends LitElement {
         const bytes = await encodeJxlStill(texture.buffer, texture.width, texture.height, {
           lossless,
           quality,
-          effort: 1,
+          effort: this.jxlEffort,
         });
         const file = textureFilePath(stem, "jxl");
         texturesMeta.push({
@@ -27725,6 +27773,7 @@ export class GnumarusShell extends LitElement {
         lossless: this.storageLossless,
         quality: this.storageQuality,
         pngLevel: this.storagePngLevel,
+        jxlEffort: this.jxlEffort,
       },
       assistants: (this.engine?.exportAssistants() ?? []).map((entry) => ({
         id: entry.id,

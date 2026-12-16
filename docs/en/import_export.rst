@@ -7,7 +7,8 @@ Project format
 A folder project is ``project.gpa`` (zipped JSON; plain
 ``project.json`` when that project-file mode is selected) holding
 layers, transforms, locks, cells, animations, a ``storage`` section
-with the texture format settings used at save time, a ``toolOptions``
+with the texture format settings used at save time (including the JXL
+encoding effort 1..10, default 1), a ``toolOptions``
 snapshot with the brush preset and every tool setting, an export
 dialog snapshot, assistants and (when enabled) the undo history, plus
 one texture per cell under ``textures/`` (WebP by default; JXL/AVIF/JPEG/PNG per the

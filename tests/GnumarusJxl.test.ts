@@ -75,12 +75,14 @@ describe("GnumarusJxl", () => {
     expect(() => codec.frameCount(new Uint8Array([1, 2, 3]))).toThrow(GnumarusJxlError);
   });
 
-  it("honors the effort option", async () => {
+  it("honors the full effort range 1..10", async () => {
     const codec = await GnumarusJxlCodec.create();
     const original = gradient(16, 16);
-    const fast = codec.encode(original, 16, 16, { lossless: true, effort: 1 });
-    expect(codec.frameCount(fast)).toBe(1);
-    expect(Array.from(codec.decode(fast).buffer)).toEqual(Array.from(original));
+    for (const effort of [1, 5, 10]) {
+      const encoded = codec.encode(original, 16, 16, { lossless: true, effort });
+      expect(codec.frameCount(encoded)).toBe(1);
+      expect(Array.from(codec.decode(encoded).buffer)).toEqual(Array.from(original));
+    }
   });
 
   it("rejects invalid input", async () => {
