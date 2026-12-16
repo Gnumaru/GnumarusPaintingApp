@@ -7,7 +7,7 @@ import {
   type GnumarusShortcutEffective,
   type GnumarusShortcutKeyboard,
 } from "../settings/GnumarusShortcuts";
-import { compositeFinalImage, compositeLayersAt, type GnumarusFlattenLayerInput, type GnumarusPreviewBackground } from "../preview/GnumarusFinalRender";
+import { compositeFinalImage, compositeLayersAtProjectPoint, type GnumarusFlattenLayerInput, type GnumarusPreviewBackground } from "../preview/GnumarusFinalRender";
 import {
   GNUMARUS_TEXT_MAX_RASTER_DIMENSION,
   GNUMARUS_TEXT_RASTER_SCALE,
@@ -32741,9 +32741,11 @@ export class GnumarusCanvasEngine {
    * Copy the composited canvas pixel under the client point into the paint
    * color: every visible layer blended exactly like the final render, so
    * the picked color is what the user sees on screen regardless of which
-   * layer it comes from. No background is composited. Never paints,
-   * records history or materializes empty cells. Returns false when the
-   * point is outside the canvas.
+   * layer it comes from. No background is composited. Transformed layer
+   * content is sampled even outside the project bounds; outside the project
+   * the pick only succeeds when visible texture covers the point. Never
+   * paints, records history or materializes empty cells. Returns false when
+   * the point has no previous in-project pixel or outside texture.
    */
   pickColorAt(clientX: number, clientY: number): boolean {
     const project = this.clientToProject(clientX, clientY);
@@ -32753,15 +32755,21 @@ export class GnumarusCanvasEngine {
     const pixel = projectToLayerPixel(project.x, project.y, this.imageWidth, this.imageHeight, {
       ...IDENTITY_LAYER_TRANSFORM,
     });
-    if (pixel === null) {
-      return false;
-    }
     const inputs = this.getFrameFlattenInputs(this.currentFrame);
     if (inputs === null) {
       return false;
     }
-    const sampled = compositeLayersAt(this.imageWidth, this.imageHeight, inputs, pixel.x, pixel.y);
+    const sampled = compositeLayersAtProjectPoint(
+      this.imageWidth,
+      this.imageHeight,
+      inputs,
+      project.x,
+      project.y,
+    );
     if (sampled === null) {
+      return false;
+    }
+    if (pixel === null && sampled.a === 0) {
       return false;
     }
     this.onEyedropperPick?.(

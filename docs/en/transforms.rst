@@ -50,8 +50,10 @@ rotates: dragging with any mouse button turns the view like
 The three share one toolbar drawer (right-click the front tool for the
 flyout) and need no shortcut.
 The eyedropper picks the
-composited color; holding ``Ctrl`` makes any other tool a temporary
-eyedropper.
+composited color, including transformed layer content moved outside
+the project bounds; outside the project it only picks when a visible
+texture covers the point. Holding ``Ctrl`` makes any other tool a
+temporary eyedropper.
 The tile brush paints tilemap cells from any project texture as
 tileset (rectangular tiles, per-tile flip and 90° rotations — rotation
 needs square tiles — ``Shift``-click lines, ``Ctrl+Shift``-click rectangles, right-click

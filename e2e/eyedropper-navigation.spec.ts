@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
-import { getLayers, getMatrix, getMatrixFrame, loadBlankProject, openPicker, paintCenter, readPixel, selectTool, setBrushColor } from "./e2e-helpers";
+import { projectToScreen } from "../src/canvas/GnumarusViewportMath";
+import { getLayers, getMatrix, getMatrixFrame, getViewState, loadBlankProject, openPicker, paintCenter, readPixel, selectTool, setBrushColor } from "./e2e-helpers";
 
 test("F selects the bucket tool", async ({ page }) => {
   await page.goto("/");
@@ -124,6 +125,59 @@ test("eyedropper copies the composited color through empty layers", async ({ pag
   await selectTool(page, "Eyedropper");
   await clickCenter();
   await expect(page.locator("gnumarus-shell")).toContainText("Eyedropper: #0000ff");
+});
+
+test("eyedropper copies transformed layer color outside the project bounds and ignores empty outside space @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  await setBrushColor(page, "#ff0000");
+  await paintCenter(page);
+  await page.evaluate(() => {
+    const root = window as unknown as {
+      __gnumarus?: {
+        engine?: {
+          setLayerTransform(id: string, transform: { x: number; y: number }): boolean;
+          setZoom(zoom: number): void;
+        };
+      };
+    };
+    root.__gnumarus?.engine?.setLayerTransform("layer0", { x: 80, y: 0 });
+    root.__gnumarus?.engine?.setZoom(4);
+  });
+  await selectTool(page, "Eyedropper");
+  const canvas = page.locator("gnumarus-shell canvas");
+  const box = await canvas.boundingBox();
+  if (box === null) {
+    throw new Error("canvas has no bounding box");
+  }
+  const view = await getViewState(page);
+  const rect = { left: box.x, top: box.y, width: box.width, height: box.height };
+  // The center painted layer pixel (32,32) moves to project (80.5, 0.5), well past
+  // the project's right edge (project half-width is 32).
+  const target = projectToScreen(80.5, 0.5, rect, view);
+  expect(target.x).toBeGreaterThan(box.x + box.width / 2 + 32 * view.zoom);
+  expect(target.x).toBeLessThan(box.x + box.width);
+  expect(target.y).toBeGreaterThan(box.y + box.height / 2 - 4);
+  expect(target.y).toBeLessThan(box.y + box.height);
+  await setBrushColor(page, "#0000ff");
+  await page.mouse.click(target.x, target.y);
+  await expect(page.locator("gnumarus-shell")).toContainText("Eyedropper: #ff0000");
+  expect(await page.evaluate(() => {
+    const root = window as unknown as { __gnumarus?: { shell?: { colorValue: string } } };
+    return root.__gnumarus?.shell?.colorValue ?? "";
+  })).toBe("#ff0000");
+
+  // Outside the project but with no transformed layer underneath: no pick.
+  await setBrushColor(page, "#0000ff");
+  const emptyTarget = projectToScreen(-50.5, 0.5, rect, view);
+  expect(emptyTarget.x).toBeGreaterThan(box.x);
+  expect(emptyTarget.x).toBeLessThan(box.x + box.width);
+  await page.mouse.click(emptyTarget.x, emptyTarget.y);
+  expect(await page.evaluate(() => {
+    const root = window as unknown as { __gnumarus?: { shell?: { colorValue: string } } };
+    return root.__gnumarus?.shell?.colorValue ?? "";
+  })).toBe("#0000ff");
 });
 
 test("frame menu adds frames before and after the clicked frame", async ({ page }) => {

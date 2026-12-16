@@ -50,8 +50,10 @@ botão do mouse gira a vista como ``Shift``+``Espaço``+arrasto,
 ignorando todos os modificadores e o espaço.
 As três dividem uma gaveta na barra de ferramentas (botão direito
 na ferramenta da frente abre as opções) e não têm atalho.
-O conta-gotas pega a cor composta; segurar ``Ctrl`` torna
-qualquer outra ferramenta um conta-gotas temporário.
+O conta-gotas pega a cor composta, incluindo conteúdo de camadas
+transformadas movido para fora dos limites do projeto; fora do projeto
+ele só copia quando uma textura visível cobre o ponto. Segurar ``Ctrl``
+torna qualquer outra ferramenta um conta-gotas temporário.
 O pincel de azulejo pinta células de tilemap usando qualquer textura
 como tileset (azulejos retangulares, espelho e giros de 90° por
 azulejo — giro só em azulejos quadrados —, ``Shift`` + clique traça linhas, ``Ctrl+Shift`` + clique

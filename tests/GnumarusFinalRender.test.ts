@@ -4,6 +4,7 @@ import { IDENTITY_LAYER_TRANSFORM } from "../src/canvas/GnumarusViewportMath";
 import {
   compositeFinalImage,
   compositeLayersAt,
+  compositeLayersAtProjectPoint,
   parseExportBackgroundType,
   resolveExportBackground,
   type GnumarusExportBackgroundRequest,
@@ -154,6 +155,71 @@ describe("GnumarusFinalRender", () => {
         { width: 1, height: 1, buffer: red, transform: { ...IDENTITY_LAYER_TRANSFORM }, visible: true, opacity: 0 },
       ], 0, 0),
     ).toEqual({ r: 0, g: 0, b: 0, a: 0 });
+  });
+
+  it("samples transformed layers at arbitrary points outside project bounds", () => {
+    const buffer = createPixelBuffer(2, 2);
+    setPixel(buffer, 2, 2, 1, 1, { r: 255, g: 0, b: 0, a: 255 });
+    const layers = [
+      {
+        width: 2,
+        height: 2,
+        buffer,
+        transform: { ...IDENTITY_LAYER_TRANSFORM, x: 10, y: 8 },
+        visible: true,
+        opacity: 1,
+      },
+    ];
+    expect(compositeLayersAtProjectPoint(2, 2, layers, 10.5, 8.5)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
+    // Outside the transformed layer's footprint stays transparent.
+    expect(compositeLayersAtProjectPoint(2, 2, layers, 10.5, 10.5)).toEqual({ r: 0, g: 0, b: 0, a: 0 });
+    // Same project pixel grid snapping as the in-project sampler.
+    expect(compositeLayersAtProjectPoint(2, 2, layers, 10.2, 8.2)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
+    expect(compositeLayersAtProjectPoint(2, 2, layers, 9.8, 8.2)).toEqual({ r: 0, g: 0, b: 0, a: 0 });
+    expect(compositeLayersAtProjectPoint(2, 2, layers, Number.NaN, 8.5)).toBeNull();
+  });
+
+  it("composites opacity, visibility and masks outside project bounds", () => {
+    const makeLayer = (
+      r: number,
+      g: number,
+      b: number,
+      extra: { visible?: boolean; opacity?: number; masks?: Array<{ width: number; height: number; buffer: Uint8ClampedArray; transform: typeof IDENTITY_LAYER_TRANSFORM; opacity: number }> } = {},
+    ) => {
+      const buffer = createPixelBuffer(2, 2);
+      setPixel(buffer, 2, 2, 1, 1, { r, g, b, a: 255 });
+      return {
+        width: 2,
+        height: 2,
+        buffer,
+        transform: { ...IDENTITY_LAYER_TRANSFORM, x: 10, y: -6 },
+        visible: extra.visible ?? true,
+        opacity: extra.opacity ?? 1,
+        masks: extra.masks,
+      };
+    };
+    const layers = [
+      makeLayer(255, 0, 0),
+      makeLayer(0, 0, 255, { opacity: 0.5 }),
+      makeLayer(0, 255, 0, { visible: false }),
+    ];
+    expect(compositeLayersAtProjectPoint(2, 2, layers, 10.5, -5.5)).toEqual({ r: 128, g: 0, b: 128, a: 255 });
+    const blackMask = new Uint8ClampedArray(2 * 2 * 4);
+    for (let i = 0; i < blackMask.length; i += 4) {
+      blackMask[i + 3] = 255;
+    }
+    const masked = makeLayer(255, 0, 0, {
+      masks: [
+        {
+          width: 2,
+          height: 2,
+          buffer: blackMask,
+          transform: { ...IDENTITY_LAYER_TRANSFORM, x: 10, y: -6 },
+          opacity: 1,
+        },
+      ],
+    });
+    expect(compositeLayersAtProjectPoint(2, 2, [masked], 10.5, -5.5)).toEqual({ r: 0, g: 0, b: 0, a: 0 });
   });
 });
 

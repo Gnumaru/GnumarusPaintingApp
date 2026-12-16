@@ -345,3 +345,30 @@ export function compositeLayersAt(
   compositePreparedAt(prepareFlattenLayers(layers), width, height, x, y, dst, 0);
   return { r: dst[0] ?? 0, g: dst[1] ?? 0, b: dst[2] ?? 0, a: dst[3] ?? 0 };
 }
+
+/**
+ * Composite the same visible layers as `compositeFinalImage` at an
+ * arbitrary project-space point without clipping to project bounds. The
+ * point snaps to the same project pixel grid used by `compositeLayersAt`,
+ * extended infinitely, so transformed layers outside the project sample
+ * exactly like their in-project pixels. Returns null for non-finite points
+ * and transparent when no visible layer covers the point.
+ */
+export function compositeLayersAtProjectPoint(
+  projectWidth: number,
+  projectHeight: number,
+  layers: GnumarusFlattenLayerInput[],
+  projectX: number,
+  projectY: number,
+): GnumarusRgba | null {
+  if (!Number.isFinite(projectX) || !Number.isFinite(projectY)) {
+    return null;
+  }
+  const width = Math.max(1, Math.floor(projectWidth));
+  const height = Math.max(1, Math.floor(projectHeight));
+  const x = Math.floor(projectX + width / 2);
+  const y = Math.floor(projectY + height / 2);
+  const dst = new Uint8ClampedArray(4);
+  compositePreparedAt(prepareFlattenLayers(layers), width, height, x, y, dst, 0);
+  return { r: dst[0] ?? 0, g: dst[1] ?? 0, b: dst[2] ?? 0, a: dst[3] ?? 0 };
+}
