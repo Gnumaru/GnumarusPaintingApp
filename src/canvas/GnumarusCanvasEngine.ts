@@ -6051,6 +6051,68 @@ export class GnumarusCanvasEngine {
   }
 
   /**
+   * Create a new texture content from decoded raster pixels and attach it to
+   * the cell, replacing whatever content was there. Unlike ensureImageContent
+   * this never reuses or deletes the previous content: it stays in the pool
+   * (and its texture too) and simply becomes orphaned when no other cell
+   * references it. No history entry, like the other image imports.
+   */
+  replaceCellWithImageContent(
+    layerId: string,
+    frame: number,
+    width: number,
+    height: number,
+    buffer: Uint8ClampedArray,
+    name?: string,
+  ): { contentId: string; textureId: string } | null {
+    if (this.denyEditsLocked()) {
+      return null;
+    }
+    if (this.findLayer(layerId) === null) {
+      return null;
+    }
+    if (!Number.isInteger(frame) || frame < 0 || frame >= this.frameCount) {
+      return null;
+    }
+    if (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1) {
+      return null;
+    }
+    if (buffer.length !== width * height * 4) {
+      return null;
+    }
+    const textureId = this.nextTextureId();
+    this.textures.set(textureId, {
+      id: textureId,
+      name: this.nextTextureName(),
+      width,
+      height,
+      buffer: new Uint8ClampedArray(buffer),
+    });
+    const contentId = this.nextContentId();
+    this.contents.set(contentId, {
+      id: contentId,
+      name: name ?? `C${this.contentCounter - 1}`,
+      textureId,
+      textId: null,
+      svgId: null,
+      model3dId: null,
+      flyCam: null,
+      tilemapId: null,
+      atlasId: null,
+      panelId: null,
+      transform: { ...IDENTITY_LAYER_TRANSFORM },
+    });
+    this.cells.set(animationCellKey(layerId, frame), contentId);
+    this.syncAllLayerRenders();
+    this.refreshLayerStacking();
+    this.render();
+    this.onPixelsChanged();
+    this.onLayersChanged?.();
+    this.emitStats();
+    return { contentId, textureId };
+  }
+
+  /**
    * Kick off the asynchronous raster decode for a vector entry (no-op when
    * cached or already in flight). Refreshes the canvas when it arrives.
    */

@@ -166,8 +166,8 @@ respeitam o padrão de iluminação 3D (cores chapadas sem luz salvo se
 as luzes da cena estiverem ativas). Qualquer
 textura vira tileset para o pincel de azulejo; tilemaps ficam inline
 no ``project.json``.
-Soltar arquivos é rígido: raster, vetor, modelo e texto só caem em
-célula vazia, senão um erro pede uma — enquanto os importadores do
+Soltar arquivos de vetor, modelo 3D e texto rico é rígido: eles só caem
+em célula vazia, senão um erro pede uma — enquanto os importadores do
 menu **Arquivo** inserem uma camada acima quando a célula atual está
 ocupada em vez de errar.
 
@@ -179,9 +179,17 @@ PSD/XCF em camadas (mesclagens do PSD mapeadas quando o modo é suportado,
 senão normal; mesclagens do XCF, máscaras e grupos ignorados) e Kra/Krz, com
 tratamento de ocupação, corrupção e cancelamento — importação falha
 nunca toca o projeto atual. Soltar um arquivo de imagem raster em
-qualquer lugar do app importa ele como textura da célula atual (uma
-célula ocupada mostra um erro pedindo uma célula vazia em vez de
-criar camada). Soltar um arquivo de vetor (.svg/.svgz), modelo 3D
+qualquer lugar do app abre um diálogo com sete opções: **Abrir imagem
+como novo projeto** (fecha o projeto atual, cria um novo projeto com as
+dimensões da imagem, storage de textura WebP sem perdas e a imagem na
+única célula), **Substituir conteúdo da célula atual** (troca a célula
+atual por um novo conteúdo de textura; o conteúdo anterior é mantido no
+projeto e fica órfão quando nenhuma outra célula o usa), **Inserir como
+nova camada acima da atual**, **Inserir como nova camada abaixo da
+atual**, **Inserir como novo quadro antes do atual**, **Inserir como
+novo quadro depois do atual** (cada opção cria a camada/quadro, muda
+para ele e coloca a imagem lá) e **Cancelar** (ignora a imagem solta
+sem alterar o projeto). Soltar um arquivo de vetor (.svg/.svgz), modelo 3D
 (qualquer formato carregável incluindo .blend) ou texto rico
 (.html/.htm) importa ele como conteúdo de vetor, modelo ou texto da
 célula atual, somente se ela estiver vazia. Soltar um arquivo de

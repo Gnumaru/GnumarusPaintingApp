@@ -153,10 +153,10 @@ lighting default (flat unlit colors unless the scene lights are
 enabled). Any
 project texture becomes a tileset for the tile brush; tilemaps store
 inline in ``project.json``.
-Dropping files is strict: raster, vector, model and rich-text drops
-only land on an empty cell, otherwise an error asks for one —
-while the **File** menu importers insert a new layer above when the
-current cell is occupied instead of erroring.
+Vector, 3D model and rich-text drops are strict: they only land on an
+empty cell, otherwise an error asks for one — while the **File** menu
+importers insert a new layer above when the current cell is occupied
+instead of erroring.
 
 Third-party projects
 --------------------
@@ -167,8 +167,16 @@ otherwise normal; XCF blend modes, masks and groups are ignored) and
 Kra/Krz, with per-file
 occupancy, corruption and cancellation handling — failed imports never
 touch the current project. Dropping a raster image file anywhere onto
-the app imports it as the current cell texture (an occupied cell
-reports an error asking for an empty cell instead of adding a layer).
+the app opens a dialog with seven options: **Open image as new project**
+(closes the current project, creates a fresh project sized to the image
+with WebP lossless texture storage and places the image in its only
+cell), **Replace current cell content** (swaps the current cell to a new
+texture content; the previous content is kept in the project and becomes
+orphaned when no other cell uses it), **Insert as new layer above
+current**, **Insert as new layer below current**, **Insert as new frame
+before current**, **Insert as new frame after current** (each creates
+the target layer/frame, switches to it and places the image there), and
+**Cancel** (ignores the dropped image without changing the project).
 Dropping a vector (.svg/.svgz), 3D model (any loadable format including
 .blend) or rich-text (.html/.htm) file imports it as the current cell's
 SVG, model or text content, strictly only onto an empty cell.

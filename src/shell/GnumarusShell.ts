@@ -644,6 +644,22 @@ export type GnumarusSheetExportSlot =
   | { kind: "frame"; frame: number }
   | { kind: "region"; region: GnumarusRegion };
 
+/** Decoded RGBA raster held while the image-drop dialog is open. */
+interface GnumarusDecodedRaster {
+  width: number;
+  height: number;
+  buffer: Uint8ClampedArray;
+}
+
+/** What to do with a raster image dropped onto the app window. */
+type GnumarusImageDropAction =
+  | "new-project"
+  | "replace"
+  | "layer-above"
+  | "layer-below"
+  | "frame-before"
+  | "frame-after";
+
 /** Toolbar drawers: tool groups sharing one button with a flyout. */
 export interface GnumarusToolDrawerDef {
   id: string;
@@ -1871,6 +1887,16 @@ export class GnumarusShell extends LitElement {
       justify-content: flex-end;
       margin-top: 12px;
     }
+    #imageDropDialog {
+      max-width: min(420px, 90vw);
+    }
+    #imageDropDialog .dialog-actions {
+      flex-direction: column;
+      align-items: stretch;
+    }
+    #imageDropDialog .dialog-actions button {
+      text-align: center;
+    }
     .dialog-actions button,
     dialog button,
     .tool-options button {
@@ -3026,6 +3052,8 @@ export class GnumarusShell extends LitElement {
   declare dropTargetLayerId: string | null;
   /** Dropped project file awaiting import confirmation (null = none). */
   private pendingProjectDrop: { fileName: string; bytes: Uint8Array } | null = null;
+  /** Dropped raster image awaiting an action choice (null = none). */
+  private pendingImageDrop: { fileName: string; decoded: GnumarusDecodedRaster } | null = null;
   declare contextMenuLayerId: string | null;
   /** Multi-layer targets for the shared layers context menu (null = single). */
   declare contextMenuLayerIds: string[] | null;
@@ -6762,6 +6790,61 @@ export class GnumarusShell extends LitElement {
           <button id="projectDropYes" @click=${(): void => void this.confirmProjectDrop()}>${tr("btn.import")}</button>
         </div>
       </dialog>
+      <dialog id="imageDropDialog" data-testid="image-drop-dialog" @close=${(): void => this.cancelImageDrop()}>
+        <h3>${tr("dialog.imageDrop")}</h3>
+        <p>${tr("dialog.imageDropConfirm", { file: this.pendingImageDrop?.fileName ?? "" })}</p>
+        <div class="dialog-actions">
+          <button
+            id="imageDropNewProject"
+            data-testid="image-drop-new-project"
+            @click=${(): void => this.confirmImageDrop("new-project")}
+          >
+            ${tr("dialog.imageDropNewProject")}
+          </button>
+          <button
+            id="imageDropReplace"
+            data-testid="image-drop-replace"
+            @click=${(): void => this.confirmImageDrop("replace")}
+          >
+            ${tr("dialog.imageDropReplace")}
+          </button>
+          <button
+            id="imageDropLayerAbove"
+            data-testid="image-drop-layer-above"
+            @click=${(): void => this.confirmImageDrop("layer-above")}
+          >
+            ${tr("dialog.imageDropLayerAbove")}
+          </button>
+          <button
+            id="imageDropLayerBelow"
+            data-testid="image-drop-layer-below"
+            @click=${(): void => this.confirmImageDrop("layer-below")}
+          >
+            ${tr("dialog.imageDropLayerBelow")}
+          </button>
+          <button
+            id="imageDropFrameBefore"
+            data-testid="image-drop-frame-before"
+            @click=${(): void => this.confirmImageDrop("frame-before")}
+          >
+            ${tr("dialog.imageDropFrameBefore")}
+          </button>
+          <button
+            id="imageDropFrameAfter"
+            data-testid="image-drop-frame-after"
+            @click=${(): void => this.confirmImageDrop("frame-after")}
+          >
+            ${tr("dialog.imageDropFrameAfter")}
+          </button>
+          <button
+            id="imageDropCancel"
+            data-testid="image-drop-cancel"
+            @click=${(): void => this.cancelImageDrop()}
+          >
+            ${tr("btn.cancel")}
+          </button>
+        </div>
+      </dialog>
       <dialog id="exportDialog">
         <div class="export-tabs" role="tablist" aria-label=${tr("menu.export")}>
           <button
@@ -10025,7 +10108,7 @@ export class GnumarusShell extends LitElement {
     event.preventDefault();
   };
 
-  /** Allow file drops over the app (copy into the current cell). */
+  /** Allow file drops over the app. */
   private handleAppDragOver = (event: DragEvent): void => {
     if (!hasDroppedFiles(event)) {
       return;
@@ -10037,9 +10120,10 @@ export class GnumarusShell extends LitElement {
   };
 
   /**
-   * Dropped files land on the current cell when it is empty: projects ask
-   * for confirmation, raster/vector/3D/text imports use the same decoders
-   * as their File menu equivalents but never spill onto a new layer.
+   * Dropped files: projects ask for confirmation; raster images open the
+   * image-drop action dialog (new project, replace cell, new layer/frame or
+   * cancel); vector/3D/text imports use the same decoders as their File
+   * menu equivalents but only land on an empty current cell.
    */
   private handleAppDrop = (event: DragEvent): void => {
     // Always swallow drops so the browser never navigates to the file.
@@ -10084,25 +10168,35 @@ export class GnumarusShell extends LitElement {
       if (dropped === undefined) {
         return;
       }
-      this.stopPlayback();
-      this.exitFlycam();
       const bytes = new Uint8Array(await dropped.arrayBuffer());
       if (isVectorDropFile(dropped.name)) {
+        this.stopPlayback();
+        this.exitFlycam();
         await this.importDroppedVectorFile(dropped.name, bytes);
       } else if (isModel3dDropFile(dropped.name)) {
+        this.stopPlayback();
+        this.exitFlycam();
         await this.importDroppedModel3dFile(dropped.name, bytes);
       } else if (isTextDropFile(dropped.name, dropped.type)) {
+        this.stopPlayback();
+        this.exitFlycam();
         await this.importDroppedTextFile(dropped.name, bytes);
       } else {
-        let decoded: { width: number; height: number; buffer: Uint8ClampedArray };
+        let decoded: GnumarusDecodedRaster;
         try {
           decoded = await this.decodeRasterBytes(new Uint8Array(bytes));
         } catch {
-          this.statusMessage = tr("status.imageInvalid");
-          this.showToast(tr("status.imageInvalid"));
+          this.showImageInvalid();
           return;
         }
-        await this.placeRasterOnCurrentCell(decoded, dropped.name, true);
+        if (decoded.width > 16384 || decoded.height > 16384) {
+          this.statusMessage = tr("status.imageTooLarge");
+          this.showToast(tr("status.imageTooLarge"));
+          return;
+        }
+        // Playback/flycam stay untouched until an action is actually picked
+        // so Cancel is a strict no-op.
+        await this.openImageDropDialog(dropped.name, decoded);
       }
     })();
   };
@@ -21773,6 +21867,41 @@ export class GnumarusShell extends LitElement {
     this.deleteFramesTarget = null;
   }
 
+  /** Offer the dropped image actions (new project, replace cell, new layer/frame or cancel). */
+  private async openImageDropDialog(fileName: string, decoded: GnumarusDecodedRaster): Promise<void> {
+    this.fileMenuOpen = false;
+    this.pendingImageDrop = { fileName, decoded };
+    this.requestUpdate();
+    await this.updateComplete;
+    const dialog = this.shadowRoot?.getElementById("imageDropDialog") as HTMLDialogElement | null;
+    if (dialog !== null && !dialog.open) {
+      dialog.showModal();
+    }
+    const cancel = this.shadowRoot?.getElementById("imageDropCancel") as HTMLButtonElement | null;
+    cancel?.focus();
+  }
+
+  private cancelImageDrop(): void {
+    const dialog = this.shadowRoot?.getElementById("imageDropDialog") as HTMLDialogElement | null;
+    if (dialog?.open === true) {
+      dialog.close();
+    }
+    this.pendingImageDrop = null;
+  }
+
+  private confirmImageDrop(action: GnumarusImageDropAction): void {
+    const pending = this.pendingImageDrop;
+    const dialog = this.shadowRoot?.getElementById("imageDropDialog") as HTMLDialogElement | null;
+    this.pendingImageDrop = null;
+    if (dialog?.open === true) {
+      dialog.close();
+    }
+    if (pending === null) {
+      return;
+    }
+    this.applyImageDropAction(action, pending.fileName, pending.decoded);
+  }
+
   /** Offer a dropped project file for import (replaces the current project). */
   private async openProjectDropDialog(fileName: string, bytes: Uint8Array): Promise<void> {
     this.fileMenuOpen = false;
@@ -26557,11 +26686,11 @@ export class GnumarusShell extends LitElement {
       this.showToast(tr("status.imageInvalid"));
       return;
     }
-    await this.placeRasterOnCurrentCell(decoded, fileName, false);
+    await this.placeRasterOnCurrentCell(decoded, fileName);
   }
 
   /** Decode raster bytes with the browser decoder (throws on invalid input). */
-  private async decodeRasterBytes(bytes: Uint8Array<ArrayBuffer>): Promise<{ width: number; height: number; buffer: Uint8ClampedArray }> {
+  private async decodeRasterBytes(bytes: Uint8Array<ArrayBuffer>): Promise<GnumarusDecodedRaster> {
     const bitmap = await createImageBitmap(new Blob([bytes]));
     const canvas = document.createElement("canvas");
     canvas.width = bitmap.width;
@@ -26580,16 +26709,22 @@ export class GnumarusShell extends LitElement {
     return { width: canvas.width, height: canvas.height, buffer: imageData.data };
   }
 
+  /** Toast + status for undecodable/invalid raster input. */
+  private showImageInvalid(): void {
+    this.statusMessage = tr("status.imageInvalid");
+    this.showToast(this.statusMessage);
+  }
+
+  /** Content name derived from an image file name (extension stripped, capped). */
+  private imageContentName(fileName: string): string {
+    return fileName.replace(/\.[^.]+$/, "").slice(0, 64) || "Image";
+  }
+
   /**
-   * Place decoded raster pixels on the current cell. When strictEmptyCell
-   * is true (file drops) an occupied cell reports an error instead of
-   * spilling onto a new layer like the file-picker import does.
+   * Place decoded raster pixels on the current cell, spilling onto a new
+   * layer above when the cell is occupied (File menu image import).
    */
-  private async placeRasterOnCurrentCell(
-    decoded: { width: number; height: number; buffer: Uint8ClampedArray },
-    fileName: string,
-    strictEmptyCell: boolean,
-  ): Promise<boolean> {
+  private async placeRasterOnCurrentCell(decoded: GnumarusDecodedRaster, fileName: string): Promise<boolean> {
     if (this.denyEditWhileLocked()) {
       return false;
     }
@@ -26604,19 +26739,13 @@ export class GnumarusShell extends LitElement {
     let layerId = this.engine.getActiveLayerId();
     const frame = this.engine.getCurrentFrame();
     if (!this.engine.isCellContentEmpty(layerId, frame)) {
-      if (strictEmptyCell) {
-        this.statusMessage = tr("status.imageCellOccupied");
-        this.showToast(tr("status.imageCellOccupied"));
-        return false;
-      }
       layerId = this.engine.insertLayerAboveActive();
       this.refreshLayers();
     }
-    const name = fileName.replace(/\.[^.]+$/, "").slice(0, 64) || "Image";
+    const name = this.imageContentName(fileName);
     const created = this.engine.ensureImageContent(layerId, frame, decoded.width, decoded.height, decoded.buffer, name);
     if (created === null) {
-      this.statusMessage = tr("status.imageInvalid");
-      this.showToast(tr("status.imageInvalid"));
+      this.showImageInvalid();
       return false;
     }
     this.refreshLayers();
@@ -26625,6 +26754,165 @@ export class GnumarusShell extends LitElement {
     this.statusMessage = tr("status.imageImported", { name, layer: layerName });
     this.showToast(this.statusMessage);
     return true;
+  }
+
+  /**
+   * Run the action picked in the dropped-image dialog. Callers already
+   * hold the decoded pixels; playback/flycam stop only when an edit runs.
+   */
+  private applyImageDropAction(
+    action: GnumarusImageDropAction,
+    fileName: string,
+    decoded: GnumarusDecodedRaster,
+  ): void {
+    if (this.denyEditWhileLocked()) {
+      return;
+    }
+    if (this.engine === null) {
+      return;
+    }
+    if (decoded.width > 16384 || decoded.height > 16384) {
+      this.statusMessage = tr("status.imageTooLarge");
+      this.showToast(tr("status.imageTooLarge"));
+      return;
+    }
+    const name = this.imageContentName(fileName);
+    if (action === "new-project") {
+      this.openImageAsNewProject(name, decoded);
+      return;
+    }
+    this.stopPlayback();
+    this.exitFlycam();
+    if (action === "replace") {
+      this.replaceCurrentCellWithImage(name, decoded);
+    } else if (action === "layer-above" || action === "layer-below") {
+      this.insertImageLayer(action === "layer-above", name, decoded);
+    } else {
+      this.insertImageFrame(action === "frame-before", name, decoded);
+    }
+  }
+
+  /** Replace (not delete) the current cell content with a texture from the dropped image. */
+  private replaceCurrentCellWithImage(name: string, decoded: GnumarusDecodedRaster): void {
+    if (this.engine === null) {
+      return;
+    }
+    const created = this.engine.replaceCellWithImageContent(
+      this.engine.getActiveLayerId(),
+      this.engine.getCurrentFrame(),
+      decoded.width,
+      decoded.height,
+      decoded.buffer,
+      name,
+    );
+    if (created === null) {
+      this.showImageInvalid();
+      return;
+    }
+    this.refreshLayers();
+    this.dirty = true;
+    this.statusMessage = tr("status.imageReplacedCell", { name });
+    this.showToast(this.statusMessage);
+  }
+
+  /** Insert a new layer above/below the active one, select it and place the image there. */
+  private insertImageLayer(above: boolean, name: string, decoded: GnumarusDecodedRaster): void {
+    if (this.engine === null) {
+      return;
+    }
+    const layerId = above ? this.engine.insertLayerAboveActive() : this.engine.insertLayerBelowActive();
+    if (layerId === "") {
+      this.showImageInvalid();
+      return;
+    }
+    const created = this.engine.replaceCellWithImageContent(
+      layerId,
+      this.engine.getCurrentFrame(),
+      decoded.width,
+      decoded.height,
+      decoded.buffer,
+      name,
+    );
+    if (created === null) {
+      this.showImageInvalid();
+      return;
+    }
+    this.selectSingleLayer(layerId);
+    this.refreshLayers();
+    this.dirty = true;
+    this.statusMessage = tr(above ? "status.imageInsertedLayerAbove" : "status.imageInsertedLayerBelow", { name });
+    this.showToast(this.statusMessage);
+  }
+
+  /** Insert a new frame before/after the current one, select it and place the image there. */
+  private insertImageFrame(before: boolean, name: string, decoded: GnumarusDecodedRaster): void {
+    if (this.engine === null) {
+      return;
+    }
+    const current = this.engine.getCurrentFrame();
+    const added = this.engine.insertFrame(before ? current : current + 1);
+    if (added < 0) {
+      this.showImageInvalid();
+      return;
+    }
+    const created = this.engine.replaceCellWithImageContent(
+      this.engine.getActiveLayerId(),
+      added,
+      decoded.width,
+      decoded.height,
+      decoded.buffer,
+      name,
+    );
+    if (created === null) {
+      this.showImageInvalid();
+      return;
+    }
+    this.selectSingleFrame(added);
+    this.refreshLayers();
+    this.dirty = true;
+    this.statusMessage = tr(before ? "status.imageInsertedFrameBefore" : "status.imageInsertedFrameAfter", { name });
+    this.showToast(this.statusMessage);
+  }
+
+  /** Close the project and create a fresh WebP-lossless project sized to the dropped image. */
+  private openImageAsNewProject(name: string, decoded: GnumarusDecodedRaster): void {
+    if (this.engine === null) {
+      return;
+    }
+    this.stopPlayback();
+    this.exitFlycam();
+    this.storageFormat = "webp";
+    this.storageLossless = true;
+    this.persistStorage();
+    this.newWidth = decoded.width;
+    this.newHeight = decoded.height;
+    this.engine.newProject(decoded.width, decoded.height);
+    const frametimeSec = fpsToFrametimeSec(GNUMARUS_NEW_PROJECT_DEFAULT_FPS);
+    this.defaultFrameDuration = frametimeSec;
+    this.engine.setDefaultFrameDuration(frametimeSec);
+    this.setTagPanelOpen(true);
+    this.applyBrushPreset(defaultBrushPreset());
+    const created = this.engine.replaceCellWithImageContent(
+      "layer0",
+      0,
+      decoded.width,
+      decoded.height,
+      decoded.buffer,
+      name,
+    );
+    if (created === null) {
+      this.showImageInvalid();
+      return;
+    }
+    this.refreshLayers();
+    this.selectSingleFrame(0);
+    this.collapseLayerSelectionToActive();
+    this.directoryHandle = null;
+    this.embeddedProjectName = null;
+    this.projectName = tr("project.untitled");
+    this.dirty = true;
+    this.statusMessage = tr("status.imageOpenedAsProject", { name });
+    this.showToast(this.statusMessage);
   }
 
   /** True when the current cell can receive a drop (empty, no content). */

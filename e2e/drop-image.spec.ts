@@ -1,8 +1,32 @@
 import { expect, test } from "@playwright/test";
-import { loadBlankProject, paintLayerRect } from "./e2e-helpers";
+import {
+  animationFrameCount,
+  getLayers,
+  getMatrixFrame,
+  layerCount,
+  loadBlankProject,
+  paintLayerRect,
+  readPixel,
+  stubProjectDirectory,
+} from "./e2e-helpers";
+
+interface FullMatrix {
+  frameCount: number;
+  currentFrame: number;
+  activeLayerId: string;
+  rows: Array<{
+    layerId: string;
+    cells: Array<{ layerId: string; frame: number; contentId: string | null; contentName: string | null }>;
+  }>;
+  contents: Array<{ id: string; name: string; textureId: string | null }>;
+  textures: Array<{ id: string; name: string; width: number; height: number }>;
+}
 
 /** Drop files onto the app shell the way an OS drag-and-drop would. */
-async function dropFiles(page: import("@playwright/test").Page, files: Array<{ name: string; type: string; bytes: number[] }>): Promise<void> {
+async function dropFiles(
+  page: import("@playwright/test").Page,
+  files: Array<{ name: string; type: string; bytes: number[] }>,
+): Promise<void> {
   await page.evaluate((entries: Array<{ name: string; type: string; bytes: number[] }>) => {
     const shell = document.querySelector("gnumarus-shell");
     if (shell === null) {
@@ -16,61 +40,348 @@ async function dropFiles(page: import("@playwright/test").Page, files: Array<{ n
   }, files);
 }
 
-async function redPngBytes(page: import("@playwright/test").Page): Promise<number[]> {
-  return page.evaluate(async () => {
-    const canvas = document.createElement("canvas");
-    canvas.width = 8;
-    canvas.height = 8;
-    const context = canvas.getContext("2d");
-    if (context === null) {
-      throw new Error("no 2d context");
-    }
-    context.fillStyle = "#ff0000";
-    context.fillRect(0, 0, 8, 8);
-    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
-    if (blob === null) {
-      throw new Error("png encode failed");
-    }
-    return Array.from(new Uint8Array(await blob.arrayBuffer()));
+async function solidPngBytes(
+  page: import("@playwright/test").Page,
+  width: number,
+  height: number,
+  color: string,
+): Promise<number[]> {
+  return page.evaluate(
+    async ({ width: w, height: h, color: fill }) => {
+      const canvas = document.createElement("canvas");
+      canvas.width = w;
+      canvas.height = h;
+      const context = canvas.getContext("2d");
+      if (context === null) {
+        throw new Error("no 2d context");
+      }
+      context.fillStyle = fill;
+      context.fillRect(0, 0, w, h);
+      const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
+      if (blob === null) {
+        throw new Error("png encode failed");
+      }
+      return Array.from(new Uint8Array(await blob.arrayBuffer()));
+    },
+    { width, height, color },
+  );
+}
+
+async function runAction(page: import("@playwright/test").Page, id: string): Promise<boolean> {
+  return page.evaluate((actionId: string) => {
+    const root = window as unknown as { __gnumarus?: { shell?: { runAction(id: string): boolean } } };
+    return root.__gnumarus?.shell?.runAction(actionId) ?? false;
+  }, id);
+}
+
+async function selectFrame(page: import("@playwright/test").Page, frame: number): Promise<void> {
+  await page.evaluate((target: number) => {
+    const root = window as unknown as { __gnumarus?: { engine?: { setCurrentFrame(frame: number): boolean } } };
+    root.__gnumarus?.engine?.setCurrentFrame(target);
+  }, frame);
+}
+
+async function projectSize(page: import("@playwright/test").Page): Promise<{ width: number; height: number }> {
+  return page.evaluate(() => {
+    const root = window as unknown as { __gnumarus?: { engine?: { getProjectSize(): { width: number; height: number } } } };
+    return root.__gnumarus?.engine?.getProjectSize() ?? { width: -1, height: -1 };
   });
 }
 
-test("dropping an image imports it onto the empty current cell @recent", async ({ page }) => {
-  await page.goto("/");
-  await page.waitForSelector("gnumarus-shell canvas");
-  await loadBlankProject(page, 64);
-  const bytes = await redPngBytes(page);
-  await dropFiles(page, [{ name: "red.png", type: "image/png", bytes }]);
-  await expect(page.locator("gnumarus-shell")).toContainText("imported as layer");
-});
+async function getFullMatrix(page: import("@playwright/test").Page): Promise<FullMatrix> {
+  return page.evaluate(() => {
+    const root = window as unknown as { __gnumarus?: { engine?: { getAnimationMatrix(): FullMatrix } } };
+    const matrix = root.__gnumarus?.engine?.getAnimationMatrix();
+    if (matrix === undefined) {
+      throw new Error("animation matrix is unavailable");
+    }
+    return matrix;
+  });
+}
 
-test("dropping an image onto an occupied cell reports an error @recent", async ({ page }) => {
+function imageDropDialog(page: import("@playwright/test").Page): import("@playwright/test").Locator {
+  return page.locator("gnumarus-shell dialog#imageDropDialog");
+}
+
+async function chooseImageDropOption(page: import("@playwright/test").Page, testId: string): Promise<void> {
+  const dialog = imageDropDialog(page);
+  await expect(dialog).toBeVisible();
+  await dialog.locator(`[data-testid="${testId}"]`).click();
+  await expect(dialog).toBeHidden();
+}
+
+async function makeTwoLayerProject(page: import("@playwright/test").Page): Promise<FullMatrix> {
+  await loadBlankProject(page, 64);
+  await paintLayerRect(page, "#ff0000", 0, 0, 63, 63);
+  expect(await runAction(page, "insert-layer-above")).toBe(true);
+  await paintLayerRect(page, "#00ff00", 0, 0, 63, 63);
+  return getFullMatrix(page);
+}
+
+async function makeTwoFrameProject(page: import("@playwright/test").Page): Promise<FullMatrix> {
+  await loadBlankProject(page, 64);
+  await paintLayerRect(page, "#ff0000", 0, 0, 63, 63);
+  expect(await runAction(page, "insert-frame-after")).toBe(true);
+  await paintLayerRect(page, "#00ff00", 0, 0, 63, 63);
+  await selectFrame(page, 0);
+  return getFullMatrix(page);
+}
+
+test("dropping a raster image offers every option and cancel ignores it @recent", async ({ page }) => {
   await page.goto("/");
   await page.waitForSelector("gnumarus-shell canvas");
   await loadBlankProject(page, 64);
   await paintLayerRect(page, "#ff0000", 0, 0, 63, 63);
-  const bytes = await redPngBytes(page);
-  await dropFiles(page, [{ name: "red.png", type: "image/png", bytes }]);
-  await expect(page.locator("gnumarus-shell")).toContainText("empty cell");
-  await expect(page.locator("gnumarus-shell")).not.toContainText("imported as layer");
+  const before = await getFullMatrix(page);
+  const bytes = await solidPngBytes(page, 8, 8, "#0000ff");
+
+  await dropFiles(page, [{ name: "blue.png", type: "image/png", bytes }]);
+  const dialog = imageDropDialog(page);
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText('Choose what to do with the dropped image "blue.png".');
+  const labels = await dialog.locator("button").evaluateAll((buttons) =>
+    buttons.map((button) => (button.textContent ?? "").trim().replace(/\s+/g, " ")),
+  );
+  expect(labels).toEqual([
+    "Open image as new project",
+    "Replace current cell content",
+    "Insert as new layer above current",
+    "Insert as new layer below current",
+    "Insert as new frame before current",
+    "Insert as new frame after current",
+    "Cancel",
+  ]);
+  await dialog.locator('[data-testid="image-drop-cancel"]').click();
+  await expect(dialog).toBeHidden();
+
+  // Cancel is a strict no-op: no layers/frames/contents/textures changed and
+  // the painted pixels survive.
+  const after = await getFullMatrix(page);
+  expect(after.rows).toEqual(before.rows);
+  expect(after.contents).toEqual(before.contents);
+  expect(after.textures).toEqual(before.textures);
+  expect(after.frameCount).toBe(before.frameCount);
+  expect(await readPixel(page, 0, 0)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
+
+  // Escape dismisses the dialog with the same strict no-op.
+  await dropFiles(page, [{ name: "blue.png", type: "image/png", bytes }]);
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  const afterEscape = await getFullMatrix(page);
+  expect(afterEscape.rows).toEqual(before.rows);
+  expect(afterEscape.contents).toEqual(before.contents);
+  expect(await readPixel(page, 0, 0)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
+});
+
+test("open image as new project sizes the canvas, forces WebP lossless and fills the only cell @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  await paintLayerRect(page, "#ff0000", 0, 0, 63, 63);
+  expect(await runAction(page, "insert-layer-above")).toBe(true);
+  expect(await runAction(page, "insert-frame-after")).toBe(true);
+  const bytes = await solidPngBytes(page, 12, 8, "#0000ff");
+
+  await dropFiles(page, [{ name: "blue.png", type: "image/png", bytes }]);
+  await chooseImageDropOption(page, "image-drop-new-project");
+  await expect(page.locator("gnumarus-shell")).toContainText('Opened image "blue" as a new project');
+  await expect(page.locator("gnumarus-shell .statusbar")).toContainText("Untitled");
+
+  expect(await projectSize(page)).toEqual({ width: 12, height: 8 });
+  expect(await layerCount(page)).toBe(1);
+  expect(await animationFrameCount(page)).toBe(1);
+  expect(await getMatrixFrame(page)).toBe(0);
+  const matrix = await getFullMatrix(page);
+  expect(matrix.rows.map((row) => row.layerId)).toEqual(["layer0"]);
+  expect(matrix.rows[0]?.cells).toHaveLength(1);
+  expect(matrix.rows[0]?.cells[0]?.contentName).toBe("blue");
+  expect(matrix.contents).toHaveLength(1);
+  expect(matrix.contents[0]?.name).toBe("blue");
+  expect(matrix.textures).toHaveLength(1);
+  expect(matrix.textures[0]).toMatchObject({ width: 12, height: 8 });
+  expect(await readPixel(page, 0, 0)).toEqual({ r: 0, g: 0, b: 255, a: 255 });
+  expect(await getLayers(page)).toMatchObject({ layers: [{ id: "layer0", width: 12, height: 8 }], active: "layer0" });
+
+  const storage = await page.evaluate(() => {
+    const root = window as unknown as {
+      __gnumarus?: { shell?: { storageFormat: string; storageLossless: boolean } };
+    };
+    return {
+      format: root.__gnumarus?.shell?.storageFormat,
+      lossless: root.__gnumarus?.shell?.storageLossless,
+    };
+  });
+  expect(storage).toEqual({ format: "webp", lossless: true });
+  const persisted = await page.evaluate(() => window.localStorage.getItem("gnumarus.settings.storage.v1"));
+  expect(JSON.parse(persisted ?? "{}")).toMatchObject({ format: "webp", lossless: true });
+
+  const project = await stubProjectDirectory(page, "DroppedImageProject");
+  await page.getByRole("button", { name: "File" }).click();
+  await page.getByRole("button", { name: "Save Project", exact: true }).click();
+  await expect(page.locator("gnumarus-shell")).toContainText("Saved to DroppedImageProject");
+  expect(Object.keys(await project.writtenBlobs()).sort()).toEqual(["project.gpa", "textures/t1.webp"]);
+});
+
+test("replace current cell content swaps the cell and keeps the old content orphaned @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  await paintLayerRect(page, "#ff0000", 0, 0, 63, 63);
+  const before = await getFullMatrix(page);
+  const oldContentId = before.rows[0]?.cells[0]?.contentId ?? null;
+  expect(oldContentId).not.toBeNull();
+  const oldContent = before.contents.find((entry) => entry.id === oldContentId);
+  expect(oldContent).toBeDefined();
+  const bytes = await solidPngBytes(page, 8, 8, "#0000ff");
+
+  await dropFiles(page, [{ name: "blue.png", type: "image/png", bytes }]);
+  await chooseImageDropOption(page, "image-drop-replace");
+  await expect(page.locator("gnumarus-shell")).toContainText('Image "blue" replaced the current cell content');
+
+  const after = await getFullMatrix(page);
+  expect(after.frameCount).toBe(1);
+  expect(after.rows).toHaveLength(1);
+  expect(after.rows[0]?.cells).toHaveLength(1);
+  expect(after.rows[0]?.cells[0]?.contentId).not.toBe(oldContentId);
+  expect(after.rows[0]?.cells[0]?.contentName).toBe("blue");
+  expect(after.contents.find((entry) => entry.id === oldContentId)).toEqual(oldContent);
+  expect(after.textures.find((entry) => entry.id === oldContent?.textureId)).toBeDefined();
+  expect(after.contents).toHaveLength(2);
+  expect(after.textures).toHaveLength(2);
+  expect(after.rows.every((row) => row.cells.every((cell) => cell.contentId !== oldContentId))).toBe(true);
+  expect(await layerCount(page)).toBe(1);
+  expect(await getLayers(page)).toMatchObject({ layers: [{ id: "layer0", width: 8, height: 8 }] });
+  expect(await readPixel(page, 0, 0)).toEqual({ r: 0, g: 0, b: 255, a: 255 });
+});
+
+test("insert as new layer above current selects it and places the image @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  const before = await makeTwoLayerProject(page);
+  const redContent = before.rows.find((row) => row.layerId === "layer0")?.cells[0]?.contentId;
+  const greenContent = before.rows.find((row) => row.layerId === "layer1")?.cells[0]?.contentId;
+  expect(redContent).toBeTruthy();
+  expect(greenContent).toBeTruthy();
+  const bytes = await solidPngBytes(page, 8, 8, "#0000ff");
+
+  await dropFiles(page, [{ name: "blue.png", type: "image/png", bytes }]);
+  await chooseImageDropOption(page, "image-drop-layer-above");
+  await expect(page.locator("gnumarus-shell")).toContainText(
+    'Image "blue" inserted as a new layer above the current layer',
+  );
+
+  const layers = await getLayers(page);
+  expect(layers.layers.map((layer) => layer.id)).toEqual(["layer0", "layer1", "layer2"]);
+  expect(layers.active).toBe("layer2");
+  expect(layers.layers.find((layer) => layer.id === "layer2")).toMatchObject({ width: 8, height: 8 });
+  const after = await getFullMatrix(page);
+  expect(after.frameCount).toBe(1);
+  expect(after.rows.find((row) => row.layerId === "layer0")?.cells[0]?.contentId).toBe(redContent);
+  expect(after.rows.find((row) => row.layerId === "layer1")?.cells[0]?.contentId).toBe(greenContent);
+  expect(after.rows.find((row) => row.layerId === "layer2")?.cells[0]?.contentName).toBe("blue");
+  expect(after.rows.find((row) => row.layerId === "layer2")?.cells[0]?.contentId).not.toBeNull();
+  expect(await readPixel(page, 0, 0)).toEqual({ r: 0, g: 0, b: 255, a: 255 });
+});
+
+test("insert as new layer below current selects it and places the image @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  const before = await makeTwoLayerProject(page);
+  const redContent = before.rows.find((row) => row.layerId === "layer0")?.cells[0]?.contentId;
+  const greenContent = before.rows.find((row) => row.layerId === "layer1")?.cells[0]?.contentId;
+  const bytes = await solidPngBytes(page, 8, 8, "#0000ff");
+
+  await dropFiles(page, [{ name: "blue.png", type: "image/png", bytes }]);
+  await chooseImageDropOption(page, "image-drop-layer-below");
+  await expect(page.locator("gnumarus-shell")).toContainText(
+    'Image "blue" inserted as a new layer below the current layer',
+  );
+
+  const layers = await getLayers(page);
+  expect(layers.layers.map((layer) => layer.id)).toEqual(["layer0", "layer2", "layer1"]);
+  expect(layers.active).toBe("layer2");
+  expect(layers.layers.find((layer) => layer.id === "layer2")).toMatchObject({ width: 8, height: 8 });
+  const after = await getFullMatrix(page);
+  expect(after.rows.find((row) => row.layerId === "layer0")?.cells[0]?.contentId).toBe(redContent);
+  expect(after.rows.find((row) => row.layerId === "layer1")?.cells[0]?.contentId).toBe(greenContent);
+  expect(after.rows.find((row) => row.layerId === "layer2")?.cells[0]?.contentName).toBe("blue");
+  expect(after.rows.find((row) => row.layerId === "layer2")?.cells[0]?.contentId).not.toBeNull();
+  expect(await readPixel(page, 0, 0)).toEqual({ r: 0, g: 0, b: 255, a: 255 });
+});
+
+test("insert as new frame before current selects it and shifts existing frames @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  const before = await makeTwoFrameProject(page);
+  const redContent = before.rows.find((row) => row.layerId === "layer0")?.cells[0]?.contentId;
+  const greenContent = before.rows.find((row) => row.layerId === "layer0")?.cells[1]?.contentId;
+  expect(before.currentFrame).toBe(0);
+  const bytes = await solidPngBytes(page, 8, 8, "#0000ff");
+
+  await dropFiles(page, [{ name: "blue.png", type: "image/png", bytes }]);
+  await chooseImageDropOption(page, "image-drop-frame-before");
+  await expect(page.locator("gnumarus-shell")).toContainText(
+    'Image "blue" inserted as a new frame before the current frame',
+  );
+
+  expect(await animationFrameCount(page)).toBe(3);
+  expect(await getMatrixFrame(page)).toBe(0);
+  const cells = (await getFullMatrix(page)).rows.find((row) => row.layerId === "layer0")?.cells ?? [];
+  expect(cells).toHaveLength(3);
+  expect(cells[0]?.contentName).toBe("blue");
+  expect(cells[0]?.contentId).not.toBeNull();
+  expect(cells[1]?.contentId).toBe(redContent);
+  expect(cells[2]?.contentId).toBe(greenContent);
+  expect(await readPixel(page, 0, 0)).toEqual({ r: 0, g: 0, b: 255, a: 255 });
+});
+
+test("insert as new frame after current selects it and shifts existing frames @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  const before = await makeTwoFrameProject(page);
+  const redContent = before.rows.find((row) => row.layerId === "layer0")?.cells[0]?.contentId;
+  const greenContent = before.rows.find((row) => row.layerId === "layer0")?.cells[1]?.contentId;
+  expect(before.currentFrame).toBe(0);
+  const bytes = await solidPngBytes(page, 8, 8, "#0000ff");
+
+  await dropFiles(page, [{ name: "blue.png", type: "image/png", bytes }]);
+  await chooseImageDropOption(page, "image-drop-frame-after");
+  await expect(page.locator("gnumarus-shell")).toContainText(
+    'Image "blue" inserted as a new frame after the current frame',
+  );
+
+  expect(await animationFrameCount(page)).toBe(3);
+  expect(await getMatrixFrame(page)).toBe(1);
+  const cells = (await getFullMatrix(page)).rows.find((row) => row.layerId === "layer0")?.cells ?? [];
+  expect(cells).toHaveLength(3);
+  expect(cells[0]?.contentId).toBe(redContent);
+  expect(cells[1]?.contentName).toBe("blue");
+  expect(cells[1]?.contentId).not.toBeNull();
+  expect(cells[2]?.contentId).toBe(greenContent);
+  expect(await readPixel(page, 0, 0)).toEqual({ r: 0, g: 0, b: 255, a: 255 });
 });
 
 test("dropping a non-image file is ignored @recent", async ({ page }) => {
   await page.goto("/");
   await page.waitForSelector("gnumarus-shell canvas");
   await loadBlankProject(page, 64);
+  const before = await getFullMatrix(page);
   const text = Array.from(new TextEncoder().encode("hello"));
   await dropFiles(page, [{ name: "notes.txt", type: "text/plain", bytes: text }]);
   await page.waitForTimeout(500);
+  await expect(imageDropDialog(page)).toBeHidden();
   await expect(page.locator("gnumarus-shell")).not.toContainText("imported as layer");
-  await expect(page.locator("gnumarus-shell")).not.toContainText("empty cell");
+  const after = await getFullMatrix(page);
+  expect(after.rows).toEqual(before.rows);
+  expect(after.contents).toEqual(before.contents);
 });
 
-test("dropping an image imports even after the OS drag payload is released @recent", async ({ page }) => {
+test("dropped image still works after the OS drag payload is released @recent", async ({ page }) => {
   await page.goto("/");
   await page.waitForSelector("gnumarus-shell canvas");
   await loadBlankProject(page, 64);
-  const bytes = await redPngBytes(page);
+  const bytes = await solidPngBytes(page, 8, 8, "#0000ff");
   // Chromium releases OS-drag data once the drop dispatch completes, so
   // items/files read back empty afterwards; the app must snapshot them
   // synchronously. The release is queued first so it wins over any
@@ -81,7 +392,7 @@ test("dropping an image imports even after the OS drag payload is released @rece
       throw new Error("no shell");
     }
     const transfer = new DataTransfer();
-    transfer.items.add(new File([new Uint8Array(payload)], "red.png", { type: "image/png" }));
+    transfer.items.add(new File([new Uint8Array(payload)], "blue.png", { type: "image/png" }));
     let alive = true;
     const snapFiles = Array.from(transfer.files);
     const snapItems = Array.from(transfer.items);
@@ -94,14 +405,18 @@ test("dropping an image imports even after the OS drag payload is released @rece
     });
     shell.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: transfer }));
   }, bytes);
-  await expect(page.locator("gnumarus-shell")).toContainText("imported as layer", { timeout: 15000 });
+  const dialog = imageDropDialog(page);
+  await expect(dialog).toBeVisible({ timeout: 15000 });
+  await dialog.locator('[data-testid="image-drop-replace"]').click();
+  await expect(dialog).toBeHidden();
+  await expect.poll(async () => readPixel(page, 0, 0)).toEqual({ r: 0, g: 0, b: 255, a: 255 });
 });
 
-test("dropping an image still imports when the file-system handle hangs @recent", async ({ page }) => {
+test("dropped image dialog still opens when the file-system handle hangs @recent", async ({ page }) => {
   await page.goto("/");
   await page.waitForSelector("gnumarus-shell canvas");
   await loadBlankProject(page, 64);
-  const bytes = await redPngBytes(page);
+  const bytes = await solidPngBytes(page, 8, 8, "#0000ff");
   // Some platforms return a getAsFileSystemHandle that never settles for
   // plain file entries (seen with real OS file-manager drags); directory
   // detection must time out instead of bricking the whole drop.
@@ -115,8 +430,12 @@ test("dropping an image still imports when the file-system handle hangs @recent"
       throw new Error("no shell");
     }
     const transfer = new DataTransfer();
-    transfer.items.add(new File([new Uint8Array(payload)], "red.png", { type: "image/png" }));
+    transfer.items.add(new File([new Uint8Array(payload)], "blue.png", { type: "image/png" }));
     shell.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: transfer }));
   }, bytes);
-  await expect(page.locator("gnumarus-shell")).toContainText("imported as layer", { timeout: 15000 });
+  const dialog = imageDropDialog(page);
+  await expect(dialog).toBeVisible({ timeout: 15000 });
+  await dialog.locator('[data-testid="image-drop-replace"]').click();
+  await expect(dialog).toBeHidden();
+  await expect.poll(async () => readPixel(page, 0, 0)).toEqual({ r: 0, g: 0, b: 255, a: 255 });
 });
