@@ -73,5 +73,6 @@ imagem: a referência de 120 cores em ordem de folha por padrão,
 ordenação de matiz/saturação/brilho/luminosidade nos dois sentidos,
 ordem manual por arrastar (uma ordenação personalizada que o
 sombreamento do pincel segue ao vivo), e
-importação de raster (alfa descartado, redução por corte de mediana
+importação de raster (os mesmos formatos raster suportados pela
+importação de imagem; alfa descartado, redução por corte de mediana
 além de 256 cores).

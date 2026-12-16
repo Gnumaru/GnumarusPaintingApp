@@ -2706,19 +2706,108 @@ export async function flyPoseOf(page: import("@playwright/test").Page): Promise<
   });
 }
 
-export async function stubImagePicker(page: import("@playwright/test").Page, fileName: string, bytes: number[]): Promise<void> {
+export async function stubImagePicker(
+  page: import("@playwright/test").Page,
+  fileName: string,
+  bytes: number[],
+  mimeType = "image/png",
+): Promise<void> {
   await page.evaluate(
-    ([name, payload]: [string, number[]]) => {
+    ([name, payload, type]: [string, number[], string]) => {
       const root = window as unknown as {
         showOpenFilePicker?: () => Promise<Array<{ getFile(): Promise<File> }>>;
       };
       root.showOpenFilePicker = async () => [
         {
-          getFile: async () => new File([new Uint8Array(payload)], name, { type: "image/png" }),
+          getFile: async () => new File([new Uint8Array(payload)], name, { type }),
         },
       ];
     },
-    [fileName, bytes] as [string, number[]],
+    [fileName, bytes, mimeType] as [string, number[], string],
+  );
+}
+
+export async function solidAvifBytes(
+  page: import("@playwright/test").Page,
+  width: number,
+  height: number,
+  color: string,
+): Promise<number[]> {
+  return page.evaluate(
+    async ([w, h, fill]: [number, number, string]) => {
+      const shimUrl = "/src/codec/avif/avif_shim.js";
+      const ns: unknown = await import(/* @vite-ignore */ shimUrl);
+      const factory = (ns as { default: (overrides?: { wasmBinary?: Uint8Array }) => Promise<unknown> }).default;
+      const wasm = new Uint8Array(await (await fetch("/src/codec/avif/avif_shim.wasm")).arrayBuffer());
+      const codec = (await factory({ wasmBinary: wasm })) as {
+        avif_encode_js(
+          pixels: Uint8Array,
+          w: number,
+          h: number,
+          lossless: boolean,
+          quality: number,
+          speed: number,
+        ): { ok: boolean; data?: Uint8Array };
+      };
+      const canvas = document.createElement("canvas");
+      canvas.width = w;
+      canvas.height = h;
+      const context = canvas.getContext("2d");
+      if (context === null) {
+        throw new Error("2D canvas unavailable");
+      }
+      context.fillStyle = fill;
+      context.fillRect(0, 0, w, h);
+      const pixels = new Uint8Array(context.getImageData(0, 0, w, h).data);
+      const encoded = codec.avif_encode_js(pixels, w, h, true, 90, 1);
+      if (!encoded.ok || !(encoded.data instanceof Uint8Array)) {
+        throw new Error("AVIF encode failed");
+      }
+      return Array.from(encoded.data);
+    },
+    [width, height, color] as [number, number, string],
+  );
+}
+
+export async function solidJxlBytes(
+  page: import("@playwright/test").Page,
+  width: number,
+  height: number,
+  color: string,
+): Promise<number[]> {
+  return page.evaluate(
+    async ([w, h, fill]: [number, number, string]) => {
+      const shimUrl = "/src/codec/jxl/jxl_shim.js";
+      const ns: unknown = await import(/* @vite-ignore */ shimUrl);
+      const factory = (ns as { default: (overrides?: { wasmBinary?: Uint8Array }) => Promise<unknown> }).default;
+      const wasm = new Uint8Array(await (await fetch("/src/codec/jxl/jxl_shim.wasm")).arrayBuffer());
+      const codec = (await factory({ wasmBinary: wasm })) as {
+        jxl_encode_js(
+          pixels: Uint8Array,
+          w: number,
+          h: number,
+          lossless: boolean,
+          quality: number,
+          effort: number,
+        ): { ok: boolean; data?: Uint8Array };
+      };
+      const canvas = document.createElement("canvas");
+      canvas.width = w;
+      canvas.height = h;
+      const context = canvas.getContext("2d");
+      if (context === null) {
+        throw new Error("2D canvas unavailable");
+      }
+      context.fillStyle = fill;
+      context.fillRect(0, 0, w, h);
+      const pixels = new Uint8Array(context.getImageData(0, 0, w, h).data);
+      const encoded = codec.jxl_encode_js(pixels, w, h, true, 90, 0);
+      if (!encoded.ok || !(encoded.data instanceof Uint8Array)) {
+        throw new Error("JXL encode failed");
+      }
+      return Array.from(encoded.data);
+    },
+    [width, height, color] as [number, number, string],
   );
 }
 

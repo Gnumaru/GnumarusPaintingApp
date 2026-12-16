@@ -147,7 +147,10 @@ Vectors, 3D and tilemaps
 ------------------------
 
 SVG imports render into the layer (invalid features warn, and
-compressed ``.svgz`` works); raster images decode the first frame.
+compressed ``.svgz`` works); raster images decode the first frame
+(PNG/APNG, JPEG/JFIF, WebP, GIF, BMP, AVIF and JPEG XL; JPEG XL uses
+the bundled libjxl codec, and AVIF/WebP fall back to the bundled codecs
+when the browser does not decode them).
 Supported 3D formats are ``.glb``, ``.obj``, ``.stl``, ``.ply``,
 ``.fbx``, ``.dae``, ``.3mf``, ``.amf`` and ``.blend`` (packed textures
 included; compressed ``.blend`` files are refused with a message).

@@ -399,6 +399,7 @@ import {
 } from "../export/GnumarusSpritesheet";
 import { parseFrameList, resolveExportSequence } from "../animation/GnumarusNamedAnimations";
 import { decodePngToBuffer, encodeBufferToPngBlob } from "../project/GnumarusPngCodec";
+import { decodeRasterImageBytes } from "../project/GnumarusRasterDecode";
 import { parseAsepriteFile } from "../project/GnumarusAseprite";
 import { parsePsdFile } from "../project/GnumarusPsd";
 import { parseXcfFile } from "../project/GnumarusXcf";
@@ -26889,7 +26890,8 @@ export class GnumarusShell extends LitElement {
   }
 
   /**
-   * Import a raster image (PNG, JPEG, WebP, GIF or BMP) as a layer. When the
+   * Import a raster image (PNG/APNG, JPEG/JFIF, WebP, GIF, BMP, AVIF or
+   * JPEG XL) as a layer. When the
    * current cell is empty (or holds an empty content) the image lands on the
    * current layer; otherwise a new layer is created above the active one and
    * the image goes there. Unlike full-project imports, no fit/crop cleanup
@@ -26935,24 +26937,9 @@ export class GnumarusShell extends LitElement {
     await this.placeRasterOnCurrentCell(decoded, fileName);
   }
 
-  /** Decode raster bytes with the browser decoder (throws on invalid input). */
-  private async decodeRasterBytes(bytes: Uint8Array<ArrayBuffer>): Promise<GnumarusDecodedRaster> {
-    const bitmap = await createImageBitmap(new Blob([bytes]));
-    const canvas = document.createElement("canvas");
-    canvas.width = bitmap.width;
-    canvas.height = bitmap.height;
-    const context = canvas.getContext("2d");
-    if (context === null) {
-      bitmap.close();
-      throw new Error("2D canvas is unavailable for image decoding.");
-    }
-    context.drawImage(bitmap, 0, 0);
-    bitmap.close();
-    if (canvas.width < 1 || canvas.height < 1) {
-      throw new Error("Decoded image is empty.");
-    }
-    const imageData = context.getImageData(0, 0, canvas.width, canvas.height);
-    return { width: canvas.width, height: canvas.height, buffer: imageData.data };
+  /** Decode raster bytes (browser decoder plus bundled JXL/AVIF/WebP codecs). */
+  private decodeRasterBytes(bytes: Uint8Array<ArrayBuffer>): Promise<GnumarusDecodedRaster> {
+    return decodeRasterImageBytes(bytes);
   }
 
   /** Toast + status for undecodable/invalid raster input. */

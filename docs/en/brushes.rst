@@ -72,5 +72,5 @@ persist in the browser; click applies. An arrow opens the image
 palette side panel: the 120-color reference in sheet order by
 default, hue/saturation/brightness/lightness sorting both ways,
 manual drag-and-drop order (a custom sort the brush shading follows
-live), and raster import (alpha dropped, median-cut reduction past
-256 colors).
+live), and raster import (same supported raster formats as image
+import; alpha dropped, median-cut reduction past 256 colors).

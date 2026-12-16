@@ -33,6 +33,7 @@ import {
 import { tr, type GnumarusMessageKey } from "../i18n/GnumarusI18n";
 import { installNumberInputHelpers } from "../settings/GnumarusNumberSlider";
 import { pickImageFile } from "../project/GnumarusFileSystem";
+import { decodeRasterImageBytes } from "../project/GnumarusRasterDecode";
 
 /** Catalog key for each English color-model axis label. */
 export const COLOR_AXIS_KEYS: Record<string, GnumarusMessageKey> = {
@@ -1198,26 +1199,13 @@ export class GnumarusColorPicker extends LitElement {
     }
     try {
       const picked = await handle.getFile();
-      const bitmap = await createImageBitmap(new Blob([await picked.arrayBuffer()]));
-      try {
-        const canvas = document.createElement("canvas");
-        canvas.width = bitmap.width;
-        canvas.height = bitmap.height;
-        const ctx = canvas.getContext("2d", { willReadFrequently: true });
-        if (ctx === null || bitmap.width === 0 || bitmap.height === 0) {
-          return;
-        }
-        ctx.drawImage(bitmap, 0, 0);
-        const data = ctx.getImageData(0, 0, bitmap.width, bitmap.height).data;
-        const entries = imagePixelsToPaletteEntries(data);
-        this.paletteColors =
-          entries.length > GNUMARUS_PALETTE_MAX_COLORS ? reducePaletteMedianCut(entries) : entries;
-        this.customPaletteOrder = null;
-        this.requestUpdate();
-        this.emitPaletteChange();
-      } finally {
-        bitmap.close();
-      }
+      const decoded = await decodeRasterImageBytes(new Uint8Array(await picked.arrayBuffer()));
+      const entries = imagePixelsToPaletteEntries(decoded.buffer);
+      this.paletteColors =
+        entries.length > GNUMARUS_PALETTE_MAX_COLORS ? reducePaletteMedianCut(entries) : entries;
+      this.customPaletteOrder = null;
+      this.requestUpdate();
+      this.emitPaletteChange();
     } catch {
       // Unreadable files leave the current palette alone.
     }

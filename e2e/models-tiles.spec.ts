@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { SIMPLE_STL, borderedPngBytes, cellModel3dId, flyPoseOf, getLayers, layerCount, layerScreenTarget, loadBlankProject, clickLayerPoint, modelPaintedPixels, modelViewOf, paintCenter, readPixel, redPngBytes, selectTool, selectionMaskDisplay, setBrushColor, setupTileBrushStroke, stubImagePicker, stubModelPicker, stubProjectDirectory, textPaintedPixels, tileBrushState, tileKeys, tileRubberState, tilemapTiles } from "./e2e-helpers";
+import { SIMPLE_STL, borderedPngBytes, cellModel3dId, flyPoseOf, getLayers, layerCount, layerScreenTarget, loadBlankProject, clickLayerPoint, modelPaintedPixels, modelViewOf, paintCenter, readPixel, redPngBytes, selectTool, selectionMaskDisplay, setBrushColor, setupTileBrushStroke, solidAvifBytes, solidJxlBytes, stubImagePicker, stubModelPicker, stubProjectDirectory, textPaintedPixels, tileBrushState, tileKeys, tileRubberState, tilemapTiles } from "./e2e-helpers";
 
 test("import 3d model renders into an empty cell", async ({ page }) => {
   await page.goto("/");
@@ -888,6 +888,28 @@ test("import image as layer creates a layer above when the cell is occupied @rec
   await expect(page.locator("gnumarus-shell")).toContainText('Image "red" imported as layer "L2"');
   expect(await layerCount(page)).toBe(2);
   expect(await getLayers(page)).toMatchObject({ layers: [{ width: 64, height: 64 }, { width: 8, height: 8 }] });
+});
+
+test("import image as layer decodes AVIF and JPEG XL files @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  await stubImagePicker(page, "photo.avif", await solidAvifBytes(page, 8, 8, "#0000ff"), "image/avif");
+  await page.getByRole("button", { name: "File" }).click();
+  await page.getByRole("button", { name: "Import raster image as layer" }).click();
+  await expect(page.locator("gnumarus-shell")).toContainText('Image "photo" imported as layer "L1"');
+  expect(await getLayers(page)).toMatchObject({ layers: [{ width: 8, height: 8 }] });
+  expect(await readPixel(page, 0, 0)).toEqual({ r: 0, g: 0, b: 255, a: 255 });
+
+  await stubImagePicker(page, "art.jxl", await solidJxlBytes(page, 6, 6, "#00ff00"), "image/jxl");
+  await page.getByRole("button", { name: "File" }).click();
+  await page.getByRole("button", { name: "Import raster image as layer" }).click();
+  await expect(page.locator("gnumarus-shell")).toContainText('Image "art" imported as layer "L2"');
+  expect(await layerCount(page)).toBe(2);
+  expect(await getLayers(page)).toMatchObject({
+    layers: [{ width: 8, height: 8 }, { width: 6, height: 6 }],
+  });
+  expect(await readPixel(page, 0, 0)).toEqual({ r: 0, g: 255, b: 0, a: 255 });
 });
 
 test("import image as layer rejects invalid files @recent", async ({ page }) => {

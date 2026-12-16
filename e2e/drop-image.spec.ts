@@ -11,6 +11,8 @@ import {
   paintLayerRect,
   readFloatingPixel,
   readPixel,
+  solidAvifBytes,
+  solidJxlBytes,
   stubProjectDirectory,
 } from "./e2e-helpers";
 
@@ -442,6 +444,30 @@ test("insert as new frame after current selects it and shifts existing frames @r
   expect(cells[1]?.contentId).not.toBeNull();
   expect(cells[2]?.contentId).toBe(greenContent);
   expect(await readPixel(page, 0, 0)).toEqual({ r: 0, g: 0, b: 255, a: 255 });
+});
+
+test("dropping AVIF and JPEG XL images opens the image drop dialog and imports their pixels @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  const dialog = imageDropDialog(page);
+  const avifBytes = await solidAvifBytes(page, 8, 8, "#0000ff");
+  await dropFiles(page, [{ name: "photo.avif", type: "image/avif", bytes: avifBytes }]);
+  await expect(dialog).toBeVisible({ timeout: 15000 });
+  await expect(dialog).toContainText('Choose what to do with the dropped image "photo.avif".');
+  await chooseImageDropOption(page, "image-drop-replace");
+  await expect(page.locator("gnumarus-shell")).toContainText('Image "photo" replaced the current cell content');
+  expect(await readPixel(page, 0, 0)).toEqual({ r: 0, g: 0, b: 255, a: 255 });
+  expect(await getLayers(page)).toMatchObject({ layers: [{ width: 8, height: 8 }] });
+
+  const jxlBytes = await solidJxlBytes(page, 6, 6, "#00ff00");
+  await dropFiles(page, [{ name: "art.jxl", type: "image/jxl", bytes: jxlBytes }]);
+  await expect(dialog).toBeVisible({ timeout: 15000 });
+  await expect(dialog).toContainText('Choose what to do with the dropped image "art.jxl".');
+  await chooseImageDropOption(page, "image-drop-replace");
+  await expect(page.locator("gnumarus-shell")).toContainText('Image "art" replaced the current cell content');
+  expect(await readPixel(page, 0, 0)).toEqual({ r: 0, g: 255, b: 0, a: 255 });
+  expect(await getLayers(page)).toMatchObject({ layers: [{ width: 6, height: 6 }] });
 });
 
 test("dropping a non-image file is ignored @recent", async ({ page }) => {

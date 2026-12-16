@@ -337,20 +337,109 @@ export async function pickModel3dFile(): Promise<GnumarusFileHandle | null> {
 
 /**
  * Raster extensions accepted both by the image file picker and by
- * drag-and-drop onto the app (anything the browser decodes natively).
+ * drag-and-drop onto the app: formats the browser decodes natively plus
+ * AVIF and JPEG XL (decoded through the bundled WASM codecs when needed).
  */
-export const GNUMARUS_RASTER_DROP_EXTENSIONS = [".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp"];
+export const GNUMARUS_RASTER_DROP_EXTENSIONS = [
+  ".png",
+  ".apng",
+  ".jpg",
+  ".jpeg",
+  ".jfif",
+  ".webp",
+  ".gif",
+  ".bmp",
+  ".avif",
+  ".jxl",
+];
 
 /** MIME types accepted for drops, mirroring the image file picker. */
-const GNUMARUS_RASTER_DROP_MIMES = ["image/png", "image/jpeg", "image/webp", "image/gif", "image/bmp"];
+const GNUMARUS_RASTER_DROP_MIMES = [
+  "image/png",
+  "image/apng",
+  "image/jpeg",
+  "image/webp",
+  "image/gif",
+  "image/bmp",
+  "image/avif",
+  "image/jxl",
+];
+
+/** File name without any browser-drag URL query/fragment suffix. */
+function dropFileNameForExtension(fileName: string): string {
+  const cut = fileName.search(/[?#]/);
+  return (cut >= 0 ? fileName.slice(0, cut) : fileName).toLowerCase();
+}
 
 /** True for dropped files the app can import as raster images. */
 export function isRasterDropFile(fileName: string, mimeType: string): boolean {
   if (GNUMARUS_RASTER_DROP_MIMES.includes(mimeType.toLowerCase())) {
     return true;
   }
-  const lower = fileName.toLowerCase();
+  const lower = dropFileNameForExtension(fileName);
   return GNUMARUS_RASTER_DROP_EXTENSIONS.some((extension) => lower.endsWith(extension));
+}
+
+function fourCcAt(bytes: Uint8Array, offset: number): string {
+  return String.fromCharCode(
+    bytes[offset] ?? 0,
+    bytes[offset + 1] ?? 0,
+    bytes[offset + 2] ?? 0,
+    bytes[offset + 3] ?? 0,
+  );
+}
+
+/** True when bytes start with the JPEG XL codestream or container signature. */
+export function isJxlBytes(bytes: Uint8Array): boolean {
+  if (bytes.length >= 2 && bytes[0] === 0xff && bytes[1] === 0x0a) {
+    return true;
+  }
+  return (
+    bytes.length >= 12 &&
+    bytes[0] === 0 &&
+    bytes[1] === 0 &&
+    bytes[2] === 0 &&
+    bytes[3] === 0x0c &&
+    fourCcAt(bytes, 4) === "JXL " &&
+    bytes[8] === 0x0d &&
+    bytes[9] === 0x0a &&
+    bytes[10] === 0x87 &&
+    bytes[11] === 0x0a
+  );
+}
+
+/** True when bytes are an ISOBMFF container whose brand marks AVIF. */
+export function isAvifBytes(bytes: Uint8Array): boolean {
+  if (bytes.length < 12 || fourCcAt(bytes, 4) !== "ftyp") {
+    return false;
+  }
+  const major = fourCcAt(bytes, 8);
+  if (major === "avif" || major === "avis") {
+    return true;
+  }
+  const boxSize =
+    (((bytes[0] ?? 0) << 24) |
+      ((bytes[1] ?? 0) << 16) |
+      ((bytes[2] ?? 0) << 8) |
+      (bytes[3] ?? 0)) >>>
+    0;
+  const limit = boxSize >= 16 ? Math.min(bytes.length, boxSize) : bytes.length;
+  for (let offset = 16; offset + 4 <= limit; offset += 4) {
+    const brand = fourCcAt(bytes, offset);
+    if (brand === "avif" || brand === "avis") {
+      return true;
+    }
+  }
+  return false;
+}
+
+/** True when bytes start with the RIFF/WEBP signature. */
+export function isWebpBytes(bytes: Uint8Array): boolean {
+  return (
+    bytes.length >= 12 &&
+    fourCcAt(bytes, 0) === "RIFF" &&
+    fourCcAt(bytes, 8) === "WEBP"
+  );
 }
 
 /** Vector extensions accepted by the SVG file picker (plain or gzipped). */
@@ -399,10 +488,10 @@ export function projectDropKind(fileName: string): GnumarusProjectDropKind | nul
 }
 
 /**
- * Open the operating system file dialog to pick a raster image (PNG, JPEG,
- * WebP, GIF or BMP — anything the browser decodes natively). Returns null
- * when the dialog API is missing; throws AbortError when the user cancels
- * (silent for callers).
+ * Open the operating system file dialog to pick a raster image (PNG, APNG,
+ * JPEG/JFIF, WebP, GIF, BMP, AVIF or JPEG XL). Returns null when the dialog
+ * API is missing; throws AbortError when the user cancels (silent for
+ * callers).
  */
 export async function pickImageFile(): Promise<GnumarusFileHandle | null> {
   const showPicker = pickerWindow().showOpenFilePicker;
@@ -415,11 +504,14 @@ export async function pickImageFile(): Promise<GnumarusFileHandle | null> {
       {
         description: "Raster images",
         accept: {
-          "image/png": [".png"],
-          "image/jpeg": [".jpg", ".jpeg"],
+          "image/png": [".png", ".apng"],
+          "image/apng": [".apng"],
+          "image/jpeg": [".jpg", ".jpeg", ".jfif"],
           "image/webp": [".webp"],
           "image/gif": [".gif"],
           "image/bmp": [".bmp"],
+          "image/avif": [".avif"],
+          "image/jxl": [".jxl"],
         },
       },
     ],

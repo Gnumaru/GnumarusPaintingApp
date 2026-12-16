@@ -161,7 +161,10 @@ Vetores, 3D e azulejos
 ----------------------
 
 SVG importa renderizado na camada (recursos inválidos avisam;
-``.svgz`` funciona); imagens raster decodificam o primeiro quadro.
+``.svgz`` funciona); imagens raster decodificam o primeiro quadro
+(PNG/APNG, JPEG/JFIF, WebP, GIF, BMP, AVIF e JPEG XL; JPEG XL usa o
+codec libjxl empacotado, e AVIF/WebP caem para os codecs empacotados
+quando o navegador não os decodifica).
 Formatos 3D suportados: ``.glb``, ``.obj``, ``.stl``, ``.ply``,
 ``.fbx``, ``.dae``, ``.3mf``, ``.amf`` e ``.blend`` (texturas
 embutidas inclusas; ``.blend`` comprimidos são recusados com
