@@ -13,7 +13,7 @@ export interface AvifBridgeResult {
 
 export interface AvifShimModule {
   avif_decode_js(data: Uint8Array): AvifBridgeResult;
-  avif_encode_js(pixels: Uint8Array, w: number, h: number, lossless: boolean, quality: number, effort: number): AvifBridgeResult;
+  avif_encode_js(pixels: Uint8Array, w: number, h: number, lossless: boolean, quality: number, speed: number): AvifBridgeResult;
   avif_encode_animation_js(
     pixels: Uint8Array,
     w: number,
@@ -22,7 +22,7 @@ export interface AvifShimModule {
     lossless: boolean,
     quality: number,
     numLoops: number,
-    effort: number,
+    speed: number,
   ): AvifBridgeResult;
   avif_frame_count_js(data: Uint8Array): { ok: boolean; count?: number };
 }

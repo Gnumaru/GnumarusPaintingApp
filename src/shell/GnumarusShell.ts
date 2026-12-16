@@ -262,6 +262,7 @@ import {
 import {
   DEFAULT_STORAGE_SETTINGS,
   STORAGE_SETTINGS_STORAGE_KEY,
+  clampAvifSpeed,
   clampBrushQuality,
   clampJxlEffort,
   clampStoragePngLevel,
@@ -352,7 +353,6 @@ import {
   AVIF_EXT,
   AVIF_LABEL,
   AVIF_MIME,
-  AVIF_STORAGE_EFFORT,
   decodeAvifBytes,
   encodeAvifAnimation,
   encodeAvifStill,
@@ -2866,6 +2866,7 @@ export class GnumarusShell extends LitElement {
     storageFormat: { type: String },
     storagePngLevel: { type: Number },
     jxlEffort: { type: Number },
+    avifSpeed: { type: Number },
     storageProjectFile: { type: String },
     storageTextStorage: { type: String },
     storageSvgStorage: { type: String },
@@ -3242,6 +3243,7 @@ export class GnumarusShell extends LitElement {
   declare storageFormat: GnumarusStorageFormat;
   declare storagePngLevel: number;
   declare jxlEffort: number;
+  declare avifSpeed: number;
   declare storageProjectFile: GnumarusProjectFileFormat;
   declare storageTextStorage: GnumarusTextStorage;
   declare storageSvgStorage: GnumarusSvgStorage;
@@ -3661,6 +3663,7 @@ export class GnumarusShell extends LitElement {
     this.storageFormat = DEFAULT_STORAGE_SETTINGS.format;
     this.storagePngLevel = DEFAULT_STORAGE_SETTINGS.pngLevel;
     this.jxlEffort = DEFAULT_STORAGE_SETTINGS.jxlEffort;
+    this.avifSpeed = DEFAULT_STORAGE_SETTINGS.avifSpeed;
     this.storageProjectFile = DEFAULT_STORAGE_SETTINGS.projectFile;
     this.storageTextStorage = DEFAULT_STORAGE_SETTINGS.textStorage;
     this.storageSvgStorage = DEFAULT_STORAGE_SETTINGS.svgStorage;
@@ -6425,6 +6428,32 @@ export class GnumarusShell extends LitElement {
                 ? html`<button
                     class="reset-btn"
                     aria-label=${tr("a11y.resetJxlEffort")}
+                    title=${tr("a11y.resetToDefault")}
+                    @click=${(): void => this.resetStorageToDefault()}
+                  >
+                    ↻
+                  </button>`
+                : html``}
+            </div>`
+          : html``}
+        ${this.storageFormat === "avif"
+          ? html`<div class="setting-row">
+              <label
+                >${tr("setting.avifSpeed")}
+                <input
+                  type="number"
+                  id="storageAvifSpeed"
+                  min="0"
+                  max="10"
+                  step="1"
+                  .value=${String(this.avifSpeed)}
+                  @input=${(): void => this.applyStorageFromDialog()}
+                />
+              </label>
+              ${this.avifSpeed !== DEFAULT_STORAGE_SETTINGS.avifSpeed
+                ? html`<button
+                    class="reset-btn"
+                    aria-label=${tr("a11y.resetAvifSpeed")}
                     title=${tr("a11y.resetToDefault")}
                     @click=${(): void => this.resetStorageToDefault()}
                   >
@@ -10433,6 +10462,7 @@ export class GnumarusShell extends LitElement {
     this.storageFormat = storedStorage.format;
     this.storagePngLevel = storedStorage.pngLevel;
     this.jxlEffort = storedStorage.jxlEffort;
+    this.avifSpeed = storedStorage.avifSpeed;
     this.brushQuality = storedStorage.brushQuality;
     // Direct URL access and refresh always start from WebP lossless
     // textures (never persisted here, so the dialog still offers every
@@ -14160,6 +14190,7 @@ export class GnumarusShell extends LitElement {
           quality: this.storageQuality,
           pngLevel: this.storagePngLevel,
           jxlEffort: this.jxlEffort,
+          avifSpeed: this.avifSpeed,
           brushQuality: this.brushQuality,
           projectFile: this.storageProjectFile,
           textStorage: this.storageTextStorage,
@@ -14179,6 +14210,7 @@ export class GnumarusShell extends LitElement {
       this.storageQuality === DEFAULT_STORAGE_SETTINGS.quality &&
       this.storagePngLevel === DEFAULT_STORAGE_SETTINGS.pngLevel &&
       this.jxlEffort === DEFAULT_STORAGE_SETTINGS.jxlEffort &&
+      this.avifSpeed === DEFAULT_STORAGE_SETTINGS.avifSpeed &&
       this.brushQuality === DEFAULT_STORAGE_SETTINGS.brushQuality &&
       this.storageProjectFile === DEFAULT_STORAGE_SETTINGS.projectFile &&
       this.storageTextStorage === DEFAULT_STORAGE_SETTINGS.textStorage &&
@@ -14245,6 +14277,15 @@ export class GnumarusShell extends LitElement {
     }
     const raw = Number(input.value);
     return clampJxlEffort(Number.isFinite(raw) ? Math.floor(raw) : DEFAULT_STORAGE_SETTINGS.jxlEffort);
+  }
+
+  private currentDialogAvifSpeed(): number {
+    const input = this.shadowRoot?.getElementById("storageAvifSpeed") as HTMLInputElement | null;
+    if (input === null) {
+      return this.avifSpeed;
+    }
+    const raw = Number(input.value);
+    return clampAvifSpeed(Number.isFinite(raw) ? Math.floor(raw) : DEFAULT_STORAGE_SETTINGS.avifSpeed);
   }
 
   private storageFormatLabel(): string {
@@ -14397,6 +14438,7 @@ export class GnumarusShell extends LitElement {
     this.storageQuality = this.currentDialogStorageQuality();
     this.storagePngLevel = this.currentDialogStoragePngLevel();
     this.jxlEffort = this.currentDialogJxlEffort();
+    this.avifSpeed = this.currentDialogAvifSpeed();
     this.brushQuality = this.currentDialogBrushQuality();
     this.persistStorage();
     this.statusMessage = this.storageStatusMessage();
@@ -14408,6 +14450,7 @@ export class GnumarusShell extends LitElement {
     this.storageFormat = DEFAULT_STORAGE_SETTINGS.format;
     this.storagePngLevel = DEFAULT_STORAGE_SETTINGS.pngLevel;
     this.jxlEffort = DEFAULT_STORAGE_SETTINGS.jxlEffort;
+    this.avifSpeed = DEFAULT_STORAGE_SETTINGS.avifSpeed;
     this.storageProjectFile = DEFAULT_STORAGE_SETTINGS.projectFile;
     this.storageTextStorage = DEFAULT_STORAGE_SETTINGS.textStorage;
     this.storageSvgStorage = DEFAULT_STORAGE_SETTINGS.svgStorage;
@@ -14453,6 +14496,7 @@ export class GnumarusShell extends LitElement {
     svgStorage: GnumarusSvgStorage = DEFAULT_STORAGE_SETTINGS.svgStorage,
     modelLighting: GnumarusModelLighting = DEFAULT_STORAGE_SETTINGS.modelLighting,
     jxlEffort = DEFAULT_STORAGE_SETTINGS.jxlEffort,
+    avifSpeed = DEFAULT_STORAGE_SETTINGS.avifSpeed,
   ): void {
     this.storageProjectFile = parseProjectFileFormat(projectFile);
     this.storageTextStorage = parseTextStorage(textStorage);
@@ -14463,6 +14507,7 @@ export class GnumarusShell extends LitElement {
     this.storageQuality = clampStorageQuality(quality);
     this.storagePngLevel = clampStoragePngLevel(pngLevel);
     this.jxlEffort = clampJxlEffort(jxlEffort);
+    this.avifSpeed = clampAvifSpeed(avifSpeed);
     this.brushQuality = clampBrushQuality(brushQuality);
     this.persistStorage();
     this.engine?.setModelLighting(this.storageModelLighting);
@@ -16226,6 +16271,7 @@ export class GnumarusShell extends LitElement {
       this.storageQuality = clampStorageQuality(saved.quality);
       this.storagePngLevel = clampStoragePngLevel(saved.pngLevel);
       this.jxlEffort = clampJxlEffort(saved.jxlEffort);
+      this.avifSpeed = clampAvifSpeed(saved.avifSpeed);
     } else {
       const sniffed = sniffTextureStorageFormat(files);
       if (sniffed !== null) {
@@ -17250,6 +17296,7 @@ export class GnumarusShell extends LitElement {
     this.storageLossless = storageSettings.lossless;
     this.storageQuality = storageSettings.quality;
     this.jxlEffort = storageSettings.jxlEffort;
+    this.avifSpeed = storageSettings.avifSpeed;
     this.brushQuality = storageSettings.brushQuality;
     this.persistStorage();
     const importSettings = DEFAULT_IMPORT_CLEANUP;
@@ -27567,7 +27614,7 @@ export class GnumarusShell extends LitElement {
           const bytes = await encodeAvifStill(texture.buffer, texture.width, texture.height, {
             lossless,
             quality,
-            effort: AVIF_STORAGE_EFFORT,
+            speed: this.avifSpeed,
           });
           const file = textureFilePath(stem, "avif");
           texturesMeta.push({
@@ -27774,6 +27821,7 @@ export class GnumarusShell extends LitElement {
         quality: this.storageQuality,
         pngLevel: this.storagePngLevel,
         jxlEffort: this.jxlEffort,
+        avifSpeed: this.avifSpeed,
       },
       assistants: (this.engine?.exportAssistants() ?? []).map((entry) => ({
         id: entry.id,

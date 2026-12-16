@@ -1591,22 +1591,23 @@ describe("GnumarusHistoryManifest", () => {
   it("round-trips the project texture storage section", () => {
     const project = createDefaultProject(64, 64);
     expect(parseProject(serializeProject(project)).storage).toBeUndefined();
-    project.storage = { format: "jxl", lossless: false, quality: 34, pngLevel: 1, jxlEffort: 7 };
+    project.storage = { format: "jxl", lossless: false, quality: 34, pngLevel: 1, jxlEffort: 7, avifSpeed: 3 };
     const parsed = parseProject(serializeProject(project));
-    expect(parsed.storage).toEqual({ format: "jxl", lossless: false, quality: 34, pngLevel: 1, jxlEffort: 7 });
+    expect(parsed.storage).toEqual({ format: "jxl", lossless: false, quality: 34, pngLevel: 1, jxlEffort: 7, avifSpeed: 3 });
   });
 
   it("parses the project texture storage section leniently", () => {
     expect(parseProjectTextureStorage(undefined)).toBeUndefined();
     expect(parseProjectTextureStorage(null)).toBeUndefined();
     expect(parseProjectTextureStorage(42)).toBeUndefined();
-    expect(parseProjectTextureStorage({})).toEqual({ format: "webp", lossless: true, quality: 95, pngLevel: 9, jxlEffort: 1 });
+    expect(parseProjectTextureStorage({})).toEqual({ format: "webp", lossless: true, quality: 95, pngLevel: 9, jxlEffort: 1, avifSpeed: 10 });
     expect(parseProjectTextureStorage({ format: "png", lossless: true, quality: 250, pngLevel: -3 })).toEqual({
       format: "png",
       lossless: true,
       quality: 100,
       pngLevel: 0,
       jxlEffort: 1,
+      avifSpeed: 10,
     });
     expect(parseProjectTextureStorage({ format: "jxl", jxlEffort: 99 })).toEqual({
       format: "jxl",
@@ -1614,6 +1615,7 @@ describe("GnumarusHistoryManifest", () => {
       quality: 95,
       pngLevel: 9,
       jxlEffort: 10,
+      avifSpeed: 10,
     });
     expect(parseProjectTextureStorage({ format: "jxl", jxlEffort: -2 })).toEqual({
       format: "jxl",
@@ -1621,6 +1623,7 @@ describe("GnumarusHistoryManifest", () => {
       quality: 95,
       pngLevel: 9,
       jxlEffort: 1,
+      avifSpeed: 10,
     });
     expect(parseProjectTextureStorage({ format: "jxl", jxlEffort: 6.8 })).toEqual({
       format: "jxl",
@@ -1628,6 +1631,31 @@ describe("GnumarusHistoryManifest", () => {
       quality: 95,
       pngLevel: 9,
       jxlEffort: 6,
+      avifSpeed: 10,
+    });
+    expect(parseProjectTextureStorage({ format: "avif", avifSpeed: 99 })).toEqual({
+      format: "avif",
+      lossless: true,
+      quality: 95,
+      pngLevel: 9,
+      jxlEffort: 1,
+      avifSpeed: 10,
+    });
+    expect(parseProjectTextureStorage({ format: "avif", avifSpeed: -3 })).toEqual({
+      format: "avif",
+      lossless: true,
+      quality: 95,
+      pngLevel: 9,
+      jxlEffort: 1,
+      avifSpeed: 0,
+    });
+    expect(parseProjectTextureStorage({ format: "avif", avifSpeed: 4.9 })).toEqual({
+      format: "avif",
+      lossless: true,
+      quality: 95,
+      pngLevel: 9,
+      jxlEffort: 1,
+      avifSpeed: 4,
     });
     expect(parseProjectTextureStorage({ format: "bogus", lossless: "yes" })).toEqual({
       format: "webp",
@@ -1635,6 +1663,7 @@ describe("GnumarusHistoryManifest", () => {
       quality: 95,
       pngLevel: 9,
       jxlEffort: 1,
+      avifSpeed: 10,
     });
     // A corrupt-but-present section is adopted with per-field fallbacks;
     // only a missing (or non-object) section sniffs the texture files.
@@ -1647,6 +1676,7 @@ describe("GnumarusHistoryManifest", () => {
       quality: 95,
       pngLevel: 9,
       jxlEffort: 1,
+      avifSpeed: 10,
     });
   });
 

@@ -14,7 +14,9 @@ reports to the status bar, most rows carry their own reset arrow):
   default, JPEG always lossy) sharing one lossy quality (default 95;
   the selector hides while lossless), PNG compression level (default
   9), JXL encoding effort (integer 1..10, default 1, shown when the
-  JXL project format is selected), brush tip JXL quality (default 95),
+  JXL project format is selected), AVIF encoding speed (integer 0..10,
+  default 10, shown when the AVIF project format is selected; 0 is the
+  slowest and 10 the fastest), brush tip JXL quality (default 95),
   maximum brush size (default
   512, up to 2048), project data file (``.gpa`` zip default, plain
   JSON option), rich text storage (Embedded inline default, HTML
@@ -43,7 +45,7 @@ reports to the status bar, most rows carry their own reset arrow):
 
 **Reset defaults** restores the canvas, grid, background, rotation,
 zoom, toast, onion skin, language, texture format/mode/quality/JXL
-encoding effort/brush quality, import cleanup and history rows; the fit threshold,
+encoding effort/AVIF encoding speed/brush quality, import cleanup and history rows; the fit threshold,
 empty-cell, playback-lock, pack, black-switch, expand-step,
 max-brush-size, duration/FPS and project/text/vector/lighting/PNG
 rows keep their values.

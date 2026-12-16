@@ -23,6 +23,7 @@ import {
 import type { GnumarusTextDocument } from "../text/GnumarusText";
 import { parseFlyCamPose, type GnumarusFlyPose } from "../canvas/GnumarusFlyCamera";
 import {
+  clampAvifSpeed,
   clampJxlEffort,
   clampStoragePngLevel,
   clampStorageQuality,
@@ -268,9 +269,9 @@ export interface GnumarusProjectMeta {
   animation: GnumarusAnimationMeta;
   /**
    * Texture storage settings at save time (format, lossless mode, lossy
-   * quality, PNG level, JXL encoding effort): reopening adopts them for
-   * future saves. Absent in legacy files means sniff the format from the
-   * texture files.
+   * quality, PNG level, JXL encoding effort, AVIF encoding speed): reopening
+   * adopts them for future saves. Absent in legacy files means sniff the
+   * format from the texture files.
    */
   storage?: GnumarusProjectTextureStorage;
   /** Snapshot of the tool options at save time; absent means keep current settings. */
@@ -801,8 +802,9 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 /**
  * Texture storage settings carried by a project: the format (plus
- * lossless mode, lossy quality, PNG level and JXL encoding effort) used
- * for its texture files. Reopening adopts them for future saves.
+ * lossless mode, lossy quality, PNG level, JXL encoding effort and AVIF
+ * encoding speed) used for its texture files. Reopening adopts them for
+ * future saves.
  */
 export interface GnumarusProjectTextureStorage {
   format: GnumarusStorageFormat;
@@ -811,6 +813,8 @@ export interface GnumarusProjectTextureStorage {
   pngLevel: number;
   /** JXL encoder effort 1..10, default 1 (absent in older projects). */
   jxlEffort: number;
+  /** AVIF encoder speed 0..10, default 10 (absent in older projects). */
+  avifSpeed: number;
 }
 
 /**
@@ -828,6 +832,7 @@ export function parseProjectTextureStorage(value: unknown): GnumarusProjectTextu
     quality: clampStorageQuality(typeof value.quality === "number" ? value.quality : 95),
     pngLevel: clampStoragePngLevel(typeof value.pngLevel === "number" ? value.pngLevel : 9),
     jxlEffort: clampJxlEffort(typeof value.jxlEffort === "number" ? value.jxlEffort : 1),
+    avifSpeed: clampAvifSpeed(typeof value.avifSpeed === "number" ? value.avifSpeed : 10),
   };
 }
 

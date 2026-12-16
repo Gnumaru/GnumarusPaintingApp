@@ -79,12 +79,14 @@ describe("GnumarusAvif", () => {
     expect(() => codec.frameCount(new Uint8Array([1, 2, 3]))).toThrow(GnumarusAvifError);
   });
 
-  it("honors the effort option", async () => {
+  it("honors the full speed range 0..10", async () => {
     const codec = await GnumarusAvifCodec.create();
-    const original = gradient(16, 16);
-    const fast = codec.encode(original, 16, 16, { lossless: true, effort: 1 });
-    expect(codec.frameCount(fast)).toBe(1);
-    expect(Array.from(codec.decode(fast).buffer)).toEqual(Array.from(original));
+    const original = gradient(8, 8);
+    for (const speed of [0, 5, 10]) {
+      const encoded = codec.encode(original, 8, 8, { lossless: true, speed });
+      expect(codec.frameCount(encoded)).toBe(1);
+      expect(Array.from(codec.decode(encoded).buffer)).toEqual(Array.from(original));
+    }
   });
 
   it("rejects invalid input", async () => {

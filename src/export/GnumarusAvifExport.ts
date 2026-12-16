@@ -42,14 +42,11 @@ export interface GnumarusAvifQuality {
   /** Lossy quality 0..100 (higher is better); ignored when lossless. */
   quality?: number;
   /**
-   * Encoder effort 1 (fastest) to 10 (slowest, smallest files), mapped
-   * onto the aom speed. Omitted keeps the default.
+   * Encoder speed 0 (slowest, smallest files) to 10 (fastest).
+   * Omitted keeps the libavif default.
    */
-  effort?: number;
+  speed?: number;
 }
-
-/** Project texture storage always encodes as fast as possible. */
-export const AVIF_STORAGE_EFFORT = 1;
 
 /**
  * Encode RGBA pixels to an AVIF file blob. Lossless by default; lossy maps
@@ -64,7 +61,7 @@ export async function encodeAvifStill(
   const lossless = options?.lossless ?? true;
   const quality = options?.quality ?? 90;
   const codec = await getCodec();
-  return codec.encode(buffer, width, height, { lossless, quality, effort: options?.effort });
+  return codec.encode(buffer, width, height, { lossless, quality, speed: options?.speed });
 }
 
 export interface GnumarusAvifAnimationFrame {
@@ -107,7 +104,7 @@ export async function encodeAvifAnimation(
   }
   const codec = await getCodec();
   const result = codec.encodeAnimation(flat, width, height, durations, lossless, quality, loop ? 0 : 1, {
-    effort: options?.effort,
+    speed: options?.speed,
   });
   return result;
 }

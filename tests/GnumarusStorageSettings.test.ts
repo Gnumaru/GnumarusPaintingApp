@@ -1,13 +1,16 @@
 import { describe, expect, it } from "vitest";
 import {
+  clampAvifSpeed,
   clampBrushQuality,
   clampJxlEffort,
   clampStoragePngLevel,
   clampStorageQuality,
   DEFAULT_STORAGE_SETTINGS,
+  GNUMARUS_MAX_AVIF_SPEED,
   GNUMARUS_MAX_JXL_EFFORT,
   GNUMARUS_MAX_STORAGE_PNG_LEVEL,
   GNUMARUS_MAX_STORAGE_QUALITY,
+  GNUMARUS_MIN_AVIF_SPEED,
   GNUMARUS_MIN_JXL_EFFORT,
   GNUMARUS_MIN_STORAGE_PNG_LEVEL,
   GNUMARUS_MIN_STORAGE_QUALITY,
@@ -22,13 +25,14 @@ import {
 } from "../src/settings/GnumarusStorageSettings";
 
 describe("GnumarusStorageSettings", () => {
-  it("defaults to WebP lossless with shared lossy quality 95, PNG level 9, JXL encoding effort 1, brush JXL quality 95, zipped project file and inline text storage", () => {
+  it("defaults to WebP lossless with shared lossy quality 95, PNG level 9, JXL encoding effort 1, AVIF encoding speed 10, brush JXL quality 95, zipped project file and inline text storage", () => {
     expect(DEFAULT_STORAGE_SETTINGS).toEqual({
       format: "webp",
       lossless: true,
       quality: 95,
       pngLevel: 9,
       jxlEffort: 1,
+      avifSpeed: 10,
       brushQuality: 95,
       projectFile: "gpa",
       textStorage: "embedded",
@@ -41,6 +45,8 @@ describe("GnumarusStorageSettings", () => {
     expect(GNUMARUS_MAX_STORAGE_PNG_LEVEL).toBe(9);
     expect(GNUMARUS_MIN_JXL_EFFORT).toBe(1);
     expect(GNUMARUS_MAX_JXL_EFFORT).toBe(10);
+    expect(GNUMARUS_MIN_AVIF_SPEED).toBe(0);
+    expect(GNUMARUS_MAX_AVIF_SPEED).toBe(10);
   });
 
   it("clamps the lossy quality to an integer 0..100", () => {
@@ -64,6 +70,7 @@ describe("GnumarusStorageSettings", () => {
       quality: 75,
       pngLevel: 9,
       jxlEffort: 1,
+      avifSpeed: 10,
       brushQuality: 95,
       projectFile: "gpa",
       textStorage: "embedded",
@@ -78,6 +85,7 @@ describe("GnumarusStorageSettings", () => {
       quality: 75,
       pngLevel: 9,
       jxlEffort: 1,
+      avifSpeed: 10,
       brushQuality: 95,
       projectFile: "json",
       textStorage: "embedded",
@@ -92,6 +100,7 @@ describe("GnumarusStorageSettings", () => {
       quality: 75,
       pngLevel: 9,
       jxlEffort: 1,
+      avifSpeed: 10,
       brushQuality: 95,
       projectFile: "gpa",
       textStorage: "embedded",
@@ -100,28 +109,28 @@ describe("GnumarusStorageSettings", () => {
     });
     expect(
       parseStorageSettings(JSON.stringify({ format: "png", lossless: true, quality: 50, pngLevel: 3, jpgQuality: 80 })),
-    ).toEqual({ format: "png", lossless: true, quality: 80, pngLevel: 3, jxlEffort: 1, brushQuality: 95, projectFile: "gpa", textStorage: "embedded", svgStorage: "compressed", modelLighting: "unlit" });
+    ).toEqual({ format: "png", lossless: true, quality: 80, pngLevel: 3, jxlEffort: 1, avifSpeed: 10, brushQuality: 95, projectFile: "gpa", textStorage: "embedded", svgStorage: "compressed", modelLighting: "unlit" });
     expect(
       parseStorageSettings(JSON.stringify({ lossless: true, quality: 50, textStorage: "html" })),
-    ).toEqual({ format: "webp", lossless: true, quality: 95, pngLevel: 9, jxlEffort: 1, brushQuality: 95, projectFile: "gpa", textStorage: "html", svgStorage: "compressed", modelLighting: "unlit" });
+    ).toEqual({ format: "webp", lossless: true, quality: 95, pngLevel: 9, jxlEffort: 1, avifSpeed: 10, brushQuality: 95, projectFile: "gpa", textStorage: "html", svgStorage: "compressed", modelLighting: "unlit" });
     expect(
       parseStorageSettings(JSON.stringify({ lossless: true, quality: 50, textStorage: "htmlZip" })),
-    ).toEqual({ format: "webp", lossless: true, quality: 95, pngLevel: 9, jxlEffort: 1, brushQuality: 95, projectFile: "gpa", textStorage: "htmlZip", svgStorage: "compressed", modelLighting: "unlit" });
+    ).toEqual({ format: "webp", lossless: true, quality: 95, pngLevel: 9, jxlEffort: 1, avifSpeed: 10, brushQuality: 95, projectFile: "gpa", textStorage: "htmlZip", svgStorage: "compressed", modelLighting: "unlit" });
     expect(
       parseStorageSettings(JSON.stringify({ lossless: true, quality: 50, svgStorage: "raw" })),
-    ).toEqual({ format: "webp", lossless: true, quality: 95, pngLevel: 9, jxlEffort: 1, brushQuality: 95, projectFile: "gpa", textStorage: "embedded", svgStorage: "raw", modelLighting: "unlit" });
+    ).toEqual({ format: "webp", lossless: true, quality: 95, pngLevel: 9, jxlEffort: 1, avifSpeed: 10, brushQuality: 95, projectFile: "gpa", textStorage: "embedded", svgStorage: "raw", modelLighting: "unlit" });
     expect(
       parseStorageSettings(JSON.stringify({ lossless: true, quality: 50, svgStorage: "embedded" })),
-    ).toEqual({ format: "webp", lossless: true, quality: 95, pngLevel: 9, jxlEffort: 1, brushQuality: 95, projectFile: "gpa", textStorage: "embedded", svgStorage: "embedded", modelLighting: "unlit" });
+    ).toEqual({ format: "webp", lossless: true, quality: 95, pngLevel: 9, jxlEffort: 1, avifSpeed: 10, brushQuality: 95, projectFile: "gpa", textStorage: "embedded", svgStorage: "embedded", modelLighting: "unlit" });
     expect(
       parseStorageSettings(JSON.stringify({ lossless: true, quality: 50, textStorage: "bogus" })),
-    ).toEqual({ format: "webp", lossless: true, quality: 95, pngLevel: 9, jxlEffort: 1, brushQuality: 95, projectFile: "gpa", textStorage: "embedded", svgStorage: "compressed", modelLighting: "unlit" });
+    ).toEqual({ format: "webp", lossless: true, quality: 95, pngLevel: 9, jxlEffort: 1, avifSpeed: 10, brushQuality: 95, projectFile: "gpa", textStorage: "embedded", svgStorage: "compressed", modelLighting: "unlit" });
     expect(
       parseStorageSettings(JSON.stringify({ lossless: true, quality: 50, modelLighting: "lit" })),
-    ).toEqual({ format: "webp", lossless: true, quality: 95, pngLevel: 9, jxlEffort: 1, brushQuality: 95, projectFile: "gpa", textStorage: "embedded", svgStorage: "compressed", modelLighting: "lit" });
+    ).toEqual({ format: "webp", lossless: true, quality: 95, pngLevel: 9, jxlEffort: 1, avifSpeed: 10, brushQuality: 95, projectFile: "gpa", textStorage: "embedded", svgStorage: "compressed", modelLighting: "lit" });
     expect(
       parseStorageSettings(JSON.stringify({ lossless: true, quality: 50, modelLighting: "bogus" })),
-    ).toEqual({ format: "webp", lossless: true, quality: 95, pngLevel: 9, jxlEffort: 1, brushQuality: 95, projectFile: "gpa", textStorage: "embedded", svgStorage: "compressed", modelLighting: "unlit" });
+    ).toEqual({ format: "webp", lossless: true, quality: 95, pngLevel: 9, jxlEffort: 1, avifSpeed: 10, brushQuality: 95, projectFile: "gpa", textStorage: "embedded", svgStorage: "compressed", modelLighting: "unlit" });
   });
 
   it("parses formats with a WebP fallback and clamps levels", () => {
@@ -165,6 +174,14 @@ describe("GnumarusStorageSettings", () => {
     expect(clampJxlEffort(11)).toBe(10);
     expect(clampJxlEffort(Number.NaN)).toBe(1);
     expect(clampJxlEffort(Number.POSITIVE_INFINITY)).toBe(1);
+    expect(clampAvifSpeed(0)).toBe(0);
+    expect(clampAvifSpeed(5)).toBe(5);
+    expect(clampAvifSpeed(10)).toBe(10);
+    expect(clampAvifSpeed(5.9)).toBe(5);
+    expect(clampAvifSpeed(-1)).toBe(0);
+    expect(clampAvifSpeed(11)).toBe(10);
+    expect(clampAvifSpeed(Number.NaN)).toBe(10);
+    expect(clampAvifSpeed(Number.POSITIVE_INFINITY)).toBe(10);
   });
 
   it("clamps parsed quality values", () => {
@@ -174,6 +191,7 @@ describe("GnumarusStorageSettings", () => {
       quality: 100,
       pngLevel: 9,
       jxlEffort: 1,
+      avifSpeed: 10,
       brushQuality: 95,
       projectFile: "gpa",
       textStorage: "embedded",
@@ -186,6 +204,7 @@ describe("GnumarusStorageSettings", () => {
       quality: 0,
       pngLevel: 9,
       jxlEffort: 1,
+      avifSpeed: 10,
       brushQuality: 95,
       projectFile: "gpa",
       textStorage: "embedded",
@@ -198,6 +217,7 @@ describe("GnumarusStorageSettings", () => {
       quality: 95,
       pngLevel: 9,
       jxlEffort: 1,
+      avifSpeed: 10,
       brushQuality: 100,
       projectFile: "gpa",
       textStorage: "embedded",
@@ -223,6 +243,17 @@ describe("GnumarusStorageSettings", () => {
     expect(parseStorageSettings(JSON.stringify({ lossless: true, quality: 50, jxlEffort: "high" })).jxlEffort).toBe(1);
     expect(serializeStorageSettings({ ...DEFAULT_STORAGE_SETTINGS, jxlEffort: 10 })).toContain('"jxlEffort": 10');
     expect(serializeStorageSettings({ ...DEFAULT_STORAGE_SETTINGS, jxlEffort: 123 })).toContain('"jxlEffort": 10');
+  });
+
+  it("parses and serializes the AVIF encoding speed 0..10 with default 10", () => {
+    expect(parseStorageSettings(JSON.stringify({ lossless: true, quality: 50 })).avifSpeed).toBe(10);
+    expect(parseStorageSettings(JSON.stringify({ lossless: true, quality: 50, avifSpeed: 0 })).avifSpeed).toBe(0);
+    expect(parseStorageSettings(JSON.stringify({ lossless: true, quality: 50, avifSpeed: 4 })).avifSpeed).toBe(4);
+    expect(parseStorageSettings(JSON.stringify({ lossless: true, quality: 50, avifSpeed: 99 })).avifSpeed).toBe(10);
+    expect(parseStorageSettings(JSON.stringify({ lossless: true, quality: 50, avifSpeed: -5 })).avifSpeed).toBe(0);
+    expect(parseStorageSettings(JSON.stringify({ lossless: true, quality: 50, avifSpeed: "fast" })).avifSpeed).toBe(10);
+    expect(serializeStorageSettings({ ...DEFAULT_STORAGE_SETTINGS, avifSpeed: 3 })).toContain('"avifSpeed": 3');
+    expect(serializeStorageSettings({ ...DEFAULT_STORAGE_SETTINGS, avifSpeed: 123 })).toContain('"avifSpeed": 10');
   });
 
   it("migrates the legacy split quality settings into the unified lossy quality", () => {

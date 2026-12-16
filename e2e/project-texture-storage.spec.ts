@@ -65,9 +65,16 @@ test("saved projects carry the texture storage section and reopen adopted @recen
   await page.getByRole("button", { name: "Save Project", exact: true }).click();
   await expect(page.locator("gnumarus-shell")).toContainText("Saved to MockProject");
   const meta = JSON.parse((await project.writtenProject()) ?? "") as {
-    storage?: { format: string; lossless: boolean; quality: number; pngLevel: number; jxlEffort: number };
+    storage?: { format: string; lossless: boolean; quality: number; pngLevel: number; jxlEffort: number; avifSpeed: number };
   };
-  expect(meta.storage).toEqual({ format: "webp", lossless: true, quality: 95, pngLevel: 9, jxlEffort: 1 });
+  expect(meta.storage).toEqual({
+    format: "webp",
+    lossless: true,
+    quality: 95,
+    pngLevel: 9,
+    jxlEffort: 1,
+    avifSpeed: 10,
+  });
   // Switch away in-session, then reopen: the project values win and the open is clean.
   await page.evaluate(() => {
     const root = window as unknown as { __gnumarus?: { shell?: { setProjectStorage(l: boolean, q: number, f: string): void } } };
@@ -192,7 +199,7 @@ test("JXL encoding effort defaults to 1, saves in the project storage and reopen
   await expect(page.locator("gnumarus-shell")).toContainText("Saved to JxlEffortProject");
   expect(Object.keys(await project.writtenBlobs()).sort()).toEqual(["project.json", "textures/t1.jxl"]);
   const raw = JSON.parse((await project.writtenProject()) ?? "") as {
-    storage?: { format: string; lossless: boolean; quality: number; pngLevel: number; jxlEffort: number };
+    storage?: { format: string; lossless: boolean; quality: number; pngLevel: number; jxlEffort: number; avifSpeed: number };
     animation?: { textures?: Array<{ file: string }> };
   };
   expect(raw.storage).toEqual({
@@ -201,6 +208,7 @@ test("JXL encoding effort defaults to 1, saves in the project storage and reopen
     quality: 95,
     pngLevel: 9,
     jxlEffort: 10,
+    avifSpeed: 10,
   });
   expect(raw.animation?.textures?.[0]?.file).toBe("textures/t1.jxl");
 
@@ -224,4 +232,91 @@ test("JXL encoding effort defaults to 1, saves in the project storage and reopen
   await expect(reopened.locator("select#storageFormat")).toHaveValue("webp");
   await reopened.locator("select#storageFormat").selectOption("jxl");
   await expect(reopened.locator("input#storageJxlEffort")).toHaveValue("1");
+});
+
+test("AVIF encoding speed defaults to 10, saves in the project storage and reopens adopted @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  await setBrushColor(page, "#ff0000");
+  await paintCenter(page);
+  const dialog = await storageDialog(page);
+  await expect(dialog.locator("input#storageAvifSpeed")).toHaveCount(0);
+  await dialog.locator("select#storageFormat").selectOption("avif");
+  const speed = dialog.locator("input#storageAvifSpeed");
+  await expect(speed).toHaveValue("10");
+  await expect(speed).toHaveAttribute("min", "0");
+  await expect(speed).toHaveAttribute("max", "10");
+  await speed.fill("3");
+  await expect.poll(() => page.evaluate(() => window.localStorage.getItem("gnumarus.settings.storage.v1"))).toContain(
+    '"avifSpeed": 3',
+  );
+  await dialog.locator("select#storageProjectFile").selectOption("json");
+  await dialog.getByRole("button", { name: "Close" }).click();
+
+  const project = await stubProjectDirectory(page, "AvifSpeedProject");
+  await page.getByRole("button", { name: "File" }).click();
+  await page.getByRole("button", { name: "Save Project", exact: true }).click();
+  await expect(page.locator("gnumarus-shell")).toContainText("Saved to AvifSpeedProject");
+  expect(Object.keys(await project.writtenBlobs()).sort()).toEqual(["project.json", "textures/t1.avif"]);
+  const raw = JSON.parse((await project.writtenProject()) ?? "") as {
+    storage?: { format: string; lossless: boolean; quality: number; pngLevel: number; jxlEffort: number; avifSpeed: number };
+    animation?: { textures?: Array<{ file: string }> };
+  };
+  expect(raw.storage).toEqual({
+    format: "avif",
+    lossless: true,
+    quality: 95,
+    pngLevel: 9,
+    jxlEffort: 1,
+    avifSpeed: 3,
+  });
+  expect(raw.animation?.textures?.[0]?.file).toBe("textures/t1.avif");
+
+  // Change settings in-session, then reopen: the project's speed wins.
+  await page.evaluate(() => {
+    const root = window as unknown as {
+      __gnumarus?: {
+        shell?: {
+          setProjectStorage(
+            l: boolean,
+            q: number,
+            f: string,
+            p: number,
+            b: number,
+            pf: string,
+            t: string,
+            sv: string,
+            ml: string,
+            je: number,
+            av: number,
+          ): void;
+        };
+      };
+    };
+    root.__gnumarus?.shell?.setProjectStorage(
+      true,
+      95,
+      "webp",
+      9,
+      95,
+      "gpa",
+      "embedded",
+      "compressed",
+      "unlit",
+      1,
+      7,
+    );
+  });
+  await page.getByRole("button", { name: "File" }).click();
+  await page.getByRole("button", { name: "Open Project" }).click();
+  await expect(page.locator("gnumarus-shell")).toContainText("Opened AvifSpeedProject");
+  const reopened = await storageDialog(page);
+  await expect(reopened.locator("select#storageFormat")).toHaveValue("avif");
+  await expect(reopened.locator("input#storageAvifSpeed")).toHaveValue("3");
+  // Reset restores the default 10 (and WebP, so select AVIF again to see it).
+  await reopened.locator('[aria-label="Reset AVIF encoding speed to default"]').click();
+  await expect(reopened.locator("select#storageFormat")).toHaveValue("webp");
+  await reopened.locator("select#storageFormat").selectOption("avif");
+  await expect(reopened.locator("input#storageAvifSpeed")).toHaveValue("10");
 });

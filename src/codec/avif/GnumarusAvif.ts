@@ -29,10 +29,10 @@ export interface GnumarusAvifEncodeOptions {
   /** Lossy quality 0..100 (higher is better); ignored when lossless. */
   quality?: number;
   /**
-   * Encoder effort 1 (fastest) to 10 (slowest, smallest files), mapped
-   * onto the aom speed 10..0. Omitted (or out of range) keeps the default.
+   * Encoder speed 0 (slowest, smallest files) to 10 (fastest).
+   * Omitted (or out of range) keeps the libavif default.
    */
-  effort?: number;
+  speed?: number;
 }
 
 const AVIF_MAX_DIMENSION = 16384;
@@ -83,7 +83,7 @@ export class GnumarusAvifCodec {
       throw new GnumarusAvifError(`invalid AVIF quality ${quality}`);
     }
     const bytes = new Uint8Array(buffer.buffer, buffer.byteOffset, buffer.byteLength);
-    const result = this.module.avif_encode_js(bytes, width, height, lossless, quality, options?.effort ?? 0);
+    const result = this.module.avif_encode_js(bytes, width, height, lossless, quality, options?.speed ?? -1);
     if (!result.ok || !(result.data instanceof Uint8Array) || result.data.length < 1) {
       throw new GnumarusAvifError(`failed to encode AVIF data (stage ${result.stage ?? "?"})`);
     }
@@ -114,7 +114,7 @@ export class GnumarusAvifCodec {
     if (!lossless && (!Number.isFinite(quality) || quality < 0 || quality > 100)) {
       throw new GnumarusAvifError(`invalid AVIF quality ${quality}`);
     }
-    const result = this.module.avif_encode_animation_js(flat, width, height, durationsMs, lossless, quality, numLoops, options?.effort ?? 0);
+    const result = this.module.avif_encode_animation_js(flat, width, height, durationsMs, lossless, quality, numLoops, options?.speed ?? -1);
     if (!result.ok || !(result.data instanceof Uint8Array) || result.data.length < 1) {
       throw new GnumarusAvifError(`failed to encode AVIF animation (stage ${result.stage ?? "?"})`);
     }

@@ -85,12 +85,13 @@ bool DecodeFirstFrame(const uint8_t* data, size_t len, uint32_t* out_w, uint32_t
   return ok;
 }
 
-int SpeedFromEffort(int effort) {
-  if (effort < 1 || effort > 10) {
+// libavif encoder speed: 0 (slowest, smallest files) .. 10 (fastest).
+// Negative or out-of-range values keep the codec default.
+int SpeedFromArgument(int speed) {
+  if (speed < 0 || speed > 10) {
     return AVIF_SPEED_DEFAULT;
   }
-  // App effort 1 (fastest) .. 10 (smallest) maps onto aom speed 10..0.
-  return (10 - effort) * 10 / 9;
+  return speed;
 }
 
 avifImage* RgbaToImage(const uint8_t* rgba, uint32_t w, uint32_t h) {
@@ -117,9 +118,9 @@ avifImage* RgbaToImage(const uint8_t* rgba, uint32_t w, uint32_t h) {
   return image;
 }
 
-void ConfigureEncoder(avifEncoder* encoder, bool lossless, int quality, int effort) {
+void ConfigureEncoder(avifEncoder* encoder, bool lossless, int quality, int speed) {
   encoder->maxThreads = 1;
-  encoder->speed = SpeedFromEffort(effort);
+  encoder->speed = SpeedFromArgument(speed);
   if (lossless) {
     encoder->quality = AVIF_QUALITY_LOSSLESS;
     encoder->qualityAlpha = AVIF_QUALITY_LOSSLESS;
@@ -130,7 +131,7 @@ void ConfigureEncoder(avifEncoder* encoder, bool lossless, int quality, int effo
   }
 }
 
-bool EncodeStill(const uint8_t* rgba, uint32_t w, uint32_t h, bool lossless, int quality, int effort,
+bool EncodeStill(const uint8_t* rgba, uint32_t w, uint32_t h, bool lossless, int quality, int speed,
                  std::vector<uint8_t>* out_bytes) {
   avifImage* image = RgbaToImage(rgba, w, h);
   if (image == nullptr) {
@@ -143,7 +144,7 @@ bool EncodeStill(const uint8_t* rgba, uint32_t w, uint32_t h, bool lossless, int
     g_last_error_stage = 202;
     return false;
   }
-  ConfigureEncoder(encoder, lossless, quality, effort);
+  ConfigureEncoder(encoder, lossless, quality, speed);
   avifRWData output = AVIF_DATA_EMPTY;
   avifResult res = avifEncoderWrite(encoder, image, &output);
   avifEncoderDestroy(encoder);
@@ -191,7 +192,7 @@ emscripten::val avif_decode_js(emscripten::val data) {
   return result;
 }
 
-emscripten::val avif_encode_js(emscripten::val pixels, int w, int h, bool lossless, int quality, int effort) {
+emscripten::val avif_encode_js(emscripten::val pixels, int w, int h, bool lossless, int quality, int speed) {
   emscripten::val result = emscripten::val::object();
   std::vector<uint8_t> input = emscripten::convertJSArrayToNumberVector<uint8_t>(pixels);
   if (w <= 0 || h <= 0 || static_cast<size_t>(w) > kMaxDimension || static_cast<size_t>(h) > kMaxDimension ||
@@ -207,7 +208,7 @@ emscripten::val avif_encode_js(emscripten::val pixels, int w, int h, bool lossle
   }
   g_last_error_stage = 0;
   std::vector<uint8_t> encoded;
-  if (!EncodeStill(input.data(), static_cast<uint32_t>(w), static_cast<uint32_t>(h), lossless, quality, effort,
+  if (!EncodeStill(input.data(), static_cast<uint32_t>(w), static_cast<uint32_t>(h), lossless, quality, speed,
                    &encoded) ||
       encoded.empty()) {
     result.set("ok", false);
@@ -220,7 +221,7 @@ emscripten::val avif_encode_js(emscripten::val pixels, int w, int h, bool lossle
 }
 
 emscripten::val avif_encode_animation_js(emscripten::val allPixels, int w, int h, emscripten::val durationsMs,
-                                         bool lossless, int quality, int numLoops, int effort) {
+                                         bool lossless, int quality, int numLoops, int speed) {
   emscripten::val result = emscripten::val::object();
   std::vector<uint8_t> input = emscripten::convertJSArrayToNumberVector<uint8_t>(allPixels);
   std::vector<uint32_t> durations = emscripten::convertJSArrayToNumberVector<uint32_t>(durationsMs);
@@ -246,7 +247,7 @@ emscripten::val avif_encode_animation_js(emscripten::val allPixels, int w, int h
     result.set("stage", 4);
     return result;
   }
-  ConfigureEncoder(encoder, lossless, quality, effort);
+  ConfigureEncoder(encoder, lossless, quality, speed);
   encoder->timescale = 1000;
   encoder->repetitionCount = numLoops <= 0 ? AVIF_REPETITION_COUNT_INFINITE : numLoops - 1;
   const size_t frame_bytes = static_cast<size_t>(w) * static_cast<size_t>(h) * 4;
