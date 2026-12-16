@@ -15,8 +15,8 @@ própria seta de redefinição):
   por padrão, JPEG sempre com perdas) com uma única qualidade com
   perdas (padrão 95; o seletor some no modo sem perdas), nível de
   compressão PNG (padrão 9), esforço de codificação JXL (inteiro 1..10,
-  padrão 1, exibido quando o formato JXL do projeto está selecionado),
-  velocidade de codificação AVIF (inteiro 0..10, padrão 10, exibido
+  padrão 7, exibido quando o formato JXL do projeto está selecionado),
+  velocidade de codificação AVIF (inteiro 0..10, padrão 6, exibido
   quando o formato AVIF do projeto está selecionado; 0 é o mais lento e
   10 o mais rápido), método de compressão WebP (inteiro 0..6, padrão 4),
   nível de esforço WebP (inteiro 0..9, padrão 6; preset sem perdas),

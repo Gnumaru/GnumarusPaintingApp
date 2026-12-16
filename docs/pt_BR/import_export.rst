@@ -8,8 +8,8 @@ Um projeto em pasta é ``project.gpa`` (JSON zipado; ``project.json``
 simples quando esse modo é selecionado) com camadas, transformações,
 travas, células, animações, uma seção ``storage`` com as
 configurações de formato de textura usadas ao salvar (incluindo o
-esforço de codificação JXL 1..10, padrão 1, velocidade de codificação
-AVIF 0..10, padrão 10, e método de compressão WebP 0..6 padrão 4, nível
+esforço de codificação JXL 1..10, padrão 7, velocidade de codificação
+AVIF 0..10, padrão 6, e método de compressão WebP 0..6 padrão 4, nível
 de esforço 0..9 padrão 6, quase sem perdas 0..100 padrão 100 =
 desligado), um
 instantâneo ``toolOptions`` com o preset do pincel e todas as

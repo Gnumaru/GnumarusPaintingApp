@@ -82,8 +82,8 @@ test("saved projects carry the texture storage section and reopen adopted @recen
     lossless: true,
     quality: 95,
     pngLevel: 9,
-    jxlEffort: 1,
-    avifSpeed: 10,
+    jxlEffort: 7,
+    avifSpeed: 6,
     webpMethod: 4,
     webpEffortLevel: 6,
     webpNearLossless: 100,
@@ -185,7 +185,7 @@ test("mismatched texture files load normally but mark the project dirty @recent"
   expect(await project.writtenProject()).toContain('"textures/t1.jxl"');
 });
 
-test("JXL encoding effort defaults to 1, saves in the project storage and reopens adopted @recent", async ({ page }) => {
+test("JXL encoding effort defaults to 7, saves in the project storage and reopens adopted @recent", async ({ page }) => {
   await page.goto("/");
   await page.waitForSelector("gnumarus-shell canvas");
   await loadBlankProject(page, 64);
@@ -195,7 +195,7 @@ test("JXL encoding effort defaults to 1, saves in the project storage and reopen
   await expect(dialog.locator("input#storageJxlEffort")).toHaveCount(0);
   await dialog.locator("select#storageFormat").selectOption("jxl");
   const effort = dialog.locator("input#storageJxlEffort");
-  await expect(effort).toHaveValue("1");
+  await expect(effort).toHaveValue("7");
   await expect(effort).toHaveAttribute("min", "1");
   await expect(effort).toHaveAttribute("max", "10");
   await effort.fill("10");
@@ -231,7 +231,7 @@ test("JXL encoding effort defaults to 1, saves in the project storage and reopen
     quality: 95,
     pngLevel: 9,
     jxlEffort: 10,
-    avifSpeed: 10,
+    avifSpeed: 6,
     webpMethod: 4,
     webpEffortLevel: 6,
     webpNearLossless: 100,
@@ -253,14 +253,14 @@ test("JXL encoding effort defaults to 1, saves in the project storage and reopen
   const reopened = await storageDialog(page);
   await expect(reopened.locator("select#storageFormat")).toHaveValue("jxl");
   await expect(reopened.locator("input#storageJxlEffort")).toHaveValue("10");
-  // Reset restores the default 1 (and WebP, so select JXL again to see it).
+  // Reset restores the default 7 (and WebP, so select JXL again to see it).
   await reopened.locator('[aria-label="Reset JXL encoding effort to default"]').click();
   await expect(reopened.locator("select#storageFormat")).toHaveValue("webp");
   await reopened.locator("select#storageFormat").selectOption("jxl");
-  await expect(reopened.locator("input#storageJxlEffort")).toHaveValue("1");
+  await expect(reopened.locator("input#storageJxlEffort")).toHaveValue("7");
 });
 
-test("AVIF encoding speed defaults to 10, saves in the project storage and reopens adopted @recent", async ({ page }) => {
+test("AVIF encoding speed defaults to 6, saves in the project storage and reopens adopted @recent", async ({ page }) => {
   await page.goto("/");
   await page.waitForSelector("gnumarus-shell canvas");
   await loadBlankProject(page, 64);
@@ -270,7 +270,7 @@ test("AVIF encoding speed defaults to 10, saves in the project storage and reope
   await expect(dialog.locator("input#storageAvifSpeed")).toHaveCount(0);
   await dialog.locator("select#storageFormat").selectOption("avif");
   const speed = dialog.locator("input#storageAvifSpeed");
-  await expect(speed).toHaveValue("10");
+  await expect(speed).toHaveValue("6");
   await expect(speed).toHaveAttribute("min", "0");
   await expect(speed).toHaveAttribute("max", "10");
   await speed.fill("3");
@@ -304,7 +304,7 @@ test("AVIF encoding speed defaults to 10, saves in the project storage and reope
     lossless: true,
     quality: 95,
     pngLevel: 9,
-    jxlEffort: 1,
+    jxlEffort: 7,
     avifSpeed: 3,
     webpMethod: 4,
     webpEffortLevel: 6,
@@ -353,11 +353,11 @@ test("AVIF encoding speed defaults to 10, saves in the project storage and reope
   const reopened = await storageDialog(page);
   await expect(reopened.locator("select#storageFormat")).toHaveValue("avif");
   await expect(reopened.locator("input#storageAvifSpeed")).toHaveValue("3");
-  // Reset restores the default 10 (and WebP, so select AVIF again to see it).
+  // Reset restores the default 6 (and WebP, so select AVIF again to see it).
   await reopened.locator('[aria-label="Reset AVIF encoding speed to default"]').click();
   await expect(reopened.locator("select#storageFormat")).toHaveValue("webp");
   await reopened.locator("select#storageFormat").selectOption("avif");
-  await expect(reopened.locator("input#storageAvifSpeed")).toHaveValue("10");
+  await expect(reopened.locator("input#storageAvifSpeed")).toHaveValue("6");
 });
 
 
@@ -416,8 +416,8 @@ test("WebP compression method, effort level and near lossless default and save i
     lossless: true,
     quality: 95,
     pngLevel: 9,
-    jxlEffort: 1,
-    avifSpeed: 10,
+    jxlEffort: 7,
+    avifSpeed: 6,
     webpMethod: 6,
     webpEffortLevel: 9,
     webpNearLossless: 50,

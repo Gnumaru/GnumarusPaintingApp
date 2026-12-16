@@ -3,9 +3,9 @@
  * the project is saved. `format` selects the container (default WebP);
  * `lossless`/`quality` tune the lossy output of every lossy-capable format
  * (JPEG, JXL, WebP and AVIF; JPEG is always lossy), `pngLevel` tunes PNG
- * output, `jxlEffort` tunes the libjxl encoder effort (1..10, default 1)
+ * output, `jxlEffort` tunes the libjxl encoder effort (1..10, default 7)
  * when textures are saved as JXL and `avifSpeed` tunes the libavif
- * encoder speed (0 slowest..10 fastest, default 10) when textures are
+ * encoder speed (0 slowest..10 fastest, default 6) when textures are
  * saved as AVIF. `webpMethod` (0..6, default 4), `webpEffortLevel`
  * (lossless preset 0..9, default 6) and `webpNearLossless` (0..100, default
  * 100 = off) tune WebP texture encoding. JPEG output is a color file plus a
@@ -62,9 +62,9 @@ export interface GnumarusStorageSettings {
   quality: number;
   /** PNG compression level 0..9, default 9. */
   pngLevel: number;
-  /** JXL texture encoder effort 1..10, default 1. */
+  /** JXL texture encoder effort 1..10, default 7. */
   jxlEffort: number;
-  /** AVIF texture encoder speed 0..10 (0 slowest, 10 fastest), default 10. */
+  /** AVIF texture encoder speed 0..10 (0 slowest, 10 fastest), default 6. */
   avifSpeed: number;
   /** WebP compression method 0 (fastest) .. 6 (slower/better), default 4. */
   webpMethod: number;
@@ -89,8 +89,8 @@ export const DEFAULT_STORAGE_SETTINGS: GnumarusStorageSettings = {
   lossless: true,
   quality: 95,
   pngLevel: 9,
-  jxlEffort: 1,
-  avifSpeed: 10,
+  jxlEffort: 7,
+  avifSpeed: 6,
   webpMethod: 4,
   webpEffortLevel: 6,
   webpNearLossless: 100,

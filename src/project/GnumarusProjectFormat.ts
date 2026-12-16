@@ -814,9 +814,9 @@ export interface GnumarusProjectTextureStorage {
   lossless: boolean;
   quality: number;
   pngLevel: number;
-  /** JXL encoder effort 1..10, default 1 (absent in older projects). */
+  /** JXL encoder effort 1..10, default 7 (absent in older projects). */
   jxlEffort: number;
-  /** AVIF encoder speed 0..10, default 10 (absent in older projects). */
+  /** AVIF encoder speed 0..10, default 6 (absent in older projects). */
   avifSpeed: number;
   /** WebP compression method 0..6, default 4 (absent in older projects). */
   webpMethod: number;
@@ -840,8 +840,8 @@ export function parseProjectTextureStorage(value: unknown): GnumarusProjectTextu
     lossless: typeof value.lossless === "boolean" ? value.lossless : true,
     quality: clampStorageQuality(typeof value.quality === "number" ? value.quality : 95),
     pngLevel: clampStoragePngLevel(typeof value.pngLevel === "number" ? value.pngLevel : 9),
-    jxlEffort: clampJxlEffort(typeof value.jxlEffort === "number" ? value.jxlEffort : 1),
-    avifSpeed: clampAvifSpeed(typeof value.avifSpeed === "number" ? value.avifSpeed : 10),
+    jxlEffort: clampJxlEffort(typeof value.jxlEffort === "number" ? value.jxlEffort : 7),
+    avifSpeed: clampAvifSpeed(typeof value.avifSpeed === "number" ? value.avifSpeed : 6),
     webpMethod: clampWebpMethod(typeof value.webpMethod === "number" ? value.webpMethod : 4),
     webpEffortLevel:
       clampWebpEffortLevel(typeof value.webpEffortLevel === "number" ? value.webpEffortLevel : 6),

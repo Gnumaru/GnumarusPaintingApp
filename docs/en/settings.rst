@@ -13,9 +13,9 @@ reports to the status bar, most rows carry their own reset arrow):
 * Project texture format (WebP/JXL/AVIF/JPEG; lossless WebP by
   default, JPEG always lossy) sharing one lossy quality (default 95;
   the selector hides while lossless), PNG compression level (default
-  9), JXL encoding effort (integer 1..10, default 1, shown when the
+  9), JXL encoding effort (integer 1..10, default 7, shown when the
   JXL project format is selected), AVIF encoding speed (integer 0..10,
-  default 10, shown when the AVIF project format is selected; 0 is the
+  default 6, shown when the AVIF project format is selected; 0 is the
   slowest and 10 the fastest), WebP compression method (integer 0..6,
   default 4), WebP effort level (integer 0..9, default 6; lossless
   preset), WebP near lossless (integer 0..100, default 100 = off) —
