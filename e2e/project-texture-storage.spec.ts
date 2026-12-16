@@ -65,7 +65,17 @@ test("saved projects carry the texture storage section and reopen adopted @recen
   await page.getByRole("button", { name: "Save Project", exact: true }).click();
   await expect(page.locator("gnumarus-shell")).toContainText("Saved to MockProject");
   const meta = JSON.parse((await project.writtenProject()) ?? "") as {
-    storage?: { format: string; lossless: boolean; quality: number; pngLevel: number; jxlEffort: number; avifSpeed: number };
+    storage?: {
+      format: string;
+      lossless: boolean;
+      quality: number;
+      pngLevel: number;
+      jxlEffort: number;
+      avifSpeed: number;
+      webpMethod: number;
+      webpEffortLevel: number;
+      webpNearLossless: number;
+    };
   };
   expect(meta.storage).toEqual({
     format: "webp",
@@ -74,6 +84,9 @@ test("saved projects carry the texture storage section and reopen adopted @recen
     pngLevel: 9,
     jxlEffort: 1,
     avifSpeed: 10,
+    webpMethod: 4,
+    webpEffortLevel: 6,
+    webpNearLossless: 100,
   });
   // Switch away in-session, then reopen: the project values win and the open is clean.
   await page.evaluate(() => {
@@ -199,7 +212,17 @@ test("JXL encoding effort defaults to 1, saves in the project storage and reopen
   await expect(page.locator("gnumarus-shell")).toContainText("Saved to JxlEffortProject");
   expect(Object.keys(await project.writtenBlobs()).sort()).toEqual(["project.json", "textures/t1.jxl"]);
   const raw = JSON.parse((await project.writtenProject()) ?? "") as {
-    storage?: { format: string; lossless: boolean; quality: number; pngLevel: number; jxlEffort: number; avifSpeed: number };
+    storage?: {
+      format: string;
+      lossless: boolean;
+      quality: number;
+      pngLevel: number;
+      jxlEffort: number;
+      avifSpeed: number;
+      webpMethod: number;
+      webpEffortLevel: number;
+      webpNearLossless: number;
+    };
     animation?: { textures?: Array<{ file: string }> };
   };
   expect(raw.storage).toEqual({
@@ -209,6 +232,9 @@ test("JXL encoding effort defaults to 1, saves in the project storage and reopen
     pngLevel: 9,
     jxlEffort: 10,
     avifSpeed: 10,
+    webpMethod: 4,
+    webpEffortLevel: 6,
+    webpNearLossless: 100,
   });
   expect(raw.animation?.textures?.[0]?.file).toBe("textures/t1.jxl");
 
@@ -260,7 +286,17 @@ test("AVIF encoding speed defaults to 10, saves in the project storage and reope
   await expect(page.locator("gnumarus-shell")).toContainText("Saved to AvifSpeedProject");
   expect(Object.keys(await project.writtenBlobs()).sort()).toEqual(["project.json", "textures/t1.avif"]);
   const raw = JSON.parse((await project.writtenProject()) ?? "") as {
-    storage?: { format: string; lossless: boolean; quality: number; pngLevel: number; jxlEffort: number; avifSpeed: number };
+    storage?: {
+      format: string;
+      lossless: boolean;
+      quality: number;
+      pngLevel: number;
+      jxlEffort: number;
+      avifSpeed: number;
+      webpMethod: number;
+      webpEffortLevel: number;
+      webpNearLossless: number;
+    };
     animation?: { textures?: Array<{ file: string }> };
   };
   expect(raw.storage).toEqual({
@@ -270,6 +306,9 @@ test("AVIF encoding speed defaults to 10, saves in the project storage and reope
     pngLevel: 9,
     jxlEffort: 1,
     avifSpeed: 3,
+    webpMethod: 4,
+    webpEffortLevel: 6,
+    webpNearLossless: 100,
   });
   expect(raw.animation?.textures?.[0]?.file).toBe("textures/t1.avif");
 
@@ -319,4 +358,124 @@ test("AVIF encoding speed defaults to 10, saves in the project storage and reope
   await expect(reopened.locator("select#storageFormat")).toHaveValue("webp");
   await reopened.locator("select#storageFormat").selectOption("avif");
   await expect(reopened.locator("input#storageAvifSpeed")).toHaveValue("10");
+});
+
+
+test("WebP compression method, effort level and near lossless default and save in project storage @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  await setBrushColor(page, "#ff0000");
+  await paintCenter(page);
+  const dialog = await storageDialog(page);
+  const method = dialog.locator("input#storageWebpMethod");
+  const effort = dialog.locator("input#storageWebpEffortLevel");
+  const near = dialog.locator("input#storageWebpNearLossless");
+  await expect(method).toHaveValue("4");
+  await expect(method).toHaveAttribute("min", "0");
+  await expect(method).toHaveAttribute("max", "6");
+  await expect(effort).toHaveValue("6");
+  await expect(effort).toHaveAttribute("min", "0");
+  await expect(effort).toHaveAttribute("max", "9");
+  await expect(near).toHaveValue("100");
+  await expect(near).toHaveAttribute("min", "0");
+  await expect(near).toHaveAttribute("max", "100");
+  await method.fill("6");
+  await effort.fill("9");
+  await near.fill("50");
+  await expect.poll(() => page.evaluate(() => window.localStorage.getItem("gnumarus.settings.storage.v1"))).toContain(
+    '"webpMethod": 6',
+  );
+  const persisted = await page.evaluate(() => window.localStorage.getItem("gnumarus.settings.storage.v1"));
+  expect(persisted).toContain('"webpEffortLevel": 9');
+  expect(persisted).toContain('"webpNearLossless": 50');
+  await dialog.locator("select#storageProjectFile").selectOption("json");
+  await dialog.getByRole("button", { name: "Close" }).click();
+
+  const project = await stubProjectDirectory(page, "WebpSettingsProject");
+  await page.getByRole("button", { name: "File" }).click();
+  await page.getByRole("button", { name: "Save Project", exact: true }).click();
+  await expect(page.locator("gnumarus-shell")).toContainText("Saved to WebpSettingsProject");
+  expect(Object.keys(await project.writtenBlobs()).sort()).toEqual(["project.json", "textures/t1.webp"]);
+  const raw = JSON.parse((await project.writtenProject()) ?? "") as {
+    storage?: {
+      format: string;
+      lossless: boolean;
+      quality: number;
+      pngLevel: number;
+      jxlEffort: number;
+      avifSpeed: number;
+      webpMethod: number;
+      webpEffortLevel: number;
+      webpNearLossless: number;
+    };
+    animation?: { textures?: Array<{ file: string }> };
+  };
+  expect(raw.storage).toEqual({
+    format: "webp",
+    lossless: true,
+    quality: 95,
+    pngLevel: 9,
+    jxlEffort: 1,
+    avifSpeed: 10,
+    webpMethod: 6,
+    webpEffortLevel: 9,
+    webpNearLossless: 50,
+  });
+  expect(raw.animation?.textures?.[0]?.file).toBe("textures/t1.webp");
+
+  // Change settings in-session, then reopen: the project values win.
+  await page.evaluate(() => {
+    const root = window as unknown as {
+      __gnumarus?: {
+        shell?: {
+          setProjectStorage(
+            l: boolean,
+            q: number,
+            f: string,
+            p: number,
+            b: number,
+            pf: string,
+            t: string,
+            sv: string,
+            ml: string,
+            je: number,
+            av: number,
+            wm: number,
+            we: number,
+            wn: number,
+          ): void;
+        };
+      };
+    };
+    root.__gnumarus?.shell?.setProjectStorage(
+      true,
+      95,
+      "webp",
+      9,
+      95,
+      "gpa",
+      "embedded",
+      "compressed",
+      "unlit",
+      1,
+      10,
+      1,
+      1,
+      100,
+    );
+  });
+  await page.getByRole("button", { name: "File" }).click();
+  await page.getByRole("button", { name: "Open Project" }).click();
+  await expect(page.locator("gnumarus-shell")).toContainText("Opened WebpSettingsProject");
+  const reopened = await storageDialog(page);
+  await expect(reopened.locator("select#storageFormat")).toHaveValue("webp");
+  await expect(reopened.locator("input#storageWebpMethod")).toHaveValue("6");
+  await expect(reopened.locator("input#storageWebpEffortLevel")).toHaveValue("9");
+  await expect(reopened.locator("input#storageWebpNearLossless")).toHaveValue("50");
+  // Reset restores the defaults 4 / 6 / 100.
+  await reopened.locator('[aria-label="Reset WebP compression method to default"]').click();
+  await expect(reopened.locator("input#storageWebpMethod")).toHaveValue("4");
+  await expect(reopened.locator("input#storageWebpEffortLevel")).toHaveValue("6");
+  await expect(reopened.locator("input#storageWebpNearLossless")).toHaveValue("100");
 });

@@ -78,12 +78,33 @@ describe("GnumarusWebp", () => {
     expect(() => codec.frameCount(new Uint8Array([1, 2, 3]))).toThrow(GnumarusWebpError);
   });
 
-  it("honors the effort option", async () => {
+  it("honors the compression method, effort level and near-lossless options", async () => {
     const codec = await GnumarusWebpCodec.create();
     const original = gradient(16, 16);
-    const fast = codec.encode(original, 16, 16, { lossless: true, effort: 1 });
-    expect(codec.frameCount(fast)).toBe(1);
-    expect(Array.from(codec.decode(fast).buffer)).toEqual(Array.from(original));
+    for (const method of [0, 4, 6]) {
+      const encoded = codec.encode(original, 16, 16, {
+        lossless: true,
+        method,
+        effortLevel: 6,
+        nearLossless: 100,
+      });
+      expect(codec.frameCount(encoded)).toBe(1);
+      expect(Array.from(codec.decode(encoded).buffer)).toEqual(Array.from(original));
+    }
+    for (const effortLevel of [0, 6, 9]) {
+      const encoded = codec.encode(original, 16, 16, { lossless: true, method: 4, effortLevel, nearLossless: 100 });
+      expect(Array.from(codec.decode(encoded).buffer)).toEqual(Array.from(original));
+    }
+    const near = codec.encode(original, 16, 16, {
+      lossless: true,
+      method: 4,
+      effortLevel: 6,
+      nearLossless: 50,
+    });
+    const decoded = codec.decode(near);
+    expect([decoded.width, decoded.height]).toEqual([16, 16]);
+    // Near-lossless must remain a valid lossless-container WebP.
+    expect(Array.from(near.subarray(0, 4))).toEqual([0x52, 0x49, 0x46, 0x46]);
   });
 
   it("rejects invalid input", async () => {

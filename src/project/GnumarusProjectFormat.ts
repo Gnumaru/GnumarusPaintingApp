@@ -27,6 +27,9 @@ import {
   clampJxlEffort,
   clampStoragePngLevel,
   clampStorageQuality,
+  clampWebpEffortLevel,
+  clampWebpMethod,
+  clampWebpNearLossless,
   parseModelLighting,
   parseStorageFormat,
   type GnumarusModelLighting,
@@ -269,9 +272,9 @@ export interface GnumarusProjectMeta {
   animation: GnumarusAnimationMeta;
   /**
    * Texture storage settings at save time (format, lossless mode, lossy
-   * quality, PNG level, JXL encoding effort, AVIF encoding speed): reopening
-   * adopts them for future saves. Absent in legacy files means sniff the
-   * format from the texture files.
+   * quality, PNG level, JXL encoding effort, AVIF encoding speed, WebP
+   * method/effort/near-lossless): reopening adopts them for future saves.
+   * Absent in legacy files means sniff the format from the texture files.
    */
   storage?: GnumarusProjectTextureStorage;
   /** Snapshot of the tool options at save time; absent means keep current settings. */
@@ -802,9 +805,9 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 /**
  * Texture storage settings carried by a project: the format (plus
- * lossless mode, lossy quality, PNG level, JXL encoding effort and AVIF
- * encoding speed) used for its texture files. Reopening adopts them for
- * future saves.
+ * lossless mode, lossy quality, PNG level, JXL encoding effort, AVIF
+ * encoding speed and WebP method/effort/near-lossless) used for its
+ * texture files. Reopening adopts them for future saves.
  */
 export interface GnumarusProjectTextureStorage {
   format: GnumarusStorageFormat;
@@ -815,6 +818,12 @@ export interface GnumarusProjectTextureStorage {
   jxlEffort: number;
   /** AVIF encoder speed 0..10, default 10 (absent in older projects). */
   avifSpeed: number;
+  /** WebP compression method 0..6, default 4 (absent in older projects). */
+  webpMethod: number;
+  /** WebP lossless preset effort level 0..9, default 6 (absent in older projects). */
+  webpEffortLevel: number;
+  /** WebP near-lossless preprocessing 0..100, default 100 = off (absent in older projects). */
+  webpNearLossless: number;
 }
 
 /**
@@ -833,6 +842,11 @@ export function parseProjectTextureStorage(value: unknown): GnumarusProjectTextu
     pngLevel: clampStoragePngLevel(typeof value.pngLevel === "number" ? value.pngLevel : 9),
     jxlEffort: clampJxlEffort(typeof value.jxlEffort === "number" ? value.jxlEffort : 1),
     avifSpeed: clampAvifSpeed(typeof value.avifSpeed === "number" ? value.avifSpeed : 10),
+    webpMethod: clampWebpMethod(typeof value.webpMethod === "number" ? value.webpMethod : 4),
+    webpEffortLevel:
+      clampWebpEffortLevel(typeof value.webpEffortLevel === "number" ? value.webpEffortLevel : 6),
+    webpNearLossless:
+      clampWebpNearLossless(typeof value.webpNearLossless === "number" ? value.webpNearLossless : 100),
   };
 }
 

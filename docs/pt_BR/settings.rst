@@ -18,7 +18,11 @@ própria seta de redefinição):
   padrão 1, exibido quando o formato JXL do projeto está selecionado),
   velocidade de codificação AVIF (inteiro 0..10, padrão 10, exibido
   quando o formato AVIF do projeto está selecionado; 0 é o mais lento e
-  10 o mais rápido), qualidade JXL das pontas (padrão 95),
+  10 o mais rápido), método de compressão WebP (inteiro 0..6, padrão 4),
+  nível de esforço WebP (inteiro 0..9, padrão 6; preset sem perdas),
+  WebP quase sem perdas (inteiro 0..100, padrão 100 = desligado) — esses
+  três aparecem quando o formato WebP do projeto está selecionado —,
+  qualidade JXL das pontas (padrão 95),
   tamanho máximo do pincel (padrão 512, até 2048), arquivo de dados
   (``.gpa`` zipado padrão, JSON puro como opção), armazenamento de
   rich text (Embutido inline padrão, arquivos HTML em ``texts/``, ou
@@ -49,8 +53,9 @@ própria seta de redefinição):
 
 **Redefinir padrões** restaura canvas, grade, fundo, rotação, zoom,
 aviso, onion skin, idioma, formato/modo/qualidade de textura/esforço
-de codificação JXL/velocidade de codificação AVIF/qualidade do pincel,
-limpeza de importação e histórico; as
+de codificação JXL/velocidade de codificação AVIF/método, esforço e
+quase sem perdas WebP/qualidade do pincel, limpeza de importação e
+histórico; as
 linhas de limiar de ajuste, célula vazia, trava de reprodução,
 pacotes, preto, passo de expansão, tamanho máximo do pincel,
 duração/FPS e projeto/texto/vetor/iluminação/PNG mantêm seus valores.

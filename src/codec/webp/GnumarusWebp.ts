@@ -27,11 +27,12 @@ export interface GnumarusWebpEncodeOptions {
   lossless?: boolean;
   /** Lossy quality 0..100 (higher is better); ignored when lossless. */
   quality?: number;
-  /**
-   * Encoder effort 1 (fastest) to 10 (smallest files), mapped onto the
-   * libwebp method 0..6. Omitted (or out of range) keeps the default.
-   */
-  effort?: number;
+  /** libwebp compression method 0 (fastest) .. 6 (slower/better); default 4. */
+  method?: number;
+  /** Lossless preset effort level 0..9 (default 6); omitted keeps the standard config. */
+  effortLevel?: number;
+  /** Near-lossless preprocessing 0..100 (100 = off, default). */
+  nearLossless?: number;
 }
 
 const WEBP_MAX_DIMENSION = 16384;
@@ -82,7 +83,16 @@ export class GnumarusWebpCodec {
       throw new GnumarusWebpError(`invalid WebP quality ${quality}`);
     }
     const bytes = new Uint8Array(buffer.buffer, buffer.byteOffset, buffer.byteLength);
-    const result = this.module.webp_encode_js(bytes, width, height, lossless, quality, options?.effort ?? 0);
+    const result = this.module.webp_encode_js(
+      bytes,
+      width,
+      height,
+      lossless,
+      quality,
+      options?.method ?? 4,
+      options?.effortLevel ?? -1,
+      options?.nearLossless ?? 100,
+    );
     if (!result.ok || !(result.data instanceof Uint8Array) || result.data.length < 1) {
       throw new GnumarusWebpError(`failed to encode WebP data (stage ${result.stage ?? "?"})`);
     }
@@ -113,7 +123,18 @@ export class GnumarusWebpCodec {
     if (!lossless && (!Number.isFinite(quality) || quality < 0 || quality > 100)) {
       throw new GnumarusWebpError(`invalid WebP quality ${quality}`);
     }
-    const result = this.module.webp_encode_animation_js(flat, width, height, durationsMs, lossless, quality, numLoops, options?.effort ?? 0);
+    const result = this.module.webp_encode_animation_js(
+      flat,
+      width,
+      height,
+      durationsMs,
+      lossless,
+      quality,
+      numLoops,
+      options?.method ?? 4,
+      options?.effortLevel ?? -1,
+      options?.nearLossless ?? 100,
+    );
     if (!result.ok || !(result.data instanceof Uint8Array) || result.data.length < 1) {
       throw new GnumarusWebpError(`failed to encode WebP animation (stage ${result.stage ?? "?"})`);
     }

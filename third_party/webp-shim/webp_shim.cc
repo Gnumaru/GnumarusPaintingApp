@@ -102,28 +102,35 @@ bool DecodeFirstFrame(const uint8_t* data, size_t len, uint32_t* out_w, uint32_t
   return true;
 }
 
-int MethodFromEffort(int effort) {
-  if (effort < 1 || effort > 10) {
-    return 4;
+void ConfigureConfig(WebPConfig* config, bool lossless, float quality, int method, int effort_level,
+                     int near_lossless) {
+  config->lossless = lossless ? 1 : 0;
+  config->quality = quality;
+  if (lossless && effort_level >= 0 && effort_level <= 9) {
+    // Lossless preset level 0..9 (default 6): sets lossless, method and
+    // quality; an explicit method below still overrides its method.
+    WebPConfigLosslessPreset(config, effort_level);
   }
-  // JXL-style effort 1 (fastest) .. 10 (smallest) maps onto WebP method 0..6.
-  return (effort - 1) * 6 / 9;
+  if (method >= 0 && method <= 6) {
+    config->method = method;
+  }
+  if (near_lossless >= 0 && near_lossless <= 100) {
+    config->near_lossless = near_lossless;
+  }
+  // Preserve the exact RGB values under transparent areas (the default
+  // discards them for better compression). A paint app must round-trip
+  // every channel bit-exactly, like PNG and JXL do.
+  config->exact = 1;
 }
 
-bool EncodeStill(const uint8_t* rgba, int w, int h, bool lossless, float quality, int effort,
-                 std::vector<uint8_t>* out_bytes) {
+bool EncodeStill(const uint8_t* rgba, int w, int h, bool lossless, float quality, int method, int effort_level,
+                 int near_lossless, std::vector<uint8_t>* out_bytes) {
   WebPConfig config;
   if (!WebPConfigInit(&config)) {
     g_last_error_stage = 201;
     return false;
   }
-  config.lossless = lossless ? 1 : 0;
-  config.quality = quality;
-  config.method = MethodFromEffort(effort);
-  // Preserve the exact RGB values under transparent areas (the default
-  // discards them for better compression). A paint app must round-trip
-  // every channel bit-exactly, like PNG and JXL do.
-  config.exact = 1;
+  ConfigureConfig(&config, lossless, quality, method, effort_level, near_lossless);
   if (!WebPValidateConfig(&config)) {
     g_last_error_stage = 202;
     return false;
@@ -193,7 +200,8 @@ emscripten::val webp_decode_js(emscripten::val data) {
   return result;
 }
 
-emscripten::val webp_encode_js(emscripten::val pixels, int w, int h, bool lossless, float quality, int effort) {
+emscripten::val webp_encode_js(emscripten::val pixels, int w, int h, bool lossless, float quality, int method,
+                               int effort_level, int near_lossless) {
   emscripten::val result = emscripten::val::object();
   std::vector<uint8_t> input = emscripten::convertJSArrayToNumberVector<uint8_t>(pixels);
   if (w <= 0 || h <= 0 || static_cast<size_t>(w) > kMaxDimension || static_cast<size_t>(h) > kMaxDimension ||
@@ -209,7 +217,8 @@ emscripten::val webp_encode_js(emscripten::val pixels, int w, int h, bool lossle
   }
   g_last_error_stage = 0;
   std::vector<uint8_t> encoded;
-  if (!EncodeStill(input.data(), w, h, lossless, quality, effort, &encoded) || encoded.empty()) {
+  if (!EncodeStill(input.data(), w, h, lossless, quality, method, effort_level, near_lossless, &encoded) ||
+      encoded.empty()) {
     result.set("ok", false);
     result.set("stage", g_last_error_stage == 0 ? 200 : g_last_error_stage);
     return result;
@@ -220,7 +229,8 @@ emscripten::val webp_encode_js(emscripten::val pixels, int w, int h, bool lossle
 }
 
 emscripten::val webp_encode_animation_js(emscripten::val allPixels, int w, int h, emscripten::val durationsMs,
-                                         bool lossless, float quality, int numLoops, int effort) {
+                                         bool lossless, float quality, int numLoops, int method, int effort_level,
+                                         int near_lossless) {
   emscripten::val result = emscripten::val::object();
   std::vector<uint8_t> input = emscripten::convertJSArrayToNumberVector<uint8_t>(allPixels);
   std::vector<uint32_t> durations = emscripten::convertJSArrayToNumberVector<uint32_t>(durationsMs);
@@ -246,13 +256,7 @@ emscripten::val webp_encode_animation_js(emscripten::val allPixels, int w, int h
     result.set("stage", 4);
     return result;
   }
-  config.lossless = lossless ? 1 : 0;
-  config.quality = quality;
-  config.method = MethodFromEffort(effort);
-  // Preserve the exact RGB values under transparent areas (the default
-  // discards them for better compression). A paint app must round-trip
-  // every channel bit-exactly, like PNG and JXL do.
-  config.exact = 1;
+  ConfigureConfig(&config, lossless, quality, method, effort_level, near_lossless);
   if (!WebPValidateConfig(&config)) {
     result.set("ok", false);
     result.set("stage", 5);

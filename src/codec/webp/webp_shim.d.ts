@@ -13,7 +13,16 @@ export interface WebpBridgeResult {
 
 export interface WebpShimModule {
   webp_decode_js(data: Uint8Array): WebpBridgeResult;
-  webp_encode_js(pixels: Uint8Array, w: number, h: number, lossless: boolean, quality: number, effort: number): WebpBridgeResult;
+  webp_encode_js(
+    pixels: Uint8Array,
+    w: number,
+    h: number,
+    lossless: boolean,
+    quality: number,
+    method: number,
+    effortLevel: number,
+    nearLossless: number,
+  ): WebpBridgeResult;
   webp_encode_animation_js(
     pixels: Uint8Array,
     w: number,
@@ -22,7 +31,9 @@ export interface WebpShimModule {
     lossless: boolean,
     quality: number,
     numLoops: number,
-    effort: number,
+    method: number,
+    effortLevel: number,
+    nearLossless: number,
   ): WebpBridgeResult;
   webp_frame_count_js(data: Uint8Array): { ok: boolean; count?: number };
 }

@@ -41,15 +41,13 @@ export interface GnumarusWebpQuality {
   lossless?: boolean;
   /** Lossy quality 0..100 (higher is better); ignored when lossless. */
   quality?: number;
-  /**
-   * Encoder effort 1 (fastest) to 10 (slowest, smallest files), mapped
-   * onto the libwebp method. Omitted keeps the default.
-   */
-  effort?: number;
+  /** libwebp compression method 0 (fastest) .. 6 (slower/better); default 4. */
+  method?: number;
+  /** Lossless preset effort level 0..9; omitted keeps the standard config. */
+  effortLevel?: number;
+  /** Near-lossless preprocessing 0..100 (100 = off, default). */
+  nearLossless?: number;
 }
-
-/** Project texture storage always encodes as fast as possible. */
-export const WEBP_STORAGE_EFFORT = 1;
 
 /**
  * Encode RGBA pixels to a WebP file blob. Lossless by default; lossy maps
@@ -64,7 +62,13 @@ export async function encodeWebpStill(
   const lossless = options?.lossless ?? true;
   const quality = options?.quality ?? 90;
   const codec = await getCodec();
-  return codec.encode(buffer, width, height, { lossless, quality, effort: options?.effort });
+  return codec.encode(buffer, width, height, {
+    lossless,
+    quality,
+    method: options?.method,
+    effortLevel: options?.effortLevel,
+    nearLossless: options?.nearLossless,
+  });
 }
 
 export interface GnumarusWebpAnimationFrame {
@@ -110,7 +114,9 @@ export async function encodeWebpAnimation(
   }
   const codec = await getCodec();
   const result = codec.encodeAnimation(flat, width, height, durations, lossless, quality, loop ? 0 : 1, {
-    effort: options?.effort,
+    method: options?.method,
+    effortLevel: options?.effortLevel,
+    nearLossless: options?.nearLossless,
   });
   return result;
 }

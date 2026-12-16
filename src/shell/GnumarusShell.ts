@@ -267,6 +267,9 @@ import {
   clampJxlEffort,
   clampStoragePngLevel,
   clampStorageQuality,
+  clampWebpEffortLevel,
+  clampWebpMethod,
+  clampWebpNearLossless,
   parseProjectFileFormat,
   parseStorageFormat,
   parseStorageSettings,
@@ -347,7 +350,6 @@ import {
   WEBP_EXT,
   WEBP_LABEL,
   WEBP_MIME,
-  WEBP_STORAGE_EFFORT,
 } from "../export/GnumarusWebpExport";
 import {
   AVIF_EXT,
@@ -2867,6 +2869,9 @@ export class GnumarusShell extends LitElement {
     storagePngLevel: { type: Number },
     jxlEffort: { type: Number },
     avifSpeed: { type: Number },
+    webpMethod: { type: Number },
+    webpEffortLevel: { type: Number },
+    webpNearLossless: { type: Number },
     storageProjectFile: { type: String },
     storageTextStorage: { type: String },
     storageSvgStorage: { type: String },
@@ -3244,6 +3249,9 @@ export class GnumarusShell extends LitElement {
   declare storagePngLevel: number;
   declare jxlEffort: number;
   declare avifSpeed: number;
+  declare webpMethod: number;
+  declare webpEffortLevel: number;
+  declare webpNearLossless: number;
   declare storageProjectFile: GnumarusProjectFileFormat;
   declare storageTextStorage: GnumarusTextStorage;
   declare storageSvgStorage: GnumarusSvgStorage;
@@ -3664,6 +3672,9 @@ export class GnumarusShell extends LitElement {
     this.storagePngLevel = DEFAULT_STORAGE_SETTINGS.pngLevel;
     this.jxlEffort = DEFAULT_STORAGE_SETTINGS.jxlEffort;
     this.avifSpeed = DEFAULT_STORAGE_SETTINGS.avifSpeed;
+    this.webpMethod = DEFAULT_STORAGE_SETTINGS.webpMethod;
+    this.webpEffortLevel = DEFAULT_STORAGE_SETTINGS.webpEffortLevel;
+    this.webpNearLossless = DEFAULT_STORAGE_SETTINGS.webpNearLossless;
     this.storageProjectFile = DEFAULT_STORAGE_SETTINGS.projectFile;
     this.storageTextStorage = DEFAULT_STORAGE_SETTINGS.textStorage;
     this.storageSvgStorage = DEFAULT_STORAGE_SETTINGS.svgStorage;
@@ -6461,6 +6472,80 @@ export class GnumarusShell extends LitElement {
                   </button>`
                 : html``}
             </div>`
+          : html``}
+        ${this.storageFormat === "webp"
+          ? html`<div class="setting-row">
+                <label
+                  >${tr("setting.webpMethod")}
+                  <input
+                    type="number"
+                    id="storageWebpMethod"
+                    min="0"
+                    max="6"
+                    step="1"
+                    .value=${String(this.webpMethod)}
+                    @input=${(): void => this.applyStorageFromDialog()}
+                  />
+                </label>
+                ${this.webpMethod !== DEFAULT_STORAGE_SETTINGS.webpMethod
+                  ? html`<button
+                      class="reset-btn"
+                      aria-label=${tr("a11y.resetWebpMethod")}
+                      title=${tr("a11y.resetToDefault")}
+                      @click=${(): void => this.resetStorageToDefault()}
+                    >
+                      ↻
+                    </button>`
+                  : html``}
+              </div>
+              <div class="setting-row">
+                <label
+                  >${tr("setting.webpEffortLevel")}
+                  <input
+                    type="number"
+                    id="storageWebpEffortLevel"
+                    min="0"
+                    max="9"
+                    step="1"
+                    .value=${String(this.webpEffortLevel)}
+                    @input=${(): void => this.applyStorageFromDialog()}
+                  />
+                </label>
+                ${this.webpEffortLevel !== DEFAULT_STORAGE_SETTINGS.webpEffortLevel
+                  ? html`<button
+                      class="reset-btn"
+                      aria-label=${tr("a11y.resetWebpEffortLevel")}
+                      title=${tr("a11y.resetToDefault")}
+                      @click=${(): void => this.resetStorageToDefault()}
+                    >
+                      ↻
+                    </button>`
+                  : html``}
+              </div>
+              <div class="setting-row">
+                <label
+                  >${tr("setting.webpNearLossless")}
+                  <input
+                    type="number"
+                    id="storageWebpNearLossless"
+                    min="0"
+                    max="100"
+                    step="1"
+                    .value=${String(this.webpNearLossless)}
+                    @input=${(): void => this.applyStorageFromDialog()}
+                  />
+                </label>
+                ${this.webpNearLossless !== DEFAULT_STORAGE_SETTINGS.webpNearLossless
+                  ? html`<button
+                      class="reset-btn"
+                      aria-label=${tr("a11y.resetWebpNearLossless")}
+                      title=${tr("a11y.resetToDefault")}
+                      @click=${(): void => this.resetStorageToDefault()}
+                    >
+                      ↻
+                    </button>`
+                  : html``}
+              </div>`
           : html``}
         <div class="setting-row">
           <label
@@ -10463,6 +10548,9 @@ export class GnumarusShell extends LitElement {
     this.storagePngLevel = storedStorage.pngLevel;
     this.jxlEffort = storedStorage.jxlEffort;
     this.avifSpeed = storedStorage.avifSpeed;
+    this.webpMethod = storedStorage.webpMethod;
+    this.webpEffortLevel = storedStorage.webpEffortLevel;
+    this.webpNearLossless = storedStorage.webpNearLossless;
     this.brushQuality = storedStorage.brushQuality;
     // Direct URL access and refresh always start from WebP lossless
     // textures (never persisted here, so the dialog still offers every
@@ -14191,6 +14279,9 @@ export class GnumarusShell extends LitElement {
           pngLevel: this.storagePngLevel,
           jxlEffort: this.jxlEffort,
           avifSpeed: this.avifSpeed,
+          webpMethod: this.webpMethod,
+          webpEffortLevel: this.webpEffortLevel,
+          webpNearLossless: this.webpNearLossless,
           brushQuality: this.brushQuality,
           projectFile: this.storageProjectFile,
           textStorage: this.storageTextStorage,
@@ -14211,6 +14302,9 @@ export class GnumarusShell extends LitElement {
       this.storagePngLevel === DEFAULT_STORAGE_SETTINGS.pngLevel &&
       this.jxlEffort === DEFAULT_STORAGE_SETTINGS.jxlEffort &&
       this.avifSpeed === DEFAULT_STORAGE_SETTINGS.avifSpeed &&
+      this.webpMethod === DEFAULT_STORAGE_SETTINGS.webpMethod &&
+      this.webpEffortLevel === DEFAULT_STORAGE_SETTINGS.webpEffortLevel &&
+      this.webpNearLossless === DEFAULT_STORAGE_SETTINGS.webpNearLossless &&
       this.brushQuality === DEFAULT_STORAGE_SETTINGS.brushQuality &&
       this.storageProjectFile === DEFAULT_STORAGE_SETTINGS.projectFile &&
       this.storageTextStorage === DEFAULT_STORAGE_SETTINGS.textStorage &&
@@ -14286,6 +14380,37 @@ export class GnumarusShell extends LitElement {
     }
     const raw = Number(input.value);
     return clampAvifSpeed(Number.isFinite(raw) ? Math.floor(raw) : DEFAULT_STORAGE_SETTINGS.avifSpeed);
+  }
+
+  private currentDialogWebpMethod(): number {
+    const input = this.shadowRoot?.getElementById("storageWebpMethod") as HTMLInputElement | null;
+    if (input === null) {
+      return this.webpMethod;
+    }
+    const raw = Number(input.value);
+    return clampWebpMethod(Number.isFinite(raw) ? Math.floor(raw) : DEFAULT_STORAGE_SETTINGS.webpMethod);
+  }
+
+  private currentDialogWebpEffortLevel(): number {
+    const input = this.shadowRoot?.getElementById("storageWebpEffortLevel") as HTMLInputElement | null;
+    if (input === null) {
+      return this.webpEffortLevel;
+    }
+    const raw = Number(input.value);
+    return clampWebpEffortLevel(
+      Number.isFinite(raw) ? Math.floor(raw) : DEFAULT_STORAGE_SETTINGS.webpEffortLevel,
+    );
+  }
+
+  private currentDialogWebpNearLossless(): number {
+    const input = this.shadowRoot?.getElementById("storageWebpNearLossless") as HTMLInputElement | null;
+    if (input === null) {
+      return this.webpNearLossless;
+    }
+    const raw = Number(input.value);
+    return clampWebpNearLossless(
+      Number.isFinite(raw) ? Math.floor(raw) : DEFAULT_STORAGE_SETTINGS.webpNearLossless,
+    );
   }
 
   private storageFormatLabel(): string {
@@ -14439,6 +14564,9 @@ export class GnumarusShell extends LitElement {
     this.storagePngLevel = this.currentDialogStoragePngLevel();
     this.jxlEffort = this.currentDialogJxlEffort();
     this.avifSpeed = this.currentDialogAvifSpeed();
+    this.webpMethod = this.currentDialogWebpMethod();
+    this.webpEffortLevel = this.currentDialogWebpEffortLevel();
+    this.webpNearLossless = this.currentDialogWebpNearLossless();
     this.brushQuality = this.currentDialogBrushQuality();
     this.persistStorage();
     this.statusMessage = this.storageStatusMessage();
@@ -14451,6 +14579,9 @@ export class GnumarusShell extends LitElement {
     this.storagePngLevel = DEFAULT_STORAGE_SETTINGS.pngLevel;
     this.jxlEffort = DEFAULT_STORAGE_SETTINGS.jxlEffort;
     this.avifSpeed = DEFAULT_STORAGE_SETTINGS.avifSpeed;
+    this.webpMethod = DEFAULT_STORAGE_SETTINGS.webpMethod;
+    this.webpEffortLevel = DEFAULT_STORAGE_SETTINGS.webpEffortLevel;
+    this.webpNearLossless = DEFAULT_STORAGE_SETTINGS.webpNearLossless;
     this.storageProjectFile = DEFAULT_STORAGE_SETTINGS.projectFile;
     this.storageTextStorage = DEFAULT_STORAGE_SETTINGS.textStorage;
     this.storageSvgStorage = DEFAULT_STORAGE_SETTINGS.svgStorage;
@@ -14497,6 +14628,9 @@ export class GnumarusShell extends LitElement {
     modelLighting: GnumarusModelLighting = DEFAULT_STORAGE_SETTINGS.modelLighting,
     jxlEffort = DEFAULT_STORAGE_SETTINGS.jxlEffort,
     avifSpeed = DEFAULT_STORAGE_SETTINGS.avifSpeed,
+    webpMethod = DEFAULT_STORAGE_SETTINGS.webpMethod,
+    webpEffortLevel = DEFAULT_STORAGE_SETTINGS.webpEffortLevel,
+    webpNearLossless = DEFAULT_STORAGE_SETTINGS.webpNearLossless,
   ): void {
     this.storageProjectFile = parseProjectFileFormat(projectFile);
     this.storageTextStorage = parseTextStorage(textStorage);
@@ -14508,6 +14642,9 @@ export class GnumarusShell extends LitElement {
     this.storagePngLevel = clampStoragePngLevel(pngLevel);
     this.jxlEffort = clampJxlEffort(jxlEffort);
     this.avifSpeed = clampAvifSpeed(avifSpeed);
+    this.webpMethod = clampWebpMethod(webpMethod);
+    this.webpEffortLevel = clampWebpEffortLevel(webpEffortLevel);
+    this.webpNearLossless = clampWebpNearLossless(webpNearLossless);
     this.brushQuality = clampBrushQuality(brushQuality);
     this.persistStorage();
     this.engine?.setModelLighting(this.storageModelLighting);
@@ -16272,6 +16409,9 @@ export class GnumarusShell extends LitElement {
       this.storagePngLevel = clampStoragePngLevel(saved.pngLevel);
       this.jxlEffort = clampJxlEffort(saved.jxlEffort);
       this.avifSpeed = clampAvifSpeed(saved.avifSpeed);
+      this.webpMethod = clampWebpMethod(saved.webpMethod);
+      this.webpEffortLevel = clampWebpEffortLevel(saved.webpEffortLevel);
+      this.webpNearLossless = clampWebpNearLossless(saved.webpNearLossless);
     } else {
       const sniffed = sniffTextureStorageFormat(files);
       if (sniffed !== null) {
@@ -17297,6 +17437,9 @@ export class GnumarusShell extends LitElement {
     this.storageQuality = storageSettings.quality;
     this.jxlEffort = storageSettings.jxlEffort;
     this.avifSpeed = storageSettings.avifSpeed;
+    this.webpMethod = storageSettings.webpMethod;
+    this.webpEffortLevel = storageSettings.webpEffortLevel;
+    this.webpNearLossless = storageSettings.webpNearLossless;
     this.brushQuality = storageSettings.brushQuality;
     this.persistStorage();
     const importSettings = DEFAULT_IMPORT_CLEANUP;
@@ -27582,7 +27725,9 @@ export class GnumarusShell extends LitElement {
           const bytes = await encodeWebpStill(texture.buffer, texture.width, texture.height, {
             lossless,
             quality,
-            effort: WEBP_STORAGE_EFFORT,
+            method: this.webpMethod,
+            effortLevel: this.webpEffortLevel,
+            nearLossless: this.webpNearLossless,
           });
           const file = textureFilePath(stem, "webp");
           texturesMeta.push({
@@ -27822,6 +27967,9 @@ export class GnumarusShell extends LitElement {
         pngLevel: this.storagePngLevel,
         jxlEffort: this.jxlEffort,
         avifSpeed: this.avifSpeed,
+        webpMethod: this.webpMethod,
+        webpEffortLevel: this.webpEffortLevel,
+        webpNearLossless: this.webpNearLossless,
       },
       assistants: (this.engine?.exportAssistants() ?? []).map((entry) => ({
         id: entry.id,

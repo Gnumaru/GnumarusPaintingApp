@@ -6,8 +6,10 @@
  * output, `jxlEffort` tunes the libjxl encoder effort (1..10, default 1)
  * when textures are saved as JXL and `avifSpeed` tunes the libavif
  * encoder speed (0 slowest..10 fastest, default 10) when textures are
- * saved as AVIF. JPEG output is a color file plus a grayscale alpha
- * companion.
+ * saved as AVIF. `webpMethod` (0..6, default 4), `webpEffortLevel`
+ * (lossless preset 0..9, default 6) and `webpNearLossless` (0..100, default
+ * 100 = off) tune WebP texture encoding. JPEG output is a color file plus a
+ * grayscale alpha companion.
  * `projectFile` selects the project data file itself:
  * zipped JSON (default) or plain JSON. Loading sniffs `.gpa`/`.json` and
  * `.jxl`/`.webp`/`.avif`/`.jpg`/`.png` per file, so these settings only
@@ -64,6 +66,12 @@ export interface GnumarusStorageSettings {
   jxlEffort: number;
   /** AVIF texture encoder speed 0..10 (0 slowest, 10 fastest), default 10. */
   avifSpeed: number;
+  /** WebP compression method 0 (fastest) .. 6 (slower/better), default 4. */
+  webpMethod: number;
+  /** WebP lossless preset effort level 0..9, default 6. */
+  webpEffortLevel: number;
+  /** WebP near-lossless preprocessing 0..100 (100 = off), default 100. */
+  webpNearLossless: number;
   /** Brush tip JXL lossy quality 0..100, default 95. */
   brushQuality: number;
   /** Project data file format, default zipped JSON. */
@@ -83,6 +91,9 @@ export const DEFAULT_STORAGE_SETTINGS: GnumarusStorageSettings = {
   pngLevel: 9,
   jxlEffort: 1,
   avifSpeed: 10,
+  webpMethod: 4,
+  webpEffortLevel: 6,
+  webpNearLossless: 100,
   brushQuality: 95,
   projectFile: "gpa",
   textStorage: "embedded",
@@ -103,6 +114,13 @@ export const GNUMARUS_MAX_JXL_EFFORT = 10;
 
 export const GNUMARUS_MIN_AVIF_SPEED = 0;
 export const GNUMARUS_MAX_AVIF_SPEED = 10;
+
+export const GNUMARUS_MIN_WEBP_METHOD = 0;
+export const GNUMARUS_MAX_WEBP_METHOD = 6;
+export const GNUMARUS_MIN_WEBP_EFFORT_LEVEL = 0;
+export const GNUMARUS_MAX_WEBP_EFFORT_LEVEL = 9;
+export const GNUMARUS_MIN_WEBP_NEAR_LOSSLESS = 0;
+export const GNUMARUS_MAX_WEBP_NEAR_LOSSLESS = 100;
 
 export class GnumarusStorageSettingsError extends Error {
   constructor(message: string) {
@@ -144,6 +162,33 @@ export function clampAvifSpeed(value: number): number {
     return DEFAULT_STORAGE_SETTINGS.avifSpeed;
   }
   return Math.min(GNUMARUS_MAX_AVIF_SPEED, Math.max(GNUMARUS_MIN_AVIF_SPEED, Math.floor(value)));
+}
+
+export function clampWebpMethod(value: number): number {
+  if (!Number.isFinite(value)) {
+    return DEFAULT_STORAGE_SETTINGS.webpMethod;
+  }
+  return Math.min(GNUMARUS_MAX_WEBP_METHOD, Math.max(GNUMARUS_MIN_WEBP_METHOD, Math.floor(value)));
+}
+
+export function clampWebpEffortLevel(value: number): number {
+  if (!Number.isFinite(value)) {
+    return DEFAULT_STORAGE_SETTINGS.webpEffortLevel;
+  }
+  return Math.min(
+    GNUMARUS_MAX_WEBP_EFFORT_LEVEL,
+    Math.max(GNUMARUS_MIN_WEBP_EFFORT_LEVEL, Math.floor(value)),
+  );
+}
+
+export function clampWebpNearLossless(value: number): number {
+  if (!Number.isFinite(value)) {
+    return DEFAULT_STORAGE_SETTINGS.webpNearLossless;
+  }
+  return Math.min(
+    GNUMARUS_MAX_WEBP_NEAR_LOSSLESS,
+    Math.max(GNUMARUS_MIN_WEBP_NEAR_LOSSLESS, Math.floor(value)),
+  );
 }
 
 export function clampBrushQuality(value: number): number {
@@ -211,7 +256,22 @@ export function parseStorageSettings(jsonText: string): GnumarusStorageSettings 
   if (!isRecord(parsed)) {
     throw new GnumarusStorageSettingsError("storage settings root must be an object");
   }
-  const { format, lossless, quality, pngLevel, jxlEffort, avifSpeed, brushQuality, projectFile, textStorage, svgStorage, modelLighting } = parsed;
+  const {
+    format,
+    lossless,
+    quality,
+    pngLevel,
+    jxlEffort,
+    avifSpeed,
+    webpMethod,
+    webpEffortLevel,
+    webpNearLossless,
+    brushQuality,
+    projectFile,
+    textStorage,
+    svgStorage,
+    modelLighting,
+  } = parsed;
   if (typeof lossless !== "boolean") {
     throw new GnumarusStorageSettingsError("storage settings have invalid fields");
   }
@@ -222,6 +282,15 @@ export function parseStorageSettings(jsonText: string): GnumarusStorageSettings 
     pngLevel: typeof pngLevel === "number" ? clampStoragePngLevel(pngLevel) : DEFAULT_STORAGE_SETTINGS.pngLevel,
     jxlEffort: typeof jxlEffort === "number" ? clampJxlEffort(jxlEffort) : DEFAULT_STORAGE_SETTINGS.jxlEffort,
     avifSpeed: typeof avifSpeed === "number" ? clampAvifSpeed(avifSpeed) : DEFAULT_STORAGE_SETTINGS.avifSpeed,
+    webpMethod: typeof webpMethod === "number" ? clampWebpMethod(webpMethod) : DEFAULT_STORAGE_SETTINGS.webpMethod,
+    webpEffortLevel:
+      typeof webpEffortLevel === "number"
+        ? clampWebpEffortLevel(webpEffortLevel)
+        : DEFAULT_STORAGE_SETTINGS.webpEffortLevel,
+    webpNearLossless:
+      typeof webpNearLossless === "number"
+        ? clampWebpNearLossless(webpNearLossless)
+        : DEFAULT_STORAGE_SETTINGS.webpNearLossless,
     brushQuality:
       typeof brushQuality === "number" ? clampBrushQuality(brushQuality) : DEFAULT_STORAGE_SETTINGS.brushQuality,
     projectFile: parseProjectFileFormat(projectFile),
@@ -240,6 +309,9 @@ export function serializeStorageSettings(settings: GnumarusStorageSettings): str
       pngLevel: clampStoragePngLevel(settings.pngLevel),
       jxlEffort: clampJxlEffort(settings.jxlEffort),
       avifSpeed: clampAvifSpeed(settings.avifSpeed),
+      webpMethod: clampWebpMethod(settings.webpMethod),
+      webpEffortLevel: clampWebpEffortLevel(settings.webpEffortLevel),
+      webpNearLossless: clampWebpNearLossless(settings.webpNearLossless),
       brushQuality: clampBrushQuality(settings.brushQuality),
       projectFile: parseProjectFileFormat(settings.projectFile),
       textStorage: parseTextStorage(settings.textStorage),
