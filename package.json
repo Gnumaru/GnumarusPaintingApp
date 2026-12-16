@@ -12,6 +12,8 @@
     "test:e2e": "playwright test",
     "test:e2e:full": "playwright test",
     "docs:build": "bash docs/build.sh",
+    "build:zip": "npm run build && npm run docs:build && node scripts/build-zip.mjs",
+    "zip": "npm run build:zip",
     "deploy": "npm run build && npm run docs:build && rm -rf /var/www/html/GnumarusPaintingAndAnimationApp && cp -r dist /var/www/html/GnumarusPaintingAndAnimationApp"
   },
   "dependencies": {

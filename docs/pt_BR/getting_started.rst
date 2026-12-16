@@ -22,6 +22,15 @@ Instalando o aplicativo
   Quando há atualização pronta, um aviso oferece recarregar com um
   clique; senão, as atualizações se aplicam sozinhas na próxima
   abertura.
+* O pacote zip autônomo extrai para uma única pasta
+  ``GnumarusPaintingAndAnimationApp`` que pode ser servida por qualquer
+  servidor web estático. O script ``serve.sh`` (Linux/macOS) usa
+  ``python3 -m http.server 8000`` quando o Python 3 está disponível,
+  senão ``php -S localhost:8000 -t ./``, e termina com erro quando
+  nenhum dos dois existe; o ``serve.ps1`` (PowerShell no Windows) tenta
+  Python ou PHP no PATH e, se não houver, usa um servidor
+  ``HttpListener`` puro em PowerShell com tipos MIME corretos. A
+  variável de ambiente ``PORT`` altera a porta (padrão 8000).
 
 Interface móvel
 ---------------

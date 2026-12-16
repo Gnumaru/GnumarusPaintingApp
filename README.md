@@ -69,11 +69,14 @@ Classic desktop-like painting app (top menu bar, central canvas, bottom status b
 - `npm run test:e2e` — end-to-end tests, whole suite (Playwright, headless Chromium).
 - `npm run test:e2e:full` — alias for the whole end-to-end suite.
 - `npm run deploy` — rebuild the app, build the Sphinx user manual (`docs:build` → `dist/manual/` with English + Brazilian Portuguese trees) and copy `dist/` to `/var/www/html/GnumarusPaintingAndAnimationApp` (needs write access to `/var/www/html`; run with sudo if required).
+- `npm run zip` (also `vp run zip` / `npm run build:zip`) — rebuild the app + manual and package them into `GnumarusPaintingAndAnimationApp.zip` with a single top-level `GnumarusPaintingAndAnimationApp/` directory containing the site plus `serve.sh` and `serve.ps1` (portable static-server scripts; override the port with `PORT=8000`).
 - `npm run docs:build` — build only the manual into `dist/manual/` (uses a venv in `./tmp/docsvenv`; `docs/requirements.txt` pins Sphinx + the Read the Docs theme).
 
 ## Hosting
 
 The build uses relative asset URLs (`base: './'`), so the app works at the domain root (`http://localhost/`) and at any nested path (`http://localhost/my/web/app/path`). The build is also installable as a PWA (web manifest with relative `start_url`/`scope`, maskable + any-purpose icons, generated service worker precaching the shell and the bundled WASM codecs for offline use, auto-updating on next launch) — `e2e/pwa-installability.spec.ts` proves the manifest criteria and the active-worker precache against a production preview build.
+
+`npm run zip` produces a self-contained `GnumarusPaintingAndAnimationApp.zip`: unzip it anywhere and serve the extracted `GnumarusPaintingAndAnimationApp/` folder with any web server, or run one of the included scripts from that folder. `serve.sh` (Linux/macOS) serves it with `python3 -m http.server 8000` when Python 3 is in `PATH`, otherwise `php -S localhost:8000 -t ./`, and exits with an error if neither is available. `serve.ps1` (Windows PowerShell) tries `python3`, `python`, `py -3` and `php`, and otherwise falls back to a built-in pure PowerShell `HttpListener` static server with proper MIME types. Set `PORT=8080` (or `$env:PORT = 8080`) to use another port.
 
 ## Tech stack
 

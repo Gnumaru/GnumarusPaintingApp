@@ -20,6 +20,14 @@ Installing the app
   and the bundled codecs, so an installed copy keeps opening offline.
   When an update is staged, a banner offers a one-click reload;
   otherwise updates apply automatically on the next launch.
+* The standalone zip bundle extracts to one ``GnumarusPaintingAndAnimationApp``
+  folder that can be served by any static web server. Its ``serve.sh``
+  script (Linux/macOS) uses ``python3 -m http.server 8000`` when Python 3
+  is available, otherwise ``php -S localhost:8000 -t ./``, and exits
+  with an error when neither is found; ``serve.ps1`` (Windows PowerShell)
+  tries Python or PHP in PATH and falls back to a pure PowerShell
+  ``HttpListener`` server with MIME types. The ``PORT`` environment
+  variable changes the port (default 8000).
 
 Mobile interface
 ----------------
