@@ -22,7 +22,11 @@ ainda abrem por migração automática). Cada save também cria as
 pastas irmãs ``texts/``, ``svgs/``, ``3dmodels/`` e ``history/``
 (mesmo vazias), apaga arquivos orfãos de uma troca de formato e nunca
 toca em arquivos avulsos (o gerenciador de conteúdo pode importar
-cada um). Aberturas nativas nunca alteram as texturas guardadas,
+cada um). Texturas inalteradas (mesmos pixels e dimensões desde o
+último load/save, com as mesmas configurações de storage específicas
+do formato) não são recodificadas nem regravadas; mudar o formato ou
+os parâmetros de storage regrava todas as texturas, e Salvar como /
+exportar projeto completo sempre grava todos os arquivos. Aberturas nativas nunca alteram as texturas guardadas,
 exceto que abrir um projeto cujos arquivos de textura discordem da
 seção ``storage`` (ou, em projetos legados sem ela, do formato
 majoritário farejado) marca o projeto como alterado para que o

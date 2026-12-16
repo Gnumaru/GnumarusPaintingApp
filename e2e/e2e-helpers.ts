@@ -1932,14 +1932,15 @@ export async function stubProjectDirectory(
 ): Promise<{
   writtenBlobs: () => Promise<Record<string, number[]>>;
   writtenProject: () => Promise<string | null>;
+  writeCounts: () => Promise<Record<string, number>>;
   seedFile: (path: string, bytes: number[]) => Promise<void>;
 }> {
   await page.evaluate((dir: string) => {
     const root = window as unknown as {
       showDirectoryPicker?: () => Promise<unknown>;
-      __gnumarusProjectTest?: { files: Record<string, Blob> };
+      __gnumarusProjectTest?: { files: Record<string, Blob>; writes: Record<string, number> };
     };
-    const state: { files: Record<string, Blob> } = { files: {} };
+    const state: { files: Record<string, Blob>; writes: Record<string, number> } = { files: {}, writes: {} };
     root.__gnumarusProjectTest = state;
     root.showDirectoryPicker = async () => ({
       name: dir,
@@ -1964,6 +1965,7 @@ export async function stubProjectDirectory(
           createWritable: async () => ({
             write: async (data: string | Blob): Promise<void> => {
               state.files[name] = data instanceof Blob ? data : new Blob([data]);
+              state.writes[name] = (state.writes[name] ?? 0) + 1;
             },
             close: async (): Promise<void> => {},
           }),
@@ -1991,7 +1993,9 @@ export async function stubProjectDirectory(
             },
             createWritable: async () => ({
               write: async (data: string | Blob): Promise<void> => {
-                state.files[`${name}/${child}`] = data instanceof Blob ? data : new Blob([data]);
+                const path = `${name}/${child}`;
+                state.files[path] = data instanceof Blob ? data : new Blob([data]);
+                state.writes[path] = (state.writes[path] ?? 0) + 1;
               },
               close: async (): Promise<void> => {},
             }),
@@ -2043,6 +2047,13 @@ export async function stubProjectDirectory(
           }
           return raw;
         }),
+    writeCounts: (): Promise<Record<string, number>> =>
+      page.evaluate(() => {
+        const root = window as unknown as {
+          __gnumarusProjectTest?: { writes: Record<string, number> };
+        };
+        return { ...(root.__gnumarusProjectTest?.writes ?? {}) };
+      }),
     seedFile: (path: string, bytes: number[]): Promise<void> =>
       page.evaluate(
         ({ name, data }: { name: string; data: number[] }) => {

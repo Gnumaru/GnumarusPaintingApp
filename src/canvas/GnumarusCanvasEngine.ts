@@ -1394,6 +1394,8 @@ export class GnumarusCanvasEngine {
   private panelSelection: { contentId: string; holeId: string } | null = null;
   /** Bumps on every pixel mutation; tile raster cache keys include it. */
   private pixelsVersion = 0;
+  /** Bumps whenever a project is created or loaded; invalidates save baselines. */
+  private projectEpoch = 0;
   /** Tile-brush tool state (session-only). */
   private tileBrush: {
     tilesetId: string | null;
@@ -13218,6 +13220,11 @@ export class GnumarusCanvasEngine {
     return this.activeLayerId;
   }
 
+  /** Monotonic project identity for invalidating save-time texture baselines. */
+  getProjectEpoch(): number {
+    return this.projectEpoch;
+  }
+
   /** Layer name by id (null when the layer is gone); for history labels. */
   getLayerName(id: string): string | null {
     return this.findLayer(id)?.name ?? null;
@@ -17878,6 +17885,7 @@ export class GnumarusCanvasEngine {
     if (this.denyEditsLocked()) {
       return;
     }
+    this.projectEpoch += 1;
     if (inputs.length === 0) {
       throw new Error("Project has no layers.");
     }
@@ -18016,6 +18024,7 @@ export class GnumarusCanvasEngine {
     if (this.denyEditsLocked()) {
       return;
     }
+    this.projectEpoch += 1;
     if (data.layers.length === 0) {
       throw new Error("Project has no layers.");
     }
@@ -18542,6 +18551,7 @@ export class GnumarusCanvasEngine {
     if (this.denyEditsLocked()) {
       return;
     }
+    this.projectEpoch += 1;
     this.growBox = null;
     this.growDrag = null;
     this.imageWidth = width;

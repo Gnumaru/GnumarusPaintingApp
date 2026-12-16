@@ -299,6 +299,88 @@ test("project meta plain mode writes project.json and removes project.gpa", asyn
   expect(await readPixel(page, 32, 32)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
 });
 
+test("saving skips unchanged textures and rewrites changed or re-encoded ones @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  await setBrushColor(page, "#ff0000");
+  await paintCenter(page);
+  await page.getByRole("button", { name: "Add layer" }).click();
+  await setBrushColor(page, "#00ff00");
+  await paintCenter(page);
+  const project = await stubProjectDirectory(page, "IncrementalProject");
+  const save = async (): Promise<void> => {
+    await page.getByRole("button", { name: "File" }).click();
+    await page.getByRole("button", { name: "Save Project", exact: true }).click();
+    await expect(page.locator("gnumarus-shell")).toContainText("Saved to IncrementalProject");
+  };
+
+  await save();
+  expect(Object.keys(await project.writtenBlobs()).sort()).toEqual([
+    "project.gpa",
+    "textures/t1.webp",
+    "textures/t2.webp",
+  ]);
+  expect(await project.writeCounts()).toEqual({
+    "project.gpa": 1,
+    "textures/t1.webp": 1,
+    "textures/t2.webp": 1,
+  });
+
+  // No texture changed: only the project metadata is rewritten.
+  await save();
+  expect(await project.writeCounts()).toEqual({
+    "project.gpa": 2,
+    "textures/t1.webp": 1,
+    "textures/t2.webp": 1,
+  });
+
+  // Changing only the active top texture rewrites only that file.
+  await setBrushColor(page, "#0000ff");
+  await paintCenter(page);
+  await save();
+  expect(await project.writeCounts()).toEqual({
+    "project.gpa": 3,
+    "textures/t1.webp": 1,
+    "textures/t2.webp": 2,
+  });
+
+  // Reopening rebuilds the saved baseline; saving unchanged skips both files.
+  await page.getByRole("button", { name: "File" }).click();
+  await page.getByRole("button", { name: "Open Project" }).click();
+  await expect(page.locator("gnumarus-shell")).toContainText("Opened IncrementalProject");
+  await save();
+  expect(await project.writeCounts()).toEqual({
+    "project.gpa": 4,
+    "textures/t1.webp": 1,
+    "textures/t2.webp": 2,
+  });
+
+  // Changing a storage parameter relevant to WebP re-encodes every texture.
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await page.getByRole("button", { name: "Settings" }).click();
+  const dialog = page.locator("gnumarus-shell dialog#settingsDialog");
+  await dialog.locator("input#storageWebpMethod").fill("6");
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await save();
+  expect(await project.writeCounts()).toEqual({
+    "project.gpa": 5,
+    "textures/t1.webp": 2,
+    "textures/t2.webp": 3,
+  });
+
+  // Save As writes into a new directory, so every texture is written there.
+  const asProject = await stubProjectDirectory(page, "SavedAsIncremental");
+  await page.getByRole("button", { name: "File" }).click();
+  await page.getByRole("button", { name: "Save project as" }).click();
+  await expect(page.locator("gnumarus-shell")).toContainText("Saved to SavedAsIncremental");
+  expect(await asProject.writeCounts()).toEqual({
+    "project.gpa": 1,
+    "textures/t1.webp": 1,
+    "textures/t2.webp": 1,
+  });
+});
+
 test("changing texture storage removes stale texture files", async ({ page }) => {
   await page.goto("/");
   await page.waitForSelector("gnumarus-shell canvas");

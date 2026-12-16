@@ -19,7 +19,11 @@ companion; legacy PNG cells still open via automatic migration).
 Every save also creates the sibling ``texts/``, ``svgs/``,
 ``3dmodels/`` and ``history/`` folders (even empty), deletes files
 orphaned by a format change, and never touches unreferenced drop-ins
-(the content manager can import those per file). Native
+(the content manager can import those per file). Unchanged textures
+(same pixels and dimensions as the last load/save, with the same
+format-specific storage settings) are neither re-encoded nor rewritten;
+changing the storage format or its parameters rewrites every texture,
+and Save As / full-project export always write all files. Native
 opens never alter stored textures, except that opening a project
 whose texture files disagree with its ``storage`` section (or, for
 legacy projects without one, with the sniffed majority format) marks

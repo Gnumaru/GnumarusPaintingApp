@@ -122,7 +122,9 @@ import {
   svgFilePath,
   textArchivePath,
   textFilePath,
+  textureAlphaCompanion,
   textureFilePath,
+  textureFileStem,
   textureFileStorageFormat,
   type GnumarusContentMeta,
   type GnumarusExportDialogOptions,
@@ -400,6 +402,7 @@ import {
 import { parseFrameList, resolveExportSequence } from "../animation/GnumarusNamedAnimations";
 import { decodePngToBuffer, encodeBufferToPngBlob } from "../project/GnumarusPngCodec";
 import { decodeRasterImageBytes } from "../project/GnumarusRasterDecode";
+import { nextTextureStem, textureStorageSignature } from "../project/GnumarusTextureSaveState";
 import { parseAsepriteFile } from "../project/GnumarusAseprite";
 import { parsePsdFile } from "../project/GnumarusPsd";
 import { parseXcfFile } from "../project/GnumarusXcf";
@@ -653,6 +656,37 @@ interface GnumarusDecodedRaster {
   width: number;
   height: number;
   buffer: Uint8ClampedArray;
+}
+
+/** One texture file set successfully saved/loaded for the current project. */
+interface GnumarusSavedTextureFileState {
+  hash: string;
+  file: string;
+  files: string[];
+  stem: string | null;
+}
+
+/** Baseline used to skip re-encoding and rewriting unchanged textures on save. */
+interface GnumarusSavedTextureBaseline {
+  epoch: number;
+  storageSignature: string;
+  textures: Map<string, GnumarusSavedTextureFileState>;
+}
+
+interface GnumarusProjectBuildOptions {
+  /** Enables baseline tracking; required for reuse checks. */
+  saveDirectory?: GnumarusDirectoryHandle;
+  /** Reuse unchanged texture files already stored in the project directory. */
+  reuseSavedTextures?: boolean;
+}
+
+interface GnumarusProjectBuildResult {
+  blobs: Map<string, Blob>;
+  stems: string[];
+  /** Every texture file path referenced by the project, including skipped files. */
+  textureFiles: Set<string>;
+  /** Saved texture states to commit after a successful directory write. */
+  textureStates: Map<string, GnumarusSavedTextureFileState>;
 }
 
 /** What to do with a raster image dropped onto the app window. */
@@ -3310,6 +3344,8 @@ export class GnumarusShell extends LitElement {
   private contentManagerVerts = new Map<string, number | null>();
   /** On-disk byte sizes by texture id (unsaved textures fall back to buffer bytes). */
   private contentManagerDiskSizes = new Map<string, number>();
+  /** Last saved/loaded texture fingerprints and files for incremental saves. */
+  private savedTextureBaseline: GnumarusSavedTextureBaseline | null = null;
   /** Cells to relink while the content picker runs in relink mode. */
   private relinkTargets: Array<{ layerId: string; frame: number }> | null = null;
   declare deleteFramesTarget: number[] | null;
@@ -26568,6 +26604,7 @@ export class GnumarusShell extends LitElement {
     }
     this.stopPlayback();
     this.exitFlycam();
+    this.savedTextureBaseline = null;
     // Show the loading overlay first and let it paint before the heavy
     // synchronous work below blocks the main thread (same two-frame yield
     // the filter/hue previews use). The finally always hides it again,
@@ -26582,6 +26619,7 @@ export class GnumarusShell extends LitElement {
     try {
       const { project, fileBlobs } = await readProjectFiles(dir);
       const textures: GnumarusTexturePixels[] = [];
+      const loadedTextureHashes = new Map<string, string>();
       for (const texture of project.animation.textures) {
         const blob = fileBlobs.get(texture.file);
         if (blob === undefined) {
@@ -26602,6 +26640,9 @@ export class GnumarusShell extends LitElement {
           height: decoded.height,
           buffer: decoded.buffer,
         });
+        if (project.storage !== undefined) {
+          loadedTextureHashes.set(texture.id, hashImageBytes(decoded.buffer, decoded.width, decoded.height));
+        }
       }
       this.engine?.loadAnimationProject(project.width, project.height, {
         layers: project.layers.map((layer) => ({
@@ -26696,6 +26737,28 @@ export class GnumarusShell extends LitElement {
         this.applyExportDialogSnapshot(project.exportDialog);
       }
       const textureStorageMismatch = this.adoptProjectTextureStorage(project);
+      if (project.storage !== undefined && !textureStorageMismatch && this.engine !== null) {
+        const savedTextures = new Map<string, GnumarusSavedTextureFileState>();
+        for (const texture of project.animation.textures) {
+          const hash = loadedTextureHashes.get(texture.id);
+          if (hash === undefined) {
+            continue;
+          }
+          savedTextures.set(texture.id, {
+            hash,
+            file: texture.file,
+            files: this.textureStoredFiles(texture.file),
+            stem: textureFileStem(texture.file),
+          });
+        }
+        this.savedTextureBaseline = {
+          epoch: this.engine.getProjectEpoch(),
+          storageSignature: this.currentTextureStorageSignature(),
+          textures: savedTextures,
+        };
+      } else {
+        this.savedTextureBaseline = null;
+      }
       await this.restoreHistoryFromProject(project, dir, textures);
       this.refreshLayers();
       this.directoryHandle = dir;
@@ -27619,11 +27682,9 @@ export class GnumarusShell extends LitElement {
     }
     try {
       this.statusMessage = tr("status.saving");
-      const dir =
-        pickNewDirectory || this.directoryHandle === null
-          ? await pickProjectDirectory()
-          : this.directoryHandle;
-      await this.writeProjectToDirectory(dir);
+      const currentDirectory = pickNewDirectory ? null : this.directoryHandle;
+      const dir = currentDirectory ?? (await pickProjectDirectory());
+      await this.writeProjectToDirectory(dir, { reuseUnchangedTextures: currentDirectory !== null });
       this.directoryHandle = dir;
       this.embeddedProjectName = null;
       this.projectName = dir.name;
@@ -27638,27 +27699,147 @@ export class GnumarusShell extends LitElement {
     }
   }
 
+  private currentTextureStorageSignature(): string {
+    return textureStorageSignature({
+      format: this.storageFormat,
+      lossless: this.storageLossless,
+      quality: this.storageQuality,
+      pngLevel: this.storagePngLevel,
+      jxlEffort: this.jxlEffort,
+      avifSpeed: this.avifSpeed,
+      webpMethod: this.webpMethod,
+      webpEffortLevel: this.webpEffortLevel,
+      webpNearLossless: this.webpNearLossless,
+    });
+  }
+
+  private textureStoredFiles(file: string): string[] {
+    const companion = textureAlphaCompanion(file);
+    return companion === null ? [file] : [file, companion];
+  }
+
+  private async textureFilesExistOnDisk(
+    dir: GnumarusDirectoryHandle,
+    files: readonly string[],
+  ): Promise<boolean> {
+    for (const file of files) {
+      try {
+        if ((await readFileSize(dir, file)) === null) {
+          return false;
+        }
+      } catch {
+        return false;
+      }
+    }
+    return true;
+  }
+
   /**
    * Serialize the engine project into project-relative path-to-blob entries
    * (textures, texts, vectors, models, metadata) honoring the storage
    * settings. Shared by save (writes the entries into a directory) and
-   * full-project export (zips them into a `.gpp` package). Throws on failure.
+   * full-project export (zips them into a `.gpp` package). When saving into
+   * the current project directory, unchanged textures whose storage
+   * signature is unchanged reuse their existing files instead of being
+   * re-encoded/rewritten. Throws on failure.
    */
-  private async buildProjectFileBlobs(): Promise<{ blobs: Map<string, Blob>; stems: string[] }> {
+  private async buildProjectFileBlobs(
+    options: GnumarusProjectBuildOptions = {},
+  ): Promise<GnumarusProjectBuildResult> {
     if (this.engine === null) {
-      return { blobs: new Map<string, Blob>(), stems: [] };
+      return {
+        blobs: new Map<string, Blob>(),
+        stems: [],
+        textureFiles: new Set<string>(),
+        textureStates: new Map<string, GnumarusSavedTextureFileState>(),
+      };
     }
     const size = this.engine.size;
     const exported = this.engine.exportAnimationProject();
     const texturesMeta: GnumarusTextureMeta[] = [];
     const blobs = new Map<string, Blob>();
-    const stems: string[] = [];
+    const textureFiles = new Set<string>();
+    const textureStates = new Map<string, GnumarusSavedTextureFileState>();
+    const trackBaseline = options.saveDirectory !== undefined;
+    const storageSignature = this.currentTextureStorageSignature();
+    const baseline =
+      trackBaseline &&
+      options.reuseSavedTextures === true &&
+      this.savedTextureBaseline !== null &&
+      this.savedTextureBaseline.epoch === this.engine.getProjectEpoch() &&
+      this.savedTextureBaseline.storageSignature === storageSignature
+        ? this.savedTextureBaseline
+        : null;
+    const textureHashes = exported.textures.map((texture) =>
+      trackBaseline ? hashImageBytes(texture.buffer, texture.width, texture.height) : null,
+    );
+    const reusedTextures = new Map<number, GnumarusSavedTextureFileState>();
+    const usedStems = new Set<string>();
+    const stemsSet = new Set<string>();
+    if (trackBaseline && options.saveDirectory !== undefined) {
+      for (let index = 0; index < exported.textures.length; index += 1) {
+        const texture = exported.textures[index] as (typeof exported.textures)[number];
+        const saved = baseline?.textures.get(texture.id);
+        const hash = textureHashes[index] ?? null;
+        if (saved === undefined || hash === null || saved.hash !== hash) {
+          continue;
+        }
+        if (!(await this.textureFilesExistOnDisk(options.saveDirectory, saved.files))) {
+          continue;
+        }
+        reusedTextures.set(index, saved);
+        if (saved.stem !== null) {
+          usedStems.add(saved.stem);
+        }
+      }
+    }
+    const registerTextureMeta = (
+      texture: (typeof exported.textures)[number],
+      file: string,
+      stem: string,
+      hash: string | null,
+    ): void => {
+      texturesMeta.push({
+        id: texture.id,
+        name: texture.name,
+        width: texture.width,
+        height: texture.height,
+        file,
+      });
+      const files = this.textureStoredFiles(file);
+      for (const entry of files) {
+        textureFiles.add(entry);
+      }
+      if (hash !== null) {
+        textureStates.set(texture.id, { hash, file, files, stem });
+      }
+    };
     const lossless = this.storageLossless;
     const quality = this.storageQuality;
     for (let index = 0; index < exported.textures.length; index += 1) {
       const texture = exported.textures[index] as (typeof exported.textures)[number];
-      const stem = `t${index + 1}`;
-      stems.push(stem);
+      const hash = textureHashes[index] ?? null;
+      const reused = reusedTextures.get(index);
+      if (reused !== undefined) {
+        texturesMeta.push({
+          id: texture.id,
+          name: texture.name,
+          width: texture.width,
+          height: texture.height,
+          file: reused.file,
+        });
+        for (const entry of reused.files) {
+          textureFiles.add(entry);
+        }
+        if (reused.stem !== null) {
+          stemsSet.add(reused.stem);
+        }
+        textureStates.set(texture.id, { ...reused, files: [...reused.files] });
+        continue;
+      }
+      const stem = nextTextureStem(index, usedStems);
+      usedStems.add(stem);
+      stemsSet.add(stem);
       if (this.storageFormat === "jpg") {
         const colorBlob = await encodeStillImage(
           texture.buffer,
@@ -27671,13 +27852,7 @@ export class GnumarusShell extends LitElement {
           throw new Error("Failed to encode JPEG.");
         }
         const colorFile = textureFilePath(stem, "jpg");
-        texturesMeta.push({
-          id: texture.id,
-          name: texture.name,
-          width: texture.width,
-          height: texture.height,
-          file: colorFile,
-        });
+        registerTextureMeta(texture, colorFile, stem, hash);
         blobs.set(colorFile, colorBlob);
         const alphaBlob = await encodeStillImage(
           extractAlphaPlane(texture.buffer, texture.width, texture.height),
@@ -27694,13 +27869,7 @@ export class GnumarusShell extends LitElement {
       }
       if (this.storageFormat === "png") {
         const file = textureFilePath(stem, "png");
-        texturesMeta.push({
-          id: texture.id,
-          name: texture.name,
-          width: texture.width,
-          height: texture.height,
-          file,
-        });
+        registerTextureMeta(texture, file, stem, hash);
         blobs.set(
           file,
           await encodeBufferToPngBlob(texture.buffer, texture.width, texture.height, this.storagePngLevel),
@@ -27717,23 +27886,11 @@ export class GnumarusShell extends LitElement {
             nearLossless: this.webpNearLossless,
           });
           const file = textureFilePath(stem, "webp");
-          texturesMeta.push({
-            id: texture.id,
-            name: texture.name,
-            width: texture.width,
-            height: texture.height,
-            file,
-          });
+          registerTextureMeta(texture, file, stem, hash);
           blobs.set(file, new Blob([bytes as Uint8Array<ArrayBuffer>], { type: "image/webp" }));
         } catch {
           const file = textureFilePath(stem, "png");
-          texturesMeta.push({
-            id: texture.id,
-            name: texture.name,
-            width: texture.width,
-            height: texture.height,
-            file,
-          });
+          registerTextureMeta(texture, file, stem, hash);
           blobs.set(
             file,
             await encodeBufferToPngBlob(texture.buffer, texture.width, texture.height, this.storagePngLevel),
@@ -27749,23 +27906,11 @@ export class GnumarusShell extends LitElement {
             speed: this.avifSpeed,
           });
           const file = textureFilePath(stem, "avif");
-          texturesMeta.push({
-            id: texture.id,
-            name: texture.name,
-            width: texture.width,
-            height: texture.height,
-            file,
-          });
+          registerTextureMeta(texture, file, stem, hash);
           blobs.set(file, new Blob([bytes as Uint8Array<ArrayBuffer>], { type: "image/avif" }));
         } catch {
           const file = textureFilePath(stem, "png");
-          texturesMeta.push({
-            id: texture.id,
-            name: texture.name,
-            width: texture.width,
-            height: texture.height,
-            file,
-          });
+          registerTextureMeta(texture, file, stem, hash);
           blobs.set(
             file,
             await encodeBufferToPngBlob(texture.buffer, texture.width, texture.height, this.storagePngLevel),
@@ -27780,29 +27925,18 @@ export class GnumarusShell extends LitElement {
           effort: this.jxlEffort,
         });
         const file = textureFilePath(stem, "jxl");
-        texturesMeta.push({
-          id: texture.id,
-          name: texture.name,
-          width: texture.width,
-          height: texture.height,
-          file,
-        });
+        registerTextureMeta(texture, file, stem, hash);
         blobs.set(file, new Blob([bytes as Uint8Array<ArrayBuffer>], { type: "image/jxl" }));
       } catch {
         const file = textureFilePath(stem, "png");
-        texturesMeta.push({
-          id: texture.id,
-          name: texture.name,
-          width: texture.width,
-          height: texture.height,
-          file,
-        });
+        registerTextureMeta(texture, file, stem, hash);
         blobs.set(
           file,
           await encodeBufferToPngBlob(texture.buffer, texture.width, texture.height, this.storagePngLevel),
         );
       }
     }
+    const stems = [...stemsSet];
     const contentsMeta: GnumarusContentMeta[] = exported.contents.map((content) => ({
       id: content.id,
       name: content.name,
@@ -28025,50 +28159,60 @@ export class GnumarusShell extends LitElement {
         new Blob([encodeProjectArchive(jsonText) as Uint8Array<ArrayBuffer>], { type: "application/zip" }),
       );
     }
-    return { blobs, stems };
+    return { blobs, stems, textureFiles, textureStates };
   }
 
   /**
    * Serialize the engine project and write every file into any directory
    * handle (a native picked folder or an embedded OPFS subdirectory): the
-   * same call path for both storage backends. Throws on failure.
+   * same call path for both storage backends. When saving into the current
+   * project directory, unchanged textures may keep their existing files.
+   * Throws on failure.
    */
-  private async writeProjectToDirectory(dir: GnumarusDirectoryHandle): Promise<void> {
+  private async writeProjectToDirectory(
+    dir: GnumarusDirectoryHandle,
+    options: { reuseUnchangedTextures?: boolean } = {},
+  ): Promise<void> {
     if (this.engine === null) {
       return;
     }
-    {
-      let oldPaths = new Set<string>();
-      try {
-        oldPaths = await readOldProjectFileReferences(dir);
-      } catch {
-        oldPaths = new Set<string>();
-      }
-      const { blobs, stems } = await this.buildProjectFileBlobs();
-      await writeProjectFiles(dir, blobs);
-      // Content directories always exist, even when empty, so users can
-      // drop files in for content-manager discovery.
-      await ensureProjectContentDirs(dir);
-      const newPaths = new Set(blobs.keys());
-      for (const stale of findStaleProjectPaths(oldPaths, newPaths)) {
-        await removeProjectFile(dir, stale);
-      }
-      for (const stem of stems) {
-        for (const candidate of staleTextureCandidates(stem)) {
-          if (!newPaths.has(candidate)) {
-            await removeProjectFile(dir, candidate);
-          }
+    let oldPaths = new Set<string>();
+    try {
+      oldPaths = await readOldProjectFileReferences(dir);
+    } catch {
+      oldPaths = new Set<string>();
+    }
+    const { blobs, stems, textureFiles, textureStates } = await this.buildProjectFileBlobs({
+      saveDirectory: dir,
+      reuseSavedTextures: options.reuseUnchangedTextures === true,
+    });
+    await writeProjectFiles(dir, blobs);
+    // Content directories always exist, even when empty, so users can
+    // drop files in for content-manager discovery.
+    await ensureProjectContentDirs(dir);
+    const newPaths = new Set<string>(blobs.keys());
+    for (const file of textureFiles) {
+      newPaths.add(file);
+    }
+    for (const stale of findStaleProjectPaths(oldPaths, newPaths)) {
+      await removeProjectFile(dir, stale);
+    }
+    for (const stem of stems) {
+      for (const candidate of staleTextureCandidates(stem)) {
+        if (!newPaths.has(candidate)) {
+          await removeProjectFile(dir, candidate);
         }
       }
-      await removeProjectFile(
-        dir,
-        this.storageProjectFile === "json" ? GNUMARUS_PROJECT_ARCHIVE_FILE : GNUMARUS_PROJECT_FILE,
-      );
-      await removeProjectFile(
-        dir,
-        this.storageProjectFile === "json" ? GNUMARUS_PROJECT_ARCHIVE_FILE : GNUMARUS_PROJECT_FILE,
-      );
     }
+    await removeProjectFile(
+      dir,
+      this.storageProjectFile === "json" ? GNUMARUS_PROJECT_ARCHIVE_FILE : GNUMARUS_PROJECT_FILE,
+    );
+    this.savedTextureBaseline = {
+      epoch: this.engine.getProjectEpoch(),
+      storageSignature: this.currentTextureStorageSignature(),
+      textures: textureStates,
+    };
   }
 
   /** Save the project into a new user-chosen directory (always prompts). */
@@ -28200,7 +28344,7 @@ export class GnumarusShell extends LitElement {
     if (this.directoryHandle !== null && this.embeddedProjectName !== null) {
       try {
         this.statusMessage = tr("status.saving");
-        await this.writeProjectToDirectory(this.directoryHandle);
+        await this.writeProjectToDirectory(this.directoryHandle, { reuseUnchangedTextures: true });
         this.dirty = false;
         this.statusMessage = tr("status.saved", { dir: this.embeddedProjectName });
       } catch (error) {

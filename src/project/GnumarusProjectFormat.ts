@@ -664,7 +664,7 @@ export function classifyDiscoveredContentFile(file: unknown): GnumarusDiscovered
     if (!(GNUMARUS_TEXTURE_EXTENSIONS as readonly string[]).includes(ext)) {
       return null;
     }
-    return parseTextureStem(file) === null ? null : "texture";
+    return textureFileStem(file) === null ? null : "texture";
   }
   if (lower.startsWith("texts/")) {
     return parseTextFilePath(file) === null ? null : "text";
@@ -679,7 +679,7 @@ export function classifyDiscoveredContentFile(file: unknown): GnumarusDiscovered
 }
 
 /** Stem of a `textures/<stem>.<ext>` path, or null when malformed. */
-function parseTextureStem(file: string): string | null {
+export function textureFileStem(file: string): string | null {
   const match = /^textures\/([A-Za-z0-9_-]+)\.[A-Za-z0-9]+$/.exec(file);
   return match === null || match[1] === undefined ? null : match[1];
 }
