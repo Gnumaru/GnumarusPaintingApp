@@ -178,8 +178,9 @@ texture content; the previous content is kept in the project and becomes
 orphaned when no other cell uses it), **Insert as new layer above
 current**, **Insert as new layer below current**, **Insert as new frame
 before current**, **Insert as new frame after current** (each creates
-the target layer/frame, switches to it and places the image there), and
-**Cancel** (ignores the dropped image without changing the project).
+the target layer/frame, switches to it, places the image there and
+selects the non-destructive cell transform tool), and **Cancel** (ignores
+the dropped image without changing the project).
 Dropping a vector (.svg/.svgz), 3D model (any loadable format including
 .blend) or rich-text (.html/.htm) file imports it as the current cell's
 SVG, model or text content, strictly only onto an empty cell.

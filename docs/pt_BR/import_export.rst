@@ -192,7 +192,8 @@ célula o usa), **Inserir como
 nova camada acima da atual**, **Inserir como nova camada abaixo da
 atual**, **Inserir como novo quadro antes do atual**, **Inserir como
 novo quadro depois do atual** (cada opção cria a camada/quadro, muda
-para ele e coloca a imagem lá) e **Cancelar** (ignora a imagem solta
+para ele, coloca a imagem lá e seleciona a ferramenta de transformação
+não destrutiva de célula) e **Cancelar** (ignora a imagem solta
 sem alterar o projeto). Soltar um arquivo de vetor (.svg/.svgz), modelo 3D
 (qualquer formato carregável incluindo .blend) ou texto rico
 (.html/.htm) importa ele como conteúdo de vetor, modelo ou texto da

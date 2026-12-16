@@ -26867,6 +26867,7 @@ export class GnumarusShell extends LitElement {
     this.selectSingleLayer(layerId);
     this.refreshLayers();
     this.dirty = true;
+    this.selectDrawerTool("transform", "transform", true);
     this.statusMessage = tr(above ? "status.imageInsertedLayerAbove" : "status.imageInsertedLayerBelow", { name });
     this.showToast(this.statusMessage);
   }
@@ -26897,6 +26898,7 @@ export class GnumarusShell extends LitElement {
     this.selectSingleFrame(added);
     this.refreshLayers();
     this.dirty = true;
+    this.selectDrawerTool("transform", "transform", true);
     this.statusMessage = tr(before ? "status.imageInsertedFrameBefore" : "status.imageInsertedFrameAfter", { name });
     this.showToast(this.statusMessage);
   }

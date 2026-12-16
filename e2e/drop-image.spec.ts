@@ -336,6 +336,10 @@ test("insert as new layer above current selects it and places the image @recent"
   await expect(page.locator("gnumarus-shell")).toContainText(
     'Image "blue" inserted as a new layer above the current layer',
   );
+  await expect(page.locator('gnumarus-shell [data-testid="tool-options"]')).toHaveAttribute(
+    "aria-label",
+    "non-destructive cell transform options",
+  );
 
   const layers = await getLayers(page);
   expect(layers.layers.map((layer) => layer.id)).toEqual(["layer0", "layer1", "layer2"]);
@@ -362,6 +366,10 @@ test("insert as new layer below current selects it and places the image @recent"
   await chooseImageDropOption(page, "image-drop-layer-below");
   await expect(page.locator("gnumarus-shell")).toContainText(
     'Image "blue" inserted as a new layer below the current layer',
+  );
+  await expect(page.locator('gnumarus-shell [data-testid="tool-options"]')).toHaveAttribute(
+    "aria-label",
+    "non-destructive cell transform options",
   );
 
   const layers = await getLayers(page);
@@ -390,6 +398,10 @@ test("insert as new frame before current selects it and shifts existing frames @
   await expect(page.locator("gnumarus-shell")).toContainText(
     'Image "blue" inserted as a new frame before the current frame',
   );
+  await expect(page.locator('gnumarus-shell [data-testid="tool-options"]')).toHaveAttribute(
+    "aria-label",
+    "non-destructive cell transform options",
+  );
 
   expect(await animationFrameCount(page)).toBe(3);
   expect(await getMatrixFrame(page)).toBe(0);
@@ -415,6 +427,10 @@ test("insert as new frame after current selects it and shifts existing frames @r
   await chooseImageDropOption(page, "image-drop-frame-after");
   await expect(page.locator("gnumarus-shell")).toContainText(
     'Image "blue" inserted as a new frame after the current frame',
+  );
+  await expect(page.locator('gnumarus-shell [data-testid="tool-options"]')).toHaveAttribute(
+    "aria-label",
+    "non-destructive cell transform options",
   );
 
   expect(await animationFrameCount(page)).toBe(3);
