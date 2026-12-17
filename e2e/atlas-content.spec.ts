@@ -181,6 +181,11 @@ test("atlas eraser clears and non-brush tools toast @recent", async ({ page }) =
   const painted = await paintedPixelCount(page);
   expect(painted).toBeGreaterThan(0);
   await page.locator("gnumarus-shell select#blendMode").selectOption("eraser");
+  // Brush size memory is separate for eraser; match the painted size before clearing.
+  await page.evaluate(() => {
+    const root = window as unknown as { __gnumarus?: { shell?: { setBrushSize(size: number): void } } };
+    root.__gnumarus?.shell?.setBrushSize(12);
+  });
   await paintAtCenter(page);
   expect(await paintedPixelCount(page)).toBeLessThan(painted);
   await page.locator("gnumarus-shell select#blendMode").selectOption("normal");

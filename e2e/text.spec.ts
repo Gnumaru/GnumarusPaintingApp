@@ -137,6 +137,14 @@ test("text survives save and reopen", async ({ page }) => {
   await expect(exportDialog).toBeVisible();
   await exportDialog.locator("#exportOk").click();
   await expect(page.locator("gnumarus-shell")).toContainText("Exported");
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const root = window as unknown as { __gnumarusExportTest?: { blob: Blob | null } };
+        return root.__gnumarusExportTest?.blob != null;
+      }),
+    )
+    .toBe(true);
   const painted = await page.evaluate(async () => {
     const root = window as unknown as {
       __gnumarusExportTest?: { fileName: string | null; blob: Blob | null };
