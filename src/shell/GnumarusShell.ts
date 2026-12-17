@@ -11313,12 +11313,6 @@ export class GnumarusShell extends LitElement {
                 ? this.helpMenuOpen
                 : this.filterMenuOpen
     );
-    // A menubar menu takes over the screen: dismiss picker popups so they
-    // never sit above menu items (their document-click guard may still be
-    // swallowing the opening click).
-    this.shadowRoot
-      ?.querySelectorAll("gnumarus-color-picker")
-      .forEach((picker) => (picker as GnumarusColorPicker).closePopup());
     this.closeAllMenus();
     if (which === "file") {
       this.fileMenuOpen = open;

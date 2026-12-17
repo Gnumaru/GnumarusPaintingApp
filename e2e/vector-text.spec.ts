@@ -318,8 +318,8 @@ test("text color picker applies to the selection and renders red", async ({ page
   await page.locator("gnumarus-shell #textEditorColor [data-testid='hex-input']").fill("#ff0000");
   // execCommand paints a legacy <font> tag live; sanitize normalizes it to a span on preview/OK.
   await expect(area.locator('font[color="#ff0000"]')).toBeVisible();
-  // Dismiss the picker popup (it overlays the dialog actions), then confirm.
-  await area.click();
+  // Dismiss the picker popup explicitly (it overlays the dialog actions), then confirm.
+  await page.locator("gnumarus-shell #textEditorColor [data-testid='color-picker-close']").click();
   await page.locator('gnumarus-shell [data-testid="text-ok"]').click();
   await expect(page.locator("gnumarus-shell")).toContainText("Text updated");
   const html = await textHtml(page, (await cellTextId(page, "layer0", 0)) as string);

@@ -399,6 +399,63 @@ test("large hard brush keeps V shape instead of collapsing to endpoints @recent"
   expect(await readPixel(page, 54, 10)).toEqual({ r: 0, g: 0, b: 0, a: 255 });
 });
 
+test("color picker has an X button left of the palette arrow and only closes explicitly @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  await selectTool(page, "Brush");
+  const picker = await openPicker(page, "brushColor");
+  const dialog = picker.getByRole("dialog", { name: "Color picker" });
+  await expect(dialog).toBeVisible();
+  const closeButton = picker.getByRole("button", { name: "Close color picker" });
+  const paletteToggle = picker.getByTestId("palette-toggle");
+  await expect(closeButton).toBeVisible();
+  await expect(closeButton).toHaveText("×");
+  const closeBox = await closeButton.boundingBox();
+  const toggleBox = await paletteToggle.boundingBox();
+  if (closeBox === null || toggleBox === null) {
+    throw new Error("color picker close button or palette toggle has no bounding box");
+  }
+  expect(closeBox.y).toBeCloseTo(toggleBox.y, 0);
+  expect(closeBox.x + closeBox.width).toBeLessThanOrEqual(toggleBox.x);
+  expect(toggleBox.x - (closeBox.x + closeBox.width)).toBeLessThanOrEqual(8);
+
+  const popupBox = await picker.locator(".popup").boundingBox();
+  const canvasBox = await page.locator("gnumarus-shell canvas[data-engine]").boundingBox();
+  if (popupBox === null || canvasBox === null) {
+    throw new Error("color picker popup or canvas has no bounding box");
+  }
+  const candidates = [
+    { x: canvasBox.x + canvasBox.width - 30, y: canvasBox.y + canvasBox.height - 30 },
+    { x: canvasBox.x + canvasBox.width - 30, y: canvasBox.y + 30 },
+    { x: canvasBox.x + 30, y: canvasBox.y + canvasBox.height - 30 },
+  ];
+  const point = candidates.find(
+    (candidate) =>
+      candidate.x < popupBox.x - 5 ||
+      candidate.x > popupBox.x + popupBox.width + 5 ||
+      candidate.y < popupBox.y - 5 ||
+      candidate.y > popupBox.y + popupBox.height + 5,
+  );
+  if (point === undefined) {
+    throw new Error("no free canvas point outside the color picker popup");
+  }
+  await setBrushColor(page, "#ff0000");
+  await page.mouse.click(point.x, point.y);
+  await expect(dialog).toBeVisible();
+  await page.mouse.click(point.x, point.y);
+  await expect(dialog).toBeVisible();
+  await closeButton.click();
+  await expect(dialog).toBeHidden();
+
+  await page.locator("gnumarus-shell [data-testid='fg-well']").click();
+  await expect(dialog).toBeVisible();
+  await page.mouse.click(point.x, point.y);
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+});
+
 test("front well opens the picker editing the foreground @recent", async ({ page }) => {
   await page.goto("/");
   await page.waitForSelector("gnumarus-shell canvas");

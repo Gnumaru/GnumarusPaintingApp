@@ -73,4 +73,7 @@ palette side panel: the 120-color reference in sheet order by
 default, hue/saturation/brightness/lightness sorting both ways,
 manual drag-and-drop order (a custom sort the brush shading follows
 live), and raster import (same supported raster formats as image
-import; alpha dropped, median-cut reduction past 256 colors).
+import; alpha dropped, median-cut reduction past 256 colors). The
+popup has an X button immediately left of the palette arrow and only
+closes when the user clicks that X or presses ``Esc``; painting and
+clicking elsewhere leave it open.

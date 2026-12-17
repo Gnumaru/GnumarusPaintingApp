@@ -110,7 +110,7 @@ export class GnumarusColorPicker extends LitElement {
     }
     .popup {
       position: fixed;
-      z-index: 100;
+      z-index: 45;
       min-width: 300px;
       max-width: min(360px, 92vw);
       max-height: 80vh;
@@ -233,7 +233,8 @@ export class GnumarusColorPicker extends LitElement {
       border-color: #0e639c;
     }
     .palette-toggle,
-    .brush-toggle {
+    .brush-toggle,
+    .popup-close {
       position: absolute;
       top: 6px;
       width: 22px;
@@ -250,11 +251,16 @@ export class GnumarusColorPicker extends LitElement {
     .palette-toggle {
       right: 6px;
     }
+    .popup-close {
+      right: 32px;
+      font-size: 15px;
+    }
     .brush-toggle {
       left: 6px;
     }
     .palette-toggle:hover,
-    .brush-toggle:hover {
+    .brush-toggle:hover,
+    .popup-close:hover {
       background: #3a3a3a;
     }
     .popup.palette-open {
@@ -464,8 +470,6 @@ export class GnumarusColorPicker extends LitElement {
   private paletteDrag: { from: number; over: number; moved: boolean; startX: number; startY: number } | null = null;
   /** Suppress the click that follows a palette drag-and-drop. */
   private suppressPaletteClick = false;
-  /** Swallow the document pointerdown that opened the popup programmatically. */
-  private ignoreNextDocPointerDown = false;
   /**
    * Raw text of the axis input the user is typing in. Live-applying every
    * keystroke re-renders the inputs with formatted values (e.g. "1" becomes
@@ -963,9 +967,6 @@ export class GnumarusColorPicker extends LitElement {
       left: Math.min(clientX + 8, Math.max(8, window.innerWidth - reserve)),
       top: Math.min(clientY, Math.max(8, window.innerHeight - 420)),
     };
-    // The opening pointerdown is still bubbling toward window: ignore that
-    // single document click so the popup does not close instantly.
-    this.ignoreNextDocPointerDown = true;
     this.requestUpdate();
     void this.updateComplete.then(() => {
       if (!this.open || this.popupPos === null) {
@@ -981,7 +982,6 @@ export class GnumarusColorPicker extends LitElement {
         this.requestUpdate();
       }
     });
-    window.addEventListener("pointerdown", this.onDocumentPointerDown);
     window.addEventListener("keydown", this.onDocumentKeyDown);
   }
 
@@ -1013,19 +1013,16 @@ export class GnumarusColorPicker extends LitElement {
           this.requestUpdate();
         }
       });
-      window.addEventListener("pointerdown", this.onDocumentPointerDown);
       window.addEventListener("keydown", this.onDocumentKeyDown);
     } else {
       this.closePopup();
     }
   }
 
-  /** Close the popup programmatically (e.g. when a menubar menu opens). */
+  /** Close the popup (X button, Escape, or explicit swatch toggle). */
   closePopup(): void {
     this.open = false;
     this.popupPos = null;
-    this.ignoreNextDocPointerDown = false;
-    window.removeEventListener("pointerdown", this.onDocumentPointerDown);
     window.removeEventListener("keydown", this.onDocumentKeyDown);
   }
 
@@ -1211,17 +1208,6 @@ export class GnumarusColorPicker extends LitElement {
     }
   }
 
-  private readonly onDocumentPointerDown = (event: PointerEvent): void => {
-    if (this.ignoreNextDocPointerDown) {
-      this.ignoreNextDocPointerDown = false;
-      return;
-    }
-    const path = event.composedPath();
-    if (!path.includes(this)) {
-      this.closePopup();
-    }
-  };
-
   private readonly onDocumentKeyDown = (event: KeyboardEvent): void => {
     if (event.key === "Escape") {
       this.closePopup();
@@ -1236,7 +1222,6 @@ export class GnumarusColorPicker extends LitElement {
   }
 
   disconnectedCallback(): void {
-    window.removeEventListener("pointerdown", this.onDocumentPointerDown);
     window.removeEventListener("keydown", this.onDocumentKeyDown);
     super.disconnectedCallback();
   }
@@ -1293,6 +1278,13 @@ export class GnumarusColorPicker extends LitElement {
                 @click=${(): void => this.toggleBrushPanel()}
               >${this.brushPanelOpen ? "▼" : "◀"}</button>`
                 : html``}
+              <button
+                class="popup-close"
+                data-testid="color-picker-close"
+                aria-label=${tr("color.close")}
+                title=${tr("color.close")}
+                @click=${(): void => this.closePopup()}
+              >×</button>
               <button
                 class="palette-toggle"
                 data-testid="palette-toggle"

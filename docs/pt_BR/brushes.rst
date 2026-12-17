@@ -75,4 +75,6 @@ ordem manual por arrastar (uma ordenação personalizada que o
 sombreamento do pincel segue ao vivo), e
 importação de raster (os mesmos formatos raster suportados pela
 importação de imagem; alfa descartado, redução por corte de mediana
-além de 256 cores).
+além de 256 cores). O popup tem um botão X imediatamente à esquerda da
+seta da paleta e só fecha quando o usuário clica nesse X ou pressiona
+``Esc``; pintar e clicar em outros lugares mantêm o popup aberto.
