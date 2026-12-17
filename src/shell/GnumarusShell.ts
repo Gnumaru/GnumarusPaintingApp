@@ -10755,6 +10755,11 @@ export class GnumarusShell extends LitElement {
           }
           this.statusMessage = this.brushSizeStatus();
         },
+        onBrushSizeChanged: (size, min): void => {
+          this.brushSize = size;
+          this.brushSizeMin = min;
+          this.statusMessage = this.brushSizeStatus();
+        },
       });
       this.engine.setColor(this.colorValue);
       this.engine.setRotationStepDeg(this.rotationStepDeg);
@@ -16203,6 +16208,10 @@ export class GnumarusShell extends LitElement {
 
   /** Apply a preset to the shell fields and the engine. */
   private applyBrushPreset(preset: GnumarusBrushPreset): void {
+    // Select the preset's blend category first so its sizes are stored in
+    // that category's memory instead of being overwritten by a restore.
+    this.blendMode = preset.blendMode;
+    this.engine?.setBlendMode(preset.blendMode);
     this.brushSize = preset.brushSize;
     this.engine?.setBrushSize(preset.brushSize);
     this.brushSizeMin = preset.brushSizeMin ?? preset.brushSize;
@@ -16284,8 +16293,6 @@ export class GnumarusShell extends LitElement {
     this.paintDualScale = preset.paintDualScale;
     this.paintDualStrength = preset.paintDualStrength;
     this.engine?.setPaintDualTuning(preset.paintDualScale, preset.paintDualStrength);
-    this.blendMode = preset.blendMode;
-    this.engine?.setBlendMode(preset.blendMode);
     this.accumulate = preset.accumulate;
     this.engine?.setAccumulate(preset.accumulate);
     this.symmetryMode = preset.symmetryMode ?? "off";

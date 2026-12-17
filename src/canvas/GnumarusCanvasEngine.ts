@@ -1194,6 +1194,8 @@ export interface GnumarusEngineOptions {
   onToolChanged?: (tool: GnumarusCanvasTool) => void;
   onLayersChanged?: () => void;
   onToolSizeChanged?: (kind: GnumarusToolSizeKind, size: number) => void;
+  /** Fired when the engine changes brush size/min size (memory restore, wheel, drag, direct set). */
+  onBrushSizeChanged?: (size: number, min: number) => void;
   onEyedropperPick?: (hex: string) => void;
   /** Fired when right-click on the canvas should open the paint color picker. */
   onOpenColorPicker?: (clientX: number, clientY: number) => void;
@@ -1630,6 +1632,14 @@ export class GnumarusCanvasEngine {
   private brushSize = 1;
   /** Minimum brush size: pen pressure interpolates min→max, otherwise max paints. */
   private brushSizeMin = 1;
+  /** Per-category brush size/min memory: eraser vs every other blend mode. */
+  private readonly brushSizeMemory: {
+    eraser: { size: number; min: number };
+    other: { size: number; min: number };
+  } = {
+    eraser: { size: 1, min: 1 },
+    other: { size: 1, min: 1 },
+  };
   /** Ceiling for brush/line/curve sizes (brush setting, default 512, up to 2048). */
   private maxBrushSize = DEFAULT_BRUSH_SETTINGS.maxBrushSize;
   private brushShape: GnumarusBrushShape = "circle";
@@ -2136,6 +2146,7 @@ export class GnumarusCanvasEngine {
   private readonly onToolChanged: ((tool: GnumarusCanvasTool) => void) | undefined;
   private readonly onLayersChanged: (() => void) | undefined;
   private readonly onToolSizeChanged: ((kind: GnumarusToolSizeKind, size: number) => void) | undefined;
+  private readonly onBrushSizeChanged: ((size: number, min: number) => void) | undefined;
   private readonly onEyedropperPick: ((hex: string) => void) | undefined;
   private readonly onOpenColorPicker: ((clientX: number, clientY: number) => void) | undefined;
   private readonly onTransformChanged: (() => void) | undefined;
@@ -2158,6 +2169,7 @@ export class GnumarusCanvasEngine {
     this.onToolChanged = options.onToolChanged;
     this.onLayersChanged = options.onLayersChanged;
     this.onToolSizeChanged = options.onToolSizeChanged;
+    this.onBrushSizeChanged = options.onBrushSizeChanged;
     this.onEyedropperPick = options.onEyedropperPick;
     this.onOpenColorPicker = options.onOpenColorPicker;
     this.onTransformChanged = options.onTransformChanged;
@@ -18634,9 +18646,14 @@ export class GnumarusCanvasEngine {
     if (parsed === this.blendMode) {
       return false;
     }
+    this.rememberBrushSizeForCurrentBlend();
+    const wasEraser = this.blendMode === "eraser";
     this.blendMode = parsed;
     if (parsed !== "eraser") {
       this.blendBeforeEraser = parsed;
+    }
+    if (wasEraser !== (parsed === "eraser")) {
+      this.restoreBrushSizeForBlend(parsed);
     }
     this.emitStats();
     this.updatePreviews();
@@ -18645,15 +18662,37 @@ export class GnumarusCanvasEngine {
 
   /** Toggle the eraser blend mode, remembering the previous non-eraser mode. */
   toggleEraserBlend(): GnumarusBlendMode {
+    this.rememberBrushSizeForCurrentBlend();
     if (this.blendMode === "eraser") {
       this.blendMode = this.blendBeforeEraser;
     } else {
       this.blendBeforeEraser = this.blendMode;
       this.blendMode = "eraser";
     }
+    this.restoreBrushSizeForBlend(this.blendMode);
     this.emitStats();
     this.updatePreviews();
     return this.blendMode;
+  }
+
+  private rememberBrushSizeForCurrentBlend(): void {
+    const memory = this.blendMode === "eraser" ? this.brushSizeMemory.eraser : this.brushSizeMemory.other;
+    memory.size = this.brushSize;
+    memory.min = this.brushSizeMin;
+  }
+
+  private restoreBrushSizeForBlend(mode: GnumarusBlendMode): void {
+    const memory = mode === "eraser" ? this.brushSizeMemory.eraser : this.brushSizeMemory.other;
+    const size = clampBrushSizeFloat(memory.size, this.maxBrushSize);
+    const min = Math.min(clampBrushSizeFloat(memory.min, this.maxBrushSize), size);
+    memory.size = size;
+    memory.min = min;
+    if (size === this.brushSize && min === this.brushSizeMin) {
+      return;
+    }
+    this.brushSize = size;
+    this.brushSizeMin = min;
+    this.onBrushSizeChanged?.(this.brushSize, this.brushSizeMin);
   }
 
   getAccumulate(): boolean {
@@ -18687,6 +18726,8 @@ export class GnumarusCanvasEngine {
     if (this.brushSizeMin > clamped) {
       this.brushSizeMin = clamped;
     }
+    this.rememberBrushSizeForCurrentBlend();
+    this.onBrushSizeChanged?.(this.brushSize, this.brushSizeMin);
     this.emitStats();
     this.updatePreviews();
     return true;
@@ -18702,6 +18743,8 @@ export class GnumarusCanvasEngine {
       return false;
     }
     this.brushSizeMin = clamped;
+    this.rememberBrushSizeForCurrentBlend();
+    this.onBrushSizeChanged?.(this.brushSize, this.brushSizeMin);
     this.emitStats();
     this.updatePreviews();
     return true;

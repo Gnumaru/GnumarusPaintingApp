@@ -84,7 +84,9 @@ Mesclagem, acumulação, simetria, repetição
 ------------------------------------------
 
 Modos: normal, cópia, borracha (``E`` alterna a borracha, lembrando o
-modo anterior). **Acumular** uniformiza pontos sobrepostos; a simetria
+modo anterior; tamanho e tamanho mínimo lembram separadamente os
+valores usados com borracha e com os demais blend modes, restaurando o
+intervalo de cada lado ao trocar). **Acumular** uniformiza pontos sobrepostos; a simetria
 do canvas (esquerda-direita/cima-baixo/quatro vias, eixos
 arrastáveis com snap em bordas ou centros de pixel) espelha os
 traços; os modos de repetição repetem a textura ao infinito
