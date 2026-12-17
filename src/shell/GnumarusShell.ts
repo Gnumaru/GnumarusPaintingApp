@@ -11617,6 +11617,14 @@ export class GnumarusShell extends LitElement {
       this.insertLayerAboveActive();
       return;
     }
+    if (this.matchesShortcut("action-toggle-layer-visibility", event)) {
+      if (inPicker) {
+        return;
+      }
+      event.preventDefault();
+      this.runAction("toggle-layer-visibility");
+      return;
+    }
     if (this.matchesShortcut("edit-reset-transform", event)) {
       event.preventDefault();
       this.runAction("reset-canvas-transform");
@@ -12514,6 +12522,14 @@ export class GnumarusShell extends LitElement {
       },
     });
     this.actionRegistry.register({
+      id: "toggle-layer-visibility",
+      name: tr("action.toggleLayerVisibility"),
+      requirements: [],
+      run: (): void => {
+        this.toggleActiveLayerVisibility();
+      },
+    });
+    this.actionRegistry.register({
       id: "undo-history",
       name: tr("menu.undoHistory"),
       requirements: [],
@@ -12958,6 +12974,7 @@ export class GnumarusShell extends LitElement {
       "action-relink-cells": "relink-cell-content",
       "action-make-root": "make-root-layer",
       "action-toggle-mask": "toggle-layer-mask",
+      "action-toggle-layer-visibility": "toggle-layer-visibility",
       "action-reload-contents": "reload-all-contents",
       "action-reload-textures": "reload-all-textures",
     };
@@ -24496,6 +24513,33 @@ export class GnumarusShell extends LitElement {
     this.engine?.setLayerVisible(id, visible);
     this.refreshLayers();
     this.dirty = true;
+  }
+
+  /** Invert the active layer's own visibility flag (run action and shortcut). */
+  private toggleActiveLayerVisibility(): void {
+    if (this.denyEditWhileLocked()) {
+      return;
+    }
+    if (this.engine === null) {
+      return;
+    }
+    const id = this.engine.getActiveLayerId();
+    if (id === "") {
+      return;
+    }
+    const layer = this.engine.getLayers().find((entry) => entry.id === id);
+    if (layer === undefined) {
+      return;
+    }
+    const visible = !layer.visible;
+    if (!this.engine.setLayerVisible(id, visible)) {
+      return;
+    }
+    this.refreshLayers();
+    this.dirty = true;
+    this.statusMessage = visible
+      ? tr("status.layerShown", { name: layer.name })
+      : tr("status.layerHidden", { name: layer.name });
   }
 
   /**

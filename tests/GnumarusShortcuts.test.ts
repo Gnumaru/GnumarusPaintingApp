@@ -176,4 +176,13 @@ describe("GnumarusShortcuts", () => {
     const conflicts = findShortcutConflicts(resolveEffectiveShortcuts({}));
     expect([...conflicts]).not.toContain("action-play-stop-animation");
   });
+
+  test("toggle layer visibility defaults to Ctrl+Shift+L", () => {
+    const byId = new Map(GNUMARUS_DEFAULT_SHORTCUTS.map((entry) => [entry.id, entry]));
+    const def = byId.get("action-toggle-layer-visibility");
+    expect(def).toBeDefined();
+    expect(def?.keyboard).toEqual(kb({ key: "l", ctrl: true, shift: true }));
+    const conflicts = findShortcutConflicts(resolveEffectiveShortcuts({}));
+    expect([...conflicts]).not.toContain("action-toggle-layer-visibility");
+  });
 });

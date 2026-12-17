@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { getLayers } from "./e2e-helpers";
 
 async function openEditor(page: import("@playwright/test").Page): Promise<import("@playwright/test").Locator> {
   await page.goto("/");
@@ -205,4 +206,27 @@ test("play/stop animation shortcut is listed with its default key @recent", asyn
   await expect(row).toBeVisible();
   await expect(row).toContainText("Play/stop current animation");
   await expect(row.locator('[data-testid="shortcut-keys"]')).toContainText("ctrl+Enter");
+});
+
+test("toggle current layer visibility shortcut is listed and remappable @recent", async ({ page }) => {
+  const dialog = await openEditor(page);
+  await dialog.locator('[data-testid="shortcut-search"]').fill("current layer visibility");
+  const row = rowFor(dialog, "action-toggle-layer-visibility");
+  await expect(row).toBeVisible();
+  await expect(row).toContainText("Toggle current layer visibility");
+  await expect(row.locator('[data-testid="shortcut-keys"]')).toContainText("ctrl+shift+L");
+  await row.locator('[data-testid="shortcut-change"]').click();
+  const edit = page.locator("gnumarus-shell dialog#shortcutEditDialog");
+  await edit.locator('[data-testid="shortcut-mod-ctrl"]').uncheck();
+  await edit.locator('[data-testid="shortcut-mod-shift"]').uncheck();
+  await edit.locator('[data-testid="shortcut-key-input"]').fill("F9");
+  await edit.locator('[data-testid="shortcut-edit-ok"]').click();
+  await expect(row.locator('[data-testid="shortcut-keys"]')).toContainText("F9");
+  await dialog.locator('[data-testid="shortcut-close"]').click();
+  await expect(dialog).toBeHidden();
+  // The old factory chord no longer fires once remapped; F9 toggles instead.
+  await page.keyboard.press("Control+Shift+L");
+  expect((await getLayers(page)).layers[0]?.visible).toBe(true);
+  await page.keyboard.press("F9");
+  expect((await getLayers(page)).layers[0]?.visible).toBe(false);
 });

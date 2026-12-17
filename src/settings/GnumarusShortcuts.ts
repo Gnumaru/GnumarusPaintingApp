@@ -231,6 +231,7 @@ export const GNUMARUS_DEFAULT_SHORTCUTS: GnumarusShortcutDef[] = [
   { id: "action-total-duration", keyboard: NONE, mouse: "" },
   { id: "action-make-root", keyboard: NONE, mouse: "" },
   { id: "action-toggle-mask", keyboard: NONE, mouse: "" },
+  { id: "action-toggle-layer-visibility", keyboard: k("l", { ctrl: true, shift: true }), mouse: "" },
   { id: "action-crop-all", keyboard: NONE, mouse: "" },
   // Transport shares the Return key family with the commit actions (plain
   // Enter merges floating selections and confirms polylasso paths), so it

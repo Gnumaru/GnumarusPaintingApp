@@ -4,7 +4,9 @@ Layers
 Layers panel
 ------------
 
-Each row selects the layer and exposes: visibility, opacity, blend mode
+Each row selects the layer and exposes: visibility (panel checkbox,
+matrix eye, the ``Toggle current layer visibility`` run action or
+``Ctrl+Shift+L`` to flip the active layer), opacity, blend mode
 (normal, multiply, screen, darken, lighten, add, difference, exclusion,
 subtract, divide, color dodge, color burn, linear burn,
 overlay, soft light, hard light, vivid light, linear light, pin light,

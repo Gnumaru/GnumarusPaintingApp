@@ -34,8 +34,9 @@ Layers
   untouched), ``Shift+ArrowUp``/``Shift+ArrowDown`` move the layer,
   ``Alt+ArrowLeft``/``Alt+ArrowRight`` nest out/in, ``Insert`` a new
   layer, ``Ctrl+Shift+ArrowUp``/``Ctrl+Shift+ArrowDown`` a new layer
-  above/below, ``Ctrl+Alt`` arrows expand the current cell texture
-  toward that side (undoable)
+  above/below, ``Ctrl+Shift+L`` toggle the current layer visibility,
+  ``Ctrl+Alt`` arrows expand the current cell texture toward that side
+  (undoable)
 
 Frames
 ------

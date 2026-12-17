@@ -34,7 +34,8 @@ Camadas
   fábrica), ``Shift+ArrowUp``/``Shift+ArrowDown`` movem a camada,
   ``Alt+ArrowLeft``/``Alt+ArrowRight`` aninham fora/dentro,
   ``Insert`` nova camada, ``Ctrl+Shift+ArrowUp``/
-  ``Ctrl+Shift+ArrowDown`` nova camada acima/abaixo, setas
+  ``Ctrl+Shift+ArrowDown`` nova camada acima/abaixo,
+  ``Ctrl+Shift+L`` alterna a visibilidade da camada atual, setas
   ``Ctrl+Alt`` expandem a textura da célula atual para aquele lado
   (desfazível)
 

@@ -50,6 +50,7 @@ test("quick action palette filters and runs actions", async ({ page }) => {
     "Settings",
     "Edit shortcuts",
     "Source code",
+    "Toggle current layer visibility",
     "Toggle layer mask",
     "Undo",
     "Unlink cell content",

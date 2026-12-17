@@ -4,7 +4,9 @@ Camadas
 Painel
 ------
 
-Cada linha seleciona a camada e expõe: visibilidade, opacidade, modo
+Cada linha seleciona a camada e expõe: visibilidade (caixa do painel,
+olho da matriz, a ação ``Alternar visibilidade da camada atual`` ou
+``Ctrl+Shift+L`` para alternar a camada ativa), opacidade, modo
 de mesclagem (normal, multiplicar, tela, escurecer, clarear, somar,
 diferença, exclusão, subtrair, dividir, desviar cores, queimar cores,
 queimar linear, sobrepor, luz suave, luz intensa, luz vívida, luz linear,
