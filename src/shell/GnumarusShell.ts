@@ -697,6 +697,9 @@ type GnumarusImageDropAction =
   | "frame-before"
   | "frame-after";
 
+/** Where an image offered by the shared image-options dialog came from. */
+type GnumarusImageDialogSource = "drop" | "paste";
+
 /** Toolbar drawers: tool groups sharing one button with a flyout. */
 export interface GnumarusToolDrawerDef {
   id: string;
@@ -3092,7 +3095,11 @@ export class GnumarusShell extends LitElement {
   /** Dropped project file awaiting import confirmation (null = none). */
   private pendingProjectDrop: { fileName: string; bytes: Uint8Array } | null = null;
   /** Dropped raster image awaiting an action choice (null = none). */
-  private pendingImageDrop: { fileName: string; decoded: GnumarusDecodedRaster } | null = null;
+  private pendingImageDrop: {
+    fileName: string;
+    decoded: GnumarusDecodedRaster;
+    source: GnumarusImageDialogSource;
+  } | null = null;
   declare contextMenuLayerId: string | null;
   /** Multi-layer targets for the shared layers context menu (null = single). */
   declare contextMenuLayerIds: string[] | null;
@@ -4475,6 +4482,7 @@ export class GnumarusShell extends LitElement {
                   <button title=${tr("menu.copySelectionTitle")} @click=${(): void => void this.runAction("copy-selection")}>${tr("menu.copySelection")}</button>
                   <button title=${tr("menu.copyMergedTitle")} @click=${(): void => void this.runAction("copy-merged")}>${tr("menu.copyMerged")}</button>
                   <button title=${tr("menu.pasteTitle")} @click=${(): void => void this.runAction("paste")}>${tr("menu.paste")}</button>
+                  <button title=${tr("menu.pasteSpecialTitle")} @click=${(): void => void this.runAction("paste-special")}>${tr("menu.pasteSpecial")}</button>
         <button title=${tr("menu.createBrushFromSelectionTitle")} @click=${(): void => void this.runAction("create-brush-from-selection")}>${tr("menu.createBrushFromSelection")}</button>
                   <button title=${tr("menu.settingsTitle")} @click=${(): void => void this.runAction("settings")}>${tr("menu.settings")}</button>
                   <button title=${tr("menu.adjustBrightnessContrastTitle")} @click=${(): void => void this.runAction("adjust-brightness-contrast")}>${tr("menu.adjustBrightnessContrast")}</button>
@@ -6941,9 +6949,19 @@ export class GnumarusShell extends LitElement {
           <button id="projectDropYes" @click=${(): void => void this.confirmProjectDrop()}>${tr("btn.import")}</button>
         </div>
       </dialog>
-      <dialog id="imageDropDialog" data-testid="image-drop-dialog" @close=${(): void => this.cancelImageDrop()}>
-        <h3>${tr("dialog.imageDrop")}</h3>
-        <p>${tr("dialog.imageDropConfirm", { file: this.pendingImageDrop?.fileName ?? "" })}</p>
+      <dialog
+        id="imageDropDialog"
+        data-testid="image-drop-dialog"
+        data-source=${this.pendingImageDrop?.source ?? "drop"}
+        @close=${(): void => this.cancelImageDrop()}
+      >
+        <h3>${tr(this.pendingImageDrop?.source === "paste" ? "dialog.imagePaste" : "dialog.imageDrop")}</h3>
+        <p>
+          ${tr(
+            this.pendingImageDrop?.source === "paste" ? "dialog.imagePasteConfirm" : "dialog.imageDropConfirm",
+            { file: this.pendingImageDrop?.fileName ?? "" },
+          )}
+        </p>
         <div class="dialog-actions">
           <button
             id="imageDropNewProject"
@@ -11381,6 +11399,14 @@ export class GnumarusShell extends LitElement {
       void this.runAction("paste");
       return;
     }
+    if (this.matchesShortcut("edit-paste-special", event)) {
+      if (inField || inPicker || dialogOpen || adjustOpen) {
+        return;
+      }
+      event.preventDefault();
+      void this.runAction("paste-special");
+      return;
+    }
     if (this.matchesShortcut("edit-copy-merged", event)) {
       if (inField || inPicker || dialogOpen || adjustOpen) {
         return;
@@ -12252,6 +12278,14 @@ export class GnumarusShell extends LitElement {
       },
     });
     this.actionRegistry.register({
+      id: "paste-special",
+      name: tr("menu.pasteSpecial"),
+      requirements: [],
+      run: (): void => {
+        void this.pasteSpecialFromClipboard();
+      },
+    });
+    this.actionRegistry.register({
       id: "settings",
       name: tr("menu.settings"),
       requirements: [],
@@ -12930,6 +12964,7 @@ export class GnumarusShell extends LitElement {
       "edit-copy": "copy-selection",
       "edit-copy-merged": "copy-merged",
       "edit-paste": "paste",
+      "edit-paste-special": "paste-special",
       "edit-create-brush": "create-brush-from-selection",
       "edit-settings": "settings",
       "edit-adjust-bc": "adjust-brightness-contrast",
@@ -13532,6 +13567,33 @@ export class GnumarusShell extends LitElement {
     }
     this.showToast(tr("status.pasteBlocked"));
     return false;
+  }
+
+  /**
+   * Paste special: offer the shared image-options dialog for an image in
+   * the OS clipboard (or internal copy memory when the async clipboard is
+   * unavailable/empty). Nothing is inserted until an option is picked.
+   */
+  private async pasteSpecialFromClipboard(): Promise<boolean> {
+    if (this.denyEditWhileLocked()) {
+      return false;
+    }
+    this.editMenuOpen = false;
+    this.viewMenuOpen = false;
+    this.fileMenuOpen = false;
+    const system = await this.readSystemImage();
+    const image = system ?? this.engine?.getClipboardImage() ?? null;
+    if (image === null) {
+      this.showToast(tr("status.pasteBlocked"));
+      return false;
+    }
+    if (image.width > 16384 || image.height > 16384) {
+      this.statusMessage = tr("status.imageTooLarge");
+      this.showToast(tr("status.imageTooLarge"));
+      return false;
+    }
+    await this.openImageDropDialog(tr("dialog.imagePasteName"), image, "paste");
+    return true;
   }
 
   /**
@@ -22142,10 +22204,14 @@ export class GnumarusShell extends LitElement {
     this.deleteFramesTarget = null;
   }
 
-  /** Offer the dropped image actions (new project, replace cell, new layer/frame or cancel). */
-  private async openImageDropDialog(fileName: string, decoded: GnumarusDecodedRaster): Promise<void> {
+  /** Offer the shared image actions (new project, replace cell, new layer/frame or cancel). */
+  private async openImageDropDialog(
+    fileName: string,
+    decoded: GnumarusDecodedRaster,
+    source: GnumarusImageDialogSource = "drop",
+  ): Promise<void> {
     this.fileMenuOpen = false;
-    this.pendingImageDrop = { fileName, decoded };
+    this.pendingImageDrop = { fileName, decoded, source };
     this.requestUpdate();
     await this.updateComplete;
     const dialog = this.shadowRoot?.getElementById("imageDropDialog") as HTMLDialogElement | null;

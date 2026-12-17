@@ -12,8 +12,9 @@ Barra de menus
   armazenamento embutido (enviar/abrir/salvar/salvar-como) nos demais,
   nunca as duas ao mesmo tempo.
 * **Editar**: desfazer/refazer, recortar/copiar/colar da seleção
-  flutuante, copiar fundido, criar pincel da seleção,
-  configurações, ajustes de brilho/contraste e matiz/saturação,
+  flutuante, Colar especial (``Ctrl+Shift+V``, diálogo de opções de
+  imagem para imagens da área de transferência), copiar fundido,
+  criar pincel da seleção, configurações, ajustes de brilho/contraste e matiz/saturação,
   redefinição da transformação do canvas, editor de atalhos. O
   diálogo de inverter cores fica no menu de contexto da célula,
   enquanto Ajustar cores é um filtro em Filtros > Cores e no menu de

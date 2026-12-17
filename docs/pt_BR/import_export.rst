@@ -205,7 +205,13 @@ atual**, **Inserir como novo quadro antes do atual**, **Inserir como
 novo quadro depois do atual** (cada opção cria a camada/quadro, muda
 para ele, coloca a imagem lá e seleciona a ferramenta de transformação
 não destrutiva de célula) e **Cancelar** (ignora a imagem solta
-sem alterar o projeto). Soltar um arquivo de vetor (.svg/.svgz), modelo 3D
+sem alterar o projeto). O mesmo diálogo é reutilizado por **Editar > Colar especial**
+(``Ctrl+Shift+V``, também a ação ``paste-special``) para uma imagem da
+área de transferência do sistema (com fallback para a memória interna
+de cópia): título e confirmação se referem a uma imagem colada, as oito
+opções são idênticas e nada é inserido até escolher uma opção; área de
+transferência vazia avisa que não há nada para colar.
+Soltar um arquivo de vetor (.svg/.svgz), modelo 3D
 (qualquer formato carregável incluindo .blend) ou texto rico
 (.html/.htm) importa ele como conteúdo de vetor, modelo ou texto da
 célula atual, somente se ela estiver vazia. Soltar um arquivo de

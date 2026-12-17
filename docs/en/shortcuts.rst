@@ -58,6 +58,7 @@ Actions
 
 * ``Ctrl+Z``/``Ctrl+Y`` undo/redo (``Ctrl+Shift+Z`` also redoes
   while factory defaults are untouched), ``Ctrl+X/C/V`` cut/copy/paste,
+  ``Ctrl+Shift+V`` paste special (image options dialog),
   ``Ctrl+Shift+C`` copy merged, ``Ctrl+E`` merge down
 * ``Ctrl+S`` save, ``Ctrl+Alt+N``/``Ctrl+Alt+O`` new/open project,
   ``Ctrl+G`` toggle grayscale preview, ``Ctrl+Enter`` play/stop the

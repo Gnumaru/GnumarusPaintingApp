@@ -44,6 +44,11 @@ seleção.
   outros apps), centralizada e recortada na camada. Um print novo
   sempre vence uma colagem anterior; com a área inalterada, vale a
   memória interna. Colar mescla o alfa sobre a camada.
+* ``Ctrl+Shift+V`` (ou **Editar > Colar especial**) abre o mesmo
+  diálogo de opções de imagem usado para imagens raster soltas, para
+  uma imagem da área de transferência do sistema (ou da memória de
+  cópia), com todas as opções disponíveis em vez de colar diretamente
+  como seleção flutuante.
 
 Operações booleanas
 -------------------

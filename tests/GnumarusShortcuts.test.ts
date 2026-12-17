@@ -185,4 +185,13 @@ describe("GnumarusShortcuts", () => {
     const conflicts = findShortcutConflicts(resolveEffectiveShortcuts({}));
     expect([...conflicts]).not.toContain("action-toggle-layer-visibility");
   });
+
+  test("paste special defaults to Ctrl+Shift+V", () => {
+    const byId = new Map(GNUMARUS_DEFAULT_SHORTCUTS.map((entry) => [entry.id, entry]));
+    const def = byId.get("edit-paste-special");
+    expect(def).toBeDefined();
+    expect(def?.keyboard).toEqual(kb({ key: "v", ctrl: true, shift: true }));
+    const conflicts = findShortcutConflicts(resolveEffectiveShortcuts({}));
+    expect([...conflicts]).not.toContain("edit-paste-special");
+  });
 });

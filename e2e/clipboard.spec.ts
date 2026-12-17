@@ -107,7 +107,7 @@ test("shortcuts and Edit menu invoke copy and paste @recent", async ({ page }) =
   await dragRect(page, 28, 28, 36, 36);
   await page.keyboard.press("Control+c");
   await page.getByRole("button", { name: "Edit" }).click();
-  await page.getByRole("button", { name: "Paste" }).click();
+  await page.getByRole("button", { name: "Paste", exact: true }).click();
   expect(await getFloatingSelection(page)).not.toBeNull();
   expect(await readFloatingPixel(page, 4, 4)).toEqual({ r: 0, g: 255, b: 0, a: 255 });
   await page.keyboard.press("Control+v");

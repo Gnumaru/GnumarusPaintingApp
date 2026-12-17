@@ -43,6 +43,10 @@ Clipboard
   other apps), centered and clipped to the layer. A fresh screenshot
   always wins over an older paste; an unchanged clipboard falls back
   to copy memory. Pasting alpha-blends over the layer.
+* ``Ctrl+Shift+V`` (or **Edit > Paste special**) opens the same
+  image-options dialog used for dropped raster images for an image in
+  the OS clipboard (or copy memory), with every option available
+  instead of pasting directly as a floating selection.
 
 Boolean and reshape operations
 ------------------------------

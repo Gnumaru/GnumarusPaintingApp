@@ -142,6 +142,10 @@ keys with `preventDefault()` winning where a browser shares the chord):
 - `Ctrl+E` (merge layer down): SOFT — address-bar search in Chrome/Edge
   and Quick Commands in Vivaldi, but dispatched everywhere (Google Docs
   precedent). Kept; remappable.
+- `Ctrl+Shift+V` (paste special): browsers use it for paste-as-plain-text
+  inside editable fields; the app ignores its own shortcut while focus is
+  in a field (native field paste still works) and calls `preventDefault()`
+  in canvas focus. Kept; remappable.
 - `Ctrl+arrows` (layer/frame create/move), `Alt+arrows` (nest in/out):
   delivered by all desktop browsers (Safari reserves `Opt+arrows` only
   inside text fields, where our shortcuts are suppressed anyway).

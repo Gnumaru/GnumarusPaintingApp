@@ -191,6 +191,12 @@ before current**, **Insert as new frame after current** (each creates
 the target layer/frame, switches to it, places the image there and
 selects the non-destructive cell transform tool), and **Cancel** (ignores
 the dropped image without changing the project).
+The same dialog is reused by **Edit > Paste special**
+(``Ctrl+Shift+V``, also the ``paste-special`` run action) for an image
+in the OS clipboard (falling back to the internal copy memory): its
+title and confirmation refer to a pasted image, all eight options are
+identical, and nothing is inserted until an option is picked; an empty
+clipboard reports that there is nothing to paste.
 Dropping a vector (.svg/.svgz), 3D model (any loadable format including
 .blend) or rich-text (.html/.htm) file imports it as the current cell's
 SVG, model or text content, strictly only onto an empty cell.

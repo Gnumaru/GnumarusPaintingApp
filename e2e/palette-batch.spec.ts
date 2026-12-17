@@ -37,6 +37,7 @@ test("quick action palette filters and runs actions", async ({ page }) => {
     "Open embedded project",
     "Open Project",
     "Paste",
+    "Paste special",
     "Redo",
     "Relink cell content",
     "Reload All Contents Except Textures",
