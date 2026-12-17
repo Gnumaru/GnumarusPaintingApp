@@ -100,5 +100,6 @@ Action palette
 Type a few letters — every registered action is listed and runs
 on ``Enter``: menu items, tools (``tool-brush`` and friends),
 filters (``filter-levels`` and friends) and the layer/frame/context
-operations from the palette. ``0`` resets the canvas transform;
-``Tab`` hides the interface chrome.
+operations from the palette. Hovering an item shows a tooltip with a
+short explanatory summary of what the action does. ``0`` resets the
+canvas transform; ``Tab`` hides the interface chrome.

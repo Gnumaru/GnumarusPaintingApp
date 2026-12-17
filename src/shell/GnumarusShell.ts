@@ -5949,7 +5949,7 @@ export class GnumarusShell extends LitElement {
                 data-testid="action-palette-item"
                 data-action-id=${action.id}
                 class=${index === selected ? "selected" : ""}
-                title=${action.name}
+                title=${this.actionSummary(action)}
                 @click=${(): void => {
                   this.actionPaletteIndex = index;
                   this.executePaletteSelection();
@@ -12842,6 +12842,19 @@ export class GnumarusShell extends LitElement {
 
   private paletteResults(): GnumarusAction[] {
     return searchActions(this.actionRegistry.actions(), this.actionPaletteQuery);
+  }
+
+  /** Explanatory tooltip shown when hovering a palette item. */
+  private actionSummary(action: GnumarusAction): string {
+    if (action.id.startsWith("filter-")) {
+      const filterId = action.id.slice("filter-".length);
+      return tr(("filter." + filterId + "Hint") as GnumarusMessageKey);
+    }
+    if (action.id.startsWith("tool-")) {
+      const toolId = action.id.slice("tool-".length);
+      return tr(("tool." + toolId + "Hint") as GnumarusMessageKey);
+    }
+    return tr(("actionSummary." + action.id) as GnumarusMessageKey);
   }
 
   private openActionPalette(): void {

@@ -107,5 +107,6 @@ Paleta de ações
 Digite algumas letras — toda ação registrada aparece na lista e
 executa com ``Enter``: itens de menu, ferramentas (``tool-brush`` e
 outros), filtros (``filter-levels`` e outros) e as operações de
-camada/quadro/contexto da paleta. ``0`` redefine a transformação do
-canvas; ``Tab`` oculta a interface.
+camada/quadro/contexto da paleta. Passar o mouse sobre um item mostra
+um tooltip com um resumo explicativo do que a ação faz. ``0`` redefine
+a transformação do canvas; ``Tab`` oculta a interface.
