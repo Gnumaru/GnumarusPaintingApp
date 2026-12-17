@@ -104,6 +104,7 @@ export const GNUMARUS_DEFAULT_SHORTCUTS: GnumarusShortcutDef[] = [
   { id: "edit-copy-merged", keyboard: k("c", { ctrl: true, shift: true }), mouse: "" },
   { id: "edit-paste", keyboard: k("v", { ctrl: true }), mouse: "" },
   { id: "edit-paste-special", keyboard: k("v", { ctrl: true, shift: true }), mouse: "" },
+  { id: "action-select-all", keyboard: k("a", { ctrl: true }), mouse: "" },
   { id: "edit-create-brush", keyboard: NONE, mouse: "" },
   { id: "edit-settings", keyboard: NONE, mouse: "" },
   { id: "edit-shortcuts", keyboard: NONE, mouse: "" },

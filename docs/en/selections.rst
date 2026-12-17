@@ -11,6 +11,16 @@ Five tools share the selection drawer: **rectangular** (``R``) and
 each edge to 15-degree steps) and **color select** (``W``; threshold plus
 contiguous toggle).
 
+Select all
+----------
+
+The **Select all** run action (``Ctrl+A``) creates a pending
+rectangular selection covering the whole texture of the current cell
+without changing its pixels. It works only on texture cells; empty,
+text, vector, 3D, tilemap, atlas and comic-panel cells fail with a
+toast. Inside text fields and dialogs ``Ctrl+A`` keeps the browser's
+native select-all behavior.
+
 Regions
 -------
 

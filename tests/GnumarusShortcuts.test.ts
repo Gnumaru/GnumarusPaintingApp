@@ -194,4 +194,13 @@ describe("GnumarusShortcuts", () => {
     const conflicts = findShortcutConflicts(resolveEffectiveShortcuts({}));
     expect([...conflicts]).not.toContain("edit-paste-special");
   });
+
+  test("select all defaults to Ctrl+A", () => {
+    const byId = new Map(GNUMARUS_DEFAULT_SHORTCUTS.map((entry) => [entry.id, entry]));
+    const def = byId.get("action-select-all");
+    expect(def).toBeDefined();
+    expect(def?.keyboard).toEqual(kb({ key: "a", ctrl: true }));
+    const conflicts = findShortcutConflicts(resolveEffectiveShortcuts({}));
+    expect([...conflicts]).not.toContain("action-select-all");
+  });
 });

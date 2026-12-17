@@ -11,6 +11,16 @@ intersecta, ``Alt+Shift`` subtrai, formas pendentes mostram alças),
 cada aresta em passos de 15 graus)
 e **seleção por cor** (``W``; limiar mais contíguo).
 
+Selecionar tudo
+----------------
+
+A ação **Selecionar tudo** (``Ctrl+A``) cria uma seleção retangular
+pendente cobrindo toda a textura da célula atual sem alterar os pixels.
+Funciona apenas em células do tipo textura; células vazias, de texto,
+vetor, 3D, tilemap, atlas ou painel de quadrinhos falham com um toast.
+Dentro de campos de texto e diálogos, ``Ctrl+A`` mantém o selecionar
+tudo nativo do navegador.
+
 Regiões
 -------
 

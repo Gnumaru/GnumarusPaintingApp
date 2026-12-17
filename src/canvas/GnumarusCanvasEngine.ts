@@ -24836,6 +24836,39 @@ export class GnumarusCanvasEngine {
   }
 
   /**
+   * Create a pending rectangular selection covering the whole current cell
+   * texture without changing pixels. Only texture-content cells are
+   * accepted; empty, text, vector, 3D, tilemap, atlas and panel cells
+   * return "not-texture". Hidden/locked layers are blocked via onNotice.
+   */
+  selectAllCurrentCell(): "selected" | "not-texture" | "blocked" {
+    if (this.denyEditsLocked()) {
+      return "blocked";
+    }
+    const layer = this.activeLayer();
+    if (layer === null) {
+      return "not-texture";
+    }
+    const textureId = this.getCellTextureId(layer.id, this.currentFrame);
+    if (textureId === null) {
+      return "not-texture";
+    }
+    const tex = this.textures.get(textureId);
+    if (tex === undefined || tex.width < 1 || tex.height < 1) {
+      return "not-texture";
+    }
+    if (this.denyEditIfLayerNotEditable(layer.id)) {
+      return "blocked";
+    }
+    this.syncLayerRender(layer);
+    this.refreshLayerStacking();
+    const mask = new Uint8Array(tex.width * tex.height).fill(255);
+    return this.cutMaskToFloating(tex, 0, 0, tex.width, tex.height, mask, "rect")
+      ? "selected"
+      : "blocked";
+  }
+
+  /**
    * Cut a cell-texture rect out into a floating selection (transparent hole,
    * locks ignored like Delete). Commits any active floating selection first.
    * Returns false for empty or invalid rects.

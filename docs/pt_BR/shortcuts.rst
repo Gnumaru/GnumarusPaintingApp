@@ -62,8 +62,9 @@ Ações
 * ``Ctrl+Z``/``Ctrl+Y`` desfazer/refazer (``Ctrl+Shift+Z`` também
   refaz com os padrões de fábrica), ``Ctrl+X/C/V``
   recortar/copiar/colar, ``Ctrl+Shift+V`` colar especial (diálogo de
-  opções de imagem), ``Ctrl+Shift+C`` copiar fundido, ``Ctrl+E``
-  fundir abaixo
+  opções de imagem), ``Ctrl+A`` selecionar toda a textura da célula
+  atual (somente células de textura), ``Ctrl+Shift+C`` copiar fundido,
+  ``Ctrl+E`` fundir abaixo
 * ``Ctrl+S`` salvar, ``Ctrl+Alt+N``/``Ctrl+Alt+O`` novo/abrir
   projeto, ``Ctrl+G`` tons de cinza, ``Ctrl+Enter`` tocar/parar a
   animação atual, ``Ctrl+K`` paleta de ações, ``Tab`` ocultar

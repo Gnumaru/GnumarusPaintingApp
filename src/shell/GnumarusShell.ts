@@ -11407,6 +11407,14 @@ export class GnumarusShell extends LitElement {
       void this.runAction("paste-special");
       return;
     }
+    if (this.matchesShortcut("action-select-all", event)) {
+      if (inField || inPicker || dialogOpen || adjustOpen) {
+        return;
+      }
+      event.preventDefault();
+      void this.runAction("select-all");
+      return;
+    }
     if (this.matchesShortcut("edit-copy-merged", event)) {
       if (inField || inPicker || dialogOpen || adjustOpen) {
         return;
@@ -12286,6 +12294,14 @@ export class GnumarusShell extends LitElement {
       },
     });
     this.actionRegistry.register({
+      id: "select-all",
+      name: tr("action.selectAll"),
+      requirements: [],
+      run: (): void => {
+        this.selectAllCurrentCellTexture();
+      },
+    });
+    this.actionRegistry.register({
       id: "settings",
       name: tr("menu.settings"),
       requirements: [],
@@ -12965,6 +12981,7 @@ export class GnumarusShell extends LitElement {
       "edit-copy-merged": "copy-merged",
       "edit-paste": "paste",
       "edit-paste-special": "paste-special",
+      "action-select-all": "select-all",
       "edit-create-brush": "create-brush-from-selection",
       "edit-settings": "settings",
       "edit-adjust-bc": "adjust-brightness-contrast",
@@ -13567,6 +13584,25 @@ export class GnumarusShell extends LitElement {
     }
     this.showToast(tr("status.pasteBlocked"));
     return false;
+  }
+
+  /** Select the whole current cell texture as a pending rectangular selection. */
+  private selectAllCurrentCellTexture(): void {
+    if (this.denyEditWhileLocked()) {
+      return;
+    }
+    if (this.engine === null) {
+      return;
+    }
+    const outcome = this.engine.selectAllCurrentCell();
+    if (outcome === "not-texture") {
+      this.statusMessage = tr("status.selectAllNeedsTexture");
+      this.showToast(this.statusMessage);
+      return;
+    }
+    if (outcome === "selected") {
+      this.statusMessage = tr("status.selectAllDone");
+    }
   }
 
   /**

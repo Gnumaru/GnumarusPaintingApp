@@ -133,8 +133,9 @@ Replaced (were HARD or SOFT-conflicting on at least one target browser):
 Deliberately kept (delivered by all six target browsers; standard web-app
 keys with `preventDefault()` winning where a browser shares the chord):
 - `Ctrl+S` (save), `Ctrl+Z`/`Ctrl+Y` (undo/redo), `Ctrl+X`/`Ctrl+C`/`Ctrl+V`
-  (cut/copy/paste), `Ctrl+A` (select all — used by canvas tools, never as
-  an action shortcut).
+  (cut/copy/paste), `Ctrl+A` (select all — now the `select-all` action,
+  guarded so focused text fields/contenteditable keep native browser
+  select-all).
 - `Ctrl+Shift+C` (copy merged): SOFT — Chromium/Firefox open the element
   inspector on this chord, but the page receives the event first, so our
   `preventDefault()` wins. Kept because remapping would break muscle

@@ -46,6 +46,7 @@ test("quick action palette filters and runs actions", async ({ page }) => {
     "Save embedded project",
     "Save embedded project as",
     "Save Project",
+    "Select all",
     "Save project as",
     "Set total duration",
     "Settings",
