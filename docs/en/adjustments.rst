@@ -4,11 +4,15 @@ Adjustments
 Adjust colors
 -------------
 
-**Cell menu > Adjust colors** (also the action palette) opens a modal
-with three numeric fields — brightness, contrast and posterize
-(-100..100, -100..100, 0..255) — plus ``Cancel``/``OK`` (one undo
-entry), no sliders and no Apply. With a floating selection, only its
-masked content is adjusted.
+**Filters > Colors > Adjust Colors** (also the cell context menu and
+the action palette as ``filter-adjust-colors``) opens the generic filter
+window: a draggable floating window with brightness (-100..100),
+contrast (-100..100) and posterize (0..255, 0 disables it) sliders plus
+exact numeric fields, per-parameter reset arrows, live canvas preview,
+and **Cancel**/**Apply**/**OK** (``Apply`` rebases without closing,
+``OK`` commits one undo entry and closes, ``Cancel``/``Esc`` reverts to
+the dialog-open or pre-last-Apply pixels). With a floating selection,
+only its masked content is adjusted.
 
 Brightness and contrast
 -----------------------

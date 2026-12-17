@@ -17,7 +17,7 @@ test("quick action palette filters and runs actions", async ({ page }) => {
   // tool-<name> and filter-<id> run actions (Tools/Filters menus route here).
   const coreActions = [
     "Adjust brightness/contrast",
-    "Adjust colors…",
+    "Adjust Colors",
     "Adjust hue/saturation",
     "Content manager",
     "Copy merged",
@@ -60,7 +60,7 @@ test("quick action palette filters and runs actions", async ({ page }) => {
   for (const name of coreActions) {
     expect(listed).toContain(name);
   }
-  for (const id of ["tool-brush", "tool-rectselect", "filter-levels", "filter-gaussian-blur"]) {
+  for (const id of ["tool-brush", "tool-rectselect", "filter-levels", "filter-gaussian-blur", "filter-adjust-colors"]) {
     await expect(
       dialog.locator(`[data-testid="action-palette-item"][data-action-id="${id}"]`),
     ).toBeVisible();

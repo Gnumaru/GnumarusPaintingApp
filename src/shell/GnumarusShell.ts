@@ -407,8 +407,6 @@ import { parseAsepriteFile } from "../project/GnumarusAseprite";
 import { parsePsdFile } from "../project/GnumarusPsd";
 import { parseXcfFile } from "../project/GnumarusXcf";
 import {
-  adjustPixel,
-  clampAdjustLevels,
   invertPixel,
   parseHslAdjustMode,
   parseHslAdjustModel,
@@ -2796,9 +2794,6 @@ export class GnumarusShell extends LitElement {
     textEditorHtml: { type: String },
     fitTextureTarget: { type: Object },
     fitThreshold: { type: Number },
-    adjustBrightness: { type: Number },
-    adjustContrast: { type: Number },
-    adjustPosterize: { type: Number },
     bcBrightness: { type: Number },
     bcContrast: { type: Number },
     bcOpen: { type: Boolean },
@@ -3143,9 +3138,6 @@ export class GnumarusShell extends LitElement {
   declare textEditorHtml: string;
   declare fitTextureTarget: { kind: "single"; textureId: string } | { kind: "all" } | null;
   declare fitThreshold: number;
-  declare adjustBrightness: number;
-  declare adjustContrast: number;
-  declare adjustPosterize: number;
   declare bcBrightness: number;
   declare bcContrast: number;
   declare bcOpen: boolean;
@@ -3591,9 +3583,6 @@ export class GnumarusShell extends LitElement {
     this.floatTrail = [];
     this.fitTextureTarget = null;
     this.fitThreshold = 0;
-    this.adjustBrightness = 0;
-    this.adjustContrast = 0;
-    this.adjustPosterize = 0;
     this.bcBrightness = 0;
     this.bcContrast = 0;
     this.bcOpen = false;
@@ -5760,26 +5749,6 @@ export class GnumarusShell extends LitElement {
         <div class="dialog-actions">
           <button @click=${(): void => this.closeFitTextureDialog()}>${tr("btn.cancel")}</button>
           <button id="fitTextureOk" @click=${(): void => this.confirmFitTexture()}>${tr("btn.ok")}</button>
-        </div>
-      </dialog>
-      <dialog id="adjustColorsDialog">
-        <h3>${tr("dialog.adjustTitle")}</h3>
-        <p>${tr("dialog.adjustHint")}</p>
-        <label
-          >${tr("dialog.brightness")}
-          <input type="number" id="adjustBrightness" min="-100" max="100" step="1" .value=${String(this.adjustBrightness)} />
-        </label>
-        <label
-          >${tr("dialog.contrast")}
-          <input type="number" id="adjustContrast" min="-100" max="100" step="1" .value=${String(this.adjustContrast)} />
-        </label>
-        <label
-          >${tr("dialog.posterize")}
-          <input type="number" id="adjustPosterize" min="0" max="255" step="1" .value=${String(this.adjustPosterize)} />
-        </label>
-        <div class="dialog-actions">
-          <button @click=${(): void => this.closeAdjustColorsDialog()}>${tr("btn.cancel")}</button>
-          <button id="adjustColorsOk" @click=${(): void => this.confirmAdjustColors()}>${tr("btn.ok")}</button>
         </div>
       </dialog>
       <dialog id="licensesDialog">
@@ -10216,7 +10185,7 @@ export class GnumarusShell extends LitElement {
         <button ?disabled=${cellTextureId === null} @click=${(): void => this.onResizeCellToCanvasFromCell()}>
           ${tr("ctx.resizeCanvas")}
         </button>
-        <button ?disabled=${cellTextureId === null} @click=${(): void => void this.runAction("adjust-colors")}>
+        <button ?disabled=${cellTextureId === null} @click=${(): void => void this.runAction("filter-adjust-colors")}>
           ${tr("ctx.adjustColors")}
         </button>
         <button ?disabled=${cellTextureId === null} @click=${(): void => void this.runAction("adjust-invert")}>
@@ -12382,14 +12351,6 @@ export class GnumarusShell extends LitElement {
       },
     });
     this.actionRegistry.register({
-      id: "adjust-colors",
-      name: tr("action.adjust"),
-      requirements: [],
-      run: (): void => {
-        void this.openAdjustColorsDialog();
-      },
-    });
-    this.actionRegistry.register({
       id: "adjust-brightness-contrast",
       name: tr("action.brightnessContrast"),
       requirements: [],
@@ -12974,7 +12935,7 @@ export class GnumarusShell extends LitElement {
       "edit-adjust-bc": "adjust-brightness-contrast",
       "edit-adjust-hs": "adjust-hue-saturation",
       "edit-adjust-invert": "adjust-invert",
-      "edit-adjust-colors": "adjust-colors",
+      "edit-adjust-colors": "filter-adjust-colors",
       "edit-reset-transform": "reset-canvas-transform",
       "edit-merge-down": "merge-down",
       "view-toggle-grayscale": "toggle-grayscale",
@@ -13122,7 +13083,7 @@ export class GnumarusShell extends LitElement {
       "flycam-reset": "sc.flycamReset",
       "flycam-exit": "sc.flycamExit",
       "action-invert": "action.invert",
-      "action-adjust": "action.adjust",
+      "action-adjust": "filter.adjust-colors",
       "action-manual": "menu.manual",
       "action-clean-window": "menu.cleanWindow",
       "action-source-code": "menu.sourceCode",
@@ -25155,61 +25116,6 @@ export class GnumarusShell extends LitElement {
     this.fitTextureTarget = null;
   }
 
-  /** Open the Adjust colors dialog (brightness/contrast/posterize). */
-  private async openAdjustColorsDialog(): Promise<void> {
-    if (this.engine === null) {
-      return;
-    }
-    this.closeAllMenus();
-    await this.updateComplete;
-    const dialog = this.shadowRoot?.getElementById("adjustColorsDialog") as HTMLDialogElement | null;
-    dialog?.showModal();
-    const ok = this.shadowRoot?.getElementById("adjustColorsOk") as HTMLButtonElement | null;
-    ok?.focus();
-  }
-
-  private closeAdjustColorsDialog(): void {
-    const dialog = this.shadowRoot?.getElementById("adjustColorsDialog") as HTMLDialogElement | null;
-    dialog?.close();
-  }
-
-  private currentDialogAdjustLevels(): { brightness: number; contrast: number; posterize: number } {
-    const num = (id: string, fallback: number): number => {
-      const input = this.shadowRoot?.getElementById(id) as HTMLInputElement | null;
-      const raw = Number(input?.value ?? String(fallback));
-      return Number.isFinite(raw) ? raw : fallback;
-    };
-    return clampAdjustLevels({
-      brightness: num("adjustBrightness", 0),
-      contrast: num("adjustContrast", 0),
-      posterize: num("adjustPosterize", 0),
-    });
-  }
-
-  /** Apply the dialog levels to the current cell (single undoable entry). */
-  private confirmAdjustColors(): void {
-    if (this.denyEditWhileLocked()) {
-      return;
-    }
-    const levels = this.currentDialogAdjustLevels();
-    this.adjustBrightness = levels.brightness;
-    this.adjustContrast = levels.contrast;
-    this.adjustPosterize = levels.posterize;
-    this.closeAdjustColorsDialog();
-    if (this.engine === null) {
-      return;
-    }
-    const outcome = this.engine.adjustCurrentCellPixels((r, g, b, a) => adjustPixel(r, g, b, a, levels));
-    if (outcome === "adjusted") {
-      this.refreshLayers();
-      this.dirty = true;
-      this.statusMessage = tr("status.adjusted");
-    } else if (outcome === "empty") {
-      this.statusMessage = tr("status.adjustEmpty");
-      this.showToast(tr("status.adjustEmpty"));
-    }
-  }
-
   /** Open the live brightness/contrast floating window (two sliders + Cancel/Apply/OK). */
   private async openBrightnessContrastDialog(): Promise<void> {
     if (this.denyEditWhileLocked()) {
@@ -25329,6 +25235,8 @@ export class GnumarusShell extends LitElement {
       return;
     }
     this.closeAllMenus();
+    this.closeMatrixMenu();
+    this.closeLayerMenu();
     if (this.bcOpen) {
       this.cancelBrightnessContrast();
     }

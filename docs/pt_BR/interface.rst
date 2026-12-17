@@ -14,9 +14,11 @@ Barra de menus
 * **Editar**: desfazer/refazer, recortar/copiar/colar da seleção
   flutuante, copiar fundido, criar pincel da seleção,
   configurações, ajustes de brilho/contraste e matiz/saturação,
-  redefinição da transformação do canvas, editor de atalhos. Os
-  diálogos de inverter cores e ajustar cores ficam no menu de contexto
-  da célula; Fundir abaixo (``Ctrl+E``) é só paleta/atalho/contexto.
+  redefinição da transformação do canvas, editor de atalhos. O
+  diálogo de inverter cores fica no menu de contexto da célula,
+  enquanto Ajustar cores é um filtro em Filtros > Cores e no menu de
+  contexto da célula; Fundir abaixo (``Ctrl+E``) é só
+  paleta/atalho/contexto.
 * **Ver**: a janela de histórico de desfazer.
 * **Ferramentas**: todas as ferramentas de pintura, preenchimento,
   forma, visão, retoque, seleção, destrutivas, transformação e 3D,

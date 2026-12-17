@@ -15,6 +15,7 @@ import {
   normalizeColorCurve,
   type GnumarusColorCurve,
 } from "../color/GnumarusColorCurves";
+import { adjustPixel, clampAdjustLevels } from "../color/GnumarusAdjustments";
 
 /** Filter parameter kinds the generic dialog can render. */
 export type GnumarusFilterParamKind = "number" | "boolean" | "enum" | "text" | "curve";
@@ -586,6 +587,29 @@ function kernelRgbNoise(src: Uint8ClampedArray, _width: number, _height: number,
       dst[i + c] = clampByte((src[i + c] ?? 0) + jitter);
     }
     dst[i + 3] = src[i + 3] ?? 0;
+  }
+  return dst;
+}
+
+function kernelAdjustColors(src: Uint8ClampedArray, _width: number, _height: number, v: GnumarusFilterValues): Uint8ClampedArray {
+  const levels = clampAdjustLevels({
+    brightness: clampFloat(v["brightness"], -100, 100, 0),
+    contrast: clampFloat(v["contrast"], -100, 100, 0),
+    posterize: clampFloat(v["posterize"], 0, 255, 0),
+  });
+  const dst = new Uint8ClampedArray(src.length);
+  for (let i = 0; i < src.length; i += 4) {
+    const out = adjustPixel(
+      src[i] ?? 0,
+      src[i + 1] ?? 0,
+      src[i + 2] ?? 0,
+      src[i + 3] ?? 0,
+      levels,
+    );
+    dst[i] = out[0];
+    dst[i + 1] = out[1];
+    dst[i + 2] = out[2];
+    dst[i + 3] = out[3];
   }
   return dst;
 }
@@ -2212,6 +2236,17 @@ export const GNUMARUS_FILTERS: GnumarusFilterDef[] = [
     ],
   },
   {
+    id: "adjust-colors",
+    title: "Adjust Colors",
+    hint: "Adjusts brightness, contrast and posterization of the current cell.",
+    theme: "colors",
+    params: [
+      { key: "brightness", kind: "number", label: "Brightness", hint: "Brightness shift in percent (-100 to 100).", min: -100, max: 100, step: 1, def: 0 },
+      { key: "contrast", kind: "number", label: "Contrast", hint: "Contrast strength (-100 to 100, 0 keeps unchanged).", min: -100, max: 100, step: 1, def: 0 },
+      { key: "posterize", kind: "number", label: "Posterize", hint: "Color levels per channel (0 disables posterize).", min: 0, max: 255, step: 1, def: 0 },
+    ],
+  },
+  {
     id: "posterize",
     title: "Posterize",
     hint: "Reduces each channel to a fixed number of tones.",
@@ -2912,6 +2947,8 @@ export function runFilterKernel(
       return kernelNeon(src, width, height, v);
     case "rgb-noise":
       return kernelRgbNoise(src, width, height, v);
+    case "adjust-colors":
+      return kernelAdjustColors(src, width, height, v);
     case "posterize":
       return kernelPosterize(src, width, height, v);
     case "threshold":

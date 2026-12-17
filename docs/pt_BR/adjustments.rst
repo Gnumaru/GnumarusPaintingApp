@@ -4,11 +4,16 @@ Ajustes
 Ajustar cores
 -------------
 
-**Menu da célula > Ajustar cores** (e a paleta de ações) abre um
-modal com três campos numéricos — brilho, contraste e posterização
-(-100..100, -100..100, 0..255) — mais ``Cancelar``/``OK`` (uma entrada
-de desfazer), sem controles nem Aplicar. Com seleção
-flutuante, só o conteúdo mascarado é ajustado.
+**Filtros > Cores > Ajustar cores** (também no menu de contexto da
+célula e na paleta de ações como ``filter-adjust-colors``) abre a
+janela genérica de filtros: janela flutuante arrastável com controles
+de brilho (-100..100), contraste (-100..100) e posterizar (0..255, 0
+desliga) mais campos numéricos exatos, setas de redefinição por
+parâmetro, prévia ao vivo no canvas e **Cancelar**/**Aplicar**/**OK**
+(``Aplicar`` rebasa sem fechar, ``OK`` confirma uma entrada de desfazer
+e fecha, ``Cancelar``/``Esc`` reverte para antes do diálogo ou do
+último Aplicar). Com seleção flutuante ativa, só o conteúdo mascarado
+é ajustado.
 
 Brilho e contraste
 ------------------

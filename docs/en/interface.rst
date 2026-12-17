@@ -12,8 +12,9 @@ Menu bar
 * **Edit**: Undo/Redo, cut/copy/paste of the floating selection, copy
   merged, create-brush-from-selection, settings, brightness/contrast
   and hue/saturation adjustments, canvas-transform reset, shortcuts
-  editor. The invert-colors and adjust-colors dialogs live in the
-  cell context menu instead; Merge Down (``Ctrl+E``) is
+  editor. The invert-colors dialog lives in the cell context menu
+  instead, while Adjust Colors is a regular filter under Filters >
+  Colors and in the cell context menu; Merge Down (``Ctrl+E``) is
   palette/shortcut/context only.
 * **View**: the undo-history window.
 * **Tools**: every paint, fill, shape, view, retouch, selection,

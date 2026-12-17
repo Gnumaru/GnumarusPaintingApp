@@ -92,22 +92,77 @@ test("adjust invert flips cell colors and undoes @recent", async ({ page }) => {
   expect(await readPixel(page, 32, 32)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
 });
 
-test("adjust colors dialog applies brightness and undoes @recent", async ({ page }) => {
+test("adjust colors filter is draggable with live preview, Apply and OK @recent", async ({ page }) => {
   await page.goto("/");
   await page.waitForSelector("gnumarus-shell canvas");
   await paintLayerRect(page, "#ff0000", 24, 24, 39, 39);
   expect(await readPixel(page, 32, 32)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
-  await page.evaluate(() => {
-    const root = window as unknown as { __gnumarus?: { shell?: { runAction(id: string): boolean } } };
-    root.__gnumarus?.shell?.runAction("adjust-colors");
-  });
-  const dialog = page.locator('gnumarus-shell dialog#adjustColorsDialog[open]');
-  await expect(dialog).toBeVisible();
-  await dialog.locator("#adjustBrightness").fill("100");
-  await dialog.getByRole("button", { name: "OK" }).click();
+  // Filters > Colors > Adjust Colors opens the shared filter window.
+  await page.getByRole("button", { name: "Filters", exact: true }).click();
+  await page.locator("gnumarus-shell .submenu-row").filter({ hasText: "Colors" }).hover();
+  const flyout = page.locator("gnumarus-shell .submenu-flyout");
+  await flyout.getByRole("button", { name: "Adjust Colors", exact: true }).click();
+  const popup = page.locator('gnumarus-shell [data-testid="filter-window"]');
+  await expect(popup).toBeVisible();
+  await expect(popup).toContainText("Adjust Colors");
+  const brightness = popup.locator('[data-testid="filter-param-brightness"]');
+  await expect(brightness).toHaveValue("0");
+  await expect(popup.locator('[data-testid="filter-param-contrast"]')).toHaveValue("0");
+  await expect(popup.locator('[data-testid="filter-param-posterize"]')).toHaveValue("0");
+  await expect(popup.getByTestId("filter-spinner")).toBeHidden();
+  // The header drags the window without committing the preview.
+  const before = await popup.boundingBox();
+  const headerBox = await popup.locator(".preview-header").boundingBox();
+  if (before === null || headerBox === null) {
+    throw new Error("filter window has no bounding box");
+  }
+  await page.mouse.move(headerBox.x + headerBox.width / 2, headerBox.y + 6);
+  await page.mouse.down();
+  await page.mouse.move(headerBox.x + headerBox.width / 2 + 60, headerBox.y + 6 + 40, { steps: 5 });
+  await page.mouse.up();
+  const after = await popup.boundingBox();
+  if (after === null) {
+    throw new Error("filter window has no bounding box after drag");
+  }
+  expect(after.x).toBeGreaterThan(before.x + 40);
+  expect(after.y).toBeGreaterThan(before.y + 20);
+  await expect(popup).toBeVisible();
+  // Changing brightness live-previews before Apply.
+  await brightness.fill("100");
+  await expect.poll(() => readPixel(page, 32, 32)).toEqual({ r: 255, g: 255, b: 255, a: 255 });
+  await expect(popup.getByTestId("filter-spinner")).toBeHidden();
+  // Apply rebases the preview and keeps the window open.
+  await popup.getByRole("button", { name: "Apply", exact: true }).click();
+  await expect(popup.getByTestId("filter-spinner")).toBeHidden();
+  await expect(popup).toBeVisible();
   expect(await readPixel(page, 32, 32)).toEqual({ r: 255, g: 255, b: 255, a: 255 });
-  await expect(page.locator("gnumarus-shell")).toContainText("Colors adjusted");
+  // OK commits one undoable entry and closes.
+  await popup.getByRole("button", { name: "OK", exact: true }).click();
+  await expect(popup).toBeHidden();
+  await expect(page.locator("gnumarus-shell")).toContainText("Filter applied");
+  expect(await readPixel(page, 32, 32)).toEqual({ r: 255, g: 255, b: 255, a: 255 });
   await page.keyboard.press("Control+z");
+  expect(await readPixel(page, 32, 32)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
+});
+
+test("adjust colors cell menu opens the filter window and Cancel reverts @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  await paintLayerRect(page, "#ff0000", 24, 24, 39, 39);
+  expect(await readPixel(page, 32, 32)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
+  const matrix = page.locator('gnumarus-shell [data-testid="animation-matrix"]');
+  await matrix.locator('[data-testid="anim-cell"][data-matrix-frame="0"]').first().click({ button: "right" });
+  await page.getByRole("button", { name: "Adjust colors…", exact: true }).click();
+  const popup = page.locator('gnumarus-shell [data-testid="filter-window"]');
+  await expect(popup).toBeVisible();
+  await expect(popup).toContainText("Adjust Colors");
+  const brightnessNum = popup.locator('[data-testid="filter-param-brightness-num"]');
+  await brightnessNum.fill("100");
+  await brightnessNum.evaluate((el: HTMLElement) => el.blur());
+  await expect.poll(() => readPixel(page, 32, 32)).toEqual({ r: 255, g: 255, b: 255, a: 255 });
+  await popup.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(popup).toBeHidden();
   expect(await readPixel(page, 32, 32)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
 });
 

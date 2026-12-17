@@ -35,8 +35,8 @@ function gradient(width: number, height: number): Uint8ClampedArray {
 }
 
 describe("GnumarusFilters", () => {
-  it("registers 66 filters across 8 themes with unique ids", () => {
-    expect(GNUMARUS_FILTERS.length).toBe(66);
+  it("registers 67 filters across 8 themes with unique ids", () => {
+    expect(GNUMARUS_FILTERS.length).toBe(67);
     const ids = GNUMARUS_FILTERS.map((def) => def.id);
     expect(new Set(ids).size).toBe(ids.length);
     const themes = new Set(GNUMARUS_FILTERS.map((def) => def.theme));
@@ -86,6 +86,20 @@ describe("GnumarusFilters", () => {
     const out = runFilterKernel("invert", solid(2, 1, 10, 20, 30, 40), 2, 1, {});
     expect(out).not.toBeNull();
     expect(Array.from(out ?? [])).toEqual([245, 235, 225, 40, 245, 235, 225, 40]);
+  });
+
+  it("adjusts brightness, contrast and posterize while keeping alpha", () => {
+    const px = solid(1, 1, 100, 150, 200, 77);
+    expect(runFilterKernel("adjust-colors", px, 1, 1, {})).toEqual(px);
+    expect(runFilterKernel("adjust-colors", px, 1, 1, { brightness: 100 })).toEqual(solid(1, 1, 255, 255, 255, 77));
+    expect(runFilterKernel("adjust-colors", px, 1, 1, { brightness: -100 })).toEqual(solid(1, 1, 0, 0, 0, 77));
+    const contrasted = runFilterKernel("adjust-colors", px, 1, 1, { contrast: 50 });
+    expect(contrasted).not.toBeNull();
+    expect(contrasted?.[0]).toBeLessThan(100);
+    expect(contrasted?.[2]).toBeGreaterThan(200);
+    expect(contrasted?.[3]).toBe(77);
+    const posterized = runFilterKernel("adjust-colors", solid(1, 1, 100, 150, 200, 255), 1, 1, { posterize: 2 });
+    expect(Array.from(posterized ?? [])).toEqual([0, 255, 255, 255]);
   });
 
   it("posterizes to exact steps", () => {
