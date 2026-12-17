@@ -81,9 +81,9 @@ Blend, accumulate, symmetry, wrap
 
 Paint blend modes: normal, copy, eraser (``E`` toggles eraser,
 remembering the previous mode). **Accumulate** unifies overlapping
-dabs; canvas symmetry (left-right/up-down/four-way, draggable axes)
-mirrors brush strokes; wrap modes repeat the texture infinitely while
-painting.
+dabs; canvas symmetry (left-right/up-down/four-way, draggable axes
+snapped to pixel boundaries or pixel centers) mirrors brush strokes;
+wrap modes repeat the texture infinitely while painting.
 
 Line, curve, shapes, bucket
 ---------------------------

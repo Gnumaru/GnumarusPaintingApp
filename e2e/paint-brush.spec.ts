@@ -706,6 +706,60 @@ test("symmetry axis drag moves the mirror and resets with Shift+click", async ({
   expect(await centerOf()).toEqual({ x: 31.5, y: 31.5 });
 });
 
+test("symmetry axis drag snaps to pixel boundaries and pixel centers @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  await page.evaluate(() => {
+    const root = window as unknown as {
+      __gnumarus?: { shell?: { setSymmetryMode(mode: string): void } };
+    };
+    root.__gnumarus?.shell?.setSymmetryMode("both");
+  });
+  const centerHandle = page.locator('gnumarus-shell [data-testid="symmetry-handle"][data-handle="sym-center"]');
+  await expect(centerHandle).toBeVisible();
+  const box = await centerHandle.boundingBox();
+  if (box === null) {
+    throw new Error("symmetry center handle has no bounding box");
+  }
+  const startX = box.x + box.width / 2;
+  const startY = box.y + box.height / 2;
+  await page.mouse.move(startX, startY);
+  await page.mouse.down();
+  await page.mouse.move(startX - 37, startY + 23, { steps: 5 });
+  await page.mouse.up();
+  const dragged = await page.evaluate(() => {
+    const root = window as unknown as { __gnumarus?: { engine?: { getSymmetryCenter(): { x: number; y: number } } } };
+    return root.__gnumarus?.engine?.getSymmetryCenter() ?? { x: -1, y: -1 };
+  });
+  expect(dragged.x).toBeLessThan(31.5);
+  expect(dragged.y).toBeGreaterThan(31.5);
+  expect(dragged.x * 2).toBe(Math.round(dragged.x * 2));
+  expect(dragged.y * 2).toBe(Math.round(dragged.y * 2));
+
+  const setCenter = (x: number, y: number): Promise<{ x: number; y: number }> =>
+    page.evaluate(
+      ([px, py]: [number, number]) => {
+        const root = window as unknown as {
+          __gnumarus?: {
+            engine?: {
+              setSymmetryCenter(x: number, y: number): boolean;
+              getSymmetryCenter(): { x: number; y: number };
+            };
+          };
+        };
+        root.__gnumarus?.engine?.setSymmetryCenter(px, py);
+        return root.__gnumarus?.engine?.getSymmetryCenter() ?? { x: -1, y: -1 };
+      },
+      [x, y] as [number, number],
+    );
+  // Half-integer stored axis => guide on a pixel boundary; integer stored
+  // axis => guide exactly at a pixel center.
+  expect(await setCenter(10.26, 20.74)).toEqual({ x: 10.5, y: 20.5 });
+  expect(await setCenter(10.24, 20.76)).toEqual({ x: 10, y: 21 });
+  expect(await setCenter(-2.4, 100.6)).toEqual({ x: 0, y: 63 });
+});
+
 test("editor bar stays visible across tools and holds wrap", async ({ page }) => {
   await page.goto("/");
   await page.waitForSelector("gnumarus-shell canvas");

@@ -62,6 +62,7 @@ import {
   samplePaintTipAlpha,
   clampPaintSmudgeRate,
   clampPaintSmudgeWet,
+  snapSymmetryAxis,
   smoothStrokeVelocity,
   smudgeDabAlpha,
   smudgeMixColor,
@@ -445,6 +446,17 @@ describe("GnumarusPaintBrush", () => {
     const completes = airbrushDabsDue(50, 10, partial.carryOut);
     expect(completes.count).toBe(1);
     expect(completes.carryOut).toBeCloseTo(0, 9);
+  });
+
+  it("snaps symmetry axes to half-pixel steps", () => {
+    expect(snapSymmetryAxis(0)).toBe(0);
+    expect(snapSymmetryAxis(10.5)).toBe(10.5);
+    expect(snapSymmetryAxis(10.2)).toBe(10);
+    expect(snapSymmetryAxis(10.3)).toBe(10.5);
+    expect(snapSymmetryAxis(10.74)).toBe(10.5);
+    expect(snapSymmetryAxis(10.76)).toBe(11);
+    expect(snapSymmetryAxis(Number.NaN)).toBe(0);
+    expect(snapSymmetryAxis(Number.POSITIVE_INFINITY)).toBe(0);
   });
 
   it("mirrors segments across texture axes", () => {

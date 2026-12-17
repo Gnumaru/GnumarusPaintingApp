@@ -190,6 +190,7 @@ import {
   parseSymmetryMode,
   parseTipAngleMode,
   mirrorSegmentEndsOnAxis,
+  snapSymmetryAxis,
   pixelSprayAllow,
   resolveTipDabCount,
   samplePaintTipAlpha,
@@ -19544,8 +19545,8 @@ export class GnumarusCanvasEngine {
       return false;
     }
     const clamped = {
-      x: Math.min(layer.width - 1, Math.max(0, x)),
-      y: Math.min(layer.height - 1, Math.max(0, y)),
+      x: Math.min(layer.width - 1, Math.max(0, snapSymmetryAxis(x))),
+      y: Math.min(layer.height - 1, Math.max(0, snapSymmetryAxis(y))),
     };
     if (clamped.x === this.symmetryCenter.x && clamped.y === this.symmetryCenter.y) {
       return false;
@@ -33567,6 +33568,8 @@ export class GnumarusCanvasEngine {
     // The stored axis lives in pixel-index space (paint mirrors at
     // `2*axis - v`) while the pointer reports corner coords, so shift by
     // half a pixel: the drawn guide (axis + 0.5) tracks the cursor.
+    // setSymmetryCenter snaps the axis to half-pixel steps, so the guide
+    // lands only on pixel boundaries or pixel centers.
     const next = {
       x: moveX ? floatPos.x - 0.5 : this.symmetryCenter.x,
       y: moveY ? floatPos.y - 0.5 : this.symmetryCenter.y,

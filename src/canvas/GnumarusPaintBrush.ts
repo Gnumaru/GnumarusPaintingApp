@@ -941,6 +941,19 @@ export function parseSymmetryMode(value: unknown): GnumarusSymmetryMode {
 }
 
 /**
+ * Snap a symmetry axis coordinate (pixel-index space) to half-pixel steps.
+ * With the guide drawn at `axis + 0.5`, this places it either on a pixel
+ * boundary (guide at an integer coordinate) or exactly at a pixel center
+ * (guide at a half-integer coordinate).
+ */
+export function snapSymmetryAxis(value: number): number {
+  if (!Number.isFinite(value)) {
+    return 0;
+  }
+  return Math.round(value * 2) / 2;
+}
+
+/**
  * Extra endpoint sets for one segment under symmetry: mirror-x flips
  * left-right, mirror-y flips up-down, both adds all three mirrors.
  * Coordinates mirror around (`2 * axis - v`, rounded to whole pixels).
