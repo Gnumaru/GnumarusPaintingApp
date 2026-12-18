@@ -136,11 +136,13 @@ export function buildAtlasExportHtml(options: {
     left: 0;
     top: 0;
     transform-origin: 0 0;
-    will-change: transform;
   }
   .tile {
     position: absolute;
     display: block;
+    image-rendering: -moz-crisp-edges;
+    image-rendering: -webkit-optimize-contrast;
+    image-rendering: crisp-edges;
     image-rendering: pixelated;
     user-select: none;
     -webkit-user-drag: none;
@@ -160,6 +162,9 @@ export function buildAtlasExportHtml(options: {
     image-rendering: auto;
   }
   body[data-filter="nearest"] .tile {
+    image-rendering: -moz-crisp-edges;
+    image-rendering: -webkit-optimize-contrast;
+    image-rendering: crisp-edges;
     image-rendering: pixelated;
   }
   #menu-toggle {
@@ -288,6 +293,7 @@ export function buildAtlasExportHtml(options: {
   const inTileBgMode = document.getElementById("in-tile-bg-mode");
   const inTileBgColor = document.getElementById("in-tile-bg-color");
   const textureFiltering = document.getElementById("texture-filtering");
+  const tileImages = Array.from(document.querySelectorAll("img.tile"));
   const bounds = ${boundsJson};
   const MIN_SCALE = 0.01;
   const MAX_SCALE = 64;
@@ -402,7 +408,11 @@ export function buildAtlasExportHtml(options: {
     document.body.style.setProperty("--tile-bg-color", inTileBgColor.value);
   };
   const applyTextureFiltering = () => {
-    document.body.dataset.filter = textureFiltering.checked ? "bilinear" : "nearest";
+    const bilinear = textureFiltering.checked === true;
+    document.body.dataset.filter = bilinear ? "bilinear" : "nearest";
+    for (const tile of tileImages) {
+      tile.style.imageRendering = bilinear ? "auto" : "pixelated";
+    }
   };
   outOfTileColor.addEventListener("input", applyOutOfTileColor);
   inTileBgMode.addEventListener("change", applyTileBgMode);

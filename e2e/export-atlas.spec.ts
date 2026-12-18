@@ -206,6 +206,33 @@ async function sampleImagePixel(
   );
 }
 
+async function countScreenshotColors(
+  page: import("@playwright/test").Page,
+  clip: { x: number; y: number; width: number; height: number },
+): Promise<number> {
+  const png: number[] = Array.from(await page.screenshot({ clip }));
+  return page.evaluate(async (data: number[]): Promise<number> => {
+    const blob = new Blob([new Uint8Array(data)], { type: "image/png" });
+    const bitmap = await createImageBitmap(blob);
+    const canvas = document.createElement("canvas");
+    canvas.width = bitmap.width;
+    canvas.height = bitmap.height;
+    const context = canvas.getContext("2d");
+    if (context === null) {
+      bitmap.close();
+      return -1;
+    }
+    context.drawImage(bitmap, 0, 0);
+    bitmap.close();
+    const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
+    const colors = new Set<number>();
+    for (let index = 0; index < pixels.length; index += 4) {
+      colors.add(((pixels[index] ?? 0) << 16) | ((pixels[index + 1] ?? 0) << 8) | (pixels[index + 2] ?? 0));
+    }
+    return colors.size;
+  }, png);
+}
+
 async function waitForToast(page: import("@playwright/test").Page, text: string): Promise<void> {
   await expect(page.locator("gnumarus-shell")).toContainText(text, { timeout: 30_000 });
 }
@@ -555,6 +582,24 @@ test("Export atlas HTML viewer supports wheel zoom, +/- keys (main and numpad) a
   expect((await viewerStyles()).imageRendering).toBe("auto");
   await viewer.locator("#texture-filtering").uncheck();
   expect((await viewerStyles()).imageRendering).toBe("pixelated");
+  // Filtering must change actual rendered pixels, not only computed CSS:
+  // center the hard red brush dot of tile 0,0 at 8x zoom against its white
+  // tile background; nearest yields only solid colors while bilinear adds
+  // blended edge colors, and unchecking returns to the sharp output.
+  await viewer.evaluate(() => {
+    const world = document.getElementById("world") as HTMLElement;
+    world.style.transform = "translate(144px, 44px) scale(8)";
+  });
+  const clip = { x: 300, y: 200, width: 200, height: 200 };
+  const nearestColors = await countScreenshotColors(viewer, clip);
+  expect(nearestColors).toBeGreaterThan(0);
+  expect(nearestColors).toBeLessThanOrEqual(8);
+  await viewer.locator("#texture-filtering").check();
+  const bilinearColors = await countScreenshotColors(viewer, clip);
+  expect(bilinearColors).toBeGreaterThan(nearestColors + 20);
+  await viewer.locator("#texture-filtering").uncheck();
+  const restoredNearestColors = await countScreenshotColors(viewer, clip);
+  expect(restoredNearestColors).toBe(nearestColors);
   await menu.click();
   await expect(panel).toBeHidden();
   await expect(menu).toHaveAttribute("aria-expanded", "false");

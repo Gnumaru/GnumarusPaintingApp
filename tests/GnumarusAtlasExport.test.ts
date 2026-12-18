@@ -62,7 +62,11 @@ describe("GnumarusAtlasExport", () => {
     expect(html.indexOf("tile_-2_0&quot;x&quot;.png")).toBeLessThan(html.indexOf("tile_1_0.png"));
     expect(html.indexOf("tile_1_0.png")).toBeLessThan(html.indexOf("tile_0_1.png"));
     expect(html).toContain('const bounds = {"minX":-1024,"minY":0,"maxX":1024,"maxY":1024};');
-    expect(html).toContain("image-rendering: pixelated");
+    expect(html).toContain("image-rendering: -moz-crisp-edges;");
+    expect(html).toContain("image-rendering: -webkit-optimize-contrast;");
+    expect(html).toContain("image-rendering: crisp-edges;");
+    expect(html).toContain("image-rendering: pixelated;");
+    expect(html).not.toContain("will-change: transform");
     expect(html).toContain("--out-of-tile-color: #ffffff;");
     expect(html).toContain("--tile-bg-color: #ffffff;");
     expect(html).toContain('body[data-tile-bg="checkerboard"] .tile');
@@ -90,7 +94,9 @@ describe("GnumarusAtlasExport", () => {
     expect(html).toContain('inTileBgColor.addEventListener("input"');
     expect(html).toContain("inTileBgColor.disabled = mode === \"checkerboard\"");
     expect(html).toContain('textureFiltering.addEventListener("change"');
-    expect(html).toContain('document.body.dataset.filter = textureFiltering.checked ? "bilinear" : "nearest"');
+    expect(html).toContain('document.querySelectorAll("img.tile")');
+    expect(html).toContain('document.body.dataset.filter = bilinear ? "bilinear" : "nearest"');
+    expect(html).toContain('tile.style.imageRendering = bilinear ? "auto" : "pixelated"');
     expect(html).toContain('document.body.dataset.tileBg = mode');
     expect(html).toContain('document.body.style.setProperty("--out-of-tile-color", outOfTileColor.value)');
     expect(html).toContain('document.body.style.setProperty("--tile-bg-color", inTileBgColor.value)');
