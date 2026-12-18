@@ -54,5 +54,5 @@ mouse. Seu botão hambúrguer no canto superior esquerdo abre as opções
 de visualização: **Out of tile color** (padrão branco puro
 ``#ffffff``), **In-tile bg mode** (cor sólida por padrão, ou
 quadriculado), **In-tile bg color** (padrão branco puro; usado no modo
-sólido) e **Texture filtering** (desligado por padrão para pixels
-nítidos em nearest-neighbor; ligado para filtragem bilinear).
+sólido) e **Texture filtering** (ligado por padrão para filtragem
+bilinear; desligado para pixels nítidos em nearest-neighbor).

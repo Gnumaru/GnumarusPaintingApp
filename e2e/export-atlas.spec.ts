@@ -526,7 +526,7 @@ test("Export atlas HTML viewer supports wheel zoom, +/- keys (main and numpad) a
   await expect(viewer.locator("#out-of-tile-color")).toHaveValue("#ffffff");
   await expect(viewer.locator("#in-tile-bg-mode")).toHaveValue("solid");
   await expect(viewer.locator("#in-tile-bg-color")).toHaveValue("#ffffff");
-  await expect(viewer.locator("#texture-filtering")).not.toBeChecked();
+  await expect(viewer.locator("#texture-filtering")).toBeChecked();
   const viewerStyles = (): Promise<{
     viewportBg: string;
     tileBg: string;
@@ -552,7 +552,7 @@ test("Export atlas HTML viewer supports wheel zoom, +/- keys (main and numpad) a
     viewportBg: "rgb(255, 255, 255)",
     tileBg: "rgb(255, 255, 255)",
     tileBgImage: "none",
-    imageRendering: "pixelated",
+    imageRendering: "auto",
     tileColorDisabled: false,
   });
   const setColorInput = async (selector: string, value: string): Promise<void> => {
@@ -578,28 +578,28 @@ test("Export atlas HTML viewer supports wheel zoom, +/- keys (main and numpad) a
   expect(solidStyles.tileColorDisabled).toBe(false);
   expect(solidStyles.tileBg).toBe("rgb(255, 0, 170)");
   expect(solidStyles.tileBgImage).toBe("none");
-  await viewer.locator("#texture-filtering").check();
-  expect((await viewerStyles()).imageRendering).toBe("auto");
-  await viewer.locator("#texture-filtering").uncheck();
-  expect((await viewerStyles()).imageRendering).toBe("pixelated");
   // Filtering must change actual rendered pixels, not only computed CSS:
   // center the hard red brush dot of tile 0,0 at 8x zoom against its white
-  // tile background; nearest yields only solid colors while bilinear adds
-  // blended edge colors, and unchecking returns to the sharp output.
+  // tile background; bilinear (checked by default) adds blended edge colors,
+  // unchecking yields only solid colors, and rechecking restores the exact
+  // bilinear output.
   await viewer.evaluate(() => {
     const world = document.getElementById("world") as HTMLElement;
     world.style.transform = "translate(144px, 44px) scale(8)";
   });
   const clip = { x: 300, y: 200, width: 200, height: 200 };
+  const bilinearColors = await countScreenshotColors(viewer, clip);
+  expect(bilinearColors).toBeGreaterThan(20);
+  await viewer.locator("#texture-filtering").uncheck();
+  expect((await viewerStyles()).imageRendering).toBe("pixelated");
   const nearestColors = await countScreenshotColors(viewer, clip);
   expect(nearestColors).toBeGreaterThan(0);
   expect(nearestColors).toBeLessThanOrEqual(8);
-  await viewer.locator("#texture-filtering").check();
-  const bilinearColors = await countScreenshotColors(viewer, clip);
   expect(bilinearColors).toBeGreaterThan(nearestColors + 20);
-  await viewer.locator("#texture-filtering").uncheck();
-  const restoredNearestColors = await countScreenshotColors(viewer, clip);
-  expect(restoredNearestColors).toBe(nearestColors);
+  await viewer.locator("#texture-filtering").check();
+  expect((await viewerStyles()).imageRendering).toBe("auto");
+  const restoredBilinearColors = await countScreenshotColors(viewer, clip);
+  expect(restoredBilinearColors).toBe(bilinearColors);
   await menu.click();
   await expect(panel).toBeHidden();
   await expect(menu).toHaveAttribute("aria-expanded", "false");

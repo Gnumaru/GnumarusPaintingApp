@@ -153,8 +153,8 @@ with the mouse wheel or ``+``/``-`` (main and numeric keypad) and pans
 by dragging with the left mouse button. Its top-left hamburger button
 opens viewer options: Out of tile color (default ``#ffffff``), In-tile
 bg mode (solid color default or checkerboard), In-tile bg color (default
-``#ffffff``, used in solid mode) and Texture filtering (unchecked =
-nearest crisp pixels by default; checked = bilinear).
+``#ffffff``, used in solid mode) and Texture filtering (checked =
+bilinear by default; unchecked = nearest crisp pixels).
 
 Animated files
 --------------

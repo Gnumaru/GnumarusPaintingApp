@@ -140,10 +140,7 @@ export function buildAtlasExportHtml(options: {
   .tile {
     position: absolute;
     display: block;
-    image-rendering: -moz-crisp-edges;
-    image-rendering: -webkit-optimize-contrast;
-    image-rendering: crisp-edges;
-    image-rendering: pixelated;
+    image-rendering: auto;
     user-select: none;
     -webkit-user-drag: none;
     pointer-events: none;
@@ -246,7 +243,7 @@ export function buildAtlasExportHtml(options: {
   }
 </style>
 </head>
-<body data-tile-bg="solid" data-filter="nearest">
+<body data-tile-bg="solid" data-filter="bilinear">
 <button
   id="menu-toggle"
   type="button"
@@ -276,7 +273,7 @@ export function buildAtlasExportHtml(options: {
     <input type="color" id="in-tile-bg-color" value="#ffffff" />
   </label>
   <label class="check-row" for="texture-filtering" title="On: bilinear filtering; off: nearest (crisp pixels)">
-    <input type="checkbox" id="texture-filtering" />
+    <input type="checkbox" id="texture-filtering" checked />
     Texture filtering
   </label>
 </div>

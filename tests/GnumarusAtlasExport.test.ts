@@ -73,7 +73,7 @@ describe("GnumarusAtlasExport", () => {
     expect(html).toContain('body[data-filter="bilinear"] .tile');
     expect(html).toContain("image-rendering: auto;");
     // Viewer options button and panel defaults.
-    expect(html).toContain('<body data-tile-bg="solid" data-filter="nearest">');
+    expect(html).toContain('<body data-tile-bg="solid" data-filter="bilinear">');
     expect(html).toContain('id="menu-toggle"');
     expect(html.match(/<span><\/span>/g)?.length).toBe(3);
     expect(html).toContain('id="options-panel" hidden');
@@ -85,7 +85,7 @@ describe("GnumarusAtlasExport", () => {
     expect(html).toContain("In-tile bg color");
     expect(html).toContain('id="in-tile-bg-color" value="#ffffff"');
     expect(html).toContain("Texture filtering");
-    expect(html).toContain('<input type="checkbox" id="texture-filtering" />');
+    expect(html).toContain('<input type="checkbox" id="texture-filtering" checked />');
     // Live option wiring.
     expect(html).toContain('menuToggle.addEventListener("click"');
     expect(html).toContain("optionsPanel.hidden = !open");

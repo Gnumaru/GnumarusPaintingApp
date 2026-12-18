@@ -167,8 +167,8 @@ arrastando com o botão esquerdo do mouse. Seu botão hambúrguer no canto
 superior esquerdo abre as opções de visualização: Out of tile color
 (padrão ``#ffffff``), In-tile bg mode (cor sólida por padrão ou
 quadriculado), In-tile bg color (padrão ``#ffffff``, usado no modo
-sólido) e Texture filtering (desmarcado = pixels nítidos em nearest por
-padrão; marcado = bilinear).
+sólido) e Texture filtering (marcado = bilinear por
+padrão; desmarcado = pixels nítidos em nearest).
 
 Arquivos animados
 -----------------

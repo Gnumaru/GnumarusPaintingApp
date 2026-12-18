@@ -49,5 +49,5 @@ export tabs. The HTML viewer zooms with the mouse wheel or ``+``/``-``
 button. Its top-left hamburger button opens viewer options: **Out of
 tile color** (default pure white ``#ffffff``), **In-tile bg mode** (solid
 color by default, or checkerboard), **In-tile bg color** (default pure
-white; used in solid mode) and **Texture filtering** (off by default for
-crisp nearest-neighbor pixels; on for bilinear filtering).
+white; used in solid mode) and **Texture filtering** (on by default for
+bilinear filtering; off for crisp nearest-neighbor pixels).
