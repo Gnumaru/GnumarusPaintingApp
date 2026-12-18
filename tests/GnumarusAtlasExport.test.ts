@@ -63,6 +63,37 @@ describe("GnumarusAtlasExport", () => {
     expect(html.indexOf("tile_1_0.png")).toBeLessThan(html.indexOf("tile_0_1.png"));
     expect(html).toContain('const bounds = {"minX":-1024,"minY":0,"maxX":1024,"maxY":1024};');
     expect(html).toContain("image-rendering: pixelated");
+    expect(html).toContain("--out-of-tile-color: #ffffff;");
+    expect(html).toContain("--tile-bg-color: #ffffff;");
+    expect(html).toContain('body[data-tile-bg="checkerboard"] .tile');
+    expect(html).toContain('body[data-filter="bilinear"] .tile');
+    expect(html).toContain("image-rendering: auto;");
+    // Viewer options button and panel defaults.
+    expect(html).toContain('<body data-tile-bg="solid" data-filter="nearest">');
+    expect(html).toContain('id="menu-toggle"');
+    expect(html.match(/<span><\/span>/g)?.length).toBe(3);
+    expect(html).toContain('id="options-panel" hidden');
+    expect(html).toContain("Out of tile color");
+    expect(html).toContain('id="out-of-tile-color" value="#ffffff"');
+    expect(html).toContain("In-tile bg mode");
+    expect(html).toContain('<option value="solid" selected>Solid color</option>');
+    expect(html).toContain('<option value="checkerboard">Checkerboard</option>');
+    expect(html).toContain("In-tile bg color");
+    expect(html).toContain('id="in-tile-bg-color" value="#ffffff"');
+    expect(html).toContain("Texture filtering");
+    expect(html).toContain('<input type="checkbox" id="texture-filtering" />');
+    // Live option wiring.
+    expect(html).toContain('menuToggle.addEventListener("click"');
+    expect(html).toContain("optionsPanel.hidden = !open");
+    expect(html).toContain('outOfTileColor.addEventListener("input"');
+    expect(html).toContain('inTileBgMode.addEventListener("change"');
+    expect(html).toContain('inTileBgColor.addEventListener("input"');
+    expect(html).toContain("inTileBgColor.disabled = mode === \"checkerboard\"");
+    expect(html).toContain('textureFiltering.addEventListener("change"');
+    expect(html).toContain('document.body.dataset.filter = textureFiltering.checked ? "bilinear" : "nearest"');
+    expect(html).toContain('document.body.dataset.tileBg = mode');
+    expect(html).toContain('document.body.style.setProperty("--out-of-tile-color", outOfTileColor.value)');
+    expect(html).toContain('document.body.style.setProperty("--tile-bg-color", inTileBgColor.value)');
     expect(html).toContain('addEventListener("wheel"');
     expect(html).toContain("{ passive: false }");
     expect(html).toContain('event.code === "NumpadAdd"');

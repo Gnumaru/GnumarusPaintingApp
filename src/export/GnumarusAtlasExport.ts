@@ -108,12 +108,16 @@ export function buildAtlasExportHtml(options: {
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>${escapeHtml(title)}</title>
 <style>
+  :root {
+    --out-of-tile-color: #ffffff;
+    --tile-bg-color: #ffffff;
+  }
   html, body {
     margin: 0;
     width: 100%;
     height: 100%;
     overflow: hidden;
-    background: #333333;
+    background: var(--out-of-tile-color);
   }
   #viewport {
     position: fixed;
@@ -121,7 +125,7 @@ export function buildAtlasExportHtml(options: {
     overflow: hidden;
     cursor: grab;
     touch-action: none;
-    background: #333333;
+    background: var(--out-of-tile-color);
     user-select: none;
   }
   #viewport.dragging {
@@ -141,6 +145,10 @@ export function buildAtlasExportHtml(options: {
     user-select: none;
     -webkit-user-drag: none;
     pointer-events: none;
+    background-color: var(--tile-bg-color);
+    background-image: none;
+  }
+  body[data-tile-bg="checkerboard"] .tile {
     background-color: #c7c7c7;
     background-image:
       linear-gradient(45deg, #949494 25%, transparent 25%, transparent 75%, #949494 75%),
@@ -148,9 +156,125 @@ export function buildAtlasExportHtml(options: {
     background-size: 32px 32px;
     background-position: 0 0, 16px 16px;
   }
+  body[data-filter="bilinear"] .tile {
+    image-rendering: auto;
+  }
+  body[data-filter="nearest"] .tile {
+    image-rendering: pixelated;
+  }
+  #menu-toggle {
+    position: fixed;
+    top: 12px;
+    left: 12px;
+    z-index: 22;
+    width: 38px;
+    height: 38px;
+    padding: 0;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    border-radius: 8px;
+    background: rgba(28, 28, 30, 0.88);
+    cursor: pointer;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
+  }
+  #menu-toggle:hover {
+    background: rgba(45, 45, 48, 0.95);
+  }
+  #menu-toggle span {
+    display: block;
+    width: 20px;
+    height: 2px;
+    border-radius: 1px;
+    background: #ffffff;
+  }
+  #options-panel {
+    position: fixed;
+    top: 56px;
+    left: 12px;
+    z-index: 21;
+    width: 230px;
+    box-sizing: border-box;
+    padding: 12px;
+    border-radius: 8px;
+    background: rgba(28, 28, 30, 0.96);
+    color: #f2f2f2;
+    box-shadow: 0 4px 18px rgba(0, 0, 0, 0.35);
+    font: 13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif;
+    display: grid;
+    gap: 10px;
+  }
+  #options-panel[hidden] {
+    display: none;
+  }
+  #options-panel label {
+    display: grid;
+    gap: 4px;
+    font-weight: 600;
+  }
+  #options-panel label.check-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+  }
+  #options-panel input[type="color"] {
+    width: 100%;
+    height: 30px;
+    padding: 0;
+    border: 1px solid #555555;
+    border-radius: 4px;
+    background: transparent;
+    cursor: pointer;
+  }
+  #options-panel input[type="color"]:disabled {
+    opacity: 0.4;
+    cursor: default;
+  }
+  #options-panel select {
+    width: 100%;
+    box-sizing: border-box;
+  }
 </style>
 </head>
-<body>
+<body data-tile-bg="solid" data-filter="nearest">
+<button
+  id="menu-toggle"
+  type="button"
+  aria-label="Viewer options"
+  aria-controls="options-panel"
+  aria-expanded="false"
+  title="Viewer options"
+>
+  <span></span>
+  <span></span>
+  <span></span>
+</button>
+<div id="options-panel" hidden>
+  <label for="out-of-tile-color"
+    >Out of tile color
+    <input type="color" id="out-of-tile-color" value="#ffffff" />
+  </label>
+  <label for="in-tile-bg-mode"
+    >In-tile bg mode
+    <select id="in-tile-bg-mode">
+      <option value="solid" selected>Solid color</option>
+      <option value="checkerboard">Checkerboard</option>
+    </select>
+  </label>
+  <label for="in-tile-bg-color"
+    >In-tile bg color
+    <input type="color" id="in-tile-bg-color" value="#ffffff" />
+  </label>
+  <label class="check-row" for="texture-filtering" title="On: bilinear filtering; off: nearest (crisp pixels)">
+    <input type="checkbox" id="texture-filtering" />
+    Texture filtering
+  </label>
+</div>
 <div id="viewport">
   <div id="world">${tilesMarkup}</div>
 </div>
@@ -158,6 +282,12 @@ export function buildAtlasExportHtml(options: {
 (() => {
   const viewport = document.getElementById("viewport");
   const world = document.getElementById("world");
+  const menuToggle = document.getElementById("menu-toggle");
+  const optionsPanel = document.getElementById("options-panel");
+  const outOfTileColor = document.getElementById("out-of-tile-color");
+  const inTileBgMode = document.getElementById("in-tile-bg-mode");
+  const inTileBgColor = document.getElementById("in-tile-bg-color");
+  const textureFiltering = document.getElementById("texture-filtering");
   const bounds = ${boundsJson};
   const MIN_SCALE = 0.01;
   const MAX_SCALE = 64;
@@ -255,6 +385,33 @@ export function buildAtlasExportHtml(options: {
   };
   viewport.addEventListener("pointerup", endDrag);
   viewport.addEventListener("pointercancel", endDrag);
+  menuToggle.addEventListener("click", () => {
+    const open = optionsPanel.hidden;
+    optionsPanel.hidden = !open;
+    menuToggle.setAttribute("aria-expanded", open ? "true" : "false");
+  });
+  const applyOutOfTileColor = () => {
+    document.body.style.setProperty("--out-of-tile-color", outOfTileColor.value);
+  };
+  const applyTileBgMode = () => {
+    const mode = inTileBgMode.value === "checkerboard" ? "checkerboard" : "solid";
+    document.body.dataset.tileBg = mode;
+    inTileBgColor.disabled = mode === "checkerboard";
+  };
+  const applyTileBgColor = () => {
+    document.body.style.setProperty("--tile-bg-color", inTileBgColor.value);
+  };
+  const applyTextureFiltering = () => {
+    document.body.dataset.filter = textureFiltering.checked ? "bilinear" : "nearest";
+  };
+  outOfTileColor.addEventListener("input", applyOutOfTileColor);
+  inTileBgMode.addEventListener("change", applyTileBgMode);
+  inTileBgColor.addEventListener("input", applyTileBgColor);
+  textureFiltering.addEventListener("change", applyTextureFiltering);
+  applyOutOfTileColor();
+  applyTileBgMode();
+  applyTileBgColor();
+  applyTextureFiltering();
   window.addEventListener("resize", fit);
   fit();
 })();

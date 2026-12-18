@@ -477,6 +477,87 @@ test("Export atlas HTML viewer supports wheel zoom, +/- keys (main and numpad) a
   expect((afterPan?.panX ?? 0) - (beforePan?.panX ?? 0)).toBeCloseTo(60, 1);
   expect((afterPan?.panY ?? 0) - (beforePan?.panY ?? 0)).toBeCloseTo(50, 1);
   expect(afterPan?.scale).toBeCloseTo(beforePan?.scale ?? 0, 6);
+  // Hamburger button in the top-left opens the viewer-options panel.
+  const menu = viewer.locator("#menu-toggle");
+  const panel = viewer.locator("#options-panel");
+  await expect(menu).toBeVisible();
+  await expect(panel).toBeHidden();
+  await expect(menu.locator("span")).toHaveCount(3);
+  expect(
+    await menu.evaluate((element) => {
+      const rect = element.getBoundingClientRect();
+      return rect.left >= 0 && rect.top >= 0 && rect.left < 40 && rect.top < 40;
+    }),
+  ).toBe(true);
+  await menu.click();
+  await expect(panel).toBeVisible();
+  await expect(menu).toHaveAttribute("aria-expanded", "true");
+  await expect(panel).toContainText("Out of tile color");
+  await expect(panel).toContainText("In-tile bg mode");
+  await expect(panel).toContainText("In-tile bg color");
+  await expect(panel).toContainText("Texture filtering");
+  await expect(viewer.locator("#out-of-tile-color")).toHaveValue("#ffffff");
+  await expect(viewer.locator("#in-tile-bg-mode")).toHaveValue("solid");
+  await expect(viewer.locator("#in-tile-bg-color")).toHaveValue("#ffffff");
+  await expect(viewer.locator("#texture-filtering")).not.toBeChecked();
+  const viewerStyles = (): Promise<{
+    viewportBg: string;
+    tileBg: string;
+    tileBgImage: string;
+    imageRendering: string;
+    tileColorDisabled: boolean;
+  }> =>
+    viewer.evaluate(() => {
+      const viewport = document.getElementById("viewport") as HTMLElement;
+      const tile = document.querySelector("img.tile") as HTMLImageElement;
+      const tileColor = document.getElementById("in-tile-bg-color") as HTMLInputElement;
+      const viewportStyle = getComputedStyle(viewport);
+      const tileStyle = getComputedStyle(tile);
+      return {
+        viewportBg: viewportStyle.backgroundColor,
+        tileBg: tileStyle.backgroundColor,
+        tileBgImage: tileStyle.backgroundImage,
+        imageRendering: tileStyle.imageRendering,
+        tileColorDisabled: tileColor.disabled,
+      };
+    });
+  expect(await viewerStyles()).toEqual({
+    viewportBg: "rgb(255, 255, 255)",
+    tileBg: "rgb(255, 255, 255)",
+    tileBgImage: "none",
+    imageRendering: "pixelated",
+    tileColorDisabled: false,
+  });
+  const setColorInput = async (selector: string, value: string): Promise<void> => {
+    await viewer.locator(selector).evaluate(
+      (element, next: string) => {
+        const input = element as HTMLInputElement;
+        input.value = next;
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      },
+      value,
+    );
+  };
+  await setColorInput("#out-of-tile-color", "#123456");
+  expect((await viewerStyles()).viewportBg).toBe("rgb(18, 52, 86)");
+  await viewer.locator("#in-tile-bg-mode").selectOption("checkerboard");
+  const checkerStyles = await viewerStyles();
+  expect(checkerStyles.tileColorDisabled).toBe(true);
+  expect(checkerStyles.tileBgImage).toContain("linear-gradient");
+  expect(checkerStyles.tileBg).toBe("rgb(199, 199, 199)");
+  await viewer.locator("#in-tile-bg-mode").selectOption("solid");
+  await setColorInput("#in-tile-bg-color", "#ff00aa");
+  const solidStyles = await viewerStyles();
+  expect(solidStyles.tileColorDisabled).toBe(false);
+  expect(solidStyles.tileBg).toBe("rgb(255, 0, 170)");
+  expect(solidStyles.tileBgImage).toBe("none");
+  await viewer.locator("#texture-filtering").check();
+  expect((await viewerStyles()).imageRendering).toBe("auto");
+  await viewer.locator("#texture-filtering").uncheck();
+  expect((await viewerStyles()).imageRendering).toBe("pixelated");
+  await menu.click();
+  await expect(panel).toBeHidden();
+  await expect(menu).toHaveAttribute("aria-expanded", "false");
   await viewer.close();
 });
 

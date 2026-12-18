@@ -150,7 +150,11 @@ that subdirectory inside the chosen folder. It receives one
 ``atlas.html`` that mounts them at their exact canvas positions
 (including negative/sparse grid coordinates). The HTML viewer zooms
 with the mouse wheel or ``+``/``-`` (main and numeric keypad) and pans
-by dragging with the left mouse button.
+by dragging with the left mouse button. Its top-left hamburger button
+opens viewer options: Out of tile color (default ``#ffffff``), In-tile
+bg mode (solid color default or checkerboard), In-tile bg color (default
+``#ffffff``, used in solid mode) and Texture filtering (unchecked =
+nearest crisp pixels by default; checked = bilinear).
 
 Animated files
 --------------

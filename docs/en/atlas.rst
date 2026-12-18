@@ -46,4 +46,8 @@ negative and sparse tiles). Texture format can be PNG, WebP, AVIF or
 JPEG with the same lossless/quality compression controls as the other
 export tabs. The HTML viewer zooms with the mouse wheel or ``+``/``-``
 (main and numeric keypad) and pans by dragging with the left mouse
-button.
+button. Its top-left hamburger button opens viewer options: **Out of
+tile color** (default pure white ``#ffffff``), **In-tile bg mode** (solid
+color by default, or checkerboard), **In-tile bg color** (default pure
+white; used in solid mode) and **Texture filtering** (off by default for
+crisp nearest-neighbor pixels; on for bilinear filtering).

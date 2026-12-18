@@ -50,4 +50,9 @@ formato pode ser PNG, WebP, AVIF ou JPEG com os mesmos controles de
 compressão sem perda/qualidade das outras abas de exportação. O
 visualizador HTML dá zoom com a roda do mouse ou ``+``/``-`` (teclado
 principal e numérico) e desloca arrastando com o botão esquerdo do
-mouse.
+mouse. Seu botão hambúrguer no canto superior esquerdo abre as opções
+de visualização: **Out of tile color** (padrão branco puro
+``#ffffff``), **In-tile bg mode** (cor sólida por padrão, ou
+quadriculado), **In-tile bg color** (padrão branco puro; usado no modo
+sólido) e **Texture filtering** (desligado por padrão para pixels
+nítidos em nearest-neighbor; ligado para filtragem bilinear).
