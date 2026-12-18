@@ -19,8 +19,11 @@ bulk delete; drag layer names to reparent under nesting masks
 (``Alt+Left``/``Alt+Right`` nest out/in, ``Shift+ArrowUp``/
 ``Shift+ArrowDown`` move the layer, ``PageUp``/``PageDown`` select
 above/below, ``Insert`` adds a layer); collapsed parents hide their
-children. Non-destructive cell moves live in the transform tools —
-see :doc:`transforms`.
+children. Every layer row carries a permanent subtle muted-blue inset
+outline so nested children (indented 8 px per depth) stay visually
+distinct from their neighbors; the active/selected row keeps its
+stronger yellow outline. Non-destructive cell moves live in the
+transform tools — see :doc:`transforms`.
 
 Channel locks
 -------------

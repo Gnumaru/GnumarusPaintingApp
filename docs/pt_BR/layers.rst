@@ -19,9 +19,13 @@ várias com ``Ctrl``/``Shift`` para excluir em massa; arraste nomes
 para aninhar sob máscaras (``Alt+Left``/``Alt+Right`` aninha
 fora/dentro, ``Shift+ArrowUp``/``Shift+ArrowDown`` movem a camada,
 ``PageUp``/``PageDown`` selecionam acima/abaixo, ``Insert`` adiciona
-uma camada); pais recolhidos escondem os filhos. Movimentos não
-destrutivos de célula ficam nas ferramentas de transformação —
-veja :doc:`transforms`.
+uma camada); pais recolhidos escondem os filhos. Cada linha de camada
+tem um contorno interno permanente em azul acinzentado de baixa
+saturação, para que filhos aninhados (recuados 8 px por nível) fiquem
+visualmente distintos das linhas vizinhas; a linha ativa/selecionada
+mantém seu contorno amarelo mais forte. Movimentos não destrutivos de
+célula ficam nas ferramentas de transformação — veja
+:doc:`transforms`.
 
 Travas de canal
 ---------------

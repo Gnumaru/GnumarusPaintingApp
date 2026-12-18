@@ -37,6 +37,63 @@ test("nested layers indent children between parent and next root @recent", async
   expect(matrixOrder).toEqual(["layer2", "layer0", "layer1"]);
 });
 
+test("layer rows keep a permanent muted-blue outline that follows nesting @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  await page.getByRole("button", { name: "Add layer" }).click();
+  await page.getByRole("button", { name: "Add layer" }).click();
+  expect(await engineReparent(page, "layer0", "layer2")).toBe(true);
+  // Make the parent active so the nested child is unselected and shows the base outline.
+  await page.locator('gnumarus-shell .layer-row[data-layer-id="layer2"] .layer-name').click();
+  const rows = await page.evaluate(() => {
+    const shell = document.querySelector("gnumarus-shell");
+    const shadow = (shell as unknown as { shadowRoot: ShadowRoot | null })?.shadowRoot;
+    return [...(shadow?.querySelectorAll(".layer-row[data-layer-id]") ?? [])].map((row) => {
+      const style = getComputedStyle(row);
+      return {
+        id: row.getAttribute("data-layer-id"),
+        depth: row.getAttribute("data-depth"),
+        marginLeft: (row as HTMLElement).style.marginLeft,
+        boxShadow: style.boxShadow,
+        backgroundColor: style.backgroundColor,
+      };
+    });
+  });
+  expect(rows.map((row) => row.id)).toEqual(["layer2", "layer0", "layer1"]);
+  const parent = rows.find((row) => row.id === "layer2");
+  const child = rows.find((row) => row.id === "layer0");
+  const rootSibling = rows.find((row) => row.id === "layer1");
+  // The nested child keeps its indent and the permanent muted-blue 1px inset outline.
+  expect(child?.depth).toBe("1");
+  expect(child?.marginLeft).toBe("8px");
+  expect(child?.boxShadow).toContain("rgb(69, 101, 119)");
+  expect(child?.boxShadow).toContain("1px");
+  expect(child?.boxShadow).toContain("inset");
+  // Non-nested rows carry the same permanent outline.
+  expect(rootSibling?.boxShadow).toBe(child?.boxShadow);
+  // The active/selected parent keeps its blue background and yellow 2px outline.
+  expect(parent?.backgroundColor).toBe("rgb(9, 71, 113)");
+  expect(parent?.boxShadow).toContain("rgb(255, 210, 63)");
+  expect(parent?.boxShadow).toContain("2px");
+  expect(parent?.boxShadow).not.toBe(child?.boxShadow);
+  // The outline is permanent, not hover-only: moving the mouse away keeps it.
+  const childRow = page.locator('gnumarus-shell .layer-row[data-layer-id="layer0"]');
+  await childRow.hover();
+  await page.mouse.move(0, 0);
+  const afterHover = await childRow.evaluate((row) => getComputedStyle(row).boxShadow);
+  expect(afterHover).toContain("rgb(69, 101, 119)");
+  // Selecting the child moves the yellow outline to it; the parent shows the
+  // permanent muted-blue outline in turn.
+  await page.locator('gnumarus-shell .layer-row[data-layer-id="layer0"] .layer-name').click();
+  const selectedChild = await childRow.evaluate((row) => getComputedStyle(row).boxShadow);
+  expect(selectedChild).toContain("rgb(255, 210, 63)");
+  const deselectedParent = await page
+    .locator('gnumarus-shell .layer-row[data-layer-id="layer2"]')
+    .evaluate((row) => getComputedStyle(row).boxShadow);
+  expect(deselectedParent).toContain("rgb(69, 101, 119)");
+});
+
 test("nested layers reorder only inside the same level and carry children @recent", async ({ page }) => {
   await page.goto("/");
   await page.waitForSelector("gnumarus-shell canvas");

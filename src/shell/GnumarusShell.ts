@@ -1113,6 +1113,9 @@ export class GnumarusShell extends LitElement {
     }
     .layer-row {
       border-bottom: 1px solid #111;
+      /* Permanent muted-blue outline keeps nested rows (margin-left by
+         depth) visually distinct from their neighbors. */
+      box-shadow: inset 0 0 0 1px #456577;
       padding: 4px 6px;
       cursor: pointer;
     }
