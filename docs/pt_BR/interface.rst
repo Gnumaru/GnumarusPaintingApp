@@ -7,7 +7,7 @@ Barra de menus
 * **Arquivo**: novo/abrir/salvar/salvar-como projeto, importação de projetos inteiros
   (Aseprite, PSD, XCF, Kra/Krz), importação de SVG/modelo
   3D/imagem, gerenciador de conteúdo, exportação de
-  quadros/animação/spritesheet — mais as variantes de pasta
+  quadros/animação/spritesheet/atlas — mais as variantes de pasta
   (abrir/salvar/salvar-como) no Chromium ou as variantes de
   armazenamento embutido (enviar/abrir/salvar/salvar-como) nos demais,
   nunca as duas ao mesmo tempo.

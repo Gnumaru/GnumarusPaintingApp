@@ -32,6 +32,7 @@ import {
   GNUMARUS_ATLAS_MAX_TILE_INDEX,
   GNUMARUS_ATLAS_TILE_SIZE,
   atlasTilesInRect,
+  parseAtlasTileKey,
 } from "../atlas/GnumarusAtlas";
 import {
   countSvgElements,
@@ -640,6 +641,15 @@ export interface GnumarusLayerInfo {
 
 export interface GnumarusLayerPixels {
   id: string;
+  width: number;
+  height: number;
+  buffer: Uint8ClampedArray;
+}
+
+/** Pixel buffer of one existing atlas tile for directory export. */
+export interface GnumarusAtlasTilePixels {
+  tx: number;
+  ty: number;
   width: number;
   height: number;
   buffer: Uint8ClampedArray;
@@ -8858,6 +8868,38 @@ export class GnumarusCanvasEngine {
   /** Atlas entry by id (null when removed). */
   getAtlas(id: string): GnumarusAtlasEntry | null {
     return this.atlases.get(id) ?? null;
+  }
+
+  /**
+   * Pixel buffers of every existing tile in one atlas, sorted by grid row
+   * then column (negative and sparse coordinates included). Null when the
+   * atlas does not exist. Read-only references for export encoding.
+   */
+  getAtlasTilePixels(atlasId: string): GnumarusAtlasTilePixels[] | null {
+    const atlas = this.atlases.get(atlasId);
+    if (atlas === undefined) {
+      return null;
+    }
+    const tiles: GnumarusAtlasTilePixels[] = [];
+    for (const [key, textureId] of atlas.tiles) {
+      const parsed = parseAtlasTileKey(key);
+      if (parsed === null) {
+        continue;
+      }
+      const texture = this.textures.get(textureId);
+      if (texture === undefined) {
+        continue;
+      }
+      tiles.push({
+        tx: parsed.tx,
+        ty: parsed.ty,
+        width: texture.width,
+        height: texture.height,
+        buffer: texture.buffer,
+      });
+    }
+    tiles.sort((left, right) => left.ty - right.ty || left.tx - right.tx);
+    return tiles;
   }
 
   /** Visible tile-plane count for one layer (test hook for outside-canvas rendering). */

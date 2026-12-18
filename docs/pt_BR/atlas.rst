@@ -36,3 +36,18 @@ do canvas aparece).
 Nota de retoque: Desfocar, Clonar e Misturar ignoram o toggle de
 acumular no atlas (sempre direto, amostragem entre tiles); Sombrear
 mantém o caminho de máscara de união para pontas suaves.
+
+Exportar um atlas
+-----------------
+
+**Arquivo > Exportar projeto > Exportar atlas** exporta um atlas
+selecionado (o menu lista os atlas do projeto) para uma nova subpasta
+de uma pasta escolhida pela File System Access API. Primeiro o app pede
+o nome da subpasta, depois grava uma imagem ``tile_<tx>_<ty>.<ext>``
+por tile pintado mais um ``atlas.html`` independente colocando-os nas
+posições exatas do canvas (incluindo tiles negativos e esparsos). O
+formato pode ser PNG, WebP, AVIF ou JPEG com os mesmos controles de
+compressão sem perda/qualidade das outras abas de exportação. O
+visualizador HTML dá zoom com a roda do mouse ou ``+``/``-`` (teclado
+principal e numérico) e desloca arrastando com o botão esquerdo do
+mouse.

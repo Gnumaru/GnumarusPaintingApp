@@ -135,6 +135,23 @@ Fit-all-textures and crop-all-cells batch jobs
 normalize the project first; reload-all-textures restores files edited
 externally, skipping new textures (undoable).
 
+Atlas export
+------------
+
+The **Export atlas** tab in **File > Export project** exports one
+selected texture atlas (the dropdown lists the project's atlases) as a
+directory instead of one huge image. Choose PNG, WebP, AVIF or JPEG
+and its compression controls (lossless toggle for WebP/AVIF, quality
+1..100 for lossy formats, matching the other export tabs). Exporting
+first asks for the subdirectory name in an in-app dialog, then opens
+the directory picker through the File System Access API and creates
+that subdirectory inside the chosen folder. It receives one
+``tile_<tx>_<ty>.<ext>`` image per painted tile plus a standalone
+``atlas.html`` that mounts them at their exact canvas positions
+(including negative/sparse grid coordinates). The HTML viewer zooms
+with the mouse wheel or ``+``/``-`` (main and numeric keypad) and pans
+by dragging with the left mouse button.
+
 Animated files
 --------------
 

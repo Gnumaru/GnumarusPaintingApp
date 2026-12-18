@@ -385,7 +385,7 @@ test("export dialog tabs isolate sections with per-tab actions @recent", async (
   const dialog = page.locator("gnumarus-shell dialog#exportDialog");
   await expect(dialog).toBeVisible();
   const tabs = dialog.locator('[role="tab"]');
-  await expect(tabs).toHaveText(["Export frame", "Export animation", "Export spritesheet", "Export full project"]);
+  await expect(tabs).toHaveText(["Export frame", "Export animation", "Export spritesheet", "Export atlas", "Export full project"]);
   const panelOf = (buttonId: string): import("@playwright/test").Locator =>
     dialog.locator(`#${buttonId}`).locator("xpath=ancestor::section[1]");
   // Frame tab is active on open; other panels are hidden.
@@ -407,9 +407,17 @@ test("export dialog tabs isolate sections with per-tab actions @recent", async (
   await expect(dialog.locator("#exportAnimation")).toBeHidden();
   await expect(panelOf("exportSheetOk").getByRole("button", { name: "Cancel" })).toBeVisible();
   await expect(dialog.locator("#exportSheetOk")).toHaveText("Export spritesheet");
+  // Atlas tab without any atlas explains the empty state.
+  await dialog.locator('[data-testid="export-tab-atlas"]').click();
+  await expect(dialog.locator("#exportSheetLayout")).toBeHidden();
+  await expect(dialog.locator('[data-testid="export-atlas-empty"]')).toBeVisible();
+  await expect(panelOf("exportAtlasOk").getByRole("button", { name: "Cancel" })).toBeVisible();
+  await expect(dialog.locator("#exportAtlasOk")).toHaveText("Export atlas");
+  await expect(dialog.locator("#exportAtlasOk")).toBeDisabled();
   // Full project tab explains the .gpp and exports from there.
   await dialog.locator('[data-testid="export-tab-full"]').click();
   await expect(dialog.locator("#exportSheetLayout")).toBeHidden();
+  await expect(dialog.locator('[data-testid="export-atlas-empty"]')).toBeHidden();
   await expect(dialog).toContainText("re-importable via Upload project");
   await expect(panelOf("exportFullProjectOk").getByRole("button", { name: "Cancel" })).toBeVisible();
   await dialog.locator("#exportFullProjectOk").click();
@@ -430,6 +438,7 @@ test("export dialog tabs and fields all carry tooltips @recent", async ({ page }
   await expect(dialog.locator('[data-testid="export-tab-frame"]')).toHaveAttribute("title", /.+/);
   await expect(dialog.locator('[data-testid="export-tab-animation"]')).toHaveAttribute("title", /.+/);
   await expect(dialog.locator('[data-testid="export-tab-sheet"]')).toHaveAttribute("title", /.+/);
+  await expect(dialog.locator('[data-testid="export-tab-atlas"]')).toHaveAttribute("title", /.+/);
   await expect(dialog.locator('[data-testid="export-tab-full"]')).toHaveAttribute("title", /.+/);
   await expect(dialog.locator('[data-testid="export-tab-frame"]')).toHaveAttribute("title", /single frame/);
   // Frame tab fields (defaults: PNG still, so switch formats to reveal quality/lossless).

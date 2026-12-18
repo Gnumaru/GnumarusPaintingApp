@@ -1010,7 +1010,7 @@ export function parseToolOptions(value: unknown): GnumarusToolOptions | undefine
 
 /** Export dialog snapshot: every tab plus the active tab and the last sheet stem. */
 export interface GnumarusExportDialogOptions {
-  tab: "frame" | "animation" | "sheet" | "full";
+  tab: "frame" | "animation" | "sheet" | "full" | "atlas";
   frame: number;
   format: string;
   lossless: boolean;
@@ -1042,6 +1042,12 @@ export interface GnumarusExportDialogOptions {
   sheetLossless: boolean;
   sheetQuality: number;
   sheetNameStem: string;
+  /** Atlas-export tab: selected atlas id, texture format/compression and folder name. */
+  atlasId: string;
+  atlasFormat: string;
+  atlasLossless: boolean;
+  atlasQuality: number;
+  atlasFolderName: string;
   background: boolean;
   backgroundType: "project" | "solid" | "checkers";
   solidColor: string;
@@ -1084,6 +1090,11 @@ export const GNUMARUS_DEFAULT_EXPORT_DIALOG_OPTIONS: GnumarusExportDialogOptions
   sheetLossless: true,
   sheetQuality: 92,
   sheetNameStem: "",
+  atlasId: "",
+  atlasFormat: "image/png",
+  atlasLossless: true,
+  atlasQuality: 92,
+  atlasFolderName: "",
   background: false,
   backgroundType: "project",
   solidColor: "#808080",
@@ -1139,7 +1150,7 @@ export function parseExportDialogOptions(value: unknown): GnumarusExportDialogOp
     return typeof raw === "number" && Number.isFinite(raw) ? Math.min(100, Math.max(1, Math.round(raw))) : d.quality;
   };
   return {
-    tab: exportEnum(value.tab, ["frame", "animation", "sheet", "full"] as const, d.tab),
+    tab: exportEnum(value.tab, ["frame", "animation", "sheet", "full", "atlas"] as const, d.tab),
     frame: Math.max(1, exportInt(value.frame, d.frame)),
     format: exportString(value.format, d.format) === "" ? d.format : exportString(value.format, d.format),
     lossless: exportBool(value.lossless, d.lossless),
@@ -1174,6 +1185,14 @@ export function parseExportDialogOptions(value: unknown): GnumarusExportDialogOp
     sheetLossless: exportBool(value.sheetLossless, d.sheetLossless),
     sheetQuality: quality("sheetQuality"),
     sheetNameStem: exportString(value.sheetNameStem, d.sheetNameStem),
+    atlasId: exportString(value.atlasId, d.atlasId),
+    atlasFormat:
+      exportString(value.atlasFormat, d.atlasFormat) === ""
+        ? d.atlasFormat
+        : exportString(value.atlasFormat, d.atlasFormat),
+    atlasLossless: exportBool(value.atlasLossless, d.atlasLossless),
+    atlasQuality: quality("atlasQuality"),
+    atlasFolderName: exportString(value.atlasFolderName, d.atlasFolderName),
     background: exportBool(value.background, d.background),
     backgroundType: exportEnum(value.backgroundType, ["project", "solid", "checkers"] as const, d.backgroundType),
     solidColor: exportHexColor(value.solidColor, d.solidColor),

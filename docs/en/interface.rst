@@ -6,7 +6,7 @@ Menu bar
 
 * **File**: New/Open/Save/Save-as project, full-project import
   (Aseprite, PSD, XCF, Kra/Krz), SVG/3D-model/raster import, content
-  manager, still/animated/sheet export — plus the folder variants
+  manager, still/animated/sheet/atlas export — plus the folder variants
   (open/save/save-as) on Chromium or the embedded-storage variants
   (upload/open/save/save-as) elsewhere, never both at once.
 * **Edit**: Undo/Redo, cut/copy/paste of the floating selection, Paste

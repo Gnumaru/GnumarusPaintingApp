@@ -337,6 +337,13 @@ import {
   type GnumarusStillFormat,
 } from "../export/GnumarusImageExport";
 import {
+  GNUMARUS_ATLAS_EXPORT_FORMATS,
+  GNUMARUS_ATLAS_EXPORT_HTML_FILE,
+  atlasTileExportFileName,
+  buildAtlasExportHtml,
+  sanitizeAtlasExportFolderName,
+} from "../export/GnumarusAtlasExport";
+import {
   decodeJxlBytes,
   encodeJxlAnimation,
   encodeJxlStill,
@@ -502,7 +509,7 @@ import {
   type GnumarusSymmetryMode,
   type GnumarusTipAngleMode,
 } from "../canvas/GnumarusPaintBrush";
-import { parseWrapMode, scrollIntoViewDelta, type GnumarusWrapMode } from "../canvas/GnumarusViewportMath";
+import { IDENTITY_LAYER_TRANSFORM, parseWrapMode, scrollIntoViewDelta, type GnumarusWrapMode } from "../canvas/GnumarusViewportMath";
 import {
   getFilterDef,
   GNUMARUS_FILTERS,
@@ -2868,6 +2875,10 @@ export class GnumarusShell extends LitElement {
     exportCheckerColorB: { type: String },
     exportSheetQuality: { type: Number },
     exportSheetLossless: { type: Boolean },
+    exportAtlasId: { type: String },
+    exportAtlasFormat: { type: String },
+    exportAtlasQuality: { type: Number },
+    exportAtlasLossless: { type: Boolean },
     playing: { type: Boolean },
     uiHidden: { type: Boolean },
     uiMode: { type: String },
@@ -3192,7 +3203,7 @@ export class GnumarusShell extends LitElement {
   declare animationCreateFrames: number[] | null;
   declare animationDeleteTarget: string | null;
   declare exportFrame: number;
-  declare exportTab: "frame" | "animation" | "sheet" | "full";
+  declare exportTab: "frame" | "animation" | "sheet" | "full" | "atlas";
   declare exportFormat: string;
   declare exportFormats: GnumarusStillFormat[];
   declare exportQuality: number;
@@ -3224,6 +3235,10 @@ export class GnumarusShell extends LitElement {
   declare videoSupportMp4: boolean;
   declare exportSheetQuality: number;
   declare exportSheetLossless: boolean;
+  declare exportAtlasId: string;
+  declare exportAtlasFormat: string;
+  declare exportAtlasQuality: number;
+  declare exportAtlasLossless: boolean;
   declare exportBackground: boolean;
   declare exportBackgroundType: "project" | "solid" | "checkers";
   declare exportSolidColor: string;
@@ -3677,6 +3692,11 @@ export class GnumarusShell extends LitElement {
     this.exportSheetQuality = exportDefaults.sheetQuality;
     this.exportSheetLossless = exportDefaults.sheetLossless;
     this.sheetNameStem = exportDefaults.sheetNameStem;
+    this.exportAtlasId = exportDefaults.atlasId;
+    this.exportAtlasFormat = exportDefaults.atlasFormat;
+    this.exportAtlasQuality = exportDefaults.atlasQuality;
+    this.exportAtlasLossless = exportDefaults.atlasLossless;
+    this.atlasFolderName = exportDefaults.atlasFolderName;
     this.allowChangesWhilePlaying = DEFAULT_PLAYBACK_SETTINGS.allowChangesWhilePlaying;
     this.wideSpritesheetPacks = DEFAULT_SHEET_PACK_SETTINGS.wideSpritesheetPacks;
     this.saveHistoryWithProject = DEFAULT_HISTORY_SETTINGS.saveHistory;
@@ -5741,6 +5761,45 @@ export class GnumarusShell extends LitElement {
           </button>
         </div>
       </dialog>
+      <dialog id="atlasExportNameDialog" data-testid="atlas-export-name-dialog"
+        @cancel=${(event: Event): void => {
+          event.preventDefault();
+          this.atlasFolderName = this.atlasFolderNameOpened;
+          this.closeAtlasExportNameDialog();
+          this.closeExportDialog();
+        }}
+      >
+        <h3>${tr("dialog.atlasNameTitle")}</h3>
+        <label
+          >${tr("dialog.atlasNamePrompt")}
+          <input
+            type="text"
+            id="atlasExportNameInput"
+            data-testid="atlas-export-name-input"
+            maxlength="128"
+            .value=${this.atlasFolderName}
+            @input=${(event: Event): void => {
+              this.atlasFolderName = (event.target as HTMLInputElement).value;
+            }}
+            @keydown=${(event: KeyboardEvent): void => {
+              if (event.key === "Enter") {
+                event.preventDefault();
+                void this.confirmAtlasExportName();
+              }
+              event.stopPropagation();
+            }}
+        /></label>
+        <div class="dialog-actions">
+          <button data-testid="atlas-export-name-cancel" @click=${(): void => {
+            this.atlasFolderName = this.atlasFolderNameOpened;
+            this.closeAtlasExportNameDialog();
+            this.closeExportDialog();
+          }}>${tr("btn.cancel")}</button>
+          <button data-testid="atlas-export-name-ok" @click=${(): void => void this.confirmAtlasExportName()}>
+            ${tr("btn.save")}
+          </button>
+        </div>
+      </dialog>
       <dialog id="resizeDialog">
         <h3>${tr("dialog.resize")}</h3>
         <p>${tr("dialog.resizeHint")}</p>
@@ -7062,6 +7121,17 @@ export class GnumarusShell extends LitElement {
           </button>
           <button
             role="tab"
+            data-testid="export-tab-atlas"
+            title=${tr("dialog.exportAtlasTitle")}
+            aria-selected=${this.exportTab === "atlas" ? "true" : "false"}
+            @click=${(): void => {
+              this.exportTab = "atlas";
+            }}
+          >
+            ${tr("dialog.exportAtlas")}
+          </button>
+          <button
+            role="tab"
             data-testid="export-tab-full"
             title=${tr("dialog.exportFullProjectTitle")}
             aria-selected=${this.exportTab === "full" ? "true" : "false"}
@@ -7552,6 +7622,7 @@ export class GnumarusShell extends LitElement {
           </button>
         </div>
         </section>
+        ${this.renderAtlasExportSection()}
         <section ?hidden=${this.exportTab !== "full"}>
         <p>${tr("dialog.exportFullProjectHint")}</p>
         <div class="dialog-actions">
@@ -16712,6 +16783,11 @@ export class GnumarusShell extends LitElement {
       sheetLossless: this.exportSheetLossless,
       sheetQuality: this.exportSheetQuality,
       sheetNameStem: this.sheetNameStem,
+      atlasId: this.exportAtlasId,
+      atlasFormat: this.exportAtlasFormat,
+      atlasLossless: this.exportAtlasLossless,
+      atlasQuality: this.exportAtlasQuality,
+      atlasFolderName: this.atlasFolderName,
       background: this.exportBackground,
       backgroundType: this.exportBackgroundType,
       solidColor: this.exportSolidColor,
@@ -16756,6 +16832,11 @@ export class GnumarusShell extends LitElement {
     this.exportSheetLossless = options.sheetLossless;
     this.exportSheetQuality = options.sheetQuality;
     this.sheetNameStem = options.sheetNameStem;
+    this.exportAtlasId = options.atlasId;
+    this.exportAtlasFormat = options.atlasFormat;
+    this.exportAtlasLossless = options.atlasLossless;
+    this.exportAtlasQuality = options.atlasQuality;
+    this.atlasFolderName = options.atlasFolderName;
     this.exportBackground = options.background;
     this.exportBackgroundType = options.backgroundType;
     this.exportSolidColor = options.solidColor;
@@ -22646,6 +22727,13 @@ export class GnumarusShell extends LitElement {
     if (findStillFormat(this.exportFormats, this.exportSheetFormat) === null) {
       this.exportSheetFormat = this.exportFormats[0]?.mime ?? "image/png";
     }
+    const atlases = this.engine.getAtlasEntries();
+    if (!atlases.some((atlas) => atlas.id === this.exportAtlasId)) {
+      this.exportAtlasId = atlases[0]?.id ?? "";
+    }
+    if (!GNUMARUS_ATLAS_EXPORT_FORMATS.some((format) => format.mime === this.exportAtlasFormat)) {
+      this.exportAtlasFormat = GNUMARUS_ATLAS_EXPORT_FORMATS[0]?.mime ?? "image/png";
+    }
     try {
       const support = await queryVideoCodecSupport(this.engine.size.width, this.engine.size.height);
       this.videoSupportWebm = support.vp9;
@@ -22786,6 +22874,107 @@ export class GnumarusShell extends LitElement {
     }
     const fraction = qualityPercent === undefined ? undefined : qualityPercent / 100;
     return encodeStillImage(buffer, width, height, format.mime, fraction);
+  }
+
+  /** Atlas export tab: atlas dropdown, texture format/compression, action. */
+  private renderAtlasExportSection(): unknown {
+    const atlases = this.engine?.getAtlasEntries() ?? [];
+    const selectedId = atlases.some((entry) => entry.id === this.exportAtlasId)
+      ? this.exportAtlasId
+      : atlases[0]?.id ?? "";
+    const formatMime = GNUMARUS_ATLAS_EXPORT_FORMATS.some((entry) => entry.mime === this.exportAtlasFormat)
+      ? this.exportAtlasFormat
+      : "image/png";
+    const usesLossless = formatMime === WEBP_MIME || formatMime === AVIF_MIME;
+    const hidesQuality = formatMime === "image/png" || (usesLossless && this.exportAtlasLossless);
+    return html`
+        <section ?hidden=${this.exportTab !== "atlas"}>
+        ${atlases.length === 0
+          ? html`<p data-testid="export-atlas-empty">${tr("dialog.atlasNone")}</p>`
+          : html`
+        <label title=${tr("dialog.atlasSelectTitle")}
+          >${tr("dialog.atlasSelect")}
+          <select
+            id="exportAtlas"
+            data-testid="export-atlas-select"
+            .value=${selectedId}
+            @change=${(event: Event): void => {
+              const next = (event.target as HTMLSelectElement | null)?.value ?? "";
+              this.exportAtlasId = next;
+            }}
+          >
+            ${atlases.map(
+              (atlas) => html`<option value=${atlas.id} ?selected=${atlas.id === selectedId}>${atlas.name}</option>`,
+            )}
+          </select>
+        </label>
+        <label title=${tr("dialog.formatTitle")}
+          >${tr("dialog.format")}
+          <select
+            id="exportAtlasFormat"
+            data-testid="export-atlas-format"
+            .value=${formatMime}
+            @change=${(event: Event): void => {
+              const next = (event.target as HTMLSelectElement | null)?.value ?? "";
+              if (GNUMARUS_ATLAS_EXPORT_FORMATS.some((entry) => entry.mime === next)) {
+                this.exportAtlasFormat = next;
+              }
+            }}
+          >
+            ${GNUMARUS_ATLAS_EXPORT_FORMATS.map(
+              (format) => html`<option value=${format.mime} ?selected=${format.mime === formatMime}>${format.label}</option>`,
+            )}
+          </select>
+        </label>
+        ${usesLossless
+          ? html`<label title=${tr("dialog.losslessTitle")}
+              >${tr("val.lossless")}
+              <input
+                type="checkbox"
+                id="exportAtlasLossless"
+                data-testid="export-atlas-lossless"
+                .checked=${this.exportAtlasLossless}
+                @change=${(event: Event): void => {
+                  this.exportAtlasLossless = (event.target as HTMLInputElement).checked;
+                }}
+              />
+            </label>`
+          : html``}
+        ${hidesQuality
+          ? html``
+          : html`<label title=${tr("dialog.qualityTitle")}
+              >${tr("dialog.quality")}
+              <input
+                type="number"
+                id="exportAtlasQuality"
+                data-testid="export-atlas-quality"
+                min="1"
+                max="100"
+                step="1"
+                .value=${String(this.exportAtlasQuality)}
+                @input=${(event: Event): void => {
+                  const raw = Number((event.target as HTMLInputElement).value);
+                  if (Number.isFinite(raw)) {
+                    this.exportAtlasQuality = normalizeStillQualityPercent(raw);
+                  }
+                }}
+              />
+            </label>`}
+        <p>${tr("dialog.atlasHint")}</p>
+        `}
+        <div class="dialog-actions">
+          <button @click=${(): void => this.closeExportDialog()}>${tr("btn.cancel")}</button>
+          <button
+            id="exportAtlasOk"
+            data-testid="export-atlas-ok"
+            ?disabled=${atlases.length === 0}
+            @click=${(): void => this.startAtlasExport()}
+          >
+            ${tr("dialog.exportAtlas")}
+          </button>
+        </div>
+        </section>
+    `;
   }
 
   /** Shared export-background controls for one export tab (state is shared). */
@@ -24137,6 +24326,174 @@ export class GnumarusShell extends LitElement {
     this.showToast(tr("status.exportedManyNoDir", { count: 2 }));
   }
 
+  private failAtlasExport(message: string): void {
+    this.closeAtlasExportNameDialog();
+    this.closeExportDialog();
+    this.statusMessage = message;
+    this.showToast(message);
+  }
+
+  private closeAtlasExportNameDialog(): void {
+    const dialog = this.shadowRoot?.getElementById("atlasExportNameDialog") as HTMLDialogElement | null;
+    dialog?.close();
+    this.atlasNamePending = null;
+  }
+
+  /** Capture the atlas-tab settings and ask for the export subdirectory name. */
+  private startAtlasExport(): void {
+    if (this.engine === null) {
+      this.closeExportDialog();
+      return;
+    }
+    const atlasSelect = this.shadowRoot?.getElementById("exportAtlas") as HTMLSelectElement | null;
+    const atlasId = atlasSelect?.value ?? this.exportAtlasId;
+    const atlas = atlasId === "" ? null : this.engine.getAtlas(atlasId);
+    if (atlas === null) {
+      this.failAtlasExport(tr("status.atlasExportMissing"));
+      return;
+    }
+    this.exportAtlasId = atlasId;
+    const formatSelect = this.shadowRoot?.getElementById("exportAtlasFormat") as HTMLSelectElement | null;
+    const formatMime = formatSelect?.value ?? this.exportAtlasFormat;
+    const format = GNUMARUS_ATLAS_EXPORT_FORMATS.find((entry) => entry.mime === formatMime) ?? null;
+    if (format === null) {
+      this.failAtlasExport(tr("status.exportNoFormat"));
+      return;
+    }
+    this.exportAtlasFormat = format.mime;
+    const losslessInput = this.shadowRoot?.getElementById("exportAtlasLossless") as HTMLInputElement | null;
+    this.exportAtlasLossless = losslessInput?.checked ?? this.exportAtlasLossless;
+    const qualityInput = this.shadowRoot?.getElementById("exportAtlasQuality") as HTMLInputElement | null;
+    this.exportAtlasQuality = normalizeStillQualityPercent(
+      Number(qualityInput?.value ?? this.exportAtlasQuality),
+    );
+    this.atlasNamePending = {
+      atlasId: atlas.id,
+      formatMime: format.mime,
+      quality: this.exportAtlasQuality,
+      lossless: this.exportAtlasLossless,
+    };
+    const fallback = sanitizeAtlasExportFolderName(atlas.name, "atlas");
+    this.atlasFolderName = this.atlasFolderName !== "" ? this.atlasFolderName : fallback;
+    this.atlasFolderNameOpened = this.atlasFolderName;
+    this.requestUpdate();
+    const dialog = this.shadowRoot?.getElementById("atlasExportNameDialog") as HTMLDialogElement | null;
+    dialog?.showModal();
+    void this.updateComplete.then(() => {
+      const input = this.shadowRoot?.getElementById("atlasExportNameInput") as HTMLInputElement | null;
+      input?.focus();
+      input?.select();
+    });
+  }
+
+  /**
+   * Name confirmed: close the dialogs, pick the parent directory through the
+   * File System Access API, create the chosen subdirectory and write one
+   * image per atlas tile plus the standalone HTML viewer inside it.
+   */
+  private async confirmAtlasExportName(): Promise<void> {
+    const engine = this.engine;
+    const pending = this.atlasNamePending;
+    const input = this.shadowRoot?.getElementById("atlasExportNameInput") as HTMLInputElement | null;
+    const typed = input?.value ?? this.atlasFolderName;
+    this.closeAtlasExportNameDialog();
+    if (engine === null || pending === null) {
+      this.closeExportDialog();
+      return;
+    }
+    const atlas = engine.getAtlas(pending.atlasId);
+    if (atlas === null) {
+      this.failAtlasExport(tr("status.atlasExportMissing"));
+      return;
+    }
+    const format = GNUMARUS_ATLAS_EXPORT_FORMATS.find((entry) => entry.mime === pending.formatMime) ?? null;
+    if (format === null) {
+      this.failAtlasExport(tr("status.exportNoFormat"));
+      return;
+    }
+    const tiles = engine.getAtlasTilePixels(atlas.id);
+    if (tiles === null) {
+      this.failAtlasExport(tr("status.atlasExportMissing"));
+      return;
+    }
+    const fallbackName = sanitizeAtlasExportFolderName(atlas.name, "atlas");
+    const folderName = sanitizeAtlasExportFolderName(typed, fallbackName);
+    this.atlasFolderName = folderName;
+    this.closeExportDialog();
+    if (!isFileSystemAccessSupported()) {
+      const message = tr("status.atlasExportNeedsFileSystem");
+      this.statusMessage = message;
+      this.showToast(message);
+      return;
+    }
+    const failMessage = (message: string): void => {
+      this.statusMessage = message;
+      this.showToast(message);
+    };
+    try {
+      const parent = await pickProjectDirectory();
+      const dir = await parent.getDirectoryHandle(folderName, { create: true });
+      const background = this.exportBackgroundForFormat(format.alpha);
+      const htmlTiles: Array<{ tx: number; ty: number; fileName: string }> = [];
+      let count = 0;
+      for (const tile of tiles) {
+        const fileName = atlasTileExportFileName(tile.tx, tile.ty, format.ext);
+        let buffer: Uint8ClampedArray = tile.buffer;
+        if (background !== undefined) {
+          buffer = compositeFinalImage(
+            tile.width,
+            tile.height,
+            [
+              {
+                width: tile.width,
+                height: tile.height,
+                buffer: tile.buffer,
+                transform: { ...IDENTITY_LAYER_TRANSFORM },
+                visible: true,
+                opacity: 1,
+              },
+            ],
+            background,
+          );
+        }
+        const blob = await this.encodeExportStill(
+          buffer,
+          tile.width,
+          tile.height,
+          format,
+          format.mime === "image/png" ? undefined : pending.quality,
+          pending.lossless,
+        );
+        if (blob === null) {
+          failMessage(tr("status.exportUnsupported", { label: format.label }));
+          return;
+        }
+        await writeBlobToDirectory(dir, fileName, blob);
+        htmlTiles.push({ tx: tile.tx, ty: tile.ty, fileName });
+        count += 1;
+      }
+      const htmlText = buildAtlasExportHtml({
+        name: atlas.name,
+        tileSize: atlas.tileSize,
+        tiles: htmlTiles,
+      });
+      await writeBlobToDirectory(
+        dir,
+        GNUMARUS_ATLAS_EXPORT_HTML_FILE,
+        new Blob([htmlText], { type: "text/html" }),
+      );
+      count += 1;
+      this.statusMessage = tr("status.exportedMany", { count, dir: dir.name });
+      this.showToast(this.statusMessage);
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") {
+        return;
+      }
+      const reason = error instanceof Error ? error.message : String(error);
+      failMessage(tr("status.exportFailed", { reason }));
+    }
+  }
+
   private confirmFrameDuration(): void {
     const engine = this.engine;
     const input = this.shadowRoot?.getElementById("frameDuration") as HTMLInputElement | null;
@@ -24322,6 +24679,20 @@ export class GnumarusShell extends LitElement {
 
   /** Persisted stem shown when the sheet name dialog opens (cancel restores it). */
   private sheetNameOpenedStem = "";
+
+  /** Pending atlas export awaiting the subdirectory name dialog. */
+  private atlasNamePending: {
+    atlasId: string;
+    formatMime: string;
+    quality: number;
+    lossless: boolean;
+  } | null = null;
+
+  /** Subdirectory name typed into the atlas export name dialog. */
+  private atlasFolderName = "";
+
+  /** Name shown when the atlas name dialog opens (cancel restores it). */
+  private atlasFolderNameOpened = "";
 
   private layerRenameValue(): string {
     if (this.layerRenameTarget === null || this.engine === null) {

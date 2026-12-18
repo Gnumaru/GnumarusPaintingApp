@@ -148,6 +148,23 @@ e não são afetadas). As ações em massa de ajustar/cortar normalizam
 antes; recarregar texturas restaura edições externas, pulando
 texturas novas (desfazível).
 
+Exportar atlas
+--------------
+
+A aba **Exportar atlas** em **Arquivo > Exportar projeto** exporta um
+atlas de texturas selecionado (o menu lista os atlas do projeto) como
+diretório em vez de uma imagem gigante. Escolha PNG, WebP, AVIF ou
+JPEG e seus controles de compressão (sem perda para WebP/AVIF,
+qualidade 1..100 para formatos com perda, igual às outras abas). Ao
+exportar, o app pede primeiro o nome da subpasta num diálogo próprio,
+depois abre o seletor de diretório pela File System Access API e cria
+essa subpasta dentro da pasta escolhida. Ela recebe uma imagem
+``tile_<tx>_<ty>.<ext>`` por tile pintado mais um ``atlas.html``
+independente que os monta nas posições exatas do canvas (incluindo
+coordenadas negativas/esparsas). O visualizador HTML dá zoom com a
+roda do mouse ou ``+``/``-`` (teclado principal e numérico) e desloca
+arrastando com o botão esquerdo do mouse.
+
 Arquivos animados
 -----------------
 

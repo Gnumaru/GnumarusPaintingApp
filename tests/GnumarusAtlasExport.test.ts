@@ -1,0 +1,84 @@
+import { describe, expect, it } from "vitest";
+import {
+  GNUMARUS_ATLAS_EXPORT_FORMATS,
+  GNUMARUS_ATLAS_EXPORT_HTML_FILE,
+  atlasTileExportFileName,
+  buildAtlasExportHtml,
+  sanitizeAtlasExportFolderName,
+} from "../src/export/GnumarusAtlasExport";
+
+describe("GnumarusAtlasExport", () => {
+  it("offers exactly PNG, WebP, AVIF and JPEG in that order", () => {
+    expect(GNUMARUS_ATLAS_EXPORT_HTML_FILE).toBe("atlas.html");
+    expect(GNUMARUS_ATLAS_EXPORT_FORMATS.map((format) => ({ mime: format.mime, ext: format.ext, label: format.label, alpha: format.alpha }))).toEqual([
+      { mime: "image/png", ext: "png", label: "PNG", alpha: true },
+      { mime: "image/webp", ext: "webp", label: "WebP", alpha: true },
+      { mime: "image/avif", ext: "avif", label: "AVIF", alpha: true },
+      { mime: "image/jpeg", ext: "jpg", label: "JPEG", alpha: false },
+    ]);
+  });
+
+  it("names tile files with signed grid coordinates", () => {
+    expect(atlasTileExportFileName(0, 0, "png")).toBe("tile_0_0.png");
+    expect(atlasTileExportFileName(-2, 3, "avif")).toBe("tile_-2_3.avif");
+    expect(atlasTileExportFileName(5, -1, "jpg")).toBe("tile_5_-1.jpg");
+  });
+
+  it("sanitizes the subdirectory name and falls back for unsafe names", () => {
+    expect(sanitizeAtlasExportFolderName("  My Atlas  ")).toBe("My Atlas");
+    expect(sanitizeAtlasExportFolderName("a/b\\c")).toBe("a_b_c");
+    expect(sanitizeAtlasExportFolderName("bad\u0000name")).toBe("bad_name");
+    expect(sanitizeAtlasExportFolderName("line\nbreak")).toBe("line_break");
+    expect(sanitizeAtlasExportFolderName("")).toBe("atlas");
+    expect(sanitizeAtlasExportFolderName("   ")).toBe("atlas");
+    expect(sanitizeAtlasExportFolderName(".")).toBe("atlas");
+    expect(sanitizeAtlasExportFolderName("..")).toBe("atlas");
+    expect(sanitizeAtlasExportFolderName("  ", "My / Fallback")).toBe("My _ Fallback");
+    expect(sanitizeAtlasExportFolderName("..", "bad/fallback")).toBe("bad_fallback");
+    expect(sanitizeAtlasExportFolderName("..", "..")).toBe("atlas");
+  });
+
+  it("builds a standalone viewer with absolutely positioned tiles and escaped markup", () => {
+    const html = buildAtlasExportHtml({
+      name: 'My <Atlas> & "Co"',
+      tileSize: 512,
+      tiles: [
+        { tx: 1, ty: 0, fileName: "tile_1_0.png" },
+        { tx: 0, ty: 1, fileName: "tile_0_1.png" },
+        { tx: -2, ty: 0, fileName: 'tile_-2_0"x".png' },
+      ],
+    });
+    expect(html.startsWith("<!DOCTYPE html>")).toBe(true);
+    expect(html).toContain("<title>My &lt;Atlas&gt; &amp; &quot;Co&quot; — Atlas</title>");
+    // Sorted by row then column, with grid coordinates mapped to pixel offsets.
+    const positions = [
+      "left: -1024px; top: 0px; width: 512px; height: 512px",
+      "left: 512px; top: 0px; width: 512px; height: 512px",
+      "left: 0px; top: 512px; width: 512px; height: 512px",
+    ];
+    for (const position of positions) {
+      expect(html).toContain(position);
+    }
+    expect(html.indexOf("tile_-2_0&quot;x&quot;.png")).toBeLessThan(html.indexOf("tile_1_0.png"));
+    expect(html.indexOf("tile_1_0.png")).toBeLessThan(html.indexOf("tile_0_1.png"));
+    expect(html).toContain('const bounds = {"minX":-1024,"minY":0,"maxX":1024,"maxY":1024};');
+    expect(html).toContain("image-rendering: pixelated");
+    expect(html).toContain('addEventListener("wheel"');
+    expect(html).toContain("{ passive: false }");
+    expect(html).toContain('event.code === "NumpadAdd"');
+    expect(html).toContain('event.code === "NumpadSubtract"');
+    expect(html).toContain('event.code === "Minus"');
+    expect(html).toContain('event.code === "Equal"');
+    expect(html).toContain('event.button !== 0');
+    expect(html).toContain('addEventListener("pointerdown"');
+    expect(html).toContain('addEventListener("pointermove"');
+    expect(html).toContain('addEventListener("pointerup"');
+    expect(html).toContain("world.style.transform");
+  });
+
+  it("writes an empty viewer without images when the atlas has no tiles", () => {
+    const html = buildAtlasExportHtml({ name: "Empty", tileSize: 512, tiles: [] });
+    expect(html).not.toContain('<img class="tile"');
+    expect(html).toContain('const bounds = {"minX":0,"minY":0,"maxX":512,"maxY":512};');
+  });
+});
