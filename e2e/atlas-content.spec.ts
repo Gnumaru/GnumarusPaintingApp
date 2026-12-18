@@ -1,7 +1,9 @@
 import { expect, test } from "@playwright/test";
 import {
+  canvasScreenPixel,
   getAxisOverlay,
   getCanvasBorder,
+  layerScreenTarget,
   loadBlankProject,
   paintCenter,
   paintedPixelCount,
@@ -286,6 +288,51 @@ test("atlas tiles outside the project bounds still render @recent", async ({ pag
     return (tx as number) !== 0 || (ty as number) !== 0;
   });
   expect(straddlesOutside || hasOutsideTile).toBe(true);
+});
+
+test("atlas strokes painted on tiles outside the project bounds render @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  const menu = await cellMenu(page);
+  await menu.getByRole("button", { name: "Convert to atlas" }).click();
+  await expect(page.locator("gnumarus-shell")).toContainText("Texture atlas created");
+  const atlasId = await engineAtlasId(page, "layer0", 0);
+  if (atlasId === null) {
+    throw new Error("atlas was not created");
+  }
+  await setBrushColor(page, "#ff0000");
+  await selectTool(page, "Brush");
+  await page.evaluate(() => {
+    const root = window as unknown as {
+      __gnumarus?: { shell?: { setBrushSize(size: number): void }; engine?: { setZoom(z: number): void } };
+    };
+    root.__gnumarus?.shell?.setBrushSize(20);
+    root.__gnumarus?.engine?.setZoom(0.5);
+  });
+  const start = await layerScreenTarget(page, 32, 32);
+  const end = await layerScreenTarget(page, 600, 32);
+  await page.mouse.move(start.x, start.y);
+  await page.mouse.down();
+  await page.mouse.move(end.x, end.y, { steps: 20 });
+  await page.mouse.up();
+  expect(await engineAtlasTileCount(page, atlasId)).toBe(2);
+  const tileKeys = await page.evaluate(([id]: [string]) => {
+    const root = window as unknown as {
+      __gnumarus?: { engine?: { getAtlas(atlasId: string): { tiles: Map<string, string> } | null } };
+    };
+    const atlas = root.__gnumarus?.engine?.getAtlas(id) ?? null;
+    return atlas === null ? [] : [...atlas.tiles.keys()];
+  }, [atlasId] as [string]);
+  expect(tileKeys).toContain("1,0");
+  // Tile 1,0 is entirely outside the 64x64 project; its GPU texture must
+  // follow the painted pixels, not stay frozen at the creation snapshot.
+  await expect.poll(async () => canvasScreenPixel(page, end.x, end.y)).toEqual({
+    r: 255,
+    g: 0,
+    b: 0,
+    a: 255,
+  });
 });
 
 test("atlas hides immediately when the layer eye closes @recent", async ({ page }) => {

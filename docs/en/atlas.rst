@@ -4,7 +4,9 @@ Texture atlases
 A **texture atlas** cell is a paintable grid of 512-pixel tiles on an
 absolute canvas grid: tiles only exist where you painted, and the
 canvas behaves as if it were infinite — tiles render even far outside
-the project bounds, while exports still clip to the canvas window.
+the project bounds (painted changes refresh the rendered tile live even
+when the tile lies completely outside the project raster), while exports
+still clip to the canvas window.
 
 Convert an empty cell with **Convert to atlas** in the cell menu (or
 pick **New atlas** in the content picker). Paint with the brush or the

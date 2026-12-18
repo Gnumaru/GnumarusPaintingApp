@@ -12409,8 +12409,7 @@ export class GnumarusCanvasEngine {
     dirty?: { left: number; top: number; right: number; bottom: number } | null,
   ): void {
     const atlas = this.atlases.get(atlasId);
-    const raster = this.atlasRasters.get(atlasId);
-    if (atlas === undefined || raster === undefined) {
+    if (atlas === undefined) {
       return;
     }
     const key = this.atlasTileKey(tx, ty);
@@ -12420,6 +12419,14 @@ export class GnumarusCanvasEngine {
     }
     const tex = this.textures.get(textureId);
     if (tex === undefined) {
+      return;
+    }
+    // Tile meshes render the live tile texture directly. Mark the GPU upload
+    // before any raster clipping early-out: tiles fully outside the
+    // project-sized compose raster still need their displayed texture refreshed.
+    this.markAtlasTileMeshDirty(atlasId, tx, ty);
+    const raster = this.atlasRasters.get(atlasId);
+    if (raster === undefined) {
       return;
     }
     const tileSize = atlas.tileSize;
@@ -12457,7 +12464,6 @@ export class GnumarusCanvasEngine {
       const rowBytes = (clipX1 - clipX0) * 4;
       raster.buffer.set(tex.buffer.subarray(src, src + rowBytes), dst);
     }
-    this.markAtlasTileMeshDirty(atlasId, tx, ty);
   }
 
   /** Clear one tile's footprint from its atlas raster (for deletions). */

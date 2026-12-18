@@ -4,8 +4,10 @@ Atlas de texturas
 Uma célula **atlas de texturas** é uma grade pintável de tiles de 512
 pixels na grade absoluta do canvas: tiles só existem onde você
 pintou, e o canvas se comporta como se fosse infinito — os tiles
-renderizam mesmo longe para fora dos limites do projeto, enquanto as
-exportações continuam recortadas na janela do canvas.
+renderizam mesmo longe para fora dos limites do projeto (as mudanças
+pintadas atualizam o tile renderizado ao vivo mesmo quando ele está
+totalmente fora do raster do projeto), enquanto as exportações
+continuam recortadas na janela do canvas.
 
 Converta uma célula vazia com **Converter em atlas** no menu da
 célula (ou escolha **Novo atlas** no seletor de conteúdo). Pinte com o
