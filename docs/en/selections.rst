@@ -21,6 +21,20 @@ text, vector, 3D, tilemap, atlas and comic-panel cells fail with a
 toast. Inside text fields and dialogs ``Ctrl+A`` keeps the browser's
 native select-all behavior.
 
+Invert selection
+----------------
+
+The **Invert selection** run action (``Ctrl+Shift+I`` or
+**Edit > Invert selection**) inverts the current selection mask across
+the current cell texture: selected pixels become unselected and vice
+versa (soft mask values are complemented as well). Any materialized
+floating selection content is committed first, then the old mask is
+discarded and a new pending mask-only selection holds the inverse mask;
+a pending mask-only selection is simply discarded first (its pixels
+were never cut). With no active selection, the empty mask inverts to
+the whole texture. Non-texture cells fail with a toast, and inside text
+fields/dialogs ``Ctrl+Shift+I`` is ignored.
+
 Regions
 -------
 

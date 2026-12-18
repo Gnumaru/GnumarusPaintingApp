@@ -147,6 +147,10 @@ keys with `preventDefault()` winning where a browser shares the chord):
   inside editable fields; the app ignores its own shortcut while focus is
   in a field (native field paste still works) and calls `preventDefault()`
   in canvas focus. Kept; remappable.
+- `Ctrl+Shift+I` (invert selection): SOFT — Chromium opens DevTools on
+  this chord (some Firefox builds open the console), but the page receives
+  the event first so `preventDefault()` wins in canvas focus; the app
+  ignores its own shortcut in fields/pickers/dialogs. Kept; remappable.
 - `Ctrl+arrows` (layer/frame create/move), `Alt+arrows` (nest in/out):
   delivered by all desktop browsers (Safari reserves `Opt+arrows` only
   inside text fields, where our shortcuts are suppressed anyway).

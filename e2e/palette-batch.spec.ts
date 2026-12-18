@@ -31,6 +31,7 @@ test("quick action palette filters and runs actions", async ({ page }) => {
     "Import raster image as layer",
     "Import SVG as layer",
     "Invert colors",
+    "Invert selection",
     "Make root layer",
     "New animation",
     "New Project",

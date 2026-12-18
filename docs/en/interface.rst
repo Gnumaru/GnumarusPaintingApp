@@ -11,7 +11,9 @@ Menu bar
   (upload/open/save/save-as) elsewhere, never both at once.
 * **Edit**: Undo/Redo, cut/copy/paste of the floating selection, Paste
   special (`Ctrl+Shift+V`, image options dialog for clipboard images),
-  copy merged, create-brush-from-selection, settings, brightness/contrast
+  invert selection (`Ctrl+Shift+I`, complements the mask and commits
+  floating content first), copy merged, create-brush-from-selection,
+  settings, brightness/contrast
   and hue/saturation adjustments, canvas-transform reset, shortcuts
   editor. The invert-colors dialog lives in the cell context menu
   instead, while Adjust Colors is a regular filter under Filters >

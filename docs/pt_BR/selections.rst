@@ -21,6 +21,21 @@ vetor, 3D, tilemap, atlas ou painel de quadrinhos falham com um toast.
 Dentro de campos de texto e diálogos, ``Ctrl+A`` mantém o selecionar
 tudo nativo do navegador.
 
+Inverter seleção
+----------------
+
+A ação **Inverter seleção** (``Ctrl+Shift+I`` ou **Editar > Inverter
+seleção**) inverte a máscara de seleção atual em toda a textura da
+célula atual: pixels selecionados ficam não selecionados e vice-versa
+(valores suaves da máscara também são complementados). Qualquer
+conteúdo materializado da seleção flutuante é confirmado primeiro,
+depois a máscara antiga é descartada e uma nova seleção pendente só de
+máscara recebe a máscara invertida; uma seleção pendente só de máscara
+é descartada primeiro (seus pixels nunca foram recortados). Sem seleção
+ativa, a máscara vazia inverte para a textura inteira. Células sem
+textura falham com um toast, e dentro de campos de texto/diálogos
+``Ctrl+Shift+I`` é ignorado.
+
 Regiões
 -------
 

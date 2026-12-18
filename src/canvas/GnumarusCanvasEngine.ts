@@ -283,6 +283,7 @@ import {
   selectionCornerBox,
   selectionLinearMatrix,
   selectionMaskTester,
+  selectionMaskValueSampler,
   selectionMoveSnapsToPixels,
   selectionRotate3,
   type GnumarusSelectionPlacement,
@@ -24833,6 +24834,190 @@ export class GnumarusCanvasEngine {
     this.emitStats();
     this.updatePreviews();
     return true;
+  }
+
+  /**
+   * Build the complement (`255 - old value`) of a selection mask over a
+   * rectangular region, cropping to the non-zero bounding box. Coordinates
+   * sample `oldSampler` at the region origin plus an optional old-origin
+   * shift (texture growth on floating commit). Null when nothing is selected.
+   */
+  private buildInvertedSelectionMask(
+    oldSampler: (x: number, y: number) => number,
+    regionX: number,
+    regionY: number,
+    width: number,
+    height: number,
+    oldShiftX: number,
+    oldShiftY: number,
+  ): { mask: Uint8Array; offsetX: number; offsetY: number; width: number; height: number } | null {
+    const full = new Uint8Array(width * height);
+    let minX = width;
+    let minY = height;
+    let maxX = -1;
+    let maxY = -1;
+    for (let y = 0; y < height; y += 1) {
+      for (let x = 0; x < width; x += 1) {
+        const oldValue = oldSampler(regionX + x + oldShiftX, regionY + y + oldShiftY);
+        const inverted = 255 - Math.min(255, Math.max(0, oldValue));
+        if (inverted === 0) {
+          continue;
+        }
+        full[y * width + x] = inverted;
+        if (x < minX) minX = x;
+        if (y < minY) minY = y;
+        if (x > maxX) maxX = x;
+        if (y > maxY) maxY = y;
+      }
+    }
+    if (maxX < minX || maxY < minY) {
+      return null;
+    }
+    const outWidth = maxX - minX + 1;
+    const outHeight = maxY - minY + 1;
+    if (minX === 0 && minY === 0 && outWidth === width && outHeight === height) {
+      return { mask: full, offsetX: 0, offsetY: 0, width, height };
+    }
+    const cropped = new Uint8Array(outWidth * outHeight);
+    for (let y = 0; y < outHeight; y += 1) {
+      const from = (minY + y) * width + minX;
+      cropped.set(full.subarray(from, from + outWidth), y * outWidth);
+    }
+    return { mask: cropped, offsetX: minX, offsetY: minY, width: outWidth, height: outHeight };
+  }
+
+  /**
+   * Invert the current selection mask: selected pixels become unselected
+   * and vice versa. With floating content (materialized selection), the
+   * content is committed first; then the old mask is discarded and the
+   * inverted mask becomes a new pending mask-only selection. With no
+   * active selection, the empty mask inverts to the whole texture cell.
+   */
+  invertSelection(): "inverted" | "cleared" | "not-texture" | "blocked" {
+    if (this.denyEditsLocked()) {
+      return "blocked";
+    }
+    const floating = this.floating;
+    if (floating === null || !floating.active) {
+      const selected = this.selectAllCurrentCell();
+      if (selected === "selected") {
+        return "inverted";
+      }
+      if (selected === "not-texture") {
+        return "not-texture";
+      }
+      return "blocked";
+    }
+    const layer = this.activeLayer();
+    if (layer === null || floating.layerId !== layer.id || floating.frame !== this.currentFrame) {
+      return "blocked";
+    }
+    const isAtlas = floating.textureId.startsWith("atlas:");
+    const atlasId = isAtlas ? floating.textureId.slice("atlas:".length) : null;
+    const tex = isAtlas ? null : this.textures.get(floating.textureId);
+    if (!isAtlas && tex === undefined) {
+      this.dropFloating();
+      this.render();
+      this.updatePreviews();
+      return "not-texture";
+    }
+    if (this.denyEditIfLayerNotEditable(layer.id)) {
+      return "blocked";
+    }
+    const oldSampler = selectionMaskValueSampler(
+      floating.mask,
+      floating.width,
+      floating.height,
+      floating.maskFull,
+      this.floatingPlacement(floating),
+    );
+    let oldShiftX = 0;
+    let oldShiftY = 0;
+    // Any materialized floating content is committed before the old mask
+    // is discarded; a pending mask-only selection simply drops its mask.
+    if (!floating.pendingCut) {
+      if (tex !== null && tex !== undefined) {
+        const growBox = growTextureBoxForPlacement(
+          tex.width,
+          tex.height,
+          selectionCornerBox(this.floatingPlacement(floating)),
+          GNUMARUS_MAX_TEXTURE_DIM,
+        );
+        if (growBox !== null) {
+          oldShiftX = growBox.left;
+          oldShiftY = growBox.top;
+        }
+      }
+      this.commitFloating();
+      if (this.floating !== null && this.floating.active) {
+        return "blocked";
+      }
+    } else {
+      this.dropFloating();
+    }
+    if (isAtlas) {
+      const id = atlasId as string;
+      const box = this.atlasContentBox(id);
+      if (box === null) {
+        this.render();
+        this.updatePreviews();
+        return "cleared";
+      }
+      const width = box.x1 - box.x0;
+      const height = box.y1 - box.y0;
+      if (width < 1 || height < 1 || width > GNUMARUS_MAX_TEXTURE_DIM || height > GNUMARUS_MAX_TEXTURE_DIM) {
+        this.onNotice?.("atlas-paint-blocked");
+        this.render();
+        this.updatePreviews();
+        return "blocked";
+      }
+      const inverted = this.buildInvertedSelectionMask(oldSampler, box.x0, box.y0, width, height, 0, 0);
+      if (inverted === null) {
+        this.render();
+        this.updatePreviews();
+        return "cleared";
+      }
+      const full = countSelectionMask(inverted.mask) === inverted.width * inverted.height;
+      const ok = this.cutAtlasMaskToFloating(
+        id,
+        box.x0 + inverted.offsetX,
+        box.y0 + inverted.offsetY,
+        inverted.width,
+        inverted.height,
+        inverted.mask,
+        full ? "rect" : null,
+      );
+      return ok ? "inverted" : "blocked";
+    }
+    if (tex === null || tex === undefined) {
+      return "blocked";
+    }
+    const inverted = this.buildInvertedSelectionMask(
+      oldSampler,
+      0,
+      0,
+      tex.width,
+      tex.height,
+      oldShiftX,
+      oldShiftY,
+    );
+    if (inverted === null) {
+      this.render();
+      this.updatePreviews();
+      this.emitStats();
+      return "cleared";
+    }
+    const full = countSelectionMask(inverted.mask) === inverted.width * inverted.height;
+    const ok = this.cutMaskToFloating(
+      tex,
+      inverted.offsetX,
+      inverted.offsetY,
+      inverted.width,
+      inverted.height,
+      inverted.mask,
+      full ? "rect" : null,
+    );
+    return ok ? "inverted" : "blocked";
   }
 
   /**

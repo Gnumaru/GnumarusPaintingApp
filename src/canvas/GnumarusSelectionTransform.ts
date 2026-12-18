@@ -185,6 +185,49 @@ export interface GnumarusSelectionMaskTester {
 }
 
 /**
+ * Per-pixel mask value (0..255) sampler for a selection placement. Same
+ * inverse matrix and pixel-center convention as `selectionMaskTester`;
+ * out-of-mask pixels and degenerate placements read as 0.
+ */
+export function selectionMaskValueSampler(
+  mask: Uint8Array,
+  maskWidth: number,
+  maskHeight: number,
+  maskFull: boolean,
+  placement: GnumarusSelectionPlacement,
+): (x: number, y: number) => number {
+  const matrix = selectionLinearMatrix(placement);
+  const determinant = matrix.a * matrix.d - matrix.b * matrix.c;
+  if (!(Math.abs(determinant) > 1e-9)) {
+    return (): number => 0;
+  }
+  const invA = matrix.d / determinant;
+  const invB = -matrix.b / determinant;
+  const invC = -matrix.c / determinant;
+  const invD = matrix.a / determinant;
+  const flipX = placement.flipX ? -1 : 1;
+  const flipY = placement.flipY ? -1 : 1;
+  const { cx, cy } = placement;
+  const halfW = placement.width / 2;
+  const halfH = placement.height / 2;
+  return (x: number, y: number): number => {
+    const dx = x + 0.5 - cx;
+    const dy = y + 0.5 - cy;
+    const localX = (invA * dx + invB * dy) / flipX + halfW;
+    const localY = (invC * dx + invD * dy) / flipY + halfH;
+    const sx = Math.floor(localX + GNUMARUS_SELECTION_SAMPLE_EPSILON);
+    const sy = Math.floor(localY + GNUMARUS_SELECTION_SAMPLE_EPSILON);
+    if (sx < 0 || sy < 0 || sx >= maskWidth || sy >= maskHeight) {
+      return 0;
+    }
+    if (maskFull) {
+      return 255;
+    }
+    return mask[sy * maskWidth + sx] ?? 0;
+  };
+}
+
+/**
  * Build a per-pixel inside-selection tester for a stroke: the placement
  * inverse is computed once, then each pixel costs a few multiplies plus one
  * mask read. Same convention as the floating merge (pixel centers).
@@ -196,35 +239,8 @@ export function selectionMaskTester(
   maskFull: boolean,
   placement: GnumarusSelectionPlacement,
 ): GnumarusSelectionMaskTester {
-  const matrix = selectionLinearMatrix(placement);
-  const determinant = matrix.a * matrix.d - matrix.b * matrix.c;
-  if (!(Math.abs(determinant) > 1e-9)) {
-    return (): boolean => false;
-  }
-  const invA = matrix.d / determinant;
-  const invB = -matrix.b / determinant;
-  const invC = -matrix.c / determinant;
-  const invD = matrix.a / determinant;
-  const flipX = placement.flipX ? -1 : 1;
-  const flipY = placement.flipY ? -1 : 1;
-  const { cx, cy } = placement;
-  const halfW = placement.width / 2;
-  const halfH = placement.height / 2;
-  return (x: number, y: number): boolean => {
-    const dx = x + 0.5 - cx;
-    const dy = y + 0.5 - cy;
-    const localX = (invA * dx + invB * dy) / flipX + halfW;
-    const localY = (invC * dx + invD * dy) / flipY + halfH;
-    const sx = Math.floor(localX + GNUMARUS_SELECTION_SAMPLE_EPSILON);
-    const sy = Math.floor(localY + GNUMARUS_SELECTION_SAMPLE_EPSILON);
-    if (sx < 0 || sy < 0 || sx >= maskWidth || sy >= maskHeight) {
-      return false;
-    }
-    if (maskFull) {
-      return true;
-    }
-    return (mask[sy * maskWidth + sx] ?? 0) !== 0;
-  };
+  const sample = selectionMaskValueSampler(mask, maskWidth, maskHeight, maskFull, placement);
+  return (x: number, y: number): boolean => sample(x, y) !== 0;
 }
 
 /**

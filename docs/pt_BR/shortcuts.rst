@@ -63,7 +63,9 @@ Ações
   refaz com os padrões de fábrica), ``Ctrl+X/C/V``
   recortar/copiar/colar, ``Ctrl+Shift+V`` colar especial (diálogo de
   opções de imagem), ``Ctrl+A`` selecionar toda a textura da célula
-  atual (somente células de textura), ``Ctrl+Shift+C`` copiar fundido,
+  atual (somente células de textura), ``Ctrl+Shift+I`` inverter a
+  máscara de seleção (confirma o conteúdo flutuante antes; somente
+  células de textura), ``Ctrl+Shift+C`` copiar fundido,
   ``Ctrl+E`` fundir abaixo
 * ``Ctrl+S`` salvar, ``Ctrl+Alt+N``/``Ctrl+Alt+O`` novo/abrir
   projeto, ``Ctrl+G`` tons de cinza, ``Ctrl+Enter`` tocar/parar a

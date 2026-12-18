@@ -203,4 +203,13 @@ describe("GnumarusShortcuts", () => {
     const conflicts = findShortcutConflicts(resolveEffectiveShortcuts({}));
     expect([...conflicts]).not.toContain("action-select-all");
   });
+
+  test("invert selection defaults to Ctrl+Shift+I", () => {
+    const byId = new Map(GNUMARUS_DEFAULT_SHORTCUTS.map((entry) => [entry.id, entry]));
+    const def = byId.get("action-invert-selection");
+    expect(def).toBeDefined();
+    expect(def?.keyboard).toEqual(kb({ key: "i", ctrl: true, shift: true }));
+    const conflicts = findShortcutConflicts(resolveEffectiveShortcuts({}));
+    expect([...conflicts]).not.toContain("action-invert-selection");
+  });
 });

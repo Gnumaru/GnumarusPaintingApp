@@ -7,6 +7,7 @@ import {
   selectionLinearMatrix,
   selectionMaskAt,
   selectionMaskTester,
+  selectionMaskValueSampler,
   selectionMatrixDeterminant,
   selectionMoveSnapsToPixels,
   type GnumarusMoveSnapPlacement,
@@ -184,6 +185,36 @@ describe("GnumarusSelectionTransform", () => {
     for (let y = 25; y <= 40; y += 1) {
       for (let x = 25; x <= 40; x += 1) {
         expect(test(x, y)).toBe(selectionMaskAt(mask, 6, 4, false, placement, x, y));
+      }
+    }
+  });
+
+  it("samples exact mask values (including soft edges) with the same placement math", () => {
+    const mask = new Uint8Array(25);
+    for (let i = 0; i < mask.length; i += 1) {
+      mask[i] = Math.min(255, i * 10);
+    }
+    const sample = selectionMaskValueSampler(mask, 5, 5, false, IDENTITY);
+    // IDENTITY maps local (0,0) to layer pixel (30,30) and pixel centers to values.
+    expect(sample(30, 30)).toBe(0);
+    expect(sample(31, 30)).toBe(10);
+    expect(sample(34, 34)).toBe(240);
+    expect(sample(29, 30)).toBe(0);
+    // Full masks read 255 inside their placement and 0 outside.
+    const full = selectionMaskValueSampler(new Uint8Array(25), 5, 5, true, IDENTITY);
+    expect(full(32, 32)).toBe(255);
+    expect(full(29, 32)).toBe(0);
+    // Degenerate placements read 0 (same rule as the boolean tester).
+    const degenerate = selectionMaskValueSampler(mask, 5, 5, false, { ...IDENTITY, scaleX: 0 });
+    expect(degenerate(32, 32)).toBe(0);
+    // Tester agrees with value > 0 over a skewed placement.
+    const skewed = { ...IDENTITY, width: 6, height: 4, skewX: 0.25, rotation: 0.3 };
+    const wide = new Uint8Array(24).map((_, index) => (index % 3 === 0 ? 0 : 128 + (index % 5) * 30));
+    const value = selectionMaskValueSampler(wide, 6, 4, false, skewed);
+    const test = selectionMaskTester(wide, 6, 4, false, skewed);
+    for (let y = 25; y <= 40; y += 1) {
+      for (let x = 25; x <= 40; x += 1) {
+        expect(test(x, y)).toBe(value(x, y) !== 0);
       }
     }
   });

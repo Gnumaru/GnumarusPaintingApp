@@ -60,6 +60,8 @@ Actions
   while factory defaults are untouched), ``Ctrl+X/C/V`` cut/copy/paste,
   ``Ctrl+Shift+V`` paste special (image options dialog),
   ``Ctrl+A`` select the whole current texture cell (texture cells only),
+  ``Ctrl+Shift+I`` invert the selection mask (commits floating content
+  first; texture cells only),
   ``Ctrl+Shift+C`` copy merged, ``Ctrl+E`` merge down
 * ``Ctrl+S`` save, ``Ctrl+Alt+N``/``Ctrl+Alt+O`` new/open project,
   ``Ctrl+G`` toggle grayscale preview, ``Ctrl+Enter`` play/stop the

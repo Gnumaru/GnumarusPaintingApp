@@ -4483,6 +4483,7 @@ export class GnumarusShell extends LitElement {
                   <button title=${tr("menu.copyMergedTitle")} @click=${(): void => void this.runAction("copy-merged")}>${tr("menu.copyMerged")}</button>
                   <button title=${tr("menu.pasteTitle")} @click=${(): void => void this.runAction("paste")}>${tr("menu.paste")}</button>
                   <button title=${tr("menu.pasteSpecialTitle")} @click=${(): void => void this.runAction("paste-special")}>${tr("menu.pasteSpecial")}</button>
+                  <button title=${tr("menu.invertSelectionTitle")} @click=${(): void => void this.runAction("invert-selection")}>${tr("menu.invertSelection")}</button>
         <button title=${tr("menu.createBrushFromSelectionTitle")} @click=${(): void => void this.runAction("create-brush-from-selection")}>${tr("menu.createBrushFromSelection")}</button>
                   <button title=${tr("menu.settingsTitle")} @click=${(): void => void this.runAction("settings")}>${tr("menu.settings")}</button>
                   <button title=${tr("menu.adjustBrightnessContrastTitle")} @click=${(): void => void this.runAction("adjust-brightness-contrast")}>${tr("menu.adjustBrightnessContrast")}</button>
@@ -11415,6 +11416,14 @@ export class GnumarusShell extends LitElement {
       void this.runAction("select-all");
       return;
     }
+    if (this.matchesShortcut("action-invert-selection", event)) {
+      if (inField || inPicker || dialogOpen || adjustOpen) {
+        return;
+      }
+      event.preventDefault();
+      void this.runAction("invert-selection");
+      return;
+    }
     if (this.matchesShortcut("edit-copy-merged", event)) {
       if (inField || inPicker || dialogOpen || adjustOpen) {
         return;
@@ -12302,6 +12311,14 @@ export class GnumarusShell extends LitElement {
       },
     });
     this.actionRegistry.register({
+      id: "invert-selection",
+      name: tr("menu.invertSelection"),
+      requirements: [],
+      run: (): void => {
+        this.invertSelectionAction();
+      },
+    });
+    this.actionRegistry.register({
       id: "settings",
       name: tr("menu.settings"),
       requirements: [],
@@ -12982,6 +12999,7 @@ export class GnumarusShell extends LitElement {
       "edit-paste": "paste",
       "edit-paste-special": "paste-special",
       "action-select-all": "select-all",
+      "action-invert-selection": "invert-selection",
       "edit-create-brush": "create-brush-from-selection",
       "edit-settings": "settings",
       "edit-adjust-bc": "adjust-brightness-contrast",
@@ -13584,6 +13602,32 @@ export class GnumarusShell extends LitElement {
     }
     this.showToast(tr("status.pasteBlocked"));
     return false;
+  }
+
+  /** Invert the active selection mask (commits floating content first). */
+  private invertSelectionAction(): void {
+    if (this.denyEditWhileLocked()) {
+      return;
+    }
+    this.editMenuOpen = false;
+    this.viewMenuOpen = false;
+    this.fileMenuOpen = false;
+    if (this.engine === null) {
+      return;
+    }
+    const outcome = this.engine.invertSelection();
+    if (outcome === "inverted") {
+      this.statusMessage = tr("status.invertSelectionDone");
+      return;
+    }
+    if (outcome === "cleared") {
+      this.statusMessage = tr("status.invertSelectionCleared");
+      return;
+    }
+    if (outcome === "not-texture") {
+      this.statusMessage = tr("status.invertSelectionNeedsTexture");
+      this.showToast(this.statusMessage);
+    }
   }
 
   /** Select the whole current cell texture as a pending rectangular selection. */
