@@ -11,6 +11,7 @@ import { GNUMARUS_FILTERS } from "../src/canvas/GnumarusFilters";
 import { GNUMARUS_ASSISTANT_TYPES } from "../src/canvas/GnumarusAssistants";
 import { cellTransformKinds } from "../src/history/GnumarusHistory";
 import type { GnumarusLayerTransform } from "../src/canvas/GnumarusViewportMath";
+import { parseFrameList, parseNamedAnimationFrames } from "../src/animation/GnumarusNamedAnimations";
 
 describe("GnumarusI18n", () => {
   it("resolves system to the browser language with English fallback", () => {
@@ -50,6 +51,34 @@ describe("GnumarusI18n", () => {
     setActiveLocale("pt-BR");
     expect(tr("locale.language")).toBe("Idioma");
     expect(tr("status.language", { value: "Português (Brasil)" })).toBe("Idioma: Português (Brasil)");
+    setActiveLocale("en");
+  });
+
+  it("localizes named-animation validation errors in both locales", () => {
+    const messageOf = (run: () => void): string => {
+      try {
+        run();
+      } catch (error) {
+        return error instanceof Error ? error.message : String(error);
+      }
+      return "";
+    };
+    setActiveLocale("en");
+    expect(messageOf(() => parseNamedAnimationFrames("1,9", 2))).toBe(
+      "Frame 9 does not exist: this project has 2 frames.",
+    );
+    expect(messageOf(() => parseFrameList("", 2))).toBe("Frame list is empty: use 1,3-5,7.");
+    setActiveLocale("pt-BR");
+    expect(messageOf(() => parseNamedAnimationFrames("1,9", 2))).toBe(
+      "O quadro 9 não existe: este projeto tem 2 quadros.",
+    );
+    expect(messageOf(() => parseNamedAnimationFrames("2", 1))).toBe(
+      "O quadro 2 não existe: este projeto tem 1 quadro.",
+    );
+    expect(messageOf(() => parseFrameList("", 2))).toBe("A lista de quadros está vazia: use 1,3-5,7.");
+    expect(messageOf(() => parseFrameList("3-1", 4))).toBe(
+      "Intervalo inválido \"3-1\": o fim do intervalo vem antes do início.",
+    );
     setActiveLocale("en");
   });
 

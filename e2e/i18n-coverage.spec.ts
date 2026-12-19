@@ -1,6 +1,13 @@
 import { expect, test } from "@playwright/test";
-import { EN_STRINGS } from "../src/i18n/GnumarusI18n";
-import { cellTextId, loadBlankProject, paintCenter, setBrushColor } from "./e2e-helpers";
+import { EN_STRINGS, PT_BR_STRINGS } from "../src/i18n/GnumarusI18n";
+import {
+  cellTextId,
+  layerScreenTarget,
+  loadBlankProject,
+  paintCenter,
+  paintLayerRect,
+  setBrushColor,
+} from "./e2e-helpers";
 
 const FILE_EXTENSIONS = new Set([
   "gpa", "json", "jxl", "webp", "png", "jpg", "jpeg", "avif",
@@ -143,4 +150,113 @@ test("portuguese locale localizes the project name and default text @recent", as
   });
   await expect(page.locator("gnumarus-shell")).toContainText("Não é possível");
   await expect(page.locator("gnumarus-shell")).toContainText("seleção flutuante ativa");
+});
+
+
+test("rendered portuguese desktop UI leaks no untranslated catalog keys @recent", async ({ page }) => {
+  await page.addInitScript(() => {
+    window.localStorage.setItem("gnumarus.settings.locale.v1", JSON.stringify({ locale: "pt-BR" }));
+  });
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  const namespaces = new Set(Object.keys(EN_STRINGS).map((key) => key.split(".")[0] ?? ""));
+  const seen: string[] = [];
+  seen.push(...(await collectVisibleStrings(page)));
+  const menus = page.locator("gnumarus-shell .menubar > .menu");
+  await expect(menus).toHaveCount(6);
+  for (let m = 0; m < 6; m += 1) {
+    const container = menus.nth(m);
+    await container.getByRole("button").first().click();
+    const dropdown = container.locator(".dropdown");
+    await expect(dropdown).toBeVisible();
+    for (const row of await dropdown.locator(".submenu-row").all()) {
+      await row.hover();
+      seen.push(...(await collectVisibleStrings(page)));
+    }
+    seen.push(...(await collectVisibleStrings(page)));
+    await page.keyboard.press("Escape");
+  }
+  await page.getByRole("button", { name: PT_BR_STRINGS["menu.edit"], exact: true }).click();
+  await page.getByRole("button", { name: PT_BR_STRINGS["menu.settings"], exact: true }).click();
+  const settings = page.locator("gnumarus-shell dialog#settingsDialog");
+  await expect(settings).toBeVisible();
+  seen.push(...(await collectVisibleStrings(page)));
+  await page.keyboard.press("Escape");
+  // Shortcut rows use registered action names/tool labels, not humanized ids.
+  await page.getByRole("button", { name: PT_BR_STRINGS["menu.edit"], exact: true }).click();
+  await page.getByRole("button", { name: PT_BR_STRINGS["action.editShortcuts"], exact: true }).click();
+  const shortcuts = page.locator("gnumarus-shell dialog#shortcutsDialog");
+  await expect(shortcuts).toBeVisible();
+  const newRow = shortcuts.locator('[data-testid="shortcut-row"][data-shortcut-id="file-new"]');
+  await expect(newRow).toContainText(PT_BR_STRINGS["menu.newProject"]);
+  seen.push(...(await collectVisibleStrings(page)));
+  await page.keyboard.press("Escape");
+  expect(findRawKeys(seen, namespaces)).toEqual([]);
+});
+
+test("previously hardcoded surfaces are localized in brazilian portuguese @recent", async ({ page }) => {
+  await page.addInitScript(() => {
+    window.localStorage.setItem("gnumarus.settings.locale.v1", JSON.stringify({ locale: "pt-BR" }));
+  });
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  // New project built-in presets: display labels localized, option values unchanged.
+  await page.getByRole("button", { name: PT_BR_STRINGS["menu.file"], exact: true }).click();
+  await page.getByRole("button", { name: PT_BR_STRINGS["menu.newProject"], exact: true }).click();
+  const newDialog = page.locator("gnumarus-shell dialog#newDialog");
+  await expect(newDialog).toBeVisible();
+  const options = await newDialog.locator("select#newPreset option").evaluateAll((nodes) =>
+    nodes.map((node) => ({
+      value: (node as HTMLOptionElement).value,
+      text: (node.textContent ?? "").trim(),
+    })),
+  );
+  expect(options).toContainEqual({ value: "digital painting lossless", text: "pintura digital sem perdas" });
+  expect(options).toContainEqual({ value: "pixel landscape", text: "paisagem em pixel art" });
+  await newDialog.getByRole("button", { name: PT_BR_STRINGS["btn.cancel"], exact: true }).click();
+  await expect(newDialog).toBeHidden();
+  // Background dialog status message (previously English-only).
+  await page.locator('gnumarus-shell [data-testid="background-button"]').click();
+  const bgWindow = page.locator('gnumarus-shell [data-testid="background-window"]');
+  await expect(bgWindow).toBeVisible();
+  await bgWindow.locator("select#backgroundModeBg").selectOption("solid");
+  await expect(page.locator("gnumarus-shell .statusbar")).toContainText("Fundo do canvas:");
+  await expect(page.locator("gnumarus-shell .statusbar")).toContainText("sólida");
+  await bgWindow.getByRole("button", { name: PT_BR_STRINGS["btn.close"], exact: true }).click();
+  await expect(bgWindow).toBeHidden();
+  // Animation validation errors shown inline in the create dialog.
+  const matrix = page.locator('gnumarus-shell [data-testid="animation-matrix"]');
+  await matrix.locator('[data-testid="anim-frame"][data-frame="0"]').click({ button: "right" });
+  await page.getByRole("button", { name: PT_BR_STRINGS["action.newAnimation"], exact: true }).click();
+  const animDialog = page.locator("gnumarus-shell dialog#animationCreateDialog");
+  await expect(animDialog).toBeVisible();
+  await animDialog.locator('[data-testid="animation-create-frames"]').fill("1,99");
+  const framesError = animDialog.locator('[data-testid="animation-create-frames-error"]');
+  await expect(framesError).toContainText("O quadro 99 não existe");
+  await expect(framesError).not.toContainText("does not exist");
+  await animDialog.locator('[data-testid="animation-create-cancel"]').click();
+  await expect(animDialog).toBeHidden();
+  // Region overlay accessible names and tooltips.
+  await paintLayerRect(page, "#ff0000", 0, 0, 63, 63);
+  await page.evaluate(() => {
+    const root = window as unknown as { __gnumarus?: { shell?: { runAction(id: string): boolean } } };
+    root.__gnumarus?.shell?.runAction("tool-regions");
+  });
+  await page.locator('gnumarus-shell [data-testid="region-overlay"]').waitFor();
+  const a = await layerScreenTarget(page, 10, 10);
+  const b = await layerScreenTarget(page, 30, 30);
+  await page.mouse.move(a.x, a.y);
+  await page.mouse.down();
+  await page.mouse.move(b.x, b.y, { steps: 6 });
+  await page.mouse.up();
+  const regionInput = page.locator('gnumarus-shell [data-testid="region-name-input"]');
+  await expect(regionInput).toHaveCount(1);
+  await expect(regionInput).toHaveAttribute("aria-label", PT_BR_STRINGS["region.nameLabel"]);
+  const regionDelete = page.locator('gnumarus-shell [data-testid="region-delete"]');
+  await expect(regionDelete).toHaveAttribute("title", /^Excluir região/);
+  await regionInput.fill("Cabeça");
+  await regionInput.press("Enter");
+  await expect(regionDelete).toHaveAttribute("title", "Excluir região Cabeça");
 });

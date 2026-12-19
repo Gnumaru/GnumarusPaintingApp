@@ -11,6 +11,7 @@ import {
   type GnumarusProjectMeta,
 } from "./GnumarusProjectFormat";
 import { unzipSync } from "fflate";
+import { tr } from "../i18n/GnumarusI18n";
 
 interface GnumarusWritableStream {
   write(data: string | Blob): Promise<void>;
@@ -74,7 +75,7 @@ export function isFileSaveSupported(): boolean {
 export async function pickProjectDirectory(): Promise<GnumarusDirectoryHandle> {
   const showPicker = pickerWindow().showDirectoryPicker;
   if (showPicker === undefined) {
-    throw new Error("File System Access API is only available in Chromium derivatives.");
+    throw new Error(tr("status.fsUnsupportedBrowser"));
   }
   return showPicker.call(window, { mode: "readwrite" });
 }
@@ -261,13 +262,13 @@ export async function ensureDirectoryWritable(
 export async function pickImportFile(): Promise<GnumarusFileHandle | null> {
   const showPicker = pickerWindow().showOpenFilePicker;
   if (showPicker === undefined) {
-    throw new Error("File System Access API is only available in Chromium derivatives.");
+    throw new Error(tr("status.fsUnsupportedBrowser"));
   }
   const handles = await showPicker.call(window, {
     multiple: false,
     types: [
       {
-        description: "Aseprite, Photoshop, GIMP or Krita files",
+        description: tr("picker.importProject"),
         accept: {
           "application/octet-stream": [".ase", ".aseprite"],
           "image/vnd.adobe.photoshop": [".psd"],
@@ -295,7 +296,7 @@ export async function pickSvgFile(): Promise<GnumarusFileHandle | null> {
     multiple: false,
     types: [
       {
-        description: "SVG vector graphics",
+        description: tr("picker.svg"),
         accept: {
           "image/svg+xml": [".svg", ".svgz"],
         },
@@ -320,7 +321,7 @@ export async function pickModel3dFile(): Promise<GnumarusFileHandle | null> {
     multiple: false,
     types: [
       {
-        description: "3D models (three.js formats)",
+        description: tr("picker.model3d"),
         accept: {
           "model/gltf-binary": [".glb"],
           "model/gltf+json": [".gltf"],
@@ -502,7 +503,7 @@ export async function pickImageFile(): Promise<GnumarusFileHandle | null> {
     multiple: false,
     types: [
       {
-        description: "Raster images",
+        description: tr("picker.image"),
         accept: {
           "image/png": [".png", ".apng"],
           "image/apng": [".apng"],
@@ -899,7 +900,7 @@ export function isOpfsSupported(): boolean {
 export async function opfsRoot(): Promise<GnumarusDirectoryHandle> {
   const storage = opfsStorage();
   if (typeof storage?.getDirectory !== "function") {
-    throw new Error("The Origin Private File System is not available in this browser.");
+    throw new Error(tr("status.opfsUnavailable"));
   }
   return storage.getDirectory();
 }
@@ -993,33 +994,33 @@ export function parseGppArchive(bytes: Uint8Array): GnumarusGppContents {
   try {
     entries = unzipSync(bytes) as Record<string, Uint8Array>;
   } catch (error) {
-    throw new Error(`Invalid project package: ${error instanceof Error ? error.message : String(error)}`);
+    throw new Error(tr("status.invalidProjectPackageReason", { reason: error instanceof Error ? error.message : String(error) }));
   }
   const names = Object.keys(entries).filter((name) => !name.endsWith("/"));
   if (names.length === 0) {
-    throw new Error("Invalid project package: the archive is empty");
+    throw new Error(tr("status.invalidProjectPackageEmpty"));
   }
   const roots = new Set<string>();
   for (const name of names) {
     const slash = name.indexOf("/");
     if (slash <= 0) {
-      throw new Error("Invalid project package: it must contain exactly one directory at its root");
+      throw new Error(tr("status.invalidProjectPackageRoot"));
     }
     roots.add(name.slice(0, slash));
   }
   if (roots.size !== 1) {
-    throw new Error("Invalid project package: it must contain exactly one directory at its root");
+    throw new Error(tr("status.invalidProjectPackageRoot"));
   }
   const projectName = [...roots][0] as string;
   if (sanitizeEmbeddedProjectName(projectName) === null) {
-    throw new Error(`Invalid project package: invalid project name "${projectName}"`);
+    throw new Error(tr("status.invalidProjectPackageName", { name: projectName }));
   }
   const files = new Map<string, Uint8Array>();
   for (const name of names) {
     files.set(name.slice(projectName.length + 1), entries[name] as Uint8Array);
   }
   if (!files.has(GNUMARUS_PROJECT_ARCHIVE_FILE) && !files.has(GNUMARUS_PROJECT_FILE)) {
-    throw new Error(`Invalid project package: ${GNUMARUS_PROJECT_ARCHIVE_FILE} or ${GNUMARUS_PROJECT_FILE} is missing`);
+    throw new Error(tr("status.invalidProjectPackageMissing", { archive: GNUMARUS_PROJECT_ARCHIVE_FILE, project: GNUMARUS_PROJECT_FILE }));
   }
   return { projectName, files };
 }

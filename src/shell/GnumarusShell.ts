@@ -5616,7 +5616,7 @@ export class GnumarusShell extends LitElement {
           <select id="newPreset" data-testid="new-preset" .value=${this.newPreset} @change=${(): void => this.applyNewPresetFromDialog()}>
             <option value="">${tr("dialog.custom")}</option>
             ${GNUMARUS_NEW_PROJECT_PRESETS.map(
-              (preset) => html`<option value=${preset.name}>${preset.name}</option>`,
+              (preset) => html`<option value=${preset.name}>${this.newProjectPresetLabel(preset.name)}</option>`,
             )}
             ${sortNewFilePresets(this.newFilePresets).map(
               (preset) => html`<option value=${preset.name}>* ${preset.name}</option>`,
@@ -12066,6 +12066,23 @@ export class GnumarusShell extends LitElement {
   }
 
   /** Apply the selected new-project preset to the dialog fields. */
+  /** Translated dropdown label for a built-in new-project preset (value stays the canonical name). */
+  private newProjectPresetLabel(name: string): string {
+    const keys: Record<string, GnumarusMessageKey> = {
+      "pixel landscape": "newPreset.pixelLandscape",
+      "pixel sprite small": "newPreset.pixelSpriteSmall",
+      "pixel sprite medium": "newPreset.pixelSpriteMedium",
+      "pixel sprite large": "newPreset.pixelSpriteLarge",
+      "Notes XLQ": "newPreset.notesXlq",
+      "Sketches MQ": "newPreset.sketchesMq",
+      "Sketches HQ": "newPreset.sketchesHq",
+      "digital painting lossless": "newPreset.digitalPaintingLossless",
+      "digital painting lossy": "newPreset.digitalPaintingLossy",
+    };
+    const key = keys[name];
+    return key === undefined ? name : tr(key);
+  }
+
   private applyNewPresetFromDialog(): void {
     const select = this.shadowRoot?.getElementById("newPreset") as HTMLSelectElement | null;
     const name = select?.value ?? "";
@@ -15154,8 +15171,12 @@ export class GnumarusShell extends LitElement {
     this.engine?.applyBackgroundSettings(settings);
     this.persistBackground();
     void this.refreshPreview();
-    this.statusMessage =
-      settings.mode === "solid" ? `Canvas background: solid ${settings.color}` : "Canvas background: checkerboard";
+    this.statusMessage = tr("status.canvasBackground", {
+      value:
+        settings.mode === "solid"
+          ? tr("status.backgroundSolid", { value: settings.color })
+          : tr("status.backgroundChecker"),
+    });
   }
 
   private resetBackgroundModeToDefault(): void {
@@ -15459,14 +15480,14 @@ export class GnumarusShell extends LitElement {
         canvas.height = targetHeight;
         const context = canvas.getContext("2d");
         if (context === null) {
-          throw new Error("2D canvas is unavailable for tip import.");
+          throw new Error(tr("status.tipCanvasUnavailable"));
         }
         const source = document.createElement("canvas");
         source.width = decoded.width;
         source.height = decoded.height;
         const sourceContext = source.getContext("2d");
         if (sourceContext === null) {
-          throw new Error("2D canvas is unavailable for tip import.");
+          throw new Error(tr("status.tipCanvasUnavailable"));
         }
         sourceContext.putImageData(
           new ImageData(new Uint8ClampedArray(decoded.buffer), decoded.width, decoded.height),
@@ -15480,7 +15501,7 @@ export class GnumarusShell extends LitElement {
       }
       const tip = paintTipImageFromRgba(new Uint8ClampedArray(pixels), targetWidth, targetHeight);
       if (tip === null) {
-        throw new Error("Tip image has no pixels.");
+        throw new Error(tr("status.tipNoPixels"));
       }
       this.installImageTip("tip", file.name, new Uint8ClampedArray(pixels), targetWidth, targetHeight);
     } catch (error) {
@@ -16992,7 +17013,7 @@ export class GnumarusShell extends LitElement {
     try {
       const text = await file.text();
       if (!this.importBrushPresetJson(text)) {
-        throw new Error("Invalid brush preset file.");
+        throw new Error(tr("status.invalidBrushPresetFile"));
       }
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);
@@ -17052,14 +17073,14 @@ export class GnumarusShell extends LitElement {
         canvas.height = targetHeight;
         const context = canvas.getContext("2d");
         if (context === null) {
-          throw new Error("2D canvas is unavailable for dual import.");
+          throw new Error(tr("status.dualCanvasUnavailable"));
         }
         const source = document.createElement("canvas");
         source.width = decoded.width;
         source.height = decoded.height;
         const sourceContext = source.getContext("2d");
         if (sourceContext === null) {
-          throw new Error("2D canvas is unavailable for dual import.");
+          throw new Error(tr("status.dualCanvasUnavailable"));
         }
         sourceContext.putImageData(
           new ImageData(new Uint8ClampedArray(decoded.buffer), decoded.width, decoded.height),
@@ -17073,7 +17094,7 @@ export class GnumarusShell extends LitElement {
       }
       const tip = paintTipImageFromRgba(new Uint8ClampedArray(pixels), targetWidth, targetHeight);
       if (tip === null) {
-        throw new Error("Dual image has no pixels.");
+        throw new Error(tr("status.dualNoPixels"));
       }
       this.installImageTip("dual", file.name, new Uint8ClampedArray(pixels), targetWidth, targetHeight);
     } catch (error) {
@@ -17891,7 +17912,7 @@ export class GnumarusShell extends LitElement {
     const inputs = infos.map((info) => {
       const rendered = pixels.find((entry) => entry.id === info.id);
       if (rendered === undefined) {
-        throw new Error(`Missing pixels for layer ${info.id}`);
+        throw new Error(tr("status.missingLayerPixels", { id: info.id }));
       }
       return {
         width: info.width,
@@ -19211,18 +19232,18 @@ export class GnumarusShell extends LitElement {
     try {
       const bytes = await readFileBytes(this.directoryHandle, file);
       if (bytes === null) {
-        throw new Error(`Missing file: ${file}`);
+        throw new Error(tr("status.importMissingFile", { file }));
       }
       if (file.startsWith("textures/")) {
         const decoded = await this.decodeDiscoveredTexture(file, bytes);
         if (decoded === null) {
-          throw new Error(`Unsupported image: ${file}`);
+          throw new Error(tr("status.importUnsupportedImage", { file }));
         }
         if (decoded.width > 16384 || decoded.height > 16384) {
-          throw new Error(`Image too large: ${file}`);
+          throw new Error(tr("status.importImageTooLarge", { file }));
         }
         if (this.engine.registerTexturePixels(name, decoded.width, decoded.height, decoded.buffer) === null) {
-          throw new Error(`Invalid image: ${file}`);
+          throw new Error(tr("status.importInvalidImage", { file }));
         }
       } else if (file.startsWith("texts/")) {
         const html = decodeTextFile(file, bytes);
@@ -19233,7 +19254,7 @@ export class GnumarusShell extends LitElement {
       } else if (file.startsWith("3dmodels/")) {
         const ext = file.slice(file.lastIndexOf(".") + 1);
         if (this.engine.registerModel3d(name, ext, bytes) === null) {
-          throw new Error(`Unsupported model: ${file}`);
+          throw new Error(tr("status.importUnsupportedModel", { file }));
         }
       } else {
         return;
@@ -22457,7 +22478,7 @@ export class GnumarusShell extends LitElement {
       } else if (kind === "ase") {
         await this.loadAseDocument(fileName, dot, bytes);
       } else {
-        throw new Error(`Unsupported project file: ${fileName}`);
+        throw new Error(tr("status.importUnsupportedProjectFile", { file: fileName }));
       }
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);
@@ -22785,7 +22806,7 @@ export class GnumarusShell extends LitElement {
       const blob = new Blob([zipped as Uint8Array<ArrayBuffer>], { type: "application/zip" });
       const fileName = `${exportBaseName(rootName)}.gpp`;
       this.closeExportDialog();
-      if (await this.saveExportBlob(blob, fileName, "Gnumaru paint project")) {
+      if (await this.saveExportBlob(blob, fileName, tr("export.pickProject"))) {
         this.statusMessage = tr("status.exported", { file: fileName });
         this.showToast(tr("status.exported", { file: fileName }));
       }
@@ -23158,7 +23179,7 @@ export class GnumarusShell extends LitElement {
       }
       const fileName = `${exportBaseName(this.projectName)}-frame-${frame}.${format.ext}`;
       this.closeExportDialog();
-      if (await this.saveExportBlob(blob, fileName, `${format.label} image`)) {
+      if (await this.saveExportBlob(blob, fileName, tr("export.pickStill", { label: format.label }))) {
         this.statusMessage = tr("status.exported", { file: fileName });
         this.showToast(tr("status.exported", { file: fileName }));
       }
@@ -23260,11 +23281,11 @@ export class GnumarusShell extends LitElement {
     this.exportAnimatedFormat = formatValue;
     const resolved = this.resolveAnimatedExport();
     if (resolved === null) {
-      this.failAnimatedExport("Export failed: unknown animation");
+      this.failAnimatedExport(tr("status.exportUnknownAnimation"));
       return;
     }
     if (resolved.frames.length === 0) {
-      this.failAnimatedExport(`Export failed: animation ${resolved.label} has no frames`);
+      this.failAnimatedExport(tr("status.exportAnimNoFrames", { name: resolved.label }));
       return;
     }
     const base = exportBaseName(this.projectName);
@@ -23275,7 +23296,7 @@ export class GnumarusShell extends LitElement {
         for (const entry of resolved.frames) {
           const inputs = this.engine.getFrameFlattenInputs(entry.frame);
           if (inputs === null) {
-            this.failAnimatedExport("Export failed: invalid frame");
+            this.failAnimatedExport(tr("status.exportBadFrame"));
             return;
           }
           encoder.addFrame(compositeFinalImage(size.width, size.height, inputs, this.exportBackgroundForFormat(true)), entry.delayMs);
@@ -23283,7 +23304,7 @@ export class GnumarusShell extends LitElement {
         const blob = new Blob([encoder.finish() as Uint8Array<ArrayBuffer>], { type: "image/gif" });
         const fileName = `${base}-${resolved.label}.gif`;
         this.closeExportDialog();
-        if (await this.saveExportBlob(blob, fileName, "GIF animation")) {
+        if (await this.saveExportBlob(blob, fileName, tr("dialog.animGif"))) {
           this.statusMessage = tr("status.exported", { file: fileName });
           this.showToast(tr("status.exported", { file: fileName }));
         }
@@ -23296,7 +23317,7 @@ export class GnumarusShell extends LitElement {
         for (const entry of resolved.frames) {
           const inputs = this.engine.getFrameFlattenInputs(entry.frame);
           if (inputs === null) {
-            this.failAnimatedExport("Export failed: invalid frame");
+            this.failAnimatedExport(tr("status.exportBadFrame"));
             return;
           }
           frames.push({ pixels: compositeFinalImage(size.width, size.height, inputs, background), delayMs: entry.delayMs });
@@ -23306,13 +23327,13 @@ export class GnumarusShell extends LitElement {
           const blob = new Blob([bytes as Uint8Array<ArrayBuffer>], { type: "image/apng" });
           const fileName = `${base}-${resolved.label}.png`;
           this.closeExportDialog();
-          if (await this.saveExportBlob(blob, fileName, "APNG animation")) {
+          if (await this.saveExportBlob(blob, fileName, tr("dialog.animApng"))) {
             this.statusMessage = tr("status.exported", { file: fileName });
             this.showToast(tr("status.exported", { file: fileName }));
           }
         } catch (error) {
           const reason = error instanceof Error ? error.message : String(error);
-          this.failAnimatedExport(`Export failed: ${reason}`);
+          this.failAnimatedExport(tr("status.exportFailed", { reason }));
         }
         return;
       }
@@ -23324,7 +23345,7 @@ export class GnumarusShell extends LitElement {
         for (const entry of resolved.frames) {
           const inputs = this.engine.getFrameFlattenInputs(entry.frame);
           if (inputs === null) {
-            this.failAnimatedExport("Export failed: invalid frame");
+            this.failAnimatedExport(tr("status.exportBadFrame"));
             return;
           }
           buffers.push(compositeFinalImage(size.width, size.height, inputs, background));
@@ -23360,7 +23381,7 @@ export class GnumarusShell extends LitElement {
           let videoLabel: string;
           if (formatValue === "mp4-video") {
             if (encoded.description === null) {
-              throw new Error("the H.264 encoder produced no codec description");
+              throw new Error(tr("status.exportNoAvcDescription"));
             }
             const avc = parseAvcDecoderConfig(encoded.description);
             const file = muxProgressiveMp4(
@@ -23369,7 +23390,7 @@ export class GnumarusShell extends LitElement {
             );
             videoBlob = new Blob([file as Uint8Array<ArrayBuffer>], { type: "video/mp4" });
             videoExt = "mp4";
-            videoLabel = "MP4 video";
+            videoLabel = tr("dialog.animVideoMp4");
           } else {
             const track = { width: size.width, height: size.height };
             const file =
@@ -23380,7 +23401,7 @@ export class GnumarusShell extends LitElement {
               type: formatValue === "mkv-video" ? "video/x-matroska" : "video/webm",
             });
             videoExt = formatValue === "mkv-video" ? "mkv" : "webm";
-            videoLabel = formatValue === "mkv-video" ? "MKV video" : "WebM video";
+            videoLabel = formatValue === "mkv-video" ? tr("dialog.animVideoMkv") : tr("dialog.animVideoWebm");
           }
           const fileName = `${base}-${resolved.label}.${videoExt}`;
           this.closeExportDialog();
@@ -23390,7 +23411,7 @@ export class GnumarusShell extends LitElement {
           }
         } catch (error) {
           const reason = error instanceof Error ? error.message : String(error);
-          this.failAnimatedExport(`Export failed: ${reason}`);
+          this.failAnimatedExport(tr("status.exportFailed", { reason }));
         }
         return;
       }
@@ -23407,7 +23428,7 @@ export class GnumarusShell extends LitElement {
         for (const entry of resolved.frames) {
           const inputs = this.engine.getFrameFlattenInputs(entry.frame);
           if (inputs === null) {
-            this.failAnimatedExport("Export failed: invalid frame");
+            this.failAnimatedExport(tr("status.exportBadFrame"));
             return;
           }
           frames.push({
@@ -23423,13 +23444,13 @@ export class GnumarusShell extends LitElement {
           const blob = new Blob([bytes as Uint8Array<ArrayBuffer>], { type: JXL_MIME });
           const fileName = `${base}-${resolved.label}.jxl`;
           this.closeExportDialog();
-          if (await this.saveExportBlob(blob, fileName, "JXL animation")) {
+          if (await this.saveExportBlob(blob, fileName, tr("dialog.animJxl"))) {
             this.statusMessage = tr("status.exported", { file: fileName });
             this.showToast(tr("status.exported", { file: fileName }));
           }
         } catch (error) {
           const reason = error instanceof Error ? error.message : String(error);
-          this.failAnimatedExport(`Export failed: ${reason}`);
+          this.failAnimatedExport(tr("status.exportFailed", { reason }));
         }
         return;
       }
@@ -23446,7 +23467,7 @@ export class GnumarusShell extends LitElement {
         for (const entry of resolved.frames) {
           const inputs = this.engine.getFrameFlattenInputs(entry.frame);
           if (inputs === null) {
-            this.failAnimatedExport("Export failed: invalid frame");
+            this.failAnimatedExport(tr("status.exportBadFrame"));
             return;
           }
           frames.push({
@@ -23462,13 +23483,13 @@ export class GnumarusShell extends LitElement {
           const blob = new Blob([bytes as Uint8Array<ArrayBuffer>], { type: WEBP_MIME });
           const fileName = `${base}-${resolved.label}.webp`;
           this.closeExportDialog();
-          if (await this.saveExportBlob(blob, fileName, "WebP animation")) {
+          if (await this.saveExportBlob(blob, fileName, tr("dialog.animWebp"))) {
             this.statusMessage = tr("status.exported", { file: fileName });
             this.showToast(tr("status.exported", { file: fileName }));
           }
         } catch (error) {
           const reason = error instanceof Error ? error.message : String(error);
-          this.failAnimatedExport(`Export failed: ${reason}`);
+          this.failAnimatedExport(tr("status.exportFailed", { reason }));
         }
         return;
       }
@@ -23485,7 +23506,7 @@ export class GnumarusShell extends LitElement {
         for (const entry of resolved.frames) {
           const inputs = this.engine.getFrameFlattenInputs(entry.frame);
           if (inputs === null) {
-            this.failAnimatedExport("Export failed: invalid frame");
+            this.failAnimatedExport(tr("status.exportBadFrame"));
             return;
           }
           frames.push({
@@ -23501,19 +23522,19 @@ export class GnumarusShell extends LitElement {
           const blob = new Blob([bytes as Uint8Array<ArrayBuffer>], { type: AVIF_MIME });
           const fileName = `${base}-${resolved.label}.avif`;
           this.closeExportDialog();
-          if (await this.saveExportBlob(blob, fileName, "AVIF animation")) {
+          if (await this.saveExportBlob(blob, fileName, tr("dialog.animAvif"))) {
             this.statusMessage = tr("status.exported", { file: fileName });
             this.showToast(tr("status.exported", { file: fileName }));
           }
         } catch (error) {
           const reason = error instanceof Error ? error.message : String(error);
-          this.failAnimatedExport(`Export failed: ${reason}`);
+          this.failAnimatedExport(tr("status.exportFailed", { reason }));
         }
         return;
       }
       const format = findStillFormat(this.exportFormats, formatValue) ?? null;
       if (format === null) {
-        this.failAnimatedExport("Export failed: no image format is available");
+        this.failAnimatedExport(tr("status.exportNoFormat"));
         return;
       }
       const size = this.engine.size;
@@ -23530,7 +23551,7 @@ export class GnumarusShell extends LitElement {
       for (const entry of resolved.frames) {
         const inputs = this.engine.getFrameFlattenInputs(entry.frame);
         if (inputs === null) {
-          this.failAnimatedExport("Export failed: invalid frame");
+          this.failAnimatedExport(tr("status.exportBadFrame"));
           return;
         }
         const flat = compositeFinalImage(size.width, size.height, inputs, background);
@@ -23553,7 +23574,7 @@ export class GnumarusShell extends LitElement {
       await this.saveStillSequence(blobs, stem, format);
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);
-      this.failAnimatedExport(`Export failed: ${reason}`);
+      this.failAnimatedExport(tr("status.exportFailed", { reason }));
     }
   }
 
@@ -23607,7 +23628,7 @@ export class GnumarusShell extends LitElement {
    */
   private resolveSheetSlots(source: GnumarusSheetSource): { strips: Array<{ frames: number[] }>; slots: GnumarusSheetExportSlot[] } {
     if (this.engine === null) {
-      throw new Error("Export failed: no project is open");
+      throw new Error(tr("status.exportNoProject"));
     }
     const strips: Array<{ frames: number[] }> = [];
     const slots: GnumarusSheetExportSlot[] = [];
@@ -23665,9 +23686,9 @@ export class GnumarusShell extends LitElement {
       const regions = this.engine.getAllRegions().filter((region) => ids.has(region.id));
       if (source === "regions" && regions.length === 0) {
         if (this.engine.getAllRegions().length === 0) {
-          throw new Error("Export failed: no named regions (draw some with the Regions tool)");
+          throw new Error(tr("status.exportNoNamedRegions"));
         }
-        throw new Error("Export failed: select at least one region");
+        throw new Error(tr("status.exportSelectRegion"));
       }
       for (const region of regions) {
         strips.push({ frames: [slots.length] });
@@ -23675,7 +23696,7 @@ export class GnumarusShell extends LitElement {
       }
     }
     if (strips.length === 0) {
-      throw new Error("Export failed: select an animation or list frames like 1,3-5");
+      throw new Error(tr("status.exportSelectAnimationOrFrames"));
     }
     return { strips, slots };
   }
@@ -24024,7 +24045,7 @@ export class GnumarusShell extends LitElement {
           return;
         }
         this.closeExportDialog();
-        if (await this.saveExportBlob(blob, fileName, `${format.label} image`)) {
+        if (await this.saveExportBlob(blob, fileName, tr("export.pickStill", { label: format.label }))) {
           this.statusMessage = tr("status.exported", { file: fileName });
           this.showToast(tr("status.exported", { file: fileName }));
         }
@@ -24147,7 +24168,7 @@ export class GnumarusShell extends LitElement {
         return;
       }
       this.closeExportDialog();
-      if (await this.saveExportBlob(blob, fileName, `${format.label} image`)) {
+      if (await this.saveExportBlob(blob, fileName, tr("export.pickStill", { label: format.label }))) {
         this.statusMessage = tr("status.exported", { file: fileName });
         this.showToast(tr("status.exported", { file: fileName }));
       }
@@ -24880,7 +24901,7 @@ export class GnumarusShell extends LitElement {
     const entry = animation.frames[this.playbackIndex];
     if (entry === undefined) {
       this.playbackAnimation = null;
-      this.stopPlayback(`Animation ${animation.name} has no frames to play`);
+      this.stopPlayback(tr("status.animNoFrames", { name: animation.name }));
       this.refreshLayers();
       return;
     }
@@ -24895,7 +24916,7 @@ export class GnumarusShell extends LitElement {
       const step = nextAnimationStep(animation, this.playbackIndex, this.playbackDirection);
       if (step === null) {
         this.playbackAnimation = null;
-        this.stopPlayback(`Animation ${animation.name} finished`);
+        this.stopPlayback(tr("status.animFinished", { name: animation.name }));
         this.refreshLayers();
         return;
       }
@@ -26531,7 +26552,9 @@ export class GnumarusShell extends LitElement {
           ? undefined
           : this.engine?.exportTextures().find((entry) => entry.id === textureId);
       this.statusMessage =
-        fitted === undefined ? "Texture cropped to canvas" : `Texture cropped to ${fitted.width} x ${fitted.height}`;
+        fitted === undefined
+          ? tr("status.textureCroppedPlain")
+          : tr("status.textureCropped", { w: fitted.width, h: fitted.height });
     } else if (outcome === "outside") {
       this.statusMessage = tr("status.cropOutside");
     } else {
@@ -26583,7 +26606,9 @@ export class GnumarusShell extends LitElement {
           ? undefined
           : this.engine?.exportTextures().find((entry) => entry.id === textureId);
       this.statusMessage =
-        fitted === undefined ? "Texture resized to canvas" : `Texture resized to ${fitted.width} x ${fitted.height}`;
+        fitted === undefined
+          ? tr("status.textureResizedPlain")
+          : tr("status.textureResized", { w: fitted.width, h: fitted.height });
     } else if (outcome === "outside") {
       this.statusMessage = tr("status.resizeOutside");
     } else {
@@ -26617,8 +26642,8 @@ export class GnumarusShell extends LitElement {
           : this.engine.exportTextures().find((entry) => entry.id === textureId);
       this.statusMessage =
         fitted === undefined
-          ? "Texture expanded"
-          : `Texture expanded to ${fitted.width} x ${fitted.height}`;
+          ? tr("status.textureExpandedPlain")
+          : tr("status.textureExpanded", { w: fitted.width, h: fitted.height });
     } else {
       this.statusMessage = tr("status.expandNoTexture");
     }
@@ -26749,7 +26774,7 @@ export class GnumarusShell extends LitElement {
   private async decodeStoredModel3dFile(file: string, fileBlobs: Map<string, Blob>): Promise<Uint8Array> {
     const blob = fileBlobs.get(file);
     if (blob === undefined) {
-      throw new Error(`Missing 3D model file: ${file}`);
+      throw new Error(tr("status.missing3dModelFile", { file }));
     }
     return new Uint8Array(await blob.arrayBuffer());
   }
@@ -26785,7 +26810,7 @@ export class GnumarusShell extends LitElement {
   private async decodeStoredSvgFile(file: string, fileBlobs: Map<string, Blob>): Promise<string> {
     const blob = fileBlobs.get(file);
     if (blob === undefined) {
-      throw new Error(`Missing vector file: ${file}`);
+      throw new Error(tr("status.missingVectorFile", { file }));
     }
     return decodeSvgFile(file, new Uint8Array(await blob.arrayBuffer()));
   }
@@ -26813,7 +26838,7 @@ export class GnumarusShell extends LitElement {
   private async decodeStoredTextFile(file: string, fileBlobs: Map<string, Blob>): Promise<string> {
     const blob = fileBlobs.get(file);
     if (blob === undefined) {
-      throw new Error(`Missing text file: ${file}`);
+      throw new Error(tr("status.missingTextFile", { file }));
     }
     return decodeTextFile(file, new Uint8Array(await blob.arrayBuffer()));
   }
@@ -26923,7 +26948,7 @@ export class GnumarusShell extends LitElement {
     }
     if (!hashesMatch) {
       this.engine.clearHistory();
-      const reason = "texture changed";
+      const reason = tr("history.reasonTextureChanged");
       this.statusMessage = tr("status.historyDiscarded", { reason });
       this.showToast(tr("status.historyDiscarded", { reason }));
       return;
@@ -26983,7 +27008,7 @@ export class GnumarusShell extends LitElement {
       }
     } catch {
       this.engine.clearHistory();
-      const reason = "corrupt manifest";
+      const reason = tr("history.reasonCorruptManifest");
       this.statusMessage = tr("status.historyDiscarded", { reason });
       this.showToast(tr("status.historyDiscarded", { reason }));
       return;
@@ -27039,7 +27064,7 @@ export class GnumarusShell extends LitElement {
       }
       const alpha = await decodeJpegToBuffer(new Blob([alphaBytes as Uint8Array<ArrayBuffer>]));
       if (alpha.width !== color.width || alpha.height !== color.height) {
-        throw new Error(`Alpha size mismatch: ${file}`);
+        throw new Error(tr("status.alphaSizeMismatch", { file }));
       }
       return {
         width: color.width,
@@ -27109,7 +27134,7 @@ export class GnumarusShell extends LitElement {
       for (const texture of project.animation.textures) {
         const blob = fileBlobs.get(texture.file);
         if (blob === undefined) {
-          throw new Error(`Missing texture file: ${texture.file}`);
+          throw new Error(tr("status.missingTextureFile", { file: texture.file }));
         }
         const decoded = await this.decodeStoredTextureBytes(
           dir,
@@ -27117,7 +27142,7 @@ export class GnumarusShell extends LitElement {
           new Uint8Array(await blob.arrayBuffer()),
         );
         if (decoded.width !== texture.width || decoded.height !== texture.height) {
-          throw new Error(`Texture size mismatch: ${texture.file}`);
+          throw new Error(tr("status.textureSizeMismatch", { file: texture.file }));
         }
         textures.push({
           id: texture.id,
@@ -27414,8 +27439,8 @@ export class GnumarusShell extends LitElement {
         const { parseBlendFile } = await import("../project/GnumarusBlend");
         const doc = parseBlendFile(bytes);
         if (doc.meshes.length === 0) {
-          this.statusMessage = tr("status.importFailed", { reason: "No meshes found in .blend file" });
-          this.showToast(tr("status.importFailed", { reason: "No meshes found in .blend file" }));
+          this.statusMessage = tr("status.importFailed", { reason: tr("status.noBlendMeshes") });
+          this.showToast(tr("status.importFailed", { reason: tr("status.noBlendMeshes") }));
           return;
         }
       } catch (error) {
@@ -27809,8 +27834,8 @@ export class GnumarusShell extends LitElement {
         const { parseBlendFile } = await import("../project/GnumarusBlend");
         const doc = parseBlendFile(bytes);
         if (doc.meshes.length === 0) {
-          this.statusMessage = tr("status.importFailed", { reason: "No meshes found in .blend file" });
-          this.showToast(tr("status.importFailed", { reason: "No meshes found in .blend file" }));
+          this.statusMessage = tr("status.importFailed", { reason: tr("status.noBlendMeshes") });
+          this.showToast(tr("status.importFailed", { reason: tr("status.noBlendMeshes") }));
           return;
         }
       } catch (error) {
@@ -28335,7 +28360,7 @@ export class GnumarusShell extends LitElement {
           this.storageQuality / 100,
         );
         if (colorBlob === null) {
-          throw new Error("Failed to encode JPEG.");
+          throw new Error(tr("status.jpegEncodeFailed"));
         }
         const colorFile = textureFilePath(stem, "jpg");
         registerTextureMeta(texture, colorFile, stem, hash);
@@ -28348,7 +28373,7 @@ export class GnumarusShell extends LitElement {
           this.storageQuality / 100,
         );
         if (alphaBlob === null) {
-          throw new Error("Failed to encode JPEG.");
+          throw new Error(tr("status.jpegEncodeFailed"));
         }
         blobs.set(textureFilePath(`${stem}.alpha`, "jpg"), alphaBlob);
         continue;

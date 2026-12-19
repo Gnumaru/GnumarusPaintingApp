@@ -6,6 +6,7 @@
  * and left-button drag panning.
  */
 import type { GnumarusStillFormat } from "./GnumarusImageExport";
+import { getActiveLocale, tr } from "../i18n/GnumarusI18n";
 
 export const GNUMARUS_ATLAS_EXPORT_HTML_FILE = "atlas.html";
 
@@ -91,18 +92,19 @@ export function buildAtlasExportHtml(options: {
     maxY = tileSize;
   }
   const boundsJson = JSON.stringify({ minX, minY, maxX, maxY });
-  const title = `${options.name} — Atlas`;
+  const title = tr("atlasViewer.title", { name: options.name });
+  const lang = getActiveLocale() === "pt-BR" ? "pt-BR" : "en";
   const images = tiles
     .map((tile) => {
       const left = tile.tx * tileSize;
       const top = tile.ty * tileSize;
-      return `    <img class="tile" src="${escapeHtml(tile.fileName)}" alt="Tile ${tile.tx},${tile.ty}" draggable="false" data-tx="${tile.tx}" data-ty="${tile.ty}" style="left: ${left}px; top: ${top}px; width: ${tileSize}px; height: ${tileSize}px" />`;
+      return `    <img class="tile" src="${escapeHtml(tile.fileName)}" alt="${escapeHtml(tr("atlasViewer.tileAlt", { x: tile.tx, y: tile.ty }))}" draggable="false" data-tx="${tile.tx}" data-ty="${tile.ty}" style="left: ${left}px; top: ${top}px; width: ${tileSize}px; height: ${tileSize}px" />`;
     })
     .join("\n");
   const tilesMarkup = images === "" ? "" : `\n${images}\n`;
 
   return `<!DOCTYPE html>
-<html lang="en">
+<html lang="${lang}">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -247,10 +249,10 @@ export function buildAtlasExportHtml(options: {
 <button
   id="menu-toggle"
   type="button"
-  aria-label="Viewer options"
+  aria-label="${escapeHtml(tr("atlasViewer.options"))}"
   aria-controls="options-panel"
   aria-expanded="false"
-  title="Viewer options"
+  title="${escapeHtml(tr("atlasViewer.options"))}"
 >
   <span></span>
   <span></span>
@@ -258,23 +260,23 @@ export function buildAtlasExportHtml(options: {
 </button>
 <div id="options-panel" hidden>
   <label for="out-of-tile-color"
-    >Out of tile color
+    >${tr("atlasViewer.outOfTileColor")}
     <input type="color" id="out-of-tile-color" value="#ffffff" />
   </label>
   <label for="in-tile-bg-mode"
-    >In-tile bg mode
+    >${tr("atlasViewer.inTileBgMode")}
     <select id="in-tile-bg-mode">
-      <option value="solid" selected>Solid color</option>
-      <option value="checkerboard">Checkerboard</option>
+      <option value="solid" selected>${tr("atlasViewer.solidColor")}</option>
+      <option value="checkerboard">${tr("atlasViewer.checkerboard")}</option>
     </select>
   </label>
   <label for="in-tile-bg-color"
-    >In-tile bg color
+    >${tr("atlasViewer.inTileBgColor")}
     <input type="color" id="in-tile-bg-color" value="#ffffff" />
   </label>
-  <label class="check-row" for="texture-filtering" title="On: bilinear filtering; off: nearest (crisp pixels)">
+  <label class="check-row" for="texture-filtering" title="${escapeHtml(tr("atlasViewer.textureFilteringHint"))}">
     <input type="checkbox" id="texture-filtering" checked />
-    Texture filtering
+    ${tr("atlasViewer.textureFiltering")}
   </label>
 </div>
 <div id="viewport">

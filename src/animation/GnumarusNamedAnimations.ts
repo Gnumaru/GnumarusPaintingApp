@@ -12,6 +12,7 @@
  * unit-testable; the engine owns the live list.
  */
 import { clampFrameDurationSec } from "./GnumarusAnimationModel";
+import { tr } from "../i18n/GnumarusI18n";
 
 export interface GnumarusNamedAnimationFrame {
   /** 0-based project frame index. */
@@ -119,29 +120,29 @@ export class GnumarusNamedAnimationError extends Error {
   }
 }
 
-function parsePositiveInt(text: string, what: string): number {
+function parsePositiveInt(text: string, what: "animErr.whatFrameNumber" | "animErr.whatRangeEnd"): number {
+  const invalid = (): GnumarusNamedAnimationError =>
+    new GnumarusNamedAnimationError(tr("animErr.invalidPositiveFrame", { what: tr(what), value: text }));
   if (!/^\d+$/.test(text)) {
-    throw new GnumarusNamedAnimationError(`Invalid ${what} "${text}": expected a positive frame number.`);
+    throw invalid();
   }
   const value = Number.parseInt(text, 10);
   if (!Number.isSafeInteger(value) || value < 1) {
-    throw new GnumarusNamedAnimationError(`Invalid ${what} "${text}": expected a positive frame number.`);
+    throw invalid();
   }
   return value;
 }
 
 /** Parse a `:s` duration override as fractional seconds (no decimal limit). */
-function parsePositiveSeconds(text: string, what: string): number {
+function parsePositiveSeconds(text: string, what: "animErr.whatDuration"): number {
+  const invalid = (): GnumarusNamedAnimationError =>
+    new GnumarusNamedAnimationError(tr("animErr.invalidPositiveSeconds", { what: tr(what), value: text }));
   if (!/^\d+(?:\.\d+)?$/.test(text)) {
-    throw new GnumarusNamedAnimationError(
-      `Invalid ${what} "${text}": expected a positive number of seconds like 0.25.`,
-    );
+    throw invalid();
   }
   const value = Number(text);
   if (!Number.isFinite(value) || value <= 0) {
-    throw new GnumarusNamedAnimationError(
-      `Invalid ${what} "${text}": expected a positive number of seconds like 0.25.`,
-    );
+    throw invalid();
   }
   return value;
 }
@@ -217,32 +218,30 @@ export function parseNamedAnimationFrames(text: string, frameCount: number): Gnu
     const match = /^(\d+)(?:-(\d+))?(?::(\d+(?:\.\d+)?))?$/.exec(item);
     if (match === null || match[1] === undefined) {
       throw new GnumarusNamedAnimationError(
-        `Invalid frame entry "${item}": use 7, 3-5 or 2:0.2 (ranges expand, :s sets the frame duration in seconds).`,
+        tr("animErr.invalidFrameEntryDuration", { item }),
       );
     }
-    const first = parsePositiveInt(match[1], "frame number");
-    const last = match[2] === undefined ? first : parsePositiveInt(match[2], "range end");
+    const first = parsePositiveInt(match[1], "animErr.whatFrameNumber");
+    const last = match[2] === undefined ? first : parsePositiveInt(match[2], "animErr.whatRangeEnd");
     if (last < first) {
-      throw new GnumarusNamedAnimationError(
-        `Invalid range "${item}": the range end comes before its start.`,
-      );
+      throw new GnumarusNamedAnimationError(tr("animErr.invalidRange", { item }));
     }
     let duration: number | null = null;
     if (match[3] !== undefined) {
-      const overrideSec = parsePositiveSeconds(match[3], "duration");
+      const overrideSec = parsePositiveSeconds(match[3], "animErr.whatDuration");
       duration = clampFrameDurationSec(overrideSec);
     }
     for (let frame = first; frame <= last; frame += 1) {
       if (frame < 1 || frame > frameCount) {
-        throw new GnumarusNamedAnimationError(
-          `Frame ${frame} does not exist: this project has ${frameCount} frame${frameCount === 1 ? "" : "s"}.`,
-        );
+        const existsKey =
+          frameCount === 1 ? "animErr.frameDoesNotExistOne" : "animErr.frameDoesNotExistMany";
+        throw new GnumarusNamedAnimationError(tr(existsKey, { frame, count: frameCount }));
       }
       frames.push({ frame: frame - 1, duration });
     }
   }
   if (frames.length === 0) {
-    throw new GnumarusNamedAnimationError('Animation needs at least one frame, like "1,2,3".');
+    throw new GnumarusNamedAnimationError(tr("animErr.needsOneFrame"));
   }
   return frames;
 }
@@ -262,13 +261,11 @@ export function parseNamedAnimation(
 ): GnumarusNamedAnimation {
   const parts = text.split(",");
   if (parts.length < 3) {
-    throw new GnumarusNamedAnimationError(
-      'Animation needs a name, loop, ping-pong and reverse flags, and at least one frame, like "walk,true,false,false,1,2,3".',
-    );
+    throw new GnumarusNamedAnimationError(tr("animErr.needsFullDefinition"));
   }
   const name = (parts[0] ?? "").trim();
   if (name === "") {
-    throw new GnumarusNamedAnimationError("Animation name is empty.");
+    throw new GnumarusNamedAnimationError(tr("animErr.nameEmpty"));
   }
   const isBool = (raw: string | undefined): boolean => {
     const flag = (raw ?? "").trim().toLowerCase();
@@ -300,7 +297,7 @@ export function parseNamedAnimation(
       pingpong = true;
     } else if (loopText !== "none") {
       throw new GnumarusNamedAnimationError(
-        `Unknown loop mode "${(parts[1] ?? "").trim()}": use true/false flags like "walk,true,false,false,1,2,3" or a legacy mode (none, forward, ping-pong).`,
+        tr("animErr.unknownLoopMode", { mode: (parts[1] ?? "").trim() }),
       );
     }
     let rest = parts.slice(2);
@@ -533,28 +530,24 @@ export function parseFrameList(text: string, frameCount: number): number[] {
     .map((item) => item.trim())
     .filter((item) => item.length > 0);
   if (items.length === 0) {
-    throw new GnumarusNamedAnimationError("Frame list is empty: use 1,3-5,7.");
+    throw new GnumarusNamedAnimationError(tr("animErr.frameListEmpty"));
   }
   const frames: number[] = [];
   for (const item of items) {
     const match = /^(\d+)(?:-(\d+))?$/.exec(item);
     if (match === null || match[1] === undefined) {
-      throw new GnumarusNamedAnimationError(
-        `Invalid frame entry "${item}": use 7 or 3-5.`,
-      );
+      throw new GnumarusNamedAnimationError(tr("animErr.invalidFrameEntryFrameList", { item }));
     }
-    const first = parsePositiveInt(match[1], "frame number");
-    const last = match[2] === undefined ? first : parsePositiveInt(match[2], "range end");
+    const first = parsePositiveInt(match[1], "animErr.whatFrameNumber");
+    const last = match[2] === undefined ? first : parsePositiveInt(match[2], "animErr.whatRangeEnd");
     if (last < first) {
-      throw new GnumarusNamedAnimationError(
-        `Invalid range "${item}": the range end comes before its start.`,
-      );
+      throw new GnumarusNamedAnimationError(tr("animErr.invalidRange", { item }));
     }
     for (let frame = first; frame <= last; frame += 1) {
       if (frame < 1 || frame > frameCount) {
-        throw new GnumarusNamedAnimationError(
-          `Frame ${frame} does not exist: this project has ${frameCount} frame${frameCount === 1 ? "" : "s"}.`,
-        );
+        const existsKey =
+          frameCount === 1 ? "animErr.frameDoesNotExistOne" : "animErr.frameDoesNotExistMany";
+        throw new GnumarusNamedAnimationError(tr(existsKey, { frame, count: frameCount }));
       }
       frames.push(frame - 1);
     }

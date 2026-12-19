@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { eventInTextField } from "../focus/GnumarusFocus";
+import { tr } from "../i18n/GnumarusI18n";
 import {
   resolveEffectiveShortcuts,
   shortcutMatchesEvent,
@@ -2228,12 +2229,12 @@ export class GnumarusCanvasEngine {
         preserveDrawingBuffer: false,
       });
     } catch {
-      throw new GnumarusWebGlError("WebGL2 is unavailable in this browser.");
+      throw new GnumarusWebGlError(tr("status.webglUnavailable"));
     }
     const gl = renderer.getContext();
     if (!isWebGl2Context(gl)) {
       renderer.dispose();
-      throw new GnumarusWebGlError("WebGL2 is unavailable in this browser.");
+      throw new GnumarusWebGlError(tr("status.webglUnavailable"));
     }
     this.renderer = renderer;
     {
@@ -15905,7 +15906,7 @@ export class GnumarusCanvasEngine {
       const input = document.createElement("input");
       input.setAttribute("data-testid", "region-name-input");
       input.setAttribute("data-region", region.id);
-      input.setAttribute("aria-label", "Region name");
+      input.setAttribute("aria-label", tr("region.nameLabel"));
       input.spellcheck = false;
       input.style.width = "104px";
       input.style.fontSize = "12px";
@@ -15936,7 +15937,7 @@ export class GnumarusCanvasEngine {
       del.setAttribute("data-testid", "region-delete");
       del.setAttribute("data-region", region.id);
       del.textContent = "×";
-      del.title = "Delete region";
+      del.title = tr("region.delete");
       del.style.cursor = "pointer";
       del.style.color = "#e6e6e6";
       del.style.background = "#1e1e1e";
@@ -15958,7 +15959,8 @@ export class GnumarusCanvasEngine {
     }
     entry.wrap.style.left = `${Math.max(2, box.minX)}px`;
     entry.wrap.style.top = `${Math.max(2, box.minY - 26)}px`;
-    entry.del.title = `Delete region ${region.name}`;
+    entry.input.setAttribute("aria-label", tr("region.nameLabel"));
+    entry.del.title = tr("region.deleteNamed", { name: region.name });
     entry.input.disabled = locked;
     entry.del.disabled = locked;
     // Never clobber the text being typed; update only when unfocused.

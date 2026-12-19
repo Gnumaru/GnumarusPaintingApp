@@ -6,6 +6,7 @@ import {
   buildAtlasExportHtml,
   sanitizeAtlasExportFolderName,
 } from "../src/export/GnumarusAtlasExport";
+import { setActiveLocale } from "../src/i18n/GnumarusI18n";
 
 describe("GnumarusAtlasExport", () => {
   it("offers exactly PNG, WebP, AVIF and JPEG in that order", () => {
@@ -117,5 +118,27 @@ describe("GnumarusAtlasExport", () => {
     const html = buildAtlasExportHtml({ name: "Empty", tileSize: 512, tiles: [] });
     expect(html).not.toContain('<img class="tile"');
     expect(html).toContain('const bounds = {"minX":0,"minY":0,"maxX":512,"maxY":512};');
+  });
+
+  it("localizes the exported viewer and its lang attribute", () => {
+    try {
+      setActiveLocale("pt-BR");
+      const html = buildAtlasExportHtml({
+        name: "Meu Atlas",
+        tileSize: 512,
+        tiles: [{ tx: 0, ty: 0, fileName: "tile_0_0.png" }],
+      });
+      expect(html).toContain('<html lang="pt-BR">');
+      expect(html).toContain("Opções do visualizador");
+      expect(html).toContain("Cor fora dos tiles");
+      expect(html).toContain("Modo de fundo do tile");
+      expect(html).toContain("Cor sólida");
+      expect(html).toContain("Quadriculado");
+      expect(html).toContain("Cor de fundo do tile");
+      expect(html).toContain("Filtragem de textura");
+      expect(html).not.toContain("Out of tile color");
+    } finally {
+      setActiveLocale("en");
+    }
   });
 });
