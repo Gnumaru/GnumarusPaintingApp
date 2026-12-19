@@ -114,6 +114,10 @@ test("File > Export cancellation stays silent", async ({ page }) => {
 test("File > Export lists only formats the browser truly encodes", async ({ page }) => {
   await page.goto("/");
   await page.waitForSelector("gnumarus-shell canvas");
+  // Keep the canvas small: lossless AVIF/JXL on the default project size is
+  // slow enough to time out under parallel load, and this test only checks
+  // format discovery and round-trip types.
+  await loadBlankProject(page, 64);
   await paintCenter(page);
   await stubSaveFilePicker(page);
   await page.getByRole("button", { name: "File" }).click();

@@ -742,6 +742,22 @@ test("fly camera drag up looks up and drag down looks down @recent", async ({ pa
   expect(lookedDown?.pitchDeg ?? 0).toBeGreaterThan(lookedUp?.pitchDeg ?? 0);
 });
 
+/**
+ * Tap a fly-camera key with keydown and keyup in the same task. Going through
+ * page.keyboard.press can straddle a hold-loop frame under load, which
+ * legitimately adds time-based movement and makes exact-step checks flaky.
+ */
+async function tapFlyKey(page: import("@playwright/test").Page, key: string, code: string): Promise<void> {
+  await page.evaluate(
+    ({ eventKey, eventCode }) => {
+      const init: KeyboardEventInit = { key: eventKey, code: eventCode, bubbles: true, cancelable: true };
+      window.dispatchEvent(new KeyboardEvent("keydown", init));
+      window.dispatchEvent(new KeyboardEvent("keyup", init));
+    },
+    { eventKey: key, eventCode: code },
+  );
+}
+
 test("fly camera turns with J/L and pitches with I/K within plus-minus 89 degrees @recent", async ({ page }) => {
   await page.goto("/");
   await page.waitForSelector("gnumarus-shell canvas");
@@ -752,19 +768,18 @@ test("fly camera turns with J/L and pitches with I/K within plus-minus 89 degree
   await selectTool(page, "Fly camera");
   const before = await flyPoseOf(page);
   expect(before).not.toBeNull();
-  await page.keyboard.press("j");
+  await tapFlyKey(page, "j", "KeyJ");
   const left = await flyPoseOf(page);
   expect(left?.yawDeg ?? 0).toBeGreaterThan(before?.yawDeg ?? 0);
-  await page.keyboard.press("l");
+  await tapFlyKey(page, "l", "KeyL");
   const backYaw = await flyPoseOf(page);
-  // A hold-loop frame may land between down/up, so allow sub-degree drift.
-  expect(backYaw?.yawDeg ?? 0).toBeCloseTo(before?.yawDeg ?? 0, 0);
-  await page.keyboard.press("i");
+  expect(backYaw?.yawDeg ?? 0).toBeCloseTo(before?.yawDeg ?? 0, 5);
+  await tapFlyKey(page, "i", "KeyI");
   const up = await flyPoseOf(page);
   expect(up?.pitchDeg ?? 0).toBeLessThan(before?.pitchDeg ?? 0);
-  await page.keyboard.press("k");
+  await tapFlyKey(page, "k", "KeyK");
   const backPitch = await flyPoseOf(page);
-  expect(backPitch?.pitchDeg ?? 0).toBeCloseTo(before?.pitchDeg ?? 0, 0);
+  expect(backPitch?.pitchDeg ?? 0).toBeCloseTo(before?.pitchDeg ?? 0, 5);
   for (let n = 0; n < 20; n += 1) {
     await page.keyboard.press("k");
   }
