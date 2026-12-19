@@ -19,9 +19,13 @@ Instalando o aplicativo
   ter uma janela própria com ícone; em celulares, "Adicionar à tela
   inicial" faz o mesmo. O service worker pré-carrega a interface e os
   codecs embutidos, então a cópia instalada continua abrindo offline.
-  Quando há atualização pronta, um aviso oferece recarregar com um
-  clique; senão, as atualizações se aplicam sozinhas na próxima
-  abertura.
+  Atualizações do service worker se aplicam sozinhas na próxima
+  abertura. Em builds publicados, o shell desktop também consulta a
+  página publicada a cada ~10 segundos e mostra um aviso **Atualização
+  disponível — clique para recarregar** quando detecta uma publicação
+  mais nova; clicar recarrega com uma query que fura o cache. A
+  verificação é pulada em localhost e em builds com commit desconhecido;
+  o shell móvel não tem esse aviso.
 * O pacote zip autônomo extrai para uma única pasta
   ``GnumarusPaintingAndAnimationApp`` que pode ser servida por qualquer
   servidor web estático. O script ``serve.sh`` (Linux/macOS) usa
@@ -41,20 +45,26 @@ Interface móvel
   refazer, painel de cor/tamanho, balde, conta-gotas, camadas, quadros —
   mais um botão de menu fixo com Abrir, Salvar, Configurações e a troca
   para versão desktop, além de um botão ▶/■ de reprodução). Camadas/Quadros abrem uma faixa horizontal fina acima da barra (um
-  botão por camada/quadro, toque seleciona, + adiciona, segurar o botão
-  abre ocultar/excluir).
+  botão por camada/quadro, toque seleciona, + adiciona; segurar um chip
+  de camada abre mostrar/ocultar ou excluir, segurar um chip de quadro
+  exclui, com a exclusão da última camada/quadro desabilitada).
   Uma entrada Configurações no hambúrguer abre as configurações do
   projeto (duração padrão do quadro, o campo ligado de quadros por
-  segundo, mais as opções de fundo).
+  segundo e as opções de fundo; configurações de grade de pixels ficam
+  só no desktop).
 * Um dedo pinta; dois dedos aproximam (pinça) e arrastam, e girar com
   dois dedos rotaciona o canvas. Camadas, quadros, reprodução e
-  configurações funcionam; exportar, gerenciar animações nomeadas e os
+  configurações funcionam; o menu móvel contém só Abrir, Salvar,
+  Configurações e a troca para desktop — não há Novo projeto, Salvar
+  como, importar/exportar, gerenciador de conteúdo, paleta de ações nem
+  janela de opções da ferramenta, e gerenciar animações nomeadas e os
   demais painéis continuam só no desktop por enquanto.
-* **Ajuda > Versão móvel** alterna entre as interfaces de desktop e
-  móvel. A escolha é lembrada; a troca nunca recarrega a página e
-  nunca perde trabalho. O projeto inicial no móvel já nasce no tamanho
-  da tela (pixels da viewport vezes devicePixelRatio, lado maior
-  limitado a 4096 px).
+* No desktop, **Ajuda > Versão móvel** troca a interface para móvel; no
+  menu hambúrguer móvel, **Versão desktop** volta (ou execute a ação
+  ``switch-to-desktop``). A escolha é lembrada; a troca nunca recarrega
+  a página e nunca perde trabalho. O projeto inicial no móvel já nasce
+  no tamanho da tela (pixels da viewport vezes devicePixelRatio, lado
+  maior limitado a 4096 px).
 
 Sua primeira pintura
 --------------------
@@ -76,31 +86,55 @@ Projetos
   em ordem alfabética após os embutidos e levam prefixo ``*`` na lista.
 * **Arquivo > Abrir projeto** lê de volta uma pasta de projeto
   (``project.gpa`` — ou um ``project.json`` simples — mais uma textura
-  por célula de camada, com pastas irmãs ``texts/``, ``svgs/``,
-  ``3dmodels/`` e ``history/``). Soltar uma pasta
-  de projeto sobre o app também a abre (só Chromium): pastas sem
-  ``project.json`` nem ``project.gpa`` são recusadas com um aviso, e a
-  permissão de escrita é pedida uma vez via um arquivo de prova que é
-  apagado em seguida.
-* **Arquivo > Enviar projeto** importa um pacote ``.gpp`` para o
-  armazenamento do navegador; projetos embutidos também podem ser
-  abertos e salvos pelo mesmo menu.
-* A barra de título mostra o nome do projeto mais um marcador de
-  alterações não salvas.
+  por entrada do acervo compartilhado de texturas em ``textures/``, com
+  pastas irmãs de conteúdo ``texts/``, ``svgs/`` e ``3dmodels/`` e uma
+  pasta ``history/`` quando o histórico de desfazer foi salvo com o
+  projeto). Soltar uma pasta de projeto sobre o app também a abre (só
+  Chromium): pastas sem ``project.json`` nem ``project.gpa`` são
+  recusadas com um aviso, e a permissão de escrita é pedida uma vez via
+  um arquivo de prova que é apagado em seguida. Enquanto um projeto
+  carrega — Arquivo > Abrir, aberturas/envios de projetos embutidos e
+  pastas de projeto soltas — uma sobreposição centralizada com spinner
+  e "Abrindo diretório..." cobre o canvas e some quando o carregamento
+  termina ou falha.
+* **Arquivo > Enviar projeto**, **Abrir projeto embutido**, **Salvar
+  projeto embutido** e **Salvar projeto embutido como** aparecem no menu
+  Arquivo só quando a File System Access API não está disponível
+  (Firefox, Safari e similares); no desktop Chromium a ação de envio
+  continua disponível como a ação ``upload-project`` na paleta
+  ``Ctrl+K``. Enviar importa um pacote ``.gpp`` para o armazenamento do
+  navegador; **Abrir projeto embutido** mostra uma lista de projetos
+  salvos no OPFS para abrir, **Salvar projeto embutido** sobrescreve o
+  projeto embutido atual (ou pede um nome se ainda não houver) e
+  **Salvar projeto embutido como** pede um nome único de 1..64
+  caracteres sem barras e recusa duplicados. Não há diálogo de exclusão
+  de projeto embutido. **Arquivo > Exportar projeto > Exportar projeto
+  completo** salva o projeto atual como pacote ``.gpp`` para backup ou
+  para levar entre máquinas, em qualquer backend de projeto.
+* O cabeçalho mostra o nome do app mais um marcador de alterações não
+  salvas; o nome do projeto aparece na barra de status no desktop.
 
 Onde fica o quê
 ---------------
 
 * Em cima: a barra de menus (**Arquivo**, **Editar**, **Ver**,
-  **Ferramentas**, **Filtros**, **Ajuda**) e, logo abaixo, a barra de opções da
-  ferramenta ativa.
-* À esquerda: a barra de ferramentas (gavetas de pintura, retoque, preenchimento, visão, forma, seleção, destrutivas, transformação e 3D) e os potes de cor.
-* À direita: painel de camadas e, embaixo, a matriz de animação.
-* Embaixo: a barra de status (ferramenta, cor, pixel do cursor,
-  tamanhos do canvas e da camada, zoom, rotação, espelhamentos, nome do
-  projeto).
-
-Pressione ``Ctrl+K`` em qualquer lugar para abrir a paleta de
-ações: toda ação registrada — itens de menu, ferramentas, filtros e
-operações de camada/quadro/contexto — pode ser invocada pelo nome.
-Veja :doc:`interface`.
+  **Ferramentas**, **Filtros**, **Ajuda**), a barra geral de opções do
+  editor (Opções da ferramenta, repetição, simetria, Iluminação 3D,
+  prévia em tons de cinza, sensibilidade à pressão e Fundo) e, logo
+  abaixo, a barra de opções da ferramenta ativa.
+* À esquerda: a barra de ferramentas (gavetas de pintura, retoque,
+  preenchimento, visão, forma, modelos 3D, seleção, destrutivas e
+  transformação) e os potes de cor mais o botão de prévia.
+* À direita: painel de camadas.
+* Embaixo: a matriz de animação acima da barra de status; a barra de
+  status informa ferramenta, cor, pixel do cursor, tamanhos de
+  canvas/camada/quadro, zoom, rotação, espelhamentos, nome do projeto e
+  a mensagem de status transitória.
+* No shell desktop, ``Ctrl+K`` (``Cmd+K`` no macOS) abre a paleta de
+  ações: toda ação registrada — itens de menu, ferramentas, filtros e
+  operações de camada/quadro/contexto — pode ser invocada pelo nome
+  visível (ids internos como ``tool-brush`` não são pesquisados). A
+  paleta não abre com um diálogo modal ou janela de ajuste ao vivo em
+  foco, e o atalho é ignorado ao digitar num campo de texto ou dentro do
+  seletor de cores a menos que a paleta já esteja aberta. Setas
+  Cima/Baixo movem a seleção. Veja :doc:`interface`.

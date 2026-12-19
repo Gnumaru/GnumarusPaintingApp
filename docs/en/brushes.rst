@@ -24,8 +24,8 @@ Preset manager
 **Presets** opens the manager dialog: pick a preset to apply, name the
 current settings and **Save** them as a custom preset (customs persist
 in localStorage; saving under an existing custom name silently
-replaces it), **Delete** customs (deleting the active preset falls
-back to Soft Round), **Export** any preset as JSON or
+replaces it), **Delete** customs (deleting the active preset restores the
+Soft Round defaults and selects it), **Export** any preset as JSON or
 **Import** a preset file (importing applies it immediately).
 
 Selection brush
@@ -49,10 +49,11 @@ Dual tips and tip import
 
 A second image mask can multiply the primary dab (black blocks, white
 passes) with its own strength/size; **Clear** removes it. **Import**
-loads an image as the tip: only PNG decodes (other picks fail),
-auto-fit threshold, 128 px cap, archived as lossy JXL under OPFS
-``brushes/``. There is no tip library UI: re-import the file to use
-it again.
+loads an image as the tip: any image format the browser can decode
+(``createImageBitmap``, e.g. PNG, JPEG, WebP, GIF, BMP) works and invalid
+picks fail, with auto-fit threshold, a 128 px cap and an archive as
+lossy JXL under OPFS ``brushes/``. There is no tip library UI:
+re-import the file to use it again.
 
 Color picker and palettes
 -------------------------
@@ -66,7 +67,7 @@ section pairs a hue ring with an equilateral saturation/value
 triangle. When "Switch out of black" is on, switching models on
 black jumps to a vivid color instead of staying black.
 
-Saved swatches (up to 64: ``+`` adds the current color, ``×``
+Saved swatches (up to 64: `` +`` adds the current color, ``×``
 removes) and recent colors (up to 10, one entry per finished gesture)
 persist in the browser; click applies. An arrow opens the image
 palette side panel: the 120-color reference in sheet order by

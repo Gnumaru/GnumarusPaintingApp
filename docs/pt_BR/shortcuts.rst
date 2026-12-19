@@ -21,10 +21,26 @@ Pintura
   livre responde ``WASD`` mover, ``QE`` descer/subir, ``ZC`` orbitar,
   ``JL`` virar, ``IK`` inclinar, ``R`` redefinir)
 * ``X`` trocar cores, ``E`` borracha, segurar ``Ctrl`` conta-gotas
-  temporário, segurar ``Ctrl+Espaço`` zoom da lupa
-* ``Enter`` confirma flutuante/transformação, ``Esc`` cancela
-* ``Shift+arrastar`` redimensiona ao vivo, ``Shift``/``Ctrl+Shift``/
-  ``Alt+Shift`` modificadores de seleção
+  temporário (exceto ferramentas de seleção, transformação,
+  transformação destrutiva, pincel de tiles, câmera de voo, pan e girar
+  canvas), segurar ``Ctrl+Espaço`` +arrastar esquerdo para zoom como a
+  lupa, ``Shift+Espaço`` +arrastar esquerdo para girar o canvas
+* ``Enter`` confirma seleção flutuante/transformação; ``Esc`` confirma
+  uma seleção flutuante materializada (ou limpa uma seleção pendente só
+  de máscara) e cancela ferramentas de gesto (cadeias armadas de
+  linha/curva, laço poligonal/polígono, formas, corte,
+  expandir-ou-cortar, painel, regiões, assistentes, pincel de tiles,
+  transformar modelo)
+* ``Shift+arrastar esquerdo`` redimensiona ao vivo ferramentas de
+  pintura, retoque e forma baseadas no pincel (exceto um segmento de
+  linha armado, onde Shift fixa 15 graus); ``Ctrl`` +roda redimensiona o
+  pincel; botão direito em ferramentas que não o consomem abre o seletor
+  de cor de pintura; ``Shift``/``Ctrl+Shift``/``Alt+Shift``
+  modificadores de seleção
+* ``Delete`` redefines a textura da célula atual para transparente (ou
+  apaga o assistente selecionado com a ferramenta Assistentes ativa); na
+  ferramenta de transformação, clique do meio espelha a camada (``Shift``
+  vertical) e ``Alt`` +clique do meio reseta a transformação
 
 Camadas
 -------
@@ -54,7 +70,9 @@ Canvas
   transformação, ``5`` redefinir rotação, ``4``/``6`` girar,
   ``M``/``Shift+M`` espelhos
 * ``Ctrl+Alt+=``/``Ctrl+Alt+-`` zoom, roda amplia no cursor,
-  arrasto com espaço ou botão do meio desloca, gestos da lupa
+  arrasto com espaço ou botão do meio desloca; a lupa dá zoom com
+  arrasto de qualquer botão, e ``Ctrl+Espaço``/``Shift+Espaço`` +arrasto
+  esquerdo ampliam/giram a vista
 
 Ações
 -----
@@ -64,12 +82,12 @@ Ações
   recortar/copiar/colar, ``Ctrl+Shift+V`` colar especial (diálogo de
   opções de imagem), ``Ctrl+A`` selecionar toda a textura da célula
   atual (somente células de textura), ``Ctrl+Shift+I`` inverter a
-  máscara de seleção (confirma o conteúdo flutuante antes; somente
-  células de textura), ``Ctrl+Shift+C`` copiar fundido,
+  máscara de seleção (confirma o conteúdo flutuante antes; células de
+  textura e caixas de conteúdo de atlas), ``Ctrl+Shift+C`` copiar fundido,
   ``Ctrl+E`` fundir abaixo
 * ``Ctrl+S`` salvar, ``Ctrl+Alt+N``/``Ctrl+Alt+O`` novo/abrir
   projeto, ``Ctrl+G`` tons de cinza, ``Ctrl+Enter`` tocar/parar a
-  animação atual, ``Ctrl+K`` paleta de ações, ``Tab`` ocultar
+  animação atual, ``Ctrl+K`` paleta de ações (desktop), ``Tab`` ocultar
   interface, ``Z`` lupa
 
 Todas as combinações acima são o padrão de fábrica: abra **Editar >

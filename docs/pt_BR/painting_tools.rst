@@ -29,7 +29,8 @@ suaviza o traço com um ponto de foco.
 Dinâmicas de pixel
 ------------------
 
-* **Spray de pixel**: mantém uma fração determinística dos pontos.
+* **Spray de pixel**: mantém uma fração determinística de pixels (para
+  pontas suaves/imagem, o ponto inteiro é descartado).
 * **Dithering** (Bayer 4x4): o pixel só pinta quando o limiar da matriz
   supera o alfa efetivo. Com caneta, pressione leve para padrões
   ralos; com mouse, baixe o **Fluxo** — ele aparece para todas as
@@ -134,15 +135,25 @@ Resposta ao vivo
 ----------------
 
 A prévia da ponta segue o mouse, as prévias de forma são pixel a pixel
-iguais ao resultado, e ``Shift+arrastar`` redimensiona a ferramenta
-ativa ao vivo (exceção: com um segmento de linha armado, ``Shift``
-fixa o segmento em 15 graus em vez de redimensionar). ``Esc`` cancela o traço ou gesto em curso.
+iguais ao resultado, e ``Shift+arrastar esquerdo`` redimensiona a
+ferramenta ativa ao vivo para ferramentas de pintura/retoque/forma
+baseadas no pincel (exceção: com um segmento de linha armado, ``Shift``
+fixa o segmento em 15 graus em vez de redimensionar). ``Esc``
+cancela/encerra gestos em andamento — cadeias armadas de linha/curva,
+caminhos de laço poligonal/polígono, arrastos de forma, corte, caixa de
+expandir-ou-cortar, buracos/faca de painel, regiões, assistentes, traço/
+âncora do pincel de tiles e vistas não confirmadas de modelo. Traços
+comuns de pincel, linha, curva, forma e retoque confirmam ao soltar o
+ponteiro e não são cancelados por ``Esc``. Botão direito em ferramentas
+que não o consomem abre o seletor de cor de pintura; ``Ctrl`` +roda
+redimensiona o pincel.
 
 Assistentes
 -----------
 
 **Assistentes** (gaveta visão, ``◭``) são guias no espaço do canvas
-para as quais o pincel gruda: régua (segmento com traço preso dentro
+para as quais ferramentas baseadas no pincel (pincel, linha, curva,
+retoque, formas) grudam: régua (segmento com traço preso dentro
 das pontas inicial/final), régua paralela (nunca
 gruda nela mesma: o início do traço fixa uma régua temporária infinita
 paralela à base, o traço trava nela sem corte por distância, e a

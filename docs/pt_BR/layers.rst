@@ -14,8 +14,8 @@ luz do pino, mistura dura, cor mais escura, cor mais clara, matiz,
 saturação, cor, luminosidade, dissolver),
 travas de canal vermelho/verde/azul/alfa, renomear, redimensionar e
 mover/excluir por linha. Todo modo compõe igual no canvas, na prévia
-final, na exportação achatada e nos dados do JSON auxiliar. Selecione
-várias com ``Ctrl``/``Shift`` para excluir em massa; arraste nomes
+final e na exportação achatada. Selecione várias com ``Ctrl``/``Shift``
+para excluir em massa; arraste nomes
 para aninhar sob máscaras (``Alt+Left``/``Alt+Right`` aninha
 fora/dentro, ``Shift+ArrowUp``/``Shift+ArrowDown`` movem a camada,
 ``PageUp``/``PageDown`` selecionam acima/abaixo, ``Insert`` adiciona
@@ -39,9 +39,9 @@ travas da camada removida ao desfazer.
 Redimensionar, ajustar e transformar
 ------------------------------------
 
-Redimensionar por camada (1…1024 por lado no diálogo, maior via
-expansão do canvas) preserva o canto superior esquerdo, preenche o
-novo com transparência e corta o excesso — uma entrada de desfazer.
+Redimensionar por camada (1..4096 por lado no diálogo) preserva o
+canto superior esquerdo, preenche o novo com transparência e corta o
+excesso — uma entrada de desfazer.
 **Redimensionar para o canvas** iguala ao canvas; **Ajustar textura
 ao tamanho** apara bordas transparentes (limiar + configuração).
 O menu da camada também redefine a transformação.

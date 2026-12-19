@@ -6,20 +6,25 @@ Project format
 
 A folder project is ``project.gpa`` (zipped JSON; plain
 ``project.json`` when that project-file mode is selected) holding
-layers, transforms, locks, cells, animations, a ``storage`` section
-with the texture format settings used at save time (including the JXL
-encoding effort 1..10, default 7, AVIF encoding speed 0..10, default 6,
-and WebP compression method 0..6 default 4, effort level 0..9 default 6,
-near lossless 0..100 default 100 = off), a ``toolOptions``
-snapshot with the brush preset and every tool setting, an export
-dialog snapshot, assistants and (when enabled) the undo history, plus
-one texture per cell under ``textures/`` (WebP by default; JXL/AVIF/JPEG/PNG per the
-storage setting; JPEG textures carry a grayscale ``.alpha.jpg``
-companion; legacy PNG cells still open via automatic migration).
-Every save also creates the sibling ``texts/``, ``svgs/``,
-``3dmodels/`` and ``history/`` folders (even empty), deletes files
-orphaned by a format change, and never touches unreferenced drop-ins
-(the content manager can import those per file). Unchanged textures
+layers, transforms, locks, cells, cell-content pools and animation
+data (named animations, frame names/durations, regions, tilemaps,
+texture atlases, comic panels, texts, vectors and 3D models), a
+``storage`` section with the texture format settings used at save time
+(including the JXL encoding effort 1..10, default 7, AVIF encoding
+speed 0..10, default 6, and WebP compression method 0..6 default 4,
+effort level 0..9 default 6, near lossless 0..100 default 100 = off), a
+``toolOptions`` snapshot with the brush preset and every tool setting,
+an export dialog snapshot, assistants and (when enabled) the undo
+history, plus one texture per entry of the shared texture pool under
+``textures/`` (cell contents reference those textures, so several cells
+can share one; WebP by default; JXL/AVIF/JPEG/PNG per the storage
+setting; JPEG textures carry a grayscale ``.alpha.jpg`` companion;
+legacy PNG cells still open via automatic migration).
+Every save creates the sibling ``texts/``, ``svgs/`` and ``3dmodels/``
+content folders (even when empty) and creates ``history/`` only when
+history was saved with the project; saving deletes files orphaned by a
+format change and never touches unreferenced drop-ins (the content
+manager can import those per file). Unchanged textures
 (same pixels and dimensions as the last load/save, with the same
 format-specific storage settings) are neither re-encoded nor rewritten;
 changing the storage format or its parameters rewrites every texture,
@@ -36,23 +41,60 @@ Full-project imports run the **texture cleanup** setting (none, fit
 transparent borders, crop to canvas, or crop+fit, default crop+fit)
 with a per-outcome toast; native opens never clean.
 
+Export dialog
+-------------
+
+**File > Export project** opens a tabbed dialog with five tabs:
+
+* **Export frame**: exports one selected frame as a still image.
+* **Export animation**: exports the selected named animation (or all
+  frames when the animation dropdown is blank) as an animated file,
+  video or numbered still sequence.
+* **Export spritesheet**: arranges frames, animations or named regions
+  on one sheet, optionally with a JSON sidecar.
+* **Export atlas**: exports one selected texture atlas as a directory of
+  tile images plus an HTML viewer (see :doc:`atlas`).
+* **Export full project**: downloads the whole project as a ``.gpp``
+  package (a zip with one root directory holding every project file,
+  built with the same bytes as saving; re-importable with **Upload
+  project** for browsers using browser storage, or via the action
+  palette). The dialog remembers its active tab and all per-tab fields
+  in the project's ``exportDialog`` snapshot and restores them on the
+  next open (fields whose stored format/animation disappeared fall back
+  safely).
+
 Stills and sheets
 -----------------
 
-Export writes PNG, JPEG, WebP stills and spritesheets (rows/columns,
-per-frame painting). Tick **Export background** to bake a background
-under the image (same as project, a solid color, or a custom
-checkerboard); unticked keeps transparency where the format supports
-it. The **Source** dropdown (default animations) replaces the old
-all-frames checkbox: all exports every project frame, animations exports
-the selected animations plus the extra frame list, regions exports only
-the selected named regions drawn with the Regions tool (each region crops
-its own frame and counts as a single-frame animation for the layout), and both exports animations
-and regions together. Spritesheet animations are picked from a
-multi-select list (plus extra frame lists); the packed layout
-follows the "Wide spritesheet packs" setting (columns rounded up for
-wide packs, down for tall ones). Tick **Visible layers only** (on by default) to skip hidden layers; untick it to composite every layer whether visible or not. Tick **Export animation data** (on by
-default, hidden for individual frames) to save a JSON sidecar next to
+**Export frame** writes the selected frame (1-based number, defaulting
+to the current frame) as PNG, JPEG, WebP, AVIF or JPEG XL. WebP, AVIF
+and JPEG XL use the bundled WASM codecs so lossless output and quality
+controls work consistently; HEIC/HEIF are listed only when the browser
+truly encodes them. JPEG is always lossy; WebP, AVIF and JPEG XL offer a
+**Lossless** checkbox and a 1..100 quality field when lossy; PNG has no
+quality control. Tick **Export background** (shared with the
+Animation and Spritesheet tabs) to bake a background under the image —
+same as project, a solid color, or a custom checkerboard; unticked
+keeps transparency where the format supports it.
+
+The **Export spritesheet** tab arranges frames, animations or regions on
+a sheet. The **Layout** dropdown offers **Single line**, **Single
+column**, **One animation per line**, **One animation per column**,
+**Packed** (follows the "Wide spritesheet packs" setting: columns
+rounded up for wide packs, down for tall ones), **Fixed lines** and
+**Fixed columns** (with a lines/columns count input and **Ensure full
+size** to keep the full fixed grid with empty transparent cells), plus
+**Individual frames** (exports one numbered image per frame into a
+chosen directory or as individual downloads; trim, gutters and the JSON
+sidecar are hidden in this mode). The **Source** dropdown (default
+animations) selects what goes on the sheet: **All frames** exports every
+project frame, **Animations** exports the selected animations plus the
+extra frame list, **Regions** exports only the selected named regions
+drawn with the Regions tool (each region crops its own frame and counts
+as a single-frame animation for the layout), and **Animations and
+regions** mixes both. Spritesheet animations are picked from a
+multi-select list (plus extra frame lists). Tick **Visible layers only** (on by default) to skip hidden layers; untick it to composite every layer whether visible or not. Tick **Export animation data** (on by
+default, hidden when Layout is **Individual frames**) to save a JSON sidecar next to
 the sheet: after a file-name dialog (defaulting to the project name)
 and a directory pick, the sheet texture and a same-named ``.json``
 with the texture size, the sheet texture path (``sheet``, relative to
@@ -149,41 +191,55 @@ that subdirectory inside the chosen folder. It receives one
 ``tile_<tx>_<ty>.<ext>`` image per painted tile plus a standalone
 ``atlas.html`` that mounts them at their exact canvas positions
 (including negative/sparse grid coordinates). The HTML viewer zooms
-with the mouse wheel or ``+``/``-`` (main and numeric keypad) and pans
+with the mouse wheel or `` +``/``-`` (main and numeric keypad) and pans
 by dragging with the left mouse button. Its top-left hamburger button
-opens viewer options: Out of tile color (default ``#ffffff``), In-tile
-bg mode (solid color default or checkerboard), In-tile bg color (default
-``#ffffff``, used in solid mode) and Texture filtering (checked =
-bilinear by default; unchecked = nearest crisp pixels).
+opens viewer options: **Out of tile color** (default ``#ffffff``),
+**In-tile bg mode** (solid color default or checkerboard), **In-tile bg
+color** (default ``#ffffff``, used in solid mode) and **Texture
+filtering** (checked = bilinear by default; unchecked = nearest crisp
+pixels). The viewer follows the interface language active when the
+atlas was exported.
 
 Animated files
 --------------
 
-JXL (still/lossy/animated/sheet), WebP (still/lossy/animated/sheet), AVIF (still/lossy/animated), APNG
-(lossless, first frame doubles as the static image) and GIF export honor
-frame durations; the total-duration dialog splits evenly across the
-selected range. WebM and MKV export encode VP9 video and MP4 exports
-H.264 video (all through the platform encoder, with the quality slider
-driving the bitrate); options whose codec the browser cannot encode are
-disabled with a reason. Every video ends with an invisible 1 ms copy
-of the last frame so VLC shows the true last frame.
+**Export animation** exports the selected animation name in the
+dropdown, or all project frames when left blank (defaulting to the
+active animation), honoring each frame's own duration or the project
+default; the Set total duration dialog splits evenly across the selected
+range. Formats:
+
+* **GIF** (looping according to the animation's loop/ping-pong state)
+  and **APNG** (lossless; the first frame doubles as the static image).
+* **JPEG XL**, **WebP** and **AVIF**: single-file animations with the
+  lossless/quality controls (lossless checkbox for JPEG XL/WebP/AVIF,
+  quality 1..100 otherwise); lossless/low-loss settings encode all
+  frames into one animation container.
+* **WebM** and **MKV** (VP9 video) and **MP4** (H.264 video) through the
+  platform WebCodecs encoder, with the quality slider driving the
+  bitrate; options whose codec the browser cannot encode are disabled
+  with a reason, and video dimensions are padded to even sizes when
+  required by the encoder. Every video ends with an invisible 1 ms copy
+  of the last frame so players such as VLC show the true last frame.
+* **Still sequences**: one entry per still format (for example
+  ``PNG sequence``) exports numbered image files into a chosen directory
+  or as individual downloads.
+
+**Export background** applies to every animated format.
 
 Vectors, 3D and tilemaps
 ------------------------
 
-SVG imports render into the layer (invalid features warn, and
-compressed ``.svgz`` works); raster images decode the first frame
-(PNG/APNG, JPEG/JFIF, WebP, GIF, BMP, AVIF and JPEG XL; JPEG XL uses
-the bundled libjxl codec, and AVIF/WebP fall back to the bundled codecs
-when the browser does not decode them).
-Supported 3D formats are ``.glb``, ``.obj``, ``.stl``, ``.ply``,
-``.fbx``, ``.dae``, ``.3mf``, ``.amf`` and ``.blend`` (packed textures
-included; compressed ``.blend`` files are refused with a message).
-Imported models render with orbit lighting and respect the 3D
-lighting default (flat unlit colors unless the scene lights are
-enabled). Any
-project texture becomes a tileset for the tile brush; tilemaps store
-inline in ``project.json``.
+SVG imports create vector cell contents (see :doc:`vectors`); raster
+images decode the first frame (PNG/APNG, JPEG/JFIF, WebP, GIF, BMP, AVIF
+and JPEG XL; JPEG XL uses the bundled libjxl codec, and AVIF/WebP fall
+back to the bundled codecs when the browser does not decode them).
+Supported 3D formats are ``.glb``, ``.gltf``, ``.obj``, ``.stl``,
+``.ply``, ``.fbx``, ``.dae``, ``.3mf``, ``.amf`` and ``.blend`` (packed
+textures included; compressed ``.blend`` files are refused with a
+message); see :doc:`models`. Any project texture becomes a tileset for
+the tile brush; tilemaps store inline in the project data file (see
+:doc:`tilemaps`).
 Vector, 3D model and rich-text drops are strict: they only land on an
 empty cell, otherwise an error asks for one — while the **File** menu
 importers insert a new layer above when the current cell is occupied
@@ -192,7 +248,7 @@ instead of erroring.
 Third-party projects
 --------------------
 
-**File > Import** reads Aseprite (tags become named animations),
+**File > Import full project** reads Aseprite (tags become named animations),
 layered PSD/XCF (PSD blend modes map when the mode is supported,
 otherwise normal; XCF blend modes, masks and groups are ignored) and
 Kra/Krz, with per-file
@@ -216,8 +272,9 @@ The same dialog is reused by **Edit > Paste special**
 (``Ctrl+Shift+V``, also the ``paste-special`` run action) for an image
 in the OS clipboard (falling back to the internal copy memory): its
 title and confirmation refer to a pasted image, all eight options are
-identical, and nothing is inserted until an option is picked; an empty
-clipboard reports that there is nothing to paste.
+identical, and nothing is inserted until an option is picked; when
+there is no image in the OS clipboard or in copy memory, a toast says
+pasting is not possible here.
 Dropping a vector (.svg/.svgz), 3D model (any loadable format including
 .blend) or rich-text (.html/.htm) file imports it as the current cell's
 SVG, model or text content, strictly only onto an empty cell.

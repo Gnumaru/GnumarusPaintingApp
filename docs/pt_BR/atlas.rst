@@ -33,9 +33,9 @@ costura nas bordas dos tiles), ainda sem máscaras de layer nos planos
 dos tiles, seleções por cor recusam atlas com mais de 4096 pixels por
 lado, e os eixos de direção da textura ficam escondidos (só a borda
 do canvas aparece).
-Nota de retoque: Desfocar, Clonar e Misturar ignoram o toggle de
-acumular no atlas (sempre direto, amostragem entre tiles); Sombrear
-mantém o caminho de máscara de união para pontas suaves.
+Nota de retoque: Desfocar, Clonar, Recolorir e Misturar ignoram o
+toggle de acumular no atlas (sempre direto, amostragem entre tiles);
+Sombrear mantém o caminho de máscara de união para pontas suaves.
 
 Exportar um atlas
 -----------------
@@ -48,11 +48,13 @@ por tile pintado mais um ``atlas.html`` independente colocando-os nas
 posições exatas do canvas (incluindo tiles negativos e esparsos). O
 formato pode ser PNG, WebP, AVIF ou JPEG com os mesmos controles de
 compressão sem perda/qualidade das outras abas de exportação. O
-visualizador HTML dá zoom com a roda do mouse ou ``+``/``-`` (teclado
+visualizador HTML dá zoom com a roda do mouse ou `` +``/``-`` (teclado
 principal e numérico) e desloca arrastando com o botão esquerdo do
 mouse. Seu botão hambúrguer no canto superior esquerdo abre as opções
-de visualização: **Out of tile color** (padrão branco puro
-``#ffffff``), **In-tile bg mode** (cor sólida por padrão, ou
-quadriculado), **In-tile bg color** (padrão branco puro; usado no modo
-sólido) e **Texture filtering** (ligado por padrão para filtragem
-bilinear; desligado para pixels nítidos em nearest-neighbor).
+de visualização: **Cor fora dos tiles** (padrão branco puro
+``#ffffff``), **Modo de fundo do tile** (cor sólida por padrão, ou
+quadriculado), **Cor de fundo do tile** (padrão branco puro; usado no
+modo sólido) e **Filtragem de textura** (ligado por padrão para
+filtragem bilinear; desligado para pixels nítidos em nearest-neighbor).
+Os rótulos do visualizador seguem o idioma ativo da interface quando o
+atlas foi exportado.

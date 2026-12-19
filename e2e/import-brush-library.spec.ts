@@ -1,6 +1,46 @@
 import { expect, test } from "@playwright/test";
 import { blurActiveElement, buildXcfBytes, clickLayerPoint, decodeJxlInPage, getLayers, layerScreenTarget, loadBlankProject, openPicker, paintCenter, paintedPixelCount, readPixel, setImportCleanup, setPaintDynamics, setPaintTip, setBrushColor, stubAsepritePicker, stubProjectDirectory, textureDims } from "./e2e-helpers";
 
+test("deleting the active custom brush preset restores Soft Round defaults @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  const options = page.locator('gnumarus-shell [aria-label="Brush options"]');
+  await options.locator("select#brushPreset").selectOption("Soft Round");
+  const soft = await page.evaluate(() => {
+    const root = window as unknown as { __gnumarus?: { shell?: Record<string, unknown> } };
+    const shell = root.__gnumarus?.shell as unknown as { brushSize: number; brushHardness: number };
+    return { size: shell.brushSize, hardness: shell.brushHardness };
+  });
+  await options.locator("select#brushPreset").selectOption("Pixel Hard");
+  const saved = await page.evaluate(() => {
+    const root = window as unknown as { __gnumarus?: { shell?: Record<string, unknown> } };
+    const shell = root.__gnumarus?.shell as unknown as {
+      saveBrushPresetAs(name: string): boolean;
+      deleteBrushPreset(name: string): boolean;
+      setBrushSize(size: number): void;
+      brushPresetName: string;
+      brushSize: number;
+      brushHardness: number;
+    };
+    const ok = shell.saveBrushPresetAs("Custom Active");
+    shell.setBrushSize(77);
+    const deleted = shell.deleteBrushPreset("Custom Active");
+    return {
+      ok,
+      deleted,
+      name: shell.brushPresetName,
+      size: shell.brushSize,
+      hardness: shell.brushHardness,
+    };
+  });
+  expect(saved.ok).toBe(true);
+  expect(saved.deleted).toBe(true);
+  expect(saved.name).toBe("Soft Round");
+  expect(saved.size).toBe(soft.size);
+  expect(saved.hardness).toBe(soft.hardness);
+  await expect(options.locator("select#brushPreset")).toHaveValue("Soft Round");
+});
+
 test("import cleanup setting is configurable and persists", async ({ page }) => {
   await page.goto("/");
   await page.waitForSelector("gnumarus-shell canvas");

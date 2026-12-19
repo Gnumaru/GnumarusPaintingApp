@@ -70,7 +70,7 @@ Classic desktop-like painting app (top menu bar, central canvas, bottom status b
 - `npm run test:e2e:full` — alias for the whole end-to-end suite.
 - `npm run deploy` — rebuild the app, build the Sphinx user manual (`docs:build` → `dist/manual/` with English + Brazilian Portuguese trees) and copy `dist/` to `/var/www/html/GnumarusPaintingAndAnimationApp` (needs write access to `/var/www/html`; run with sudo if required).
 - `npm run zip` (also `vp run zip` / `npm run build:zip`) — rebuild the app + manual and package them into `GnumarusPaintingAndAnimationApp.zip` with a single top-level `GnumarusPaintingAndAnimationApp/` directory containing the site plus `serve.sh` and `serve.ps1` (portable static-server scripts; override the port with `PORT=8000`).
-- `npm run docs:build` — build only the manual into `dist/manual/` (uses a venv in `./tmp/docsvenv`; `docs/requirements.txt` pins Sphinx + the Read the Docs theme).
+- `npm run docs:build` — build only the manual into `dist/manual/` (uses a venv in `./tmp/docsvenv`; `docs/requirements.txt` pins Sphinx + the Read the Docs theme). The manual has matching American English and Brazilian Portuguese trees (29 pages each, including the content manager, tilemaps, SVG vectors and 3D models) and is served in-app under Help > Manual.
 
 ## Hosting
 

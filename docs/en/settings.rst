@@ -1,26 +1,31 @@
 Settings
 ========
 
-**Edit > Settings** gathers every default in one dialog (each change
-reports to the status bar, most rows carry their own reset arrow):
+**Edit > Settings** gathers every default in one dialog (most changes
+update the status bar, most rows carry their own reset arrow):
 
-* Canvas background: checkerboard (16x16 image-space squares,
-  ``#c7c7c7``/``#949494``) or a solid color (default ``#808080``),
-  plus an out-of-canvas color (default ``#333333``).
+* Canvas background: checkerboard (image-space 16x16 squares by
+  default, colors ``#c7c7c7``/``#949494``, configurable width/height
+  1..128, and an image-space vs screen-space mode; image-space moves and
+  zooms with the canvas while screen-space stays fixed on screen) or a
+  solid color (default ``#808080``), plus an out-of-canvas color
+  (default ``#333333``). The floating **Background** window exposes the
+  background and pixel-grid rows.
 * Pixel grid (shown from 200% zoom up regardless; minimum zoom
   default ``1000%``, opacity default ``100%``), rotation step
   (default ``15°``), minimum zoom (default ``1%``).
-* Project texture format (WebP/JXL/AVIF/JPEG; lossless WebP by
-  default, JPEG always lossy) sharing one lossy quality (default 95;
-  the selector hides while lossless), PNG compression level (default
-  9), JXL encoding effort (integer 1..10, default 7, shown when the
-  JXL project format is selected), AVIF encoding speed (integer 0..10,
-  default 6, shown when the AVIF project format is selected; 0 is the
-  slowest and 10 the fastest), WebP compression method (integer 0..6,
-  default 4), WebP effort level (integer 0..9, default 6; lossless
-  preset), WebP near lossless (integer 0..100, default 100 = off) —
-  these three are shown when the WebP project format is selected —
-  brush tip JXL quality (default 95),
+* Project texture format (WebP/JXL/AVIF/JPEG/PNG; lossless/lossy mode
+  for WebP/JXL/AVIF with lossless WebP by default, JPEG always lossy,
+  PNG always lossless) sharing one lossy quality (default 95; the
+  selector hides while lossless), PNG compression level (integer 0..9,
+  default 9), JXL encoding effort (integer 1..10, default 7, shown when
+  the JXL project format is selected), AVIF encoding speed (integer
+  0..10, default 6, shown when the AVIF project format is selected; 0
+  is the slowest and 10 the fastest), WebP compression method (integer
+  0..6, default 4), WebP effort level (integer 0..9, default 6;
+  lossless preset), WebP near lossless (integer 0..100, default 100 =
+  off) — these three are shown when the WebP project format is
+  selected — brush tip JXL quality (default 95),
   maximum brush size (default
   512, up to 2048), project data file (``.gpa`` zip default, plain
   JSON option), rich text storage (Embedded inline default, HTML
@@ -29,7 +34,8 @@ reports to the status bar, most rows carry their own reset arrow):
   files, or embedded), 3D model lighting (``unlit`` flat colors default, or lit
   by the scene lights).
 * Onion skin (off by default; 1 past / 1 future ghost, blue-past /
-  red-future tint on, full-resolution cache of 10 frames).
+  red-future tint on, cache resolution scale 0.1..1 default 1, cached
+  frames 0..1000 default 10; past/future counts range 0..8).
 * Import cleanup (none/fit/crop/crop+fit, default crop+fit) for
   full-project imports; Fit texture default alpha threshold (default
   0); cell texture expand step (default ``16`` px); empty cells (hold
@@ -47,10 +53,16 @@ reports to the status bar, most rows carry their own reset arrow):
 * Language (system/English/Português) — the manual link in Help
   follows this setting.
 
-**Reset defaults** restores the canvas, grid, background, rotation,
-zoom, toast, onion skin, language, texture format/mode/quality/JXL
-encoding effort/AVIF encoding speed/WebP method/effort/near
-lossless/brush quality, import cleanup and history rows; the fit threshold,
-empty-cell, playback-lock, pack, black-switch, expand-step,
-max-brush-size, duration/FPS and project/text/vector/lighting/PNG
-rows keep their values.
+Any storage row's reset arrow resets the **whole storage section**
+(format, lossless/quality, PNG compression, JXL effort, AVIF speed, WebP
+method/effort/near-lossless, brush-tip quality, project file, text/vector
+storage and 3D lighting), not just that row.
+
+**Reset defaults** restores the checkerboard, canvas background, pixel
+grid, rotation step, minimum zoom, toast time, onion skin, language,
+texture format/lossless-quality/JXL effort/AVIF speed/WebP
+method/effort/near-lossless/brush-tip quality, import cleanup and
+history rows; the fit threshold, empty-cell, playback-lock, pack,
+black-switch, expand-step, max-brush-size, duration/FPS, PNG
+compression and project-file/text/vector/lighting rows keep their
+values.

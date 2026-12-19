@@ -236,6 +236,29 @@ test("sheet source defaults to animations and offers regions scopes", async ({ p
   await expect(dialog.locator("#exportSheetFrames")).toBeVisible();
 });
 
+test("All frames source ignores retained animation selection @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  await addFrames(page, 2);
+  await addAnimation(page, "walk,none,1-3");
+  await paintCenter(page);
+  await stubSaveFilePicker(page);
+  const dialog = await openSheetTab(page);
+  const animations = dialog.locator("#exportSheetAnimations");
+  await animations.selectOption(["walk"]);
+  await dialog.locator("#exportSheetSource").selectOption("all");
+  await expect(animations).toBeDisabled();
+  await dialog.locator("select#exportSheetLayout").selectOption("line");
+  await dialog.getByRole("checkbox", { name: "Export animation data" }).uncheck();
+  await dialog.locator("#exportSheetOk").click();
+  await expect(page.locator("gnumarus-shell")).toContainText("Exported");
+  const sheet = await exportedFile(page);
+  // Three project frames once each (not the retired animation strip + all frames).
+  expect(sheet?.width).toBe(192);
+  expect(sheet?.height).toBe(64);
+});
+
 test("regions scope exports only named regions with a regions section", async ({ page }) => {
   await page.goto("/");
   await page.waitForSelector("gnumarus-shell canvas");

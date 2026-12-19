@@ -24,8 +24,8 @@ Gerenciador
 **Predefinições** abre o diálogo: escolha uma para aplicar, nomeie as
 configurações atuais e **Salve** como personalizada (persistem no
 localStorage; salvar sob um nome personalizado existente substitui em
-silêncio), **Exclua** personalizadas (excluir a ativa volta para o
-Soft Round), **Exporte** qualquer uma em
+silêncio), **Exclua** personalizadas (excluir a ativa restaura os padrões
+do Soft Round e o seleciona), **Exporte** qualquer uma em
 JSON ou **Importe** um arquivo (importar já aplica).
 
 Pincel de seleção
@@ -49,10 +49,12 @@ Pontas duplas e importação
 
 Uma segunda máscara de imagem pode multiplicar o ponto principal
 (preto bloqueia, branco passa) com força/tamanho próprios; **Limpar**
-remove. **Importar** carrega uma imagem como ponta: só PNG decodifica
-(outras escolhas falham), limiar de auto-ajuste, limite de 128 px,
-arquivada como JXL com perdas em ``brushes/`` do OPFS. Não há
-biblioteca de pontas: importe o arquivo de novo para reusar.
+remove. **Importar** carrega uma imagem como ponta: qualquer formato de
+imagem que o navegador decodifica (``createImageBitmap``, p.ex. PNG, JPEG,
+WebP, GIF, BMP) funciona e escolhas inválidas falham, com limiar de
+auto-ajuste, limite de 128 px e arquivo em JXL com perdas em
+``brushes/`` do OPFS. Não há biblioteca de pontas: importe o arquivo de
+novo para reusar.
 
 Seletor de cores e paletas
 --------------------------
@@ -66,7 +68,7 @@ de matiz com um triângulo equilátero de saturação/valor. Com "Sair do
 preto" ligado, trocar de modelo no preto salta para uma cor viva em
 vez de ficar no preto.
 
-Amostras salvas (até 64: ``+`` adiciona a cor atual, ``×`` remove) e
+Amostras salvas (até 64: `` +`` adiciona a cor atual, ``×`` remove) e
 cores recentes (até 10, uma por gesto concluído) persistem no
 navegador; clicar aplica. Uma seta abre o painel lateral de paleta de
 imagem: a referência de 120 cores em ordem de folha por padrão,

@@ -2,16 +2,19 @@ Ferramentas de retoque
 =========================
 
 A gaveta de retoque pinta correções direto na célula ativa:
-sombreamento, desfoque, clone, recolorir e misturar usam o tamanho do pincel;
-cada traço pinta com o botão esquerdo, confirma uma única entrada desfazível
-de histórico, e ``Esc`` cancela o traço restaurando o instantâneo. Todos os
-cinco respeitam repetição/simetria/seleção como o pincel em células
-comuns (em células de atlas não há repetição nem grão de papel, a
-fonte pincel-de-seleção é bloqueada, e Desfoque/Clone/Misturar
-sempre pintam direto com amostragem entre azulejos enquanto o
-Sombreamento mantém a máscara de união para pontas suaves — veja
-:doc:`atlas`). Todos respeitam
-travas por canal.
+sombreamento, desfoque, clone, recolorir e misturar usam o motor completo
+do pincel (preset, tamanho, ponta, espaçamento, pressão e estabilizador,
+com as observações de cada ferramenta abaixo). Cada traço pinta com o
+botão esquerdo e confirma uma única entrada desfazível de histórico;
+traços comuns de retoque terminam ao soltar o ponteiro (``Esc`` só
+cancela ferramentas de gesto como seleções, formas, crop/grow, painel,
+regiões, assistentes e pincel de tiles). Todos os cinco respeitam
+repetição/simetria/seleção como o pincel em células comuns (em células
+de atlas não há repetição nem grão de papel, a fonte pincel-de-seleção é
+bloqueada, e Desfoque/Clone/Recolorir/Misturar sempre pintam direto com
+amostragem entre azulejos enquanto o Sombreamento mantém a máscara de
+união para pontas suaves — veja :doc:`atlas`). Todos respeitam travas
+por canal.
 
 * **Sombreamento** (``S``): pinta para clarear em direção a um branco
   quente (matiz deriva para o amarelo 60), escurecer em direção a um

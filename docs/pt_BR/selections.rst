@@ -32,8 +32,9 @@ conteúdo materializado da seleção flutuante é confirmado primeiro,
 depois a máscara antiga é descartada e uma nova seleção pendente só de
 máscara recebe a máscara invertida; uma seleção pendente só de máscara
 é descartada primeiro (seus pixels nunca foram recortados). Sem seleção
-ativa, a máscara vazia inverte para a textura inteira. Células sem
-textura falham com um toast, e dentro de campos de texto/diálogos
+ativa, a máscara vazia inverte para a textura inteira. Células de atlas
+são suportadas sobre sua caixa de conteúdo pintado; outras células não
+pintáveis falham com um toast, e dentro de campos de texto/diálogos
 ``Ctrl+Shift+I`` é ignorado.
 
 Regiões
@@ -41,8 +42,10 @@ Regiões
 
 A mesma gaveta tem a ferramenta **Regiões** (sem atalho): arraste uma
 caixa para nomear uma região do quadro, arraste as bordas para
-redimensionar ou dentro para mover, ``Esc`` cancela; cada edição é
-desfazível. Nomes de região são únicos por projeto. Regiões exportadas
+redimensionar ou dentro para mover, o botão ``×`` a exclui, e ``Esc``
+cancela um desenho/movimento em andamento; cada edição é desfazível.
+Nomes de região são únicos por projeto (nomes duplicados e vazios são
+recusados com um toast). Regiões exportadas
 recortam o próprio quadro e contam como animações de um quadro no
 layout da folha de sprites (veja :doc:`import_export`).
 
@@ -51,12 +54,14 @@ Seleção flutuante
 
 Pintar dentro de uma seleção, ou movê-la, eleva o conteúdo para uma
 *seleção flutuante*: a textura original fica preservada embaixo até
-confirmar (``Enter``) ou cancelar (``Esc``, restaurando). Arrastar
-uma seleção sem rotação, escala, inclinação ou tilt 3D a move em
-pixels inteiros; qualquer uma dessas transformações mantém o
-posicionamento fracionário livre. Cada traço
-sobre ela é uma entrada de desfazer. Sem seleção flutuante, não há
-seleção.
+você confirmar. ``Enter`` (ou o botão Confirmar) mescla o conteúdo
+flutuante de volta; ``Esc`` (``edit-cancel``) também confirma uma
+seleção flutuante materializada, enquanto numa seleção pendente só de
+máscara ele simplesmente limpa a seleção sem tocar pixels. Arrastar uma
+seleção sem rotação, escala, inclinação ou tilt 3D a move em pixels
+inteiros; qualquer uma dessas transformações mantém o posicionamento
+fracionário livre. Cada traço sobre ela é uma entrada de desfazer. Sem
+seleção flutuante, não há seleção.
 
 Área de transferência
 ---------------------
@@ -97,8 +102,7 @@ recorta-os da camada primeiro ("Recortar seleção (…)" em
 Exibir > Histórico de desfazer), cada arrasto é um passo desfazível
 ("Transformar seleção (…tipos…)" com os aspectos alterados, como nas
 ferramentas não destrutivas de célula mais variante de rotação 3D),
-e segurar ``Alt`` proporcionaliza. Confirmar (``Enter`` ou o botão
-Confirmar) mescla de volta num passo "Confirmar transformação (…)"
-desfazível; desfazê-lo traz a seleção flutuante de volta, e passear
-pelos passos nunca os apaga. **Cortar para o
-canvas** apara a textura nos limites.
+e segurar ``Alt`` proporcionaliza. Confirmar (``Enter``, o botão Confirmar ou ``Esc``) mescla de volta
+num passo "Confirmar transformação (…)" desfazível; desfazê-lo traz a
+seleção flutuante de volta, e passear pelos passos nunca os apaga.
+**Cortar para o canvas** apara a textura nos limites.

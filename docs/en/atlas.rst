@@ -29,9 +29,9 @@ Limits: no wrap mode on atlas cells, no paper grain (it would seam at
 tile borders), no layer masks on the tile planes yet, color selections
 refuse atlases spanning more than 4096 pixels per side, and the
 texture-direction axes stay hidden (only the canvas border shows).
-Retouch note: Blur, Clone and Jumble ignore the accumulate toggle on
-atlas (always direct, cross-tile sampling); Shading keeps its
-union-mask path for soft tips.
+Retouch note: Blur, Clone, Recolor and Jumble ignore the accumulate
+toggle on atlas (always direct, cross-tile sampling); Shading keeps
+its union-mask path for soft tips.
 
 Exporting an atlas
 ------------------
@@ -44,10 +44,12 @@ for the subdirectory name, then it writes one
 ``atlas.html`` placing them at their exact canvas positions (including
 negative and sparse tiles). Texture format can be PNG, WebP, AVIF or
 JPEG with the same lossless/quality compression controls as the other
-export tabs. The HTML viewer zooms with the mouse wheel or ``+``/``-``
+export tabs. The HTML viewer zooms with the mouse wheel or `` +``/``-``
 (main and numeric keypad) and pans by dragging with the left mouse
 button. Its top-left hamburger button opens viewer options: **Out of
 tile color** (default pure white ``#ffffff``), **In-tile bg mode** (solid
 color by default, or checkerboard), **In-tile bg color** (default pure
 white; used in solid mode) and **Texture filtering** (on by default for
-bilinear filtering; off for crisp nearest-neighbor pixels).
+bilinear filtering; off for crisp nearest-neighbor pixels). The viewer
+labels follow the interface language active when the atlas was
+exported.

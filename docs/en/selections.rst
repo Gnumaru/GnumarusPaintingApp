@@ -32,16 +32,18 @@ floating selection content is committed first, then the old mask is
 discarded and a new pending mask-only selection holds the inverse mask;
 a pending mask-only selection is simply discarded first (its pixels
 were never cut). With no active selection, the empty mask inverts to
-the whole texture. Non-texture cells fail with a toast, and inside text
+the whole texture. Atlas cells are supported over their painted content
+box; other non-paintable cells fail with a toast, and inside text
 fields/dialogs ``Ctrl+Shift+I`` is ignored.
 
 Regions
 -------
 
 The same drawer holds the **Regions** tool (no shortcut): drag a box
-to name a frame region, drag edges to resize or inside to move,
-``Esc`` cancels; every edit is undoable. Region names are unique per
-project. Exported regions crop their own frame and count as
+to name a frame region, drag edges to resize or inside to move, the
+``×`` button deletes it, and ``Esc`` cancels an in-progress draw/move;
+every edit is undoable. Region names are unique per project (duplicates
+and blank names are rejected with a toast). Exported regions crop their own frame and count as
 single-frame animations in the spritesheet layout (see
 :doc:`import_export`).
 
@@ -50,10 +52,13 @@ Floating selection
 
 Painting inside a selection, or moving it, lifts the content into a
 *floating selection*: the home texture is preserved underneath until
-you commit (``Enter``) or cancel (``Esc``, restoring the snapshot).
-Dragging a selection with no rotation, scale, skew or 3D tilt moves it
-in whole pixels; any such transform keeps the free fractional
-placement. Every stroke on a floating selection is a single undo entry. There is no Deselect tool:
+you commit it. ``Enter`` (or the Commit button) merges the floating
+content back; ``Esc`` (``edit-cancel``) also commits a materialized
+floating selection, while for a pending mask-only selection it simply
+clears the selection without touching pixels. Dragging a selection with
+no rotation, scale, skew or 3D tilt moves it in whole pixels; any such
+transform keeps the free fractional placement. Every stroke on a
+floating selection is a single undo entry. There is no Deselect tool:
 the absence of a floating selection is the deselected state.
 
 Clipboard
@@ -95,8 +100,8 @@ View > Undo history), every drag is one undoable step
 ("Transform selection (…kinds…)" with the changed aspects, just like
 the non-destructive cell transform tools plus a 3D rotation variant),
 and proportional resize comes from holding ``Alt`` on any handle.
-Committing (``Enter`` or the Commit button) merges the floating content
-back as one undoable "Commit transform (…)" step; undoing it brings the
-floating selection back, and time-travelling across the steps never
-deletes them. **Crop to canvas** trims the home texture to the canvas
-bounds.
+Committing (``Enter``, the Commit button or ``Esc``) merges the
+floating content back as one undoable "Commit transform (…)" step;
+undoing it brings the floating selection back, and time-travelling
+across the steps never deletes them. **Crop to canvas** trims the home
+texture to the canvas bounds.

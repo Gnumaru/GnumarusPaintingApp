@@ -1,28 +1,33 @@
 Configurações
 =============
 
-**Editar > Configurações** reúne todos os padrões num diálogo (cada
-mudança vai para a barra de status, a maioria das linhas tem sua
-própria seta de redefinição):
+**Editar > Configurações** reúne todos os padrões num diálogo (a
+maioria das mudanças atualiza a barra de status, a maioria das linhas
+tem sua própria seta de redefinição):
 
 * Fundo do canvas (quadriculado com quadrados 16x16 no espaço da
-  imagem, ``#c7c7c7``/``#949494``) ou cor sólida (padrão ``#808080``),
-  mais a cor fora do canvas (padrão ``#333333``).
+  imagem por padrão, cores ``#c7c7c7``/``#949494``, largura/altura
+  configuráveis de 1..128, e modo espaço da imagem vs espaço da tela; o
+  espaço da imagem move e dá zoom com o canvas enquanto o espaço da tela
+  fica fixo) ou cor sólida (padrão ``#808080``), mais a cor fora do
+  canvas (padrão ``#333333``). A janela flutuante **Fundo** expõe as
+  linhas de fundo e de grade de pixels.
 * Grade de pixels (aparece a partir de 200% de zoom de qualquer
   jeito; zoom mínimo padrão ``1000%``, opacidade padrão ``100%``),
   passo de rotação (padrão ``15°``), zoom mínimo (padrão ``1%``).
-* Formato de textura do projeto (WebP/JXL/AVIF/JPEG; WebP sem perdas
-  por padrão, JPEG sempre com perdas) com uma única qualidade com
-  perdas (padrão 95; o seletor some no modo sem perdas), nível de
-  compressão PNG (padrão 9), esforço de codificação JXL (inteiro 1..10,
-  padrão 7, exibido quando o formato JXL do projeto está selecionado),
-  velocidade de codificação AVIF (inteiro 0..10, padrão 6, exibido
-  quando o formato AVIF do projeto está selecionado; 0 é o mais lento e
-  10 o mais rápido), método de compressão WebP (inteiro 0..6, padrão 4),
-  nível de esforço WebP (inteiro 0..9, padrão 6; preset sem perdas),
-  WebP quase sem perdas (inteiro 0..100, padrão 100 = desligado) — esses
-  três aparecem quando o formato WebP do projeto está selecionado —,
-  qualidade JXL das pontas (padrão 95),
+* Formato de textura do projeto (WebP/JXL/AVIF/JPEG/PNG; modo sem
+  perdas/com perdas para WebP/JXL/AVIF com WebP sem perdas por padrão,
+  JPEG sempre com perdas, PNG sempre sem perdas) com uma única qualidade
+  com perdas (padrão 95; o seletor some no modo sem perdas), nível de
+  compressão PNG (inteiro 0..9, padrão 9), esforço de codificação JXL
+  (inteiro 1..10, padrão 7, exibido quando o formato JXL do projeto está
+  selecionado), velocidade de codificação AVIF (inteiro 0..10, padrão 6,
+  exibido quando o formato AVIF do projeto está selecionado; 0 é o mais
+  lento e 10 o mais rápido), método de compressão WebP (inteiro 0..6,
+  padrão 4), nível de esforço WebP (inteiro 0..9, padrão 6; preset sem
+  perdas), WebP quase sem perdas (inteiro 0..100, padrão 100 =
+  desligado) — esses três aparecem quando o formato WebP do projeto está
+  selecionado —, qualidade JXL das pontas (padrão 95),
   tamanho máximo do pincel (padrão 512, até 2048), arquivo de dados
   (``.gpa`` zipado padrão, JSON puro como opção), armazenamento de
   rich text (Embutido inline padrão, arquivos HTML em ``texts/``, ou
@@ -30,8 +35,9 @@ própria seta de redefinição):
   ``svgs/*.zip`` padrão, arquivos SVG ``svgs/``, ou embutido),
   iluminação de modelo 3D (chapada padrão, ou da cena).
 * Onion skin (desligado por padrão; 1 fantasma atrás / 1 na frente,
-  matiz azul-atrás/vermelho-frente ligada, cache de 10 quadros em
-  resolução cheia).
+  matiz azul-atrás/vermelho-frente ligada, escala de resolução do cache
+  0.1..1 padrão 1, quadros em cache 0..1000 padrão 10; contagens
+  passado/futuro na faixa 0..8).
 * Limpeza de importação (nenhuma/ajustar/cortar/cortar+ajustar,
   padrão cortar+ajustar) para importações de projetos inteiros; limiar
   alfa padrão do Ajustar textura (padrão 0); passo de expansão de
@@ -51,11 +57,18 @@ própria seta de redefinição):
 * Idioma (sistema/inglês/português) — o link do manual na Ajuda segue
   esta configuração.
 
-**Redefinir padrões** restaura canvas, grade, fundo, rotação, zoom,
-aviso, onion skin, idioma, formato/modo/qualidade de textura/esforço
-de codificação JXL/velocidade de codificação AVIF/método, esforço e
-quase sem perdas WebP/qualidade do pincel, limpeza de importação e
-histórico; as
-linhas de limiar de ajuste, célula vazia, trava de reprodução,
-pacotes, preto, passo de expansão, tamanho máximo do pincel,
-duração/FPS e projeto/texto/vetor/iluminação/PNG mantêm seus valores.
+A seta de redefinição de qualquer linha de armazenamento redefine a
+**seção de armazenamento inteira** (formato, sem perdas/qualidade,
+compressão PNG, esforço JXL, velocidade AVIF, método/esforço/quase sem
+perdas WebP, qualidade JXL da ponta, arquivo de projeto, armazenamento
+de texto/vetor e iluminação 3D), não só aquela linha.
+
+**Redefinir padrões** restaura o quadriculado, o fundo do canvas, a
+grade de pixels, o passo de rotação, o zoom mínimo, o tempo do aviso, o
+onion skin, o idioma, formato/qualidade sem perdas/qualidade com
+perdas/esforço JXL/velocidade AVIF/método, esforço e quase sem perdas
+WebP/qualidade JXL da ponta do pincel, limpeza de importação e
+histórico; as linhas de limiar de ajuste, célula vazia, trava de
+reprodução, pacotes, preto, passo de expansão, tamanho máximo do pincel,
+duração/FPS, compressão PNG e arquivo de projeto/texto/vetor/iluminação
+mantêm seus valores.

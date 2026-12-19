@@ -1,8 +1,8 @@
 Trabalhando com conteúdo
 ==========================
 
-Texto, modelos 3D, azulejos e levar projetos para dentro e fora do
-aplicativo.
+Tipos de conteúdo de célula, o gerenciador de conteúdo e levar projetos
+para dentro e fora do aplicativo.
 
 .. toctree::
    :maxdepth: 1
@@ -10,5 +10,9 @@ aplicativo.
    text
    panel
    atlas
+   tilemaps
+   vectors
+   models
+   content_manager
    transforms
    import_export

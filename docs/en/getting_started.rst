@@ -18,8 +18,12 @@ Installing the app
   standalone window with its own icon; on phones, "Add to Home
   screen" does the same. The service worker precaches the app shell
   and the bundled codecs, so an installed copy keeps opening offline.
-  When an update is staged, a banner offers a one-click reload;
-  otherwise updates apply automatically on the next launch.
+  Service-worker updates apply automatically on the next launch. On
+  deployed builds the desktop shell also polls the deployed page about
+  every 10 seconds and shows an **Update available — click to reload**
+  banner when a newer deployment is detected; clicking reloads with a
+  cache-busting query. The check is skipped on localhost and on builds
+  with an unknown commit; the mobile shell has no banner.
 * The standalone zip bundle extracts to one ``GnumarusPaintingAndAnimationApp``
   folder that can be served by any static web server. Its ``serve.sh``
   script (Linux/macOS) uses ``python3 -m http.server 8000`` when Python 3
@@ -39,18 +43,24 @@ Mobile interface
   holding Open, Save, Settings and the Desktop version switch, and a
   ▶/■ transport button). Layers/Frames open a
   slim horizontal strip above the bar (one chip per layer/frame, tap
-  selects, + adds, long-press a chip for hide/delete). A Settings entry in the hamburger
-  menu opens the project settings (default frame duration, the linked
-  frames-per-second field, plus the background settings).
+  selects, + adds; long-press a layer chip to show/hide or delete it,
+  long-press a frame chip to delete it, with the last layer/frame delete
+  disabled). A Settings entry in the hamburger menu opens the project
+  settings (default frame duration, the linked frames-per-second field
+  and the background settings; pixel-grid settings stay desktop-only).
 * One finger paints; two fingers pinch-zoom and pan, and a two-finger
   twist rotates the canvas. Layers, frames, playback and project
-  settings all work; export, named-animation management and the other
-  desktop panels stay desktop-only for now.
-* **Help > Mobile version** switches the desktop interface to mobile
-  and back. The choice is remembered; switching never reloads the page
-  and never loses work. The mobile boot project already matches the
-  screen size (viewport pixels times devicePixelRatio, long side
-  capped at 4096 px).
+  settings all work; the mobile menu contains only Open, Save, Settings
+  and the Desktop version switch — there is no New Project, Save As,
+  import/export, content manager, action palette or tool-options window,
+  and named-animation management and the other desktop panels stay
+  desktop-only for now.
+* On desktop, **Help > Mobile version** switches the interface to
+  mobile; in the mobile hamburger menu, **Desktop version** switches
+  back (or run the ``switch-to-desktop`` action). The choice is
+  remembered; switching never reloads the page and never loses work. The
+  mobile boot project already matches the screen size (viewport pixels
+  times devicePixelRatio, long side capped at 4096 px).
 
 Your first painting
 -------------------
@@ -72,31 +82,53 @@ Projects
   unique name; user presets sort alphabetically after the built-ins
   and carry a ``*`` prefix in the dropdown.
 * **File > Open Project** reads a project folder back (``project.gpa``
-  — or a plain ``project.json`` — plus one texture per layer cell,
-  with sibling ``texts/``, ``svgs/``, ``3dmodels/`` and ``history/``
-  folders). Dropping a project folder onto the app
-  opens it too (Chromium only): folders without ``project.json`` or
-  ``project.gpa`` are refused with a toast, and write permission is
-  requested once via a probe file that is deleted right away.
-* **File > Upload Project** imports a packaged ``.gpp`` file into
-  browser storage; embedded projects can also be opened and saved from
-  the same menu.
-* The title bar shows the project name plus a dirty marker while there
-  are unsaved changes.
+  — or a plain ``project.json`` — plus one texture per entry of the
+  shared texture pool under ``textures/``, with sibling ``texts/``,
+  ``svgs/`` and ``3dmodels/`` content folders and a ``history/`` folder
+  when undo history was saved with the project). Dropping a project
+  folder onto the app opens it too (Chromium only): folders without
+  ``project.json`` or ``project.gpa`` are refused with a toast, and
+  write permission is requested once via a probe file that is deleted
+  right away. While a project loads — File > Open, embedded project
+  opens/uploads and dropped project folders — a centered overlay with a
+  spinner and "Opening directory..." covers the canvas and disappears
+  once the load finishes or fails.
+* **File > Upload Project**, **Open embedded project**, **Save embedded
+  project** and **Save embedded project as** appear in the File menu
+  only when the File System Access API is unavailable (Firefox, Safari
+  and similar); on desktop Chromium the upload action is still available
+  as the ``upload-project`` run action in the ``Ctrl+K`` palette. Upload
+  imports a packaged ``.gpp`` file into browser storage; **Open embedded
+  project** shows a list of projects stored in OPFS to open, **Save
+  embedded project** overwrites the current embedded project (or asks
+  for a name if none yet), and **Save embedded project as** asks for a
+  unique name of 1..64 characters without slashes and refuses duplicates.
+  There is no embedded-project delete dialog. **File > Export project >
+  Export full project** saves the current project as a ``.gpp`` package
+  for backup or moving between machines, on every project backend.
+* The header shows the app name plus a modified marker while there are
+  unsaved changes; the project name is shown in the status bar on
+  desktop.
 
 Where things are
 ----------------
 
 * Top: the menu bar (**File**, **Edit**, **View**, **Tools**, **Filters**,
-  **Help**) and, right below it, the tool options bar for the active
-  tool.
-* Left: the tool drawer bar (paint, retouch, fill, view, shape, selection,
-  destructive, transform and 3D drawers) and the color wells.
-* Right: layers panel and, at the bottom, the animation matrix.
-* Bottom: the status bar (tool, color, cursor pixel, canvas and layer
-  sizes, zoom, rotation, flips, project name).
-
-Press ``Ctrl+K`` anywhere to open the action palette: every
-registered action — menu items, tools, filters and the
-layer/frame/context operations — is invokable by name. See
-:doc:`interface`.
+  **Help**), the general editor options bar (Tool options, wrap,
+  symmetry, 3D Lighting, grayscale preview, pressure sensitivity and
+  Background) and, below it, the tool options bar for the active tool.
+* Left: the tool drawer bar (paint, retouch, fill, view, shape, model,
+  selection, destructive and transform drawers) and the color wells plus
+  preview button.
+* Right: layers panel.
+* Bottom: the animation matrix above the status bar; the status bar
+  reports tool, color, cursor pixel, canvas/layer/frame sizes, zoom,
+  rotation, flips, project name and the transient status message.
+* In the desktop shell, ``Ctrl+K`` (``Cmd+K`` on macOS) opens the action
+  palette: every registered action — menu items, tools, filters and the
+  layer/frame/context operations — is invokable by its visible name (the
+  internal ids such as ``tool-brush`` are not searched). The palette does
+  not open while a modal dialog or live adjust window is focused, and
+  the shortcut is ignored while typing in a text field or within the
+  color picker unless the palette is already open. Up/Down arrows move
+  the selection. See :doc:`interface`.

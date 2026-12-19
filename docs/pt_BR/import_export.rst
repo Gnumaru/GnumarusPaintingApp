@@ -6,23 +6,27 @@ Formato do projeto
 
 Um projeto em pasta é ``project.gpa`` (JSON zipado; ``project.json``
 simples quando esse modo é selecionado) com camadas, transformações,
-travas, células, animações, uma seção ``storage`` com as
-configurações de formato de textura usadas ao salvar (incluindo o
-esforço de codificação JXL 1..10, padrão 7, velocidade de codificação
-AVIF 0..10, padrão 6, e método de compressão WebP 0..6 padrão 4, nível
-de esforço 0..9 padrão 6, quase sem perdas 0..100 padrão 100 =
-desligado), um
-instantâneo ``toolOptions`` com o preset do pincel e todas as
-configurações de ferramenta, um instantâneo do diálogo de
-exportação, assistentes e (quando ativo) o histórico de desfazer,
-mais uma textura por célula em ``textures/`` (WebP por padrão;
-JXL/AVIF/JPEG/PNG conforme a configuração; texturas JPEG levam um
-companheiro ``.alpha.jpg`` em tons de cinza; células PNG legadas
-ainda abrem por migração automática). Cada save também cria as
-pastas irmãs ``texts/``, ``svgs/``, ``3dmodels/`` e ``history/``
-(mesmo vazias), apaga arquivos orfãos de uma troca de formato e nunca
-toca em arquivos avulsos (o gerenciador de conteúdo pode importar
-cada um). Texturas inalteradas (mesmos pixels e dimensões desde o
+travas, células, acervos de conteúdo de célula e dados de animação
+(animações nomeadas, nomes/durações de quadro, regiões, mapas de tiles,
+atlas de texturas, painéis de quadrinhos, textos, vetores e modelos
+3D), uma seção ``storage`` com as configurações de formato de textura
+usadas ao salvar (incluindo o esforço de codificação JXL 1..10, padrão
+7, velocidade de codificação AVIF 0..10, padrão 6, e método de
+compressão WebP 0..6 padrão 4, nível de esforço 0..9 padrão 6, quase
+sem perdas 0..100 padrão 100 = desligado), um instantâneo
+``toolOptions`` com o preset do pincel e todas as configurações de
+ferramenta, um instantâneo do diálogo de exportação, assistentes e
+(quando ativo) o histórico de desfazer, mais uma textura por entrada do
+acervo compartilhado de texturas em ``textures/`` (conteúdos de célula
+referenciam essas texturas, então várias células podem compartilhar
+uma; WebP por padrão; JXL/AVIF/JPEG/PNG conforme a configuração;
+texturas JPEG levam um companheiro ``.alpha.jpg`` em tons de cinza;
+células PNG legadas ainda abrem por migração automática). Cada save cria
+as pastas irmãs de conteúdo ``texts/``, ``svgs/`` e ``3dmodels/``
+(mesmo vazias) e cria ``history/`` só quando o histórico foi salvo com o
+projeto; salvar apaga arquivos orfãos de uma troca de formato e nunca
+toca em arquivos avulsos (o gerenciador de conteúdo pode importar cada
+um). Texturas inalteradas (mesmos pixels e dimensões desde o
 último load/save, com as mesmas configurações de storage específicas
 do formato) não são recodificadas nem regravadas; mudar o formato ou
 os parâmetros de storage regrava todas as texturas, e Salvar como /
@@ -40,25 +44,64 @@ ajustar bordas transparentes, cortar no canvas, ou cortar+ajustar,
 padrão cortar+ajustar) com aviso por resultado; aberturas nativas
 nunca limpam.
 
+Diálogo de exportação
+---------------------
+
+**Arquivo > Exportar projeto** abre um diálogo com cinco abas:
+
+* **Exportar quadro**: exporta um quadro selecionado como imagem parada.
+* **Exportar animação**: exporta a animação nomeada selecionada (ou
+  todos os quadros quando o campo de animação está vazio) como arquivo
+  animado, vídeo ou sequência numerada de imagens.
+* **Exportar spritesheet**: organiza quadros, animações ou regiões
+  nomeadas numa folha, opcionalmente com um JSON auxiliar.
+* **Exportar atlas**: exporta um atlas de texturas selecionado como
+  diretório de imagens de tile mais um visualizador HTML (veja
+  :doc:`atlas`).
+* **Exportar projeto completo**: baixa o projeto inteiro como pacote
+  ``.gpp`` (um zip com exatamente uma pasta raiz contendo todos os
+  arquivos do projeto, montado com os mesmos bytes do salvamento;
+  reimportável com **Enviar projeto** em navegadores com armazenamento
+  do navegador, ou pela paleta de ações). O diálogo lembra sua aba ativa
+  e todos os campos de cada aba no instantâneo ``exportDialog`` do
+  projeto e os restaura na próxima abertura (campos cujo formato/animação
+  sumiu caem para um valor seguro).
+
 Quadros e folhas
 ----------------
 
-Exportar grava PNG, JPEG, WebP e spritesheets (linhas/colunas,
-pintura por quadro). Marque **Exportar fundo** para assar um fundo
-sob a imagem (igual ao projeto, cor sólida ou quadriculado
-personalizado); desmarcado mantém a transparência onde o formato
-suporta. O menu **Origem** (padrão animações) substitui o antigo
-checkbox de todos os quadros: todos exporta cada quadro do projeto,
-animações exporta as animações selecionadas mais a lista extra de
-quadros, regiões exporta só as regiões nomeadas selecionadas desenhadas com a
-ferramenta Regiões (cada região recorta seu próprio quadro e conta como uma animação de um único
-quadro para o layout), e ambos exporta animações e regiões juntas. As
-animações do spritesheet são escolhidas numa lista de
-seleção múltipla (mais listas extras de quadros); o layout packed segue
-a configuração
-"Pacotes largos de spritesheet" (colunas arredondadas para cima em
-pacotes largos, para baixo nos altos). Marque **Somente camadas visíveis** (marcado por padrão) para pular camadas ocultas; desmarque para compor todas as camadas, visíveis ou não. Marque **Exportar dados de
-animação** (marcado por padrão, oculto em quadros individuais) para
+**Exportar quadro** grava o quadro selecionado (número começando em 1,
+padrão quadro atual) como PNG, JPEG, WebP, AVIF ou JPEG XL. WebP, AVIF e
+JPEG XL usam os codecs WASM empacotados para que saída sem perdas e
+controles de qualidade funcionem de forma consistente; HEIC/HEIF só
+aparecem quando o navegador realmente os codifica. JPEG é sempre com
+perdas; WebP, AVIF e JPEG XL oferecem uma caixa **Sem perdas** e um
+campo de qualidade 1..100 quando com perdas; PNG não tem controle de
+qualidade. Marque **Exportar fundo** (compartilhado com as abas
+Animação e Spritesheet) para assar um fundo sob a imagem — igual ao
+projeto, cor sólida ou quadriculado personalizado; desmarcado mantém a
+transparência onde o formato suporta.
+
+A aba **Exportar spritesheet** organiza quadros, animações ou regiões
+numa folha. O menu **Layout** oferece **Linha única**, **Coluna única**,
+**Uma animação por linha**, **Uma animação por coluna**, **Pacote**
+(segue a configuração "Pacotes largos de spritesheet": colunas
+arredondadas para cima em pacotes largos, para baixo nos altos),
+**Linhas fixas** e **Colunas fixas** (com campo de contagem de
+linhas/colunas e **Garantir tamanho cheio** para manter a grade fixa
+inteira com células vazias transparentes), além de **Quadros
+individuais** (exporta uma imagem numerada por quadro para um diretório
+escolhido ou como downloads individuais; aparar, calhas e o JSON
+auxiliar ficam ocultos nesse modo). O menu **Origem** (padrão
+animações) escolhe o que vai na folha: **Todos os quadros** exporta
+cada quadro do projeto, **Animações** exporta as animações selecionadas
+mais a lista extra de quadros, **Regiões** exporta só as regiões
+nomeadas selecionadas desenhadas com a ferramenta Regiões (cada região
+recorta seu próprio quadro e conta como uma animação de um único quadro
+para o layout), e **Animações e regiões** mistura os dois. As animações
+do spritesheet são escolhidas numa lista de seleção múltipla (mais
+listas extras de quadros). Marque **Somente camadas visíveis** (marcado por padrão) para pular camadas ocultas; desmarque para compor todas as camadas, visíveis ou não. Marque **Exportar dados de
+animação** (marcado por padrão, oculto quando o Layout é **Quadros individuais**) para
 salvar um JSON auxiliar junto da folha: após informar o nome do
 arquivo (padrão é o nome do projeto) e escolher um diretório, a
 textura da folha e um ``.json`` de mesmo nome com o tamanho da
@@ -162,43 +205,57 @@ essa subpasta dentro da pasta escolhida. Ela recebe uma imagem
 ``tile_<tx>_<ty>.<ext>`` por tile pintado mais um ``atlas.html``
 independente que os monta nas posições exatas do canvas (incluindo
 coordenadas negativas/esparsas). O visualizador HTML dá zoom com a
-roda do mouse ou ``+``/``-`` (teclado principal e numérico) e desloca
+roda do mouse ou `` +``/``-`` (teclado principal e numérico) e desloca
 arrastando com o botão esquerdo do mouse. Seu botão hambúrguer no canto
-superior esquerdo abre as opções de visualização: Out of tile color
-(padrão ``#ffffff``), In-tile bg mode (cor sólida por padrão ou
-quadriculado), In-tile bg color (padrão ``#ffffff``, usado no modo
-sólido) e Texture filtering (marcado = bilinear por
-padrão; desmarcado = pixels nítidos em nearest).
+superior esquerdo abre as opções de visualização: **Cor fora dos
+tiles** (padrão ``#ffffff``), **Modo de fundo do tile** (cor sólida por
+padrão ou quadriculado), **Cor de fundo do tile** (padrão ``#ffffff``,
+usado no modo sólido) e **Filtragem de textura** (marcado = bilinear
+por padrão; desmarcado = pixels nítidos em nearest). O visualizador
+segue o idioma ativo da interface quando o atlas foi exportado.
 
 Arquivos animados
 -----------------
 
-JXL (parado/com-perdas/animado/folha), WebP, AVIF (parado/com-perdas/
-animado), APNG (sem perda, o primeiro quadro serve também como imagem
-estática) e GIF respeitam as durações dos quadros; o diálogo de
-duração total divide igualmente pelo intervalo. WebM e MKV exportam
-vídeo VP9 e MP4 exporta vídeo H.264 (todos pelo codificador da
-plataforma, com o controle de qualidade definindo a taxa de bits);
-opções cujo codec o navegador não codifica ficam desativadas com o
-motivo. Todo vídeo termina com uma cópia invisível de 1 ms
-do último quadro para o VLC exibir o verdadeiro último quadro.
+**Exportar animação** exporta o nome de animação selecionado na lista,
+ou todos os quadros do projeto quando vazio (padrão: animação ativa),
+respeitando a duração própria de cada quadro ou o padrão do projeto; o
+diálogo Definir duração total divide igualmente pelo intervalo. Formatos:
+
+* **GIF** (em loop conforme o estado loop/ping-pong da animação) e
+  **APNG** (sem perda; o primeiro quadro serve também como imagem
+  estática).
+* **JPEG XL**, **WebP** e **AVIF**: animações em arquivo único com os
+  controles sem perdas/qualidade (caixa Sem perdas para JPEG
+  XL/WebP/AVIF, qualidade 1..100 caso contrário); codificação sem
+  perdas/baixa perda coloca todos os quadros num contêiner de animação.
+* **WebM** e **MKV** (vídeo VP9) e **MP4** (vídeo H.264) pelo
+  codificador WebCodecs da plataforma, com o controle de qualidade
+  definindo a taxa de bits; opções cujo codec o navegador não codifica
+  ficam desativadas com o motivo, e dimensões de vídeo são preenchidas
+  até tamanhos pares quando o codificador exige. Todo vídeo termina com
+  uma cópia invisível de 1 ms do último quadro para players como o VLC
+  exibirem o verdadeiro último quadro.
+* **Sequências de imagens**: uma entrada por formato parado (por
+  exemplo ``sequência PNG``) exporta arquivos de imagem numerados para
+  um diretório escolhido ou como downloads individuais.
+
+**Exportar fundo** vale para todo formato animado.
 
 Vetores, 3D e azulejos
 ----------------------
 
-SVG importa renderizado na camada (recursos inválidos avisam;
-``.svgz`` funciona); imagens raster decodificam o primeiro quadro
+Importações SVG criam conteúdos vetoriais de célula (veja
+:doc:`vectors`); imagens raster decodificam o primeiro quadro
 (PNG/APNG, JPEG/JFIF, WebP, GIF, BMP, AVIF e JPEG XL; JPEG XL usa o
 codec libjxl empacotado, e AVIF/WebP caem para os codecs empacotados
 quando o navegador não os decodifica).
-Formatos 3D suportados: ``.glb``, ``.obj``, ``.stl``, ``.ply``,
-``.fbx``, ``.dae``, ``.3mf``, ``.amf`` e ``.blend`` (texturas
+Formatos 3D suportados: ``.glb``, ``.gltf``, ``.obj``, ``.stl``,
+``.ply``, ``.fbx``, ``.dae``, ``.3mf``, ``.amf`` e ``.blend`` (texturas
 embutidas inclusas; ``.blend`` comprimidos são recusados com
-mensagem). Modelos importados renderizam com iluminação orbital e
-respeitam o padrão de iluminação 3D (cores chapadas sem luz salvo se
-as luzes da cena estiverem ativas). Qualquer
-textura vira tileset para o pincel de azulejo; tilemaps ficam inline
-no ``project.json``.
+mensagem); veja :doc:`models`. Qualquer textura vira tileset para o
+pincel de tiles; mapas de tiles ficam inline no arquivo de dados do
+projeto (veja :doc:`tilemaps`).
 Soltar arquivos de vetor, modelo 3D e texto rico é rígido: eles só caem
 em célula vazia, senão um erro pede uma — enquanto os importadores do
 menu **Arquivo** inserem uma camada acima quando a célula atual está
@@ -207,7 +264,7 @@ ocupada em vez de errar.
 Projetos de terceiros
 ---------------------
 
-**Arquivo > Importar** lê Aseprite (tags viram animações nomeadas),
+**Arquivo > Importar projeto completo** lê Aseprite (tags viram animações nomeadas),
 PSD/XCF em camadas (mesclagens do PSD mapeadas quando o modo é suportado,
 senão normal; mesclagens do XCF, máscaras e grupos ignorados) e Kra/Krz, com
 tratamento de ocupação, corrupção e cancelamento — importação falha
@@ -231,8 +288,9 @@ sem alterar o projeto). O mesmo diálogo é reutilizado por **Editar > Colar esp
 (``Ctrl+Shift+V``, também a ação ``paste-special``) para uma imagem da
 área de transferência do sistema (com fallback para a memória interna
 de cópia): título e confirmação se referem a uma imagem colada, as oito
-opções são idênticas e nada é inserido até escolher uma opção; área de
-transferência vazia avisa que não há nada para colar.
+opções são idênticas e nada é inserido até escolher uma opção; quando
+não há imagem na área de transferência do sistema nem na memória de
+cópia, um aviso informa que não é possível colar aqui.
 Soltar um arquivo de vetor (.svg/.svgz), modelo 3D
 (qualquer formato carregável incluindo .blend) ou texto rico
 (.html/.htm) importa ele como conteúdo de vetor, modelo ou texto da

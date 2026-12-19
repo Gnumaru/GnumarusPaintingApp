@@ -14,7 +14,7 @@ hard mix, darker color, lighter color, hue, saturation, color,
 luminosity, dissolve), R/G/B/A channel locks,
 rename, resize, and
 per-row move/delete. Every mode composites identically on the canvas,
-the final preview, the flattened export and the JSON sidecar data. Multi-select layers with ``Ctrl``/``Shift`` for
+the final preview and the flattened export. Multi-select layers with ``Ctrl``/``Shift`` for
 bulk delete; drag layer names to reparent under nesting masks
 (``Alt+Left``/``Alt+Right`` nest out/in, ``Shift+ArrowUp``/
 ``Shift+ArrowDown`` move the layer, ``PageUp``/``PageDown`` select
@@ -37,9 +37,9 @@ merge restores the removed layer's locks on undo.
 Resize, fit and transform
 -------------------------
 
-Per-layer resize (1…1024 per side in the dialog, larger via canvas
-expand) keeps the top-left content, fills new area with transparency
-and crops the excess — one undo entry. **Resize to canvas** matches the
+Per-layer resize (1..4096 per side in the dialog) keeps the top-left
+content, fills new area with transparency and crops the excess — one
+undo entry. **Resize to canvas** matches the
 canvas; **Fit texture to size** trims transparent borders (threshold +
 default setting). The layer context menu also offers Reset transform.
 

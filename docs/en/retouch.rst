@@ -2,15 +2,17 @@ Retouch tools
 ==============
 
 The retouch drawer paints corrections straight onto the active cell:
-shading, blur, clone, recolor and jumble all use the brush size;
-every stroke paints with left-drag, commits a single undoable history
-entry, and ``Esc`` cancels the stroke restoring the snapshot. All five
+shading, blur, clone, recolor and jumble use the active brush engine
+(preset, size, tip, spacing, pressure and stabilizer, subject to each
+tool's notes below). Every stroke paints with left-drag and commits a
+single undoable history entry; ordinary retouch strokes finish on
+pointer release (``Esc`` only cancels gesture tools such as selections,
+shapes, crop/grow, panel, regions, assistants and tile brush). All five
 respect wrap/symmetry/selection like the brush on plain layers (on
 atlas cells there is no wrap and no paper grain, the selection-brush
-source is blocked, and Blur/Clone/Jumble always paint direct with
-cross-tile sampling while Shading keeps the union mask for soft tips
-— see :doc:`atlas`). All honor per-channel
-locks.
+source is blocked, and Blur/Clone/Recolor/Jumble always paint direct
+with cross-tile sampling while Shading keeps the union mask for soft
+tips — see :doc:`atlas`). All honor per-channel locks.
 
 * **Shading** (``S``): paint to lighten toward warm white (hue drifts to
   yellow 60), darken toward cool black (hue drifts to blue 240) or shift

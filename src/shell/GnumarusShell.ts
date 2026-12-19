@@ -16927,6 +16927,7 @@ export class GnumarusShell extends LitElement {
     this.brushPresets = this.brushPresets.filter((entry) => entry.name !== name);
     this.persistBrushPresets();
     if (this.brushPresetName === name) {
+      this.applyBrushPreset(defaultBrushPreset());
       this.brushPresetName = DEFAULT_BRUSH_PRESET_NAME;
       this.syncBrushPresetSelects();
     }
@@ -23643,8 +23644,7 @@ export class GnumarusShell extends LitElement {
       }
       strips.push({ frames: strip });
     };
-    const withFrames = source === "all" || source === "animations" || source === "both";
-    if (withFrames) {
+    if (source === "animations" || source === "both") {
       const select = this.shadowRoot?.getElementById("exportSheetAnimations") as HTMLSelectElement | null;
       const names = new Set<string>();
       if (select !== null) {
@@ -23659,19 +23659,17 @@ export class GnumarusShell extends LitElement {
           pushFrameStrip(resolveExportSequence(animation).map((entry) => entry.frame));
         }
       }
-      if (source === "all") {
-        const frames: number[] = [];
-        for (let frame = 0; frame < this.engine.getFrameCount(); frame += 1) {
-          frames.push(frame);
-        }
-        pushFrameStrip(frames);
-      } else {
-        const listInput = this.shadowRoot?.getElementById("exportSheetFrames") as HTMLInputElement | null;
-        const listText = listInput?.value.trim() ?? "";
-        if (listText !== "") {
-          pushFrameStrip(parseFrameList(listText, this.engine.getFrameCount()));
-        }
+      const listInput = this.shadowRoot?.getElementById("exportSheetFrames") as HTMLInputElement | null;
+      const listText = listInput?.value.trim() ?? "";
+      if (listText !== "") {
+        pushFrameStrip(parseFrameList(listText, this.engine.getFrameCount()));
       }
+    } else if (source === "all") {
+      const frames: number[] = [];
+      for (let frame = 0; frame < this.engine.getFrameCount(); frame += 1) {
+        frames.push(frame);
+      }
+      pushFrameStrip(frames);
     }
     if (source === "regions" || source === "both") {
       const regionSelect = this.shadowRoot?.getElementById("exportSheetRegions") as HTMLSelectElement | null;

@@ -21,10 +21,24 @@ Painting
   ``JL`` turn, ``IK`` pitch, ``R`` reset while those tools are
   active)
 * ``X`` swap colors, ``E`` toggle eraser, hold ``Ctrl`` temporary
-  eyedropper, hold ``Ctrl+Space`` loupe zoom
-* ``Enter`` commit floating selection/transform, ``Esc`` cancel
-* ``Shift+Left-drag`` live tool resize, ``Shift``/``Ctrl+Shift``/
-  ``Alt+Shift`` selection modifiers
+  eyedropper (except selection tools, transform, destructive transform,
+  tile brush, fly camera, pan and rotate canvas), hold
+  ``Ctrl+Space`` +left-drag to zoom like the loupe,
+  ``Shift+Space`` +left-drag to rotate the canvas
+* ``Enter`` commit a floating selection/transform; ``Esc`` commits a
+  materialized floating selection (or clears a pending mask-only
+  selection) and cancels gesture tools (armed line/curve chains,
+  polygonal lasso/polygon, shapes, crop, grow-or-crop, panel,
+  regions, assistants, tile brush, model transform)
+* ``Shift+Left-drag`` live tool resize for brush-engine paint, retouch
+  and shape tools (except an armed line segment, where Shift snaps to
+  15 degrees); ``Ctrl`` +wheel resizes the brush; right-click on tools
+  that do not consume it opens the paint color picker; ``Shift``/
+  ``Ctrl+Shift``/``Alt+Shift`` selection modifiers
+* ``Delete`` resets the current cell texture to transparent (or deletes
+  the selected assistant while the Assistants tool is active); in the
+  transform tool, middle-click flips the layer (``Shift`` vertical) and
+  ``Alt`` +middle-click resets its transform
 
 Layers
 ------
@@ -51,7 +65,8 @@ Canvas
 * ``1`` zoom 100%, ``2`` fit rotated, ``0`` reset transform,
   ``5`` reset rotation, ``4``/``6`` rotate, ``M``/``Shift+M`` flips
 * ``Ctrl+Alt+=``/``Ctrl+Alt+-`` zoom, wheel zoom at cursor, space-drag
-  or middle-drag pan, right-drag loupe gestures
+  or middle-drag pan; the loupe zooms with any-button drag, and
+  ``Ctrl+Space``/``Shift+Space`` +left-drag zoom/rotate the view
 
 Actions
 -------
@@ -61,11 +76,11 @@ Actions
   ``Ctrl+Shift+V`` paste special (image options dialog),
   ``Ctrl+A`` select the whole current texture cell (texture cells only),
   ``Ctrl+Shift+I`` invert the selection mask (commits floating content
-  first; texture cells only),
+  first; texture cells and atlas content boxes),
   ``Ctrl+Shift+C`` copy merged, ``Ctrl+E`` merge down
 * ``Ctrl+S`` save, ``Ctrl+Alt+N``/``Ctrl+Alt+O`` new/open project,
   ``Ctrl+G`` toggle grayscale preview, ``Ctrl+Enter`` play/stop the
-  current animation, ``Ctrl+K`` action palette, ``Tab`` hide
+  current animation, ``Ctrl+K`` desktop action palette, ``Tab`` hide
   interface, ``Z`` loupe
 
 Every binding above is a factory default: open **Edit > Edit shortcuts**

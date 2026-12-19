@@ -27,7 +27,8 @@ with chase strength) smooths the stroke with a paint-focus dot.
 Pixel dynamics
 --------------
 
-* **Pixel spray**: keeps a deterministic fraction of dabs.
+* **Pixel spray**: keeps a deterministic fraction of pixels (for
+  soft/image tips the dab is dropped whole instead).
 * **Dither** (Bayer 4x4): a pixel paints only when its matrix threshold
   beats the effective alpha. With a pen, press lightly for sparse
   patterns; with a mouse, lower **Flow** — flow is shown for every tip
@@ -128,14 +129,21 @@ Live feedback
 
 The tip preview follows the mouse, raster shape previews match the
 commit pixel-for-pixel, and ``Shift+Left-drag`` resizes the active tool
-live (exception: once a line segment is armed, ``Shift`` snaps the
-segment to 15 degrees instead of resizing). ``Esc`` cancels the in-progress stroke or gesture.
+live for brush-engine paint/retouch/shape tools (exception: once a line
+segment is armed, ``Shift`` snaps the segment to 15 degrees instead of
+resizing). ``Esc`` cancels/ends in-progress gestures — armed line/curve
+chains, polygonal lasso/polygon paths, shape drags, crop, the
+grow-or-crop box, panel holes/knife, regions, assistants, tile-brush
+stroke/anchor and uncommitted model views. Ordinary brush, line, curve,
+shape and retouch strokes commit on pointer release and are not
+canceled by ``Esc``. Right-click on tools that do not consume it opens
+the paint color picker; ``Ctrl`` +wheel resizes the brush.
 
 Assistants
 ----------
 
-**Assistants** (view drawer, ``◭``) are canvas-space guides that brush
-strokes snap to: ruler (clamped segment, strokes stay trapped inside
+**Assistants** (view drawer, ``◭``) are canvas-space guides that
+brush-based tools (brush, line, curve, retouch, shapes) snap to: ruler (clamped segment, strokes stay trapped inside
 the start/end tips), parallel-ruler (never snaps to
 itself: the stroke start pins a temporary infinite ruler parallel to
 the base, the stroke locks to that temporary with no distance cutoff,
