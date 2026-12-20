@@ -288,6 +288,7 @@ import {
   selectionMaskValueSampler,
   selectionMoveSnapsToPixels,
   selectionRotate3,
+  transformedSelectionSize,
   type GnumarusSelectionPlacement,
 } from "./GnumarusSelectionTransform";
 import {
@@ -482,6 +483,10 @@ export interface GnumarusEngineStats {
   canRedo: boolean;
   cursorX: number | null;
   cursorY: number | null;
+  /** Active selection mask tight bounding-box width in texture pixels, or null. */
+  selectionWidth: number | null;
+  /** Active selection mask tight bounding-box height in texture pixels, or null. */
+  selectionHeight: number | null;
 }
 
 export type GnumarusCanvasTool =
@@ -1983,6 +1988,14 @@ export class GnumarusCanvasEngine {
   private cursor: { x: number; y: number } | null = null;
   /** Floating selection cut out of a cell texture (null when none exists). */
   private floating: GnumarusFloatingSelection | null = null;
+  /** Cached tight local box of the active floating mask (keyed by mask identity/dims). */
+  private selectionMaskBoxCache: {
+    mask: Uint8Array;
+    width: number;
+    height: number;
+    maskFull: boolean;
+    box: GnumarusSelectionRect | null;
+  } | null = null;
   /** Active rectangular-selection drag in cell image pixels, or null. */
   private rectDrag: { x0: number; y0: number; x1: number; y1: number } | null = null;
   /** Active ellipse-selection drag in cell image pixels, or null. */
@@ -22924,6 +22937,55 @@ export class GnumarusCanvasEngine {
     return { x, y, width: Math.ceil(box.maxX) - x, height: Math.ceil(box.maxY) - y };
   }
 
+  /** Tight local box of one floating mask; cached until the mask changes. */
+  private floatingMaskLocalBox(floating: GnumarusFloatingSelection): GnumarusSelectionRect | null {
+    if (floating.width < 1 || floating.height < 1 || floating.mask.length !== floating.width * floating.height) {
+      return null;
+    }
+    if (floating.maskFull) {
+      this.selectionMaskBoxCache = null;
+      return { minX: 0, minY: 0, maxX: floating.width, maxY: floating.height };
+    }
+    const cached = this.selectionMaskBoxCache;
+    if (
+      cached !== null &&
+      cached.mask === floating.mask &&
+      cached.width === floating.width &&
+      cached.height === floating.height &&
+      cached.maskFull === floating.maskFull
+    ) {
+      return cached.box;
+    }
+    const box = selectionMaskBox(floating.mask, floating.width, floating.height);
+    this.selectionMaskBoxCache = {
+      mask: floating.mask,
+      width: floating.width,
+      height: floating.height,
+      maskFull: floating.maskFull,
+      box,
+    };
+    return box;
+  }
+
+  /**
+   * Width and height in pixels of the active selection mask's tight
+   * bounding box in its current placement (rotated/scaled boxes report
+   * their axis-aligned pixel extent), or null without a selection visible
+   * in the current cell.
+   */
+  getSelectionMaskSize(): { width: number; height: number } | null {
+    const floating = this.floating;
+    if (floating === null || !floating.active || !this.floatingHomeVisible()) {
+      this.selectionMaskBoxCache = null;
+      return null;
+    }
+    const box = this.floatingMaskLocalBox(floating);
+    if (box === null) {
+      return null;
+    }
+    return transformedSelectionSize(this.floatingPlacement(floating), box.minX, box.minY, box.maxX, box.maxY);
+  }
+
   /**
    * Floating selection content for tests: layer-space box plus the number
    * of selected (masked) pixels. Null when no selection is active.
@@ -23000,6 +23062,7 @@ export class GnumarusCanvasEngine {
     this.syncFloatingPlane();
     this.render();
     this.updatePreviews();
+    this.emitStats();
     return true;
   }
 
@@ -23029,6 +23092,7 @@ export class GnumarusCanvasEngine {
     this.syncFloatingPlane();
     this.render();
     this.updatePreviews();
+    this.emitStats();
     return true;
   }
 
@@ -23037,6 +23101,7 @@ export class GnumarusCanvasEngine {
     this.syncFloatingPlane();
     this.render();
     this.updatePreviews();
+    this.emitStats();
   }
 
   /**
@@ -24226,6 +24291,7 @@ export class GnumarusCanvasEngine {
     this.clearTransformGestures();
     this.disposeFloatingPlane();
     this.updatePreviews();
+    this.emitStats();
   }
 
   /**
@@ -24267,6 +24333,7 @@ export class GnumarusCanvasEngine {
       this.clearTransformGestures();
       this.disposeFloatingPlane();
       this.updatePreviews();
+      this.emitStats();
       return false;
     }
     const placement = this.floatingPlacement(floating);
@@ -24421,6 +24488,7 @@ export class GnumarusCanvasEngine {
       this.clearTransformGestures();
       this.disposeFloatingPlane();
       this.updatePreviews();
+      this.emitStats();
       return false;
     }
     const placement = this.floatingPlacement(floating);
@@ -24450,6 +24518,7 @@ export class GnumarusCanvasEngine {
     this.clearTransformGestures();
     this.disposeFloatingPlane();
     this.updatePreviews();
+    this.emitStats();
     return merged;
   }
 
@@ -24746,6 +24815,7 @@ export class GnumarusCanvasEngine {
       this.updatePreviews();
       this.updateSelectionOverlay();
       this.onLayersChanged?.();
+      this.emitStats();
       return "ok";
     }
     floating.maskFull = countSelectionMask(floating.mask) === floating.width * floating.height;
@@ -30808,6 +30878,7 @@ export class GnumarusCanvasEngine {
     this.updateSelectionOverlay();
     this.render();
     this.updatePreviews();
+    this.emitStats();
   }
 
   /** Hide the 3D gizmo rings and axis lines. */
@@ -37426,6 +37497,7 @@ export class GnumarusCanvasEngine {
   }
 
   private emitStats(): void {
+    const selectionSize = this.getSelectionMaskSize();
     this.onStats({
       width: this.imageWidth,
       height: this.imageHeight,
@@ -37437,6 +37509,8 @@ export class GnumarusCanvasEngine {
       canRedo: this.history.canRedo(),
       cursorX: this.cursor === null ? null : this.cursor.x,
       cursorY: this.cursor === null ? null : this.cursor.y,
+      selectionWidth: selectionSize === null ? null : selectionSize.width,
+      selectionHeight: selectionSize === null ? null : selectionSize.height,
     });
   }
 

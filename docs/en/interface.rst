@@ -89,8 +89,9 @@ duplicate the cell content or open its content picker. See
 Status bar and dialogs
 ----------------------
 
-The bottom bar reports the tool, color, cursor pixel, canvas and layer
-sizes, frame indicator, zoom, rotation, flips, project name and the
+The bottom bar reports the tool, color, cursor pixel, canvas size,
+active selection bounding-box size (while a selection exists), layer
+size, frame indicator, zoom, rotation, flips, project name and the
 transient status message. Filter and live adjustment windows offer
 preview plus ``OK``/``Apply``/``Cancel`` semantics (released sliders
 preview on the canvas and ``Cancel`` always reverts); many other

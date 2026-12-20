@@ -11,6 +11,15 @@ intersecta, ``Alt+Shift`` subtrai, formas pendentes mostram alças),
 cada aresta em passos de 15 graus)
 e **seleção por cor** (``W``; limiar mais contíguo).
 
+Enquanto uma seleção existe — pendente ou flutuante — a **barra de
+status** mostra o bounding box justo da máscara de seleção em pixels da
+textura (``Seleção: L x A px``). O valor atualiza quando uma seleção
+pendente é redimensionada pelas alças, após combinações booleanas de
+soma/interseção/subtração, após Selecionar tudo ou Inverter seleção e
+durante transformações destrutivas (caixas rotacionadas, escaladas ou
+inclinadas relatam sua extensão alinhada aos eixos em pixels). Limpar,
+confirmar ou mesclar a seleção esconde o indicador.
+
 Selecionar tudo
 ----------------
 

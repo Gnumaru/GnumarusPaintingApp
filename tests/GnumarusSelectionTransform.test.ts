@@ -10,6 +10,7 @@ import {
   selectionMaskValueSampler,
   selectionMatrixDeterminant,
   selectionMoveSnapsToPixels,
+  transformedSelectionSize,
   type GnumarusMoveSnapPlacement,
 } from "../src/canvas/GnumarusSelectionTransform";
 
@@ -92,6 +93,36 @@ describe("GnumarusSelectionTransform", () => {
     expect(rotated.minX).toBeCloseTo(30, 9);
     expect(rotated.maxX).toBeCloseTo(35, 9);
     expect(selectionLinearMatrix(IDENTITY)).toEqual({ a: 1, b: 0, c: 0, d: 1 });
+  });
+
+  it("sizes the tight mask box through transforms", () => {
+    expect(transformedSelectionSize(IDENTITY, 0, 0, 5, 5)).toEqual({ width: 5, height: 5 });
+    expect(transformedSelectionSize(IDENTITY, 1, 2, 4, 3)).toEqual({ width: 3, height: 1 });
+    expect(transformedSelectionSize(IDENTITY, 2, 2, 2, 4)).toBeNull();
+    expect(transformedSelectionSize({ ...IDENTITY, flipX: true, flipY: true }, 1, 2, 4, 3)).toEqual({
+      width: 3,
+      height: 1,
+    });
+    // 90-degree turn swaps the local tight box's width and height.
+    expect(transformedSelectionSize({ ...IDENTITY, rotation: Math.PI / 2 }, 0, 1, 5, 3)).toEqual({
+      width: 2,
+      height: 5,
+    });
+    // Scaling doubles the reported pixel extent.
+    expect(transformedSelectionSize({ ...IDENTITY, scaleX: 2, scaleY: 2 }, 0, 0, 5, 5)).toEqual({
+      width: 10,
+      height: 10,
+    });
+    // 45-degree turn: 5*sqrt(2) = 7.07 rounds outward to 8 pixels.
+    expect(transformedSelectionSize({ ...IDENTITY, rotation: Math.PI / 4 }, 0, 0, 5, 5)).toEqual({
+      width: 8,
+      height: 8,
+    });
+    // 60-degree X tilt foreshortens height to 5*cos(60) = 2.5 -> 3 pixels.
+    expect(transformedSelectionSize({ ...IDENTITY, rotationX: Math.PI / 3 }, 0, 0, 5, 5)).toEqual({
+      width: 5,
+      height: 3,
+    });
   });
 
   it("mirrors buffer coords about the center", () => {

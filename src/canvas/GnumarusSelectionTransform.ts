@@ -287,3 +287,57 @@ export function selectionCornerBox(placement: GnumarusSelectionPlacement): {
   }
   return { minX, minY, maxX, maxY };
 }
+
+/**
+ * Integer pixel size of the axis-aligned bounding box around a selection
+ * mask's tight local box (`minX..maxX`, `minY..maxY` in mask pixels) after
+ * `placement`. Empty rectangles return null. Axis-aligned untransformed
+ * placements return the exact local size without trig; rotated/scaled/
+ * skewed/tilted boxes round outward to whole pixels.
+ */
+export function transformedSelectionSize(
+  placement: GnumarusSelectionPlacement,
+  minX: number,
+  minY: number,
+  maxX: number,
+  maxY: number,
+): { width: number; height: number } | null {
+  if (!(maxX > minX) || !(maxY > minY)) {
+    return null;
+  }
+  const nearZero = (value: number): boolean => Math.abs(value) <= 1e-12;
+  const nearOne = (value: number): boolean => Math.abs(value - 1) <= 1e-12;
+  if (
+    nearZero(placement.rotation) &&
+    nearZero(placement.rotationX) &&
+    nearZero(placement.rotationY) &&
+    nearZero(placement.skewX) &&
+    nearZero(placement.skewY) &&
+    nearOne(placement.scaleX) &&
+    nearOne(placement.scaleY)
+  ) {
+    return { width: maxX - minX, height: maxY - minY };
+  }
+  const corners = [
+    forwardSelectionPoint(placement, minX, minY),
+    forwardSelectionPoint(placement, maxX, minY),
+    forwardSelectionPoint(placement, maxX, maxY),
+    forwardSelectionPoint(placement, minX, maxY),
+  ];
+  let loX = Number.POSITIVE_INFINITY;
+  let loY = Number.POSITIVE_INFINITY;
+  let hiX = Number.NEGATIVE_INFINITY;
+  let hiY = Number.NEGATIVE_INFINITY;
+  for (const corner of corners) {
+    loX = Math.min(loX, corner.x);
+    loY = Math.min(loY, corner.y);
+    hiX = Math.max(hiX, corner.x);
+    hiY = Math.max(hiY, corner.y);
+  }
+  const width = Math.max(1, Math.ceil(hiX - loX - 1e-9));
+  const height = Math.max(1, Math.ceil(hiY - loY - 1e-9));
+  if (!Number.isFinite(width) || !Number.isFinite(height)) {
+    return null;
+  }
+  return { width, height };
+}

@@ -2709,6 +2709,8 @@ export class GnumarusShell extends LitElement {
     flipText: { type: String },
     cursorText: { type: String },
     canvasText: { type: String },
+    selectionWidth: { type: Number },
+    selectionHeight: { type: Number },
     layerText: { type: String },
     frameText: { type: String },
     projectName: { type: String },
@@ -3058,6 +3060,8 @@ export class GnumarusShell extends LitElement {
   declare zoomText: string;
   declare cursorText: string;
   declare canvasText: string;
+  declare selectionWidth: number | null;
+  declare selectionHeight: number | null;
   declare projectName: string;
   declare dirty: boolean;
   declare statusMessage: string;
@@ -3528,6 +3532,8 @@ export class GnumarusShell extends LitElement {
     this.flipText = "";
     this.cursorText = "-";
     this.canvasText = "64 x 64";
+    this.selectionWidth = null;
+    this.selectionHeight = null;
     this.projectName = "Untitled";
     this.dirty = false;
     this.statusMessage = tr("status.ready");
@@ -5599,6 +5605,10 @@ export class GnumarusShell extends LitElement {
         <span>${this.colorValue}</span>
         <span>${this.cursorText}</span>
         <span>${this.canvasText}</span>
+        <span
+          data-testid="status-selection-size"
+          ?hidden=${this.selectionWidth === null || this.selectionHeight === null}
+        >${this.selectionSizeText()}</span>
         <span>${this.layerText}</span>
         <span>${this.frameText}</span>
         <span>${this.zoomText}</span>
@@ -7707,6 +7717,14 @@ export class GnumarusShell extends LitElement {
       default:
         return value;
     }
+  }
+
+  /** Status-bar selection mask size text, or empty without an active selection. */
+  private selectionSizeText(): string {
+    if (this.selectionWidth === null || this.selectionHeight === null) {
+      return "";
+    }
+    return tr("status.selectionSize", { width: this.selectionWidth, height: this.selectionHeight });
   }
 
   /** User-facing name of a tool. The internal id stays unchanged. */
@@ -10709,6 +10727,8 @@ export class GnumarusShell extends LitElement {
           this.cursorText =
             stats.cursorX === null || stats.cursorY === null ? "-" : `${stats.cursorX}, ${stats.cursorY}`;
           this.canvasText = `${stats.width} x ${stats.height}`;
+          this.selectionWidth = stats.selectionWidth;
+          this.selectionHeight = stats.selectionHeight;
         },
         onPixelsChanged: (): void => {
           this.dirty = true;

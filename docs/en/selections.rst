@@ -11,6 +11,15 @@ Five tools share the selection drawer: **rectangular** (``R``) and
 each edge to 15-degree steps) and **color select** (``W``; threshold plus
 contiguous toggle).
 
+While a selection exists — pending or floating — the **status bar**
+shows the tight bounding box of the selection mask in texture pixels
+(``Selection: W x H px``). The readout updates when a pending selection
+is resized by its handles, after boolean add/intersect/subtract
+combinations, after Select all or Invert selection and during
+destructive transforms (rotated, scaled or tilted boxes report their
+axis-aligned pixel extent). Clearing, committing or merging the
+selection hides it.
+
 Select all
 ----------
 

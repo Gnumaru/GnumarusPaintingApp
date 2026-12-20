@@ -99,9 +99,10 @@ Veja :doc:`animation` e :doc:`content_manager`.
 Barra de status e diálogos
 --------------------------
 
-A barra inferior informa ferramenta, cor, pixel do cursor, tamanhos do
-canvas e da camada, indicador de quadro, zoom, rotação, espelhamentos,
-nome do projeto e a mensagem de status transitória. Janelas de filtro e
+A barra inferior informa ferramenta, cor, pixel do cursor, tamanho do
+canvas, tamanho do bounding box da seleção ativa (enquanto houver
+seleção), tamanho da camada, indicador de quadro, zoom, rotação,
+espelhamentos, nome do projeto e a mensagem de status transitória. Janelas de filtro e
 ajuste ao vivo oferecem prévia mais semântica ``OK``/``Aplicar``/
 ``Cancelar`` (controles soltos mostram a prévia no canvas e ``Cancelar``
 sempre reverte); muitas outras operações destrutivas ou estruturais
