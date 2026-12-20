@@ -85,6 +85,7 @@ test("quick action palette filters and runs actions", async ({ page }) => {
     "Remove selected frames from current animation",
     "Rectangular selection",
     "Reload All Contents Except Textures",
+    "Repeat last export",
   ]);
   await page.keyboard.press("Enter");
   await expect(dialog).toBeHidden();

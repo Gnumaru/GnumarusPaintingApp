@@ -87,6 +87,9 @@ Ações
   máscara de seleção (confirma o conteúdo flutuante antes; células de
   textura e caixas de conteúdo de atlas), ``Ctrl+Shift+C`` copiar fundido,
   ``Ctrl+E`` fundir abaixo
+* ``Ctrl+Shift+E`` abre o diálogo Exportar projeto,
+  ``Ctrl+Alt+Shift+E`` executa Repetir última exportação (mesmo tipo e
+  parâmetros da última exportação concluída)
 * ``Ctrl+S`` salvar, ``Ctrl+Alt+N``/``Ctrl+Alt+O`` novo/abrir
   projeto, ``Ctrl+G`` tons de cinza, ``Ctrl+Enter`` tocar/parar a
   animação atual, ``Ctrl+K`` paleta de ações (desktop), ``Tab`` ocultar

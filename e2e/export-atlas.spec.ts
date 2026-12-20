@@ -606,6 +606,41 @@ test("Export atlas HTML viewer supports wheel zoom, +/- keys (main and numpad) a
   await viewer.close();
 });
 
+test("Ctrl+Alt+Shift+E repeats the last atlas export with the saved settings @recent", async ({ page }) => {
+  await setupAtlas(page);
+  const firstStub = await stubAtlasExportDirectory(page);
+  let dialog = await openAtlasExportTab(page);
+  await dialog.locator("#exportAtlasFormat").selectOption("image/webp");
+  await dialog.locator("#exportAtlasLossless").uncheck();
+  await dialog.locator("#exportAtlasQuality").fill("47");
+  await dialog.locator("#exportAtlasOk").click();
+  let nameDialog = page.locator('gnumarus-shell [data-testid="atlas-export-name-dialog"]');
+  await expect(nameDialog).toBeVisible();
+  await nameDialog.locator('[data-testid="atlas-export-name-input"]').fill("atlas-one");
+  await nameDialog.locator('[data-testid="atlas-export-name-ok"]').click();
+  await waitForToast(page, "Exported 2 files to atlas-one");
+  const firstState = await firstStub.state();
+  expect(firstState.files["atlas-one/tile_0_0.webp"]?.type).toBe("image/webp");
+
+  // Change the dialog without exporting; repeat must use the saved settings.
+  dialog = await openAtlasExportTab(page);
+  await expect(dialog.locator("#exportAtlasFormat")).toHaveValue("image/webp");
+  await dialog.locator("#exportAtlasFormat").selectOption("image/png");
+  await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  const secondStub = await stubAtlasExportDirectory(page);
+  await page.keyboard.press("Control+Alt+Shift+E");
+  nameDialog = page.locator('gnumarus-shell [data-testid="atlas-export-name-dialog"]');
+  await expect(nameDialog).toBeVisible();
+  await expect(nameDialog.locator('[data-testid="atlas-export-name-input"]')).toHaveValue("atlas-one");
+  await nameDialog.locator('[data-testid="atlas-export-name-input"]').fill("atlas-two");
+  await nameDialog.locator('[data-testid="atlas-export-name-ok"]').click();
+  await waitForToast(page, "Exported 2 files to atlas-two");
+  const state = await secondStub.state();
+  expect(state.dirCalls).toContainEqual({ name: "atlas-two", create: true });
+  expect(state.files["atlas-two/tile_0_0.webp"]?.type).toBe("image/webp");
+  expect(state.files["atlas-two/atlas.html"]).toBeDefined();
+});
+
 test("Export atlas tab explains when the project has no atlas @recent", async ({ page }) => {
   await page.goto("/");
   await page.waitForSelector("gnumarus-shell canvas");

@@ -70,6 +70,31 @@ describe("GnumarusShortcuts", () => {
     expect([...findShortcutConflicts(effective)]).toEqual([]);
   });
 
+  test("export shortcuts are Ctrl+Shift+E and Ctrl+Alt+Shift+E without conflicts", () => {
+    const byId = new Map(GNUMARUS_DEFAULT_SHORTCUTS.map((entry) => [entry.id, entry.keyboard]));
+    expect(byId.get("file-export")).toMatchObject({
+      key: "e",
+      ctrl: true,
+      alt: false,
+      shift: true,
+    });
+    expect(byId.get("repeat-last-export")).toMatchObject({
+      key: "e",
+      ctrl: true,
+      alt: true,
+      shift: true,
+    });
+    const effective = resolveEffectiveShortcuts({});
+    expect(effective["file-export"]?.keyboard).toMatchObject({ key: "e", ctrl: true, shift: true });
+    expect(effective["repeat-last-export"]?.keyboard).toMatchObject({
+      key: "e",
+      ctrl: true,
+      alt: true,
+      shift: true,
+    });
+    expect([...findShortcutConflicts(effective)]).toEqual([]);
+  });
+
   test("layer above/below default to plain ArrowUp and ArrowDown", () => {
     const byId = new Map(GNUMARUS_DEFAULT_SHORTCUTS.map((entry) => [entry.id, entry.keyboard]));
     expect(byId.get("layer-above")).toMatchObject({ key: "ArrowUp", ctrl: false, alt: false, shift: false });

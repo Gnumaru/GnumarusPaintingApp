@@ -95,7 +95,8 @@ export const GNUMARUS_DEFAULT_SHORTCUTS: GnumarusShortcutDef[] = [
   { id: "file-import-3d", keyboard: NONE, mouse: "" },
   { id: "file-import-image", keyboard: NONE, mouse: "" },
   { id: "file-content-manager", keyboard: NONE, mouse: "" },
-  { id: "file-export", keyboard: NONE, mouse: "" },
+  { id: "file-export", keyboard: k("e", { ctrl: true, shift: true }), mouse: "" },
+  { id: "repeat-last-export", keyboard: k("e", { ctrl: true, alt: true, shift: true }), mouse: "" },
   // Edit.
   { id: "edit-undo", keyboard: k("z", { ctrl: true }), mouse: "" },
   { id: "edit-redo", keyboard: k("y", { ctrl: true }), mouse: "" },

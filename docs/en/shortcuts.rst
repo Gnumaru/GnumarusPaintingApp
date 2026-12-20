@@ -81,6 +81,9 @@ Actions
   ``Ctrl+Shift+I`` invert the selection mask (commits floating content
   first; texture cells and atlas content boxes),
   ``Ctrl+Shift+C`` copy merged, ``Ctrl+E`` merge down
+* ``Ctrl+Shift+E`` open the Export project dialog,
+  ``Ctrl+Alt+Shift+E`` run Repeat last export (same type and parameters
+  as the last successful export)
 * ``Ctrl+S`` save, ``Ctrl+Alt+N``/``Ctrl+Alt+O`` new/open project,
   ``Ctrl+G`` toggle grayscale preview, ``Ctrl+Enter`` play/stop the
   current animation, ``Ctrl+K`` desktop action palette, ``Tab`` hide

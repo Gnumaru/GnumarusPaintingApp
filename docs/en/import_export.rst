@@ -44,7 +44,8 @@ with a per-outcome toast; native opens never clean.
 Export dialog
 -------------
 
-**File > Export project** opens a tabbed dialog with five tabs:
+**File > Export project** (or ``Ctrl+Shift+E``) opens a tabbed dialog
+with five tabs:
 
 * **Export frame**: exports one selected frame as a still image.
 * **Export animation**: exports the selected named animation (or all
@@ -59,9 +60,17 @@ Export dialog
   built with the same bytes as saving; re-importable with **Upload
   project** for browsers using browser storage, or via the action
   palette). The dialog remembers its active tab and all per-tab fields
-  in the project's ``exportDialog`` snapshot and restores them on the
-  next open (fields whose stored format/animation disappeared fall back
-  safely).
+  across closing and reopening and in the project's ``exportDialog``
+  snapshot, restoring them on the next open (fields whose stored
+  format/animation/atlas disappeared fall back safely).
+
+**Repeat last export** is a run action (``Ctrl+Alt+Shift+E``) that
+repeats the last successfully completed export with the same type and
+parameters, exactly as if that tab had been opened with those settings
+and its export button clicked (including the spritesheet name prompt
+and the atlas folder prompt when applicable). Cancelled or failed
+exports do not replace the last successful export; running the action
+before any export shows a notice.
 
 Stills and sheets
 -----------------

@@ -2855,6 +2855,10 @@ export class GnumarusShell extends LitElement {
     exportAnimatedLossless: { type: Boolean },
     exportSheetLayout: { type: String },
     exportSheetTrim: { type: String },
+    exportSheetExtrude: { type: Boolean },
+    exportSheetBorder: { type: Boolean },
+    exportSheetPadding: { type: Boolean },
+    exportSheetInnerPadding: { type: Boolean },
     exportSheetDebugCorners: { type: Boolean },
     exportSheetVisibleLayersOnly: { type: Boolean },
     exportSheetSource: { type: String },
@@ -2883,6 +2887,8 @@ export class GnumarusShell extends LitElement {
     exportAtlasFormat: { type: String },
     exportAtlasQuality: { type: Number },
     exportAtlasLossless: { type: Boolean },
+    sheetNameStem: { type: String },
+    atlasFolderName: { type: String },
     playing: { type: Boolean },
     uiHidden: { type: Boolean },
     uiMode: { type: String },
@@ -3247,6 +3253,8 @@ export class GnumarusShell extends LitElement {
   declare exportAtlasFormat: string;
   declare exportAtlasQuality: number;
   declare exportAtlasLossless: boolean;
+  declare sheetNameStem: string;
+  declare atlasFolderName: string;
   declare exportBackground: boolean;
   declare exportBackgroundType: "project" | "solid" | "checkers";
   declare exportSolidColor: string;
@@ -3471,6 +3479,8 @@ export class GnumarusShell extends LitElement {
   private playTimer: number | null = null;
   /** True once the export dialog has seeded its first-open defaults (frame + background). */
   private exportDialogTouched = false;
+  /** Last successfully completed export, replayable by the repeat-last-export action. */
+  private lastExport: { kind: GnumarusExportDialogOptions["tab"]; options: GnumarusExportDialogOptions } | null = null;
   private playbackAnimation: GnumarusNamedAnimation | null = null;
   private playbackIndex = 0;
   private playbackDirection: 1 | -1 = 1;
@@ -3667,6 +3677,8 @@ export class GnumarusShell extends LitElement {
     this.exportTab = exportDefaults.tab;
     this.exportFormat = exportDefaults.format;
     this.exportFormats = [];
+    this.sheetNameStem = exportDefaults.sheetNameStem;
+    this.atlasFolderName = exportDefaults.atlasFolderName;
     this.exportQuality = exportDefaults.quality;
     this.exportLossless = exportDefaults.lossless;
     this.exportAnimation = exportDefaults.animation;
@@ -11486,6 +11498,22 @@ export class GnumarusShell extends LitElement {
       void this.runAction("open-project");
       return;
     }
+    if (this.matchesShortcut("file-export", event)) {
+      if (dialogOpen || adjustOpen || inField || inPicker) {
+        return;
+      }
+      event.preventDefault();
+      void this.runAction("export");
+      return;
+    }
+    if (this.matchesShortcut("repeat-last-export", event)) {
+      if (dialogOpen || adjustOpen || inField || inPicker) {
+        return;
+      }
+      event.preventDefault();
+      void this.runAction("repeat-last-export");
+      return;
+    }
     if (this.matchesShortcut("edit-merge-down", event)) {
       event.preventDefault();
       this.mergeActiveLayerDown();
@@ -12560,6 +12588,14 @@ export class GnumarusShell extends LitElement {
       requirements: [],
       run: (): void => {
         void this.openExportDialog();
+      },
+    });
+    this.actionRegistry.register({
+      id: "repeat-last-export",
+      name: tr("action.repeatLastExport"),
+      requirements: [],
+      run: (): void => {
+        void this.repeatLastExport();
       },
     });
     this.actionRegistry.register({
@@ -16876,6 +16912,7 @@ export class GnumarusShell extends LitElement {
 
   /** Restore export dialog tabs from the project file (already validated). */
   private applyExportDialogSnapshot(options: GnumarusExportDialogOptions): void {
+    this.exportDialogTouched = true;
     this.exportTab = options.tab;
     const frameCount = this.engine?.getFrameCount() ?? 1;
     this.exportFrame = Math.min(Math.max(1, frameCount), Math.max(1, options.frame));
@@ -22758,12 +22795,14 @@ export class GnumarusShell extends LitElement {
       return;
     }
     this.fileMenuOpen = false;
-    // Every field below is remembered across opens: only seed frame and
-    // background on the very first open, and only fall back formats or
-    // the animation when the stored value vanished.
-    if (!this.exportDialogTouched) {
+    // Every field below is remembered across opens: only seed frame,
+    // background and default animation on the very first open, and only
+    // fall back formats or the animation when a stored value vanished.
+    const firstOpen = !this.exportDialogTouched;
+    if (firstOpen) {
       this.exportDialogTouched = true;
       this.exportFrame = this.engine.getCurrentFrame() + 1;
+      this.exportAnimation = this.engine.getActiveAnimationName() ?? "";
       const projectBackground = this.engine.getBackgroundSettings();
       this.exportSolidColor = projectBackground.color;
       const projectChecker = this.engine.getCheckerSettings();
@@ -22788,15 +22827,22 @@ export class GnumarusShell extends LitElement {
     if (findStillFormat(this.exportFormats, this.exportFormat) === null) {
       this.exportFormat = this.exportFormats[0]?.mime ?? "image/png";
     }
-    this.exportAnimation = this.exportAnimation !== "" &&
-      this.engine.getNamedAnimations().some((animation) => animation.name === this.exportAnimation)
-      ? this.exportAnimation
-      : (this.engine.getActiveAnimationName() ?? "");
+    if (
+      !firstOpen &&
+      this.exportAnimation !== "" &&
+      !this.engine.getNamedAnimations().some((animation) => animation.name === this.exportAnimation)
+    ) {
+      this.exportAnimation = this.engine.getActiveAnimationName() ?? "";
+    }
     if (
       this.exportAnimatedFormat !== "gif" &&
+      this.exportAnimatedFormat !== "apng" &&
       this.exportAnimatedFormat !== "jxl" &&
       this.exportAnimatedFormat !== "webp" &&
       this.exportAnimatedFormat !== "avif" &&
+      this.exportAnimatedFormat !== "webm-video" &&
+      this.exportAnimatedFormat !== "mkv-video" &&
+      this.exportAnimatedFormat !== "mp4-video" &&
       findStillFormat(this.exportFormats, this.exportAnimatedFormat) === null
     ) {
       this.exportAnimatedFormat = "gif";
@@ -22846,11 +22892,12 @@ export class GnumarusShell extends LitElement {
    * project imports). Uses the same entry builder as save, so the bytes
    * always match the current storage settings.
    */
-  private async exportFullProject(): Promise<void> {
+  private async exportFullProject(optionsOverride?: GnumarusExportDialogOptions): Promise<boolean> {
     if (this.engine === null) {
       this.closeExportDialog();
-      return;
+      return false;
     }
+    const override = optionsOverride ?? null;
     try {
       const { blobs } = await this.buildProjectFileBlobs();
       const rootName = sanitizeEmbeddedProjectName(this.projectName) ?? "project";
@@ -22861,16 +22908,59 @@ export class GnumarusShell extends LitElement {
       const zipped = zipSync(raw, { level: 9 });
       const blob = new Blob([zipped as Uint8Array<ArrayBuffer>], { type: "application/zip" });
       const fileName = `${exportBaseName(rootName)}.gpp`;
-      this.closeExportDialog();
+      if (override === null) {
+        this.closeExportDialog();
+      }
       if (await this.saveExportBlob(blob, fileName, tr("export.pickProject"))) {
+        this.recordLastExport("full", override ?? this.collectExportDialogOptions());
         this.statusMessage = tr("status.exported", { file: fileName });
         this.showToast(tr("status.exported", { file: fileName }));
+        return true;
       }
+      return false;
     } catch (error) {
-      this.closeExportDialog();
+      if (override === null) {
+        this.closeExportDialog();
+      }
       const reason = error instanceof Error ? error.message : String(error);
       this.statusMessage = tr("status.exportFailed", { reason });
       this.showToast(tr("status.exportFailed", { reason }));
+      return false;
+    }
+  }
+
+  /**
+   * Repeat the last successfully completed export with the same kind and
+   * dialog parameters, without changing the current dialog settings.
+   */
+  private async repeatLastExport(): Promise<boolean> {
+    if (this.engine === null) {
+      return false;
+    }
+    const last = this.lastExport;
+    if (last === null) {
+      this.statusMessage = tr("status.noLastExport");
+      this.showToast(this.statusMessage);
+      return false;
+    }
+    const options: GnumarusExportDialogOptions = {
+      ...last.options,
+      sheetAnimations: [...last.options.sheetAnimations],
+      sheetRegions: [...last.options.sheetRegions],
+    };
+    switch (last.kind) {
+      case "frame":
+        return this.confirmExportFrame(options);
+      case "animation":
+        await this.confirmExportAnimated(options);
+        return true;
+      case "sheet":
+        await this.confirmExportSheet(options);
+        return true;
+      case "atlas":
+        return this.startAtlasExport(options);
+      case "full":
+        return this.exportFullProject(options);
     }
   }
 
@@ -23045,7 +23135,9 @@ export class GnumarusShell extends LitElement {
             id="exportAtlasOk"
             data-testid="export-atlas-ok"
             ?disabled=${atlases.length === 0}
-            @click=${(): void => this.startAtlasExport()}
+            @click=${(): void => {
+              this.startAtlasExport();
+            }}
           >
             ${tr("dialog.exportAtlas")}
           </button>
@@ -23169,55 +23261,92 @@ export class GnumarusShell extends LitElement {
   }
 
   /** Background for an export: legacy transparency rules when off, chosen type when on. */
-  private exportBackgroundForFormat(formatHasAlpha: boolean): GnumarusPreviewBackground | undefined {
+  private exportBackgroundForFormat(
+    formatHasAlpha: boolean,
+    options?: GnumarusExportDialogOptions,
+  ): GnumarusPreviewBackground | undefined {
     if (this.engine === null) {
       return undefined;
     }
     const checker = this.engine.getCheckerSettings();
     const background = this.engine.getBackgroundSettings();
     return resolveExportBackground(formatHasAlpha, {
-      enabled: this.exportBackground,
-      type: parseExportBackgroundType(this.exportBackgroundType),
+      enabled: options?.background ?? this.exportBackground,
+      type: parseExportBackgroundType(options?.backgroundType ?? this.exportBackgroundType),
       project: this.canvasBackground(checker, background),
-      solidColor: this.exportSolidColor,
-      checkerSizeX: this.exportCheckerWidth,
-      checkerSizeY: this.exportCheckerHeight,
-      checkerColorA: this.exportCheckerColorA,
-      checkerColorB: this.exportCheckerColorB,
+      solidColor: options?.solidColor ?? this.exportSolidColor,
+      checkerSizeX: options?.checkerWidth ?? this.exportCheckerWidth,
+      checkerSizeY: options?.checkerHeight ?? this.exportCheckerHeight,
+      checkerColorA: options?.checkerColorA ?? this.exportCheckerColorA,
+      checkerColorB: options?.checkerColorB ?? this.exportCheckerColorB,
       checkerMode: checker.mode,
     });
   }
 
-  private async confirmExportFrame(): Promise<void> {
+  /** Record one successful export so the repeat-last-export action can replay it. */
+  private recordLastExport(
+    kind: GnumarusExportDialogOptions["tab"],
+    options: GnumarusExportDialogOptions,
+  ): void {
+    this.lastExport = {
+      kind,
+      options: {
+        ...options,
+        tab: kind,
+        sheetAnimations: [...options.sheetAnimations],
+        sheetRegions: [...options.sheetRegions],
+      },
+    };
+  }
+
+  private async confirmExportFrame(optionsOverride?: GnumarusExportDialogOptions): Promise<boolean> {
     if (this.engine === null) {
       this.closeExportDialog();
-      return;
+      return false;
     }
+    const override = optionsOverride ?? null;
+    const live = override === null;
     const frameCount = this.engine.getFrameCount();
-    const input = this.shadowRoot?.getElementById("exportFrame") as HTMLInputElement | null;
-    const raw = Math.floor(Number(input?.value ?? String(this.exportFrame)));
-    const frame = Number.isFinite(raw) ? Math.min(frameCount, Math.max(1, raw)) : 1;
-    this.exportFrame = frame;
-    const format = findStillFormat(this.exportFormats, this.exportFormat) ?? this.exportFormats[0] ?? null;
+    let frame: number;
+    if (override === null) {
+      const input = this.shadowRoot?.getElementById("exportFrame") as HTMLInputElement | null;
+      const raw = Math.floor(Number(input?.value ?? String(this.exportFrame)));
+      frame = Number.isFinite(raw) ? Math.min(frameCount, Math.max(1, raw)) : 1;
+      this.exportFrame = frame;
+    } else {
+      frame = Math.min(frameCount, Math.max(1, override.frame));
+    }
+    const formatMime = override?.format ?? this.exportFormat;
+    const format = findStillFormat(this.exportFormats, formatMime) ?? this.exportFormats[0] ?? null;
     if (format === null) {
-      this.closeExportDialog();
+      if (live) {
+        this.closeExportDialog();
+      }
       this.statusMessage = tr("status.exportNoFormat");
       this.showToast(tr("status.exportNoFormat"));
-      return;
+      return false;
     }
     const inputs = this.engine.getFrameFlattenInputs(frame - 1);
     if (inputs === null) {
-      this.closeExportDialog();
+      if (live) {
+        this.closeExportDialog();
+      }
       this.statusMessage = tr("status.exportBadFrame");
       this.showToast(tr("status.exportBadFrame"));
-      return;
+      return false;
     }
     try {
       const size = this.engine.size;
-      const background = this.exportBackgroundForFormat(format.alpha);
-      const qualityInput = this.shadowRoot?.getElementById("exportQuality") as HTMLInputElement | null;
-      const quality = normalizeStillQualityPercent(Number(qualityInput?.value ?? this.exportQuality));
-      this.exportQuality = quality;
+      const background = this.exportBackgroundForFormat(format.alpha, override ?? undefined);
+      let quality: number;
+      if (override === null) {
+        const qualityInput = this.shadowRoot?.getElementById("exportQuality") as HTMLInputElement | null;
+        quality = normalizeStillQualityPercent(Number(qualityInput?.value ?? this.exportQuality));
+        this.exportQuality = quality;
+      } else {
+        quality = normalizeStillQualityPercent(override.quality);
+      }
+      const lossless = override?.lossless ?? this.exportLossless;
       const flat = compositeFinalImage(size.width, size.height, inputs, background);
       const blob = await this.encodeExportStill(
         flat,
@@ -23225,25 +23354,36 @@ export class GnumarusShell extends LitElement {
         size.height,
         format,
         format.mime === "image/png" ? undefined : quality,
-        this.exportLossless,
+        lossless,
       );
       if (blob === null) {
-        this.closeExportDialog();
+        if (live) {
+          this.closeExportDialog();
+        }
         this.statusMessage = tr("status.exportUnsupported", { label: format.label });
         this.showToast(tr("status.exportUnsupported", { label: format.label }));
-        return;
+        return false;
       }
       const fileName = `${exportBaseName(this.projectName)}-frame-${frame}.${format.ext}`;
-      this.closeExportDialog();
+      if (live) {
+        this.closeExportDialog();
+      }
       if (await this.saveExportBlob(blob, fileName, tr("export.pickStill", { label: format.label }))) {
+        const snapshot = override ?? { ...this.collectExportDialogOptions(), frame };
+        this.recordLastExport("frame", snapshot);
         this.statusMessage = tr("status.exported", { file: fileName });
         this.showToast(tr("status.exported", { file: fileName }));
+        return true;
       }
+      return false;
     } catch (error) {
-      this.closeExportDialog();
+      if (live) {
+        this.closeExportDialog();
+      }
       const reason = error instanceof Error ? error.message : String(error);
       this.statusMessage = tr("status.exportFailed", { reason });
       this.showToast(tr("status.exportFailed", { reason }));
+      return false;
     }
   }
 
@@ -23295,13 +23435,18 @@ export class GnumarusShell extends LitElement {
    * Resolve the animated export selection: project frames in playback
    * order with millisecond delays, plus whether it loops forever.
    */
-  private resolveAnimatedExport(): { frames: Array<{ frame: number; delayMs: number }>; loop: boolean; label: string } | null {
+  private resolveAnimatedExport(animationOverride?: string): { frames: Array<{ frame: number; delayMs: number }>; loop: boolean; label: string } | null {
     if (this.engine === null) {
       return null;
     }
-    const select = this.shadowRoot?.getElementById("exportAnimation") as HTMLSelectElement | null;
-    const name = select?.value ?? this.exportAnimation;
-    this.exportAnimation = name;
+    let name: string;
+    if (animationOverride !== undefined) {
+      name = animationOverride;
+    } else {
+      const select = this.shadowRoot?.getElementById("exportAnimation") as HTMLSelectElement | null;
+      name = select?.value ?? this.exportAnimation;
+      this.exportAnimation = name;
+    }
     if (name === "") {
       const count = this.engine.getFrameCount();
       const frames = [];
@@ -23327,15 +23472,29 @@ export class GnumarusShell extends LitElement {
     this.showToast(message);
   }
 
-  private async confirmExportAnimated(): Promise<void> {
+  /** Animated quality for the live dialog or a replay snapshot. */
+  private resolveAnimatedQuality(options: GnumarusExportDialogOptions | null): number {
+    if (options !== null) {
+      return normalizeStillQualityPercent(options.animatedQuality);
+    }
+    const qualityInput = this.shadowRoot?.getElementById("exportAnimatedQuality") as HTMLInputElement | null;
+    const quality = normalizeStillQualityPercent(Number(qualityInput?.value ?? this.exportAnimatedQuality));
+    this.exportAnimatedQuality = quality;
+    return quality;
+  }
+
+  private async confirmExportAnimated(optionsOverride?: GnumarusExportDialogOptions): Promise<void> {
     if (this.engine === null) {
       this.closeExportDialog();
       return;
     }
+    const override = optionsOverride ?? null;
     const formatSelect = this.shadowRoot?.getElementById("exportAnimatedFormat") as HTMLSelectElement | null;
-    const formatValue = formatSelect?.value ?? this.exportAnimatedFormat;
-    this.exportAnimatedFormat = formatValue;
-    const resolved = this.resolveAnimatedExport();
+    const formatValue = override?.animatedFormat ?? (formatSelect?.value ?? this.exportAnimatedFormat);
+    if (override === null) {
+      this.exportAnimatedFormat = formatValue;
+    }
+    const resolved = this.resolveAnimatedExport(override?.animation ?? undefined);
     if (resolved === null) {
       this.failAnimatedExport(tr("status.exportUnknownAnimation"));
       return;
@@ -23345,6 +23504,7 @@ export class GnumarusShell extends LitElement {
       return;
     }
     const base = exportBaseName(this.projectName);
+    const lossless = override?.lossless ?? this.exportAnimatedLossless;
     try {
       if (formatValue === "gif") {
         const size = this.engine.size;
@@ -23355,12 +23515,13 @@ export class GnumarusShell extends LitElement {
             this.failAnimatedExport(tr("status.exportBadFrame"));
             return;
           }
-          encoder.addFrame(compositeFinalImage(size.width, size.height, inputs, this.exportBackgroundForFormat(true)), entry.delayMs);
+          encoder.addFrame(compositeFinalImage(size.width, size.height, inputs, this.exportBackgroundForFormat(true, override ?? undefined)), entry.delayMs);
         }
         const blob = new Blob([encoder.finish() as Uint8Array<ArrayBuffer>], { type: "image/gif" });
         const fileName = `${base}-${resolved.label}.gif`;
         this.closeExportDialog();
         if (await this.saveExportBlob(blob, fileName, tr("dialog.animGif"))) {
+          this.recordLastExport("animation", override ?? this.collectExportDialogOptions());
           this.statusMessage = tr("status.exported", { file: fileName });
           this.showToast(tr("status.exported", { file: fileName }));
         }
@@ -23368,7 +23529,7 @@ export class GnumarusShell extends LitElement {
       }
       if (formatValue === "apng") {
         const size = this.engine.size;
-        const background = this.exportBackgroundForFormat(true);
+        const background = this.exportBackgroundForFormat(true, override ?? undefined);
         const frames: Array<{ pixels: Uint8ClampedArray; delayMs: number }> = [];
         for (const entry of resolved.frames) {
           const inputs = this.engine.getFrameFlattenInputs(entry.frame);
@@ -23384,6 +23545,7 @@ export class GnumarusShell extends LitElement {
           const fileName = `${base}-${resolved.label}.png`;
           this.closeExportDialog();
           if (await this.saveExportBlob(blob, fileName, tr("dialog.animApng"))) {
+            this.recordLastExport("animation", override ?? this.collectExportDialogOptions());
             this.statusMessage = tr("status.exported", { file: fileName });
             this.showToast(tr("status.exported", { file: fileName }));
           }
@@ -23395,7 +23557,7 @@ export class GnumarusShell extends LitElement {
       }
       if (formatValue === "webm-video" || formatValue === "mkv-video" || formatValue === "mp4-video") {
         const size = this.engine.size;
-        const background = this.exportBackgroundForFormat(true);
+        const background = this.exportBackgroundForFormat(true, override ?? undefined);
         const buffers: Uint8ClampedArray[] = [];
         const delays: number[] = [];
         for (const entry of resolved.frames) {
@@ -23407,13 +23569,7 @@ export class GnumarusShell extends LitElement {
           buffers.push(compositeFinalImage(size.width, size.height, inputs, background));
           delays.push(entry.delayMs);
         }
-        const videoQualityInput = this.shadowRoot?.getElementById(
-          "exportAnimatedQuality",
-        ) as HTMLInputElement | null;
-        const videoQuality = normalizeStillQualityPercent(
-          Number(videoQualityInput?.value ?? this.exportAnimatedQuality),
-        );
-        this.exportAnimatedQuality = videoQuality;
+        const videoQuality = this.resolveAnimatedQuality(override);
         const codec: GnumarusVideoCodec = formatValue === "mp4-video" ? "avc" : "vp9";
         try {
           const encoded = await encodeAnimationVideo({
@@ -23462,6 +23618,7 @@ export class GnumarusShell extends LitElement {
           const fileName = `${base}-${resolved.label}.${videoExt}`;
           this.closeExportDialog();
           if (await this.saveExportBlob(videoBlob, fileName, videoLabel)) {
+            this.recordLastExport("animation", override ?? this.collectExportDialogOptions());
             this.statusMessage = tr("status.exported", { file: fileName });
             this.showToast(tr("status.exported", { file: fileName }));
           }
@@ -23473,13 +23630,7 @@ export class GnumarusShell extends LitElement {
       }
       if (formatValue === "jxl") {
         const size = this.engine.size;
-        const animatedQualityInput = this.shadowRoot?.getElementById(
-          "exportAnimatedQuality",
-        ) as HTMLInputElement | null;
-        const animatedQuality = normalizeStillQualityPercent(
-          Number(animatedQualityInput?.value ?? this.exportAnimatedQuality),
-        );
-        this.exportAnimatedQuality = animatedQuality;
+        const animatedQuality = this.resolveAnimatedQuality(override);
         const frames: Array<{ buffer: Uint8ClampedArray; delayMs: number }> = [];
         for (const entry of resolved.frames) {
           const inputs = this.engine.getFrameFlattenInputs(entry.frame);
@@ -23488,19 +23639,20 @@ export class GnumarusShell extends LitElement {
             return;
           }
           frames.push({
-            buffer: compositeFinalImage(size.width, size.height, inputs, this.exportBackgroundForFormat(true)),
+            buffer: compositeFinalImage(size.width, size.height, inputs, this.exportBackgroundForFormat(true, override ?? undefined)),
             delayMs: entry.delayMs,
           });
         }
         try {
           const bytes = await encodeJxlAnimation(frames, size.width, size.height, resolved.loop, {
-            lossless: this.exportAnimatedLossless,
+            lossless,
             quality: animatedQuality,
           });
           const blob = new Blob([bytes as Uint8Array<ArrayBuffer>], { type: JXL_MIME });
           const fileName = `${base}-${resolved.label}.jxl`;
           this.closeExportDialog();
           if (await this.saveExportBlob(blob, fileName, tr("dialog.animJxl"))) {
+            this.recordLastExport("animation", override ?? this.collectExportDialogOptions());
             this.statusMessage = tr("status.exported", { file: fileName });
             this.showToast(tr("status.exported", { file: fileName }));
           }
@@ -23512,13 +23664,7 @@ export class GnumarusShell extends LitElement {
       }
       if (formatValue === "webp") {
         const size = this.engine.size;
-        const animatedQualityInput = this.shadowRoot?.getElementById(
-          "exportAnimatedQuality",
-        ) as HTMLInputElement | null;
-        const animatedQuality = normalizeStillQualityPercent(
-          Number(animatedQualityInput?.value ?? this.exportAnimatedQuality),
-        );
-        this.exportAnimatedQuality = animatedQuality;
+        const animatedQuality = this.resolveAnimatedQuality(override);
         const frames: Array<{ buffer: Uint8ClampedArray; delayMs: number }> = [];
         for (const entry of resolved.frames) {
           const inputs = this.engine.getFrameFlattenInputs(entry.frame);
@@ -23527,19 +23673,20 @@ export class GnumarusShell extends LitElement {
             return;
           }
           frames.push({
-            buffer: compositeFinalImage(size.width, size.height, inputs, this.exportBackgroundForFormat(true)),
+            buffer: compositeFinalImage(size.width, size.height, inputs, this.exportBackgroundForFormat(true, override ?? undefined)),
             delayMs: entry.delayMs,
           });
         }
         try {
           const bytes = await encodeWebpAnimation(frames, size.width, size.height, resolved.loop, {
-            lossless: this.exportAnimatedLossless,
+            lossless,
             quality: animatedQuality,
           });
           const blob = new Blob([bytes as Uint8Array<ArrayBuffer>], { type: WEBP_MIME });
           const fileName = `${base}-${resolved.label}.webp`;
           this.closeExportDialog();
           if (await this.saveExportBlob(blob, fileName, tr("dialog.animWebp"))) {
+            this.recordLastExport("animation", override ?? this.collectExportDialogOptions());
             this.statusMessage = tr("status.exported", { file: fileName });
             this.showToast(tr("status.exported", { file: fileName }));
           }
@@ -23551,13 +23698,7 @@ export class GnumarusShell extends LitElement {
       }
       if (formatValue === "avif") {
         const size = this.engine.size;
-        const animatedQualityInput = this.shadowRoot?.getElementById(
-          "exportAnimatedQuality",
-        ) as HTMLInputElement | null;
-        const animatedQuality = normalizeStillQualityPercent(
-          Number(animatedQualityInput?.value ?? this.exportAnimatedQuality),
-        );
-        this.exportAnimatedQuality = animatedQuality;
+        const animatedQuality = this.resolveAnimatedQuality(override);
         const frames: Array<{ buffer: Uint8ClampedArray; delayMs: number }> = [];
         for (const entry of resolved.frames) {
           const inputs = this.engine.getFrameFlattenInputs(entry.frame);
@@ -23566,19 +23707,20 @@ export class GnumarusShell extends LitElement {
             return;
           }
           frames.push({
-            buffer: compositeFinalImage(size.width, size.height, inputs, this.exportBackgroundForFormat(true)),
+            buffer: compositeFinalImage(size.width, size.height, inputs, this.exportBackgroundForFormat(true, override ?? undefined)),
             delayMs: entry.delayMs,
           });
         }
         try {
           const bytes = await encodeAvifAnimation(frames, size.width, size.height, resolved.loop, {
-            lossless: this.exportAnimatedLossless,
+            lossless,
             quality: animatedQuality,
           });
           const blob = new Blob([bytes as Uint8Array<ArrayBuffer>], { type: AVIF_MIME });
           const fileName = `${base}-${resolved.label}.avif`;
           this.closeExportDialog();
           if (await this.saveExportBlob(blob, fileName, tr("dialog.animAvif"))) {
+            this.recordLastExport("animation", override ?? this.collectExportDialogOptions());
             this.statusMessage = tr("status.exported", { file: fileName });
             this.showToast(tr("status.exported", { file: fileName }));
           }
@@ -23594,14 +23736,8 @@ export class GnumarusShell extends LitElement {
         return;
       }
       const size = this.engine.size;
-      const background = this.exportBackgroundForFormat(format.alpha);
-      const animatedQualityInput = this.shadowRoot?.getElementById(
-        "exportAnimatedQuality",
-      ) as HTMLInputElement | null;
-      const animatedQuality = normalizeStillQualityPercent(
-        Number(animatedQualityInput?.value ?? this.exportAnimatedQuality),
-      );
-      this.exportAnimatedQuality = animatedQuality;
+      const background = this.exportBackgroundForFormat(format.alpha, override ?? undefined);
+      const animatedQuality = this.resolveAnimatedQuality(override);
       const animatedQualityOrDefault = format.mime === "image/png" ? undefined : animatedQuality;
       const blobs: Blob[] = [];
       for (const entry of resolved.frames) {
@@ -23617,7 +23753,7 @@ export class GnumarusShell extends LitElement {
           size.height,
           format,
           animatedQualityOrDefault,
-          this.exportAnimatedLossless,
+          lossless,
         );
         if (blob === null) {
           this.failAnimatedExport(tr("status.exportUnsupported", { label: format.label }));
@@ -23626,8 +23762,12 @@ export class GnumarusShell extends LitElement {
         blobs.push(blob);
       }
       const stem = `${base}-${resolved.label}`;
-      this.closeExportDialog();
-      await this.saveStillSequence(blobs, stem, format);
+      if (override === null) {
+        this.closeExportDialog();
+      }
+      if (await this.saveStillSequence(blobs, stem, format)) {
+        this.recordLastExport("animation", override ?? this.collectExportDialogOptions());
+      }
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);
       this.failAnimatedExport(tr("status.exportFailed", { reason }));
@@ -23643,7 +23783,7 @@ export class GnumarusShell extends LitElement {
     blobs: Blob[],
     stem: string,
     format: GnumarusStillFormat,
-  ): Promise<void> {
+  ): Promise<boolean> {
     if (isFileSystemAccessSupported()) {
       try {
         const dir = await pickProjectDirectory();
@@ -23656,12 +23796,13 @@ export class GnumarusShell extends LitElement {
         }
         this.statusMessage = tr("status.exportedMany", { count: blobs.length, dir: dir.name });
         this.showToast(tr("status.exportedMany", { count: blobs.length, dir: dir.name }));
+        return true;
       } catch (error) {
         if (!(error instanceof DOMException && error.name === "AbortError")) {
           throw error;
         }
+        return false;
       }
-      return;
     }
     for (let index = 0; index < blobs.length; index += 1) {
       const blob = blobs[index];
@@ -23672,6 +23813,7 @@ export class GnumarusShell extends LitElement {
     }
     this.statusMessage = tr("status.exportedManyNoDir", { count: blobs.length });
     this.showToast(tr("status.exportedManyNoDir", { count: blobs.length }));
+    return true;
   }
 
   /**
@@ -23682,7 +23824,10 @@ export class GnumarusShell extends LitElement {
    * ("regions" and "both" scopes). Throws with a user-facing message when
    * nothing usable is selected.
    */
-  private resolveSheetSlots(source: GnumarusSheetSource): { strips: Array<{ frames: number[] }>; slots: GnumarusSheetExportSlot[] } {
+  private resolveSheetSlots(
+    source: GnumarusSheetSource,
+    options: GnumarusExportDialogOptions,
+  ): { strips: Array<{ frames: number[] }>; slots: GnumarusSheetExportSlot[] } {
     if (this.engine === null) {
       throw new Error(tr("status.exportNoProject"));
     }
@@ -23700,22 +23845,13 @@ export class GnumarusShell extends LitElement {
       strips.push({ frames: strip });
     };
     if (source === "animations" || source === "both") {
-      const select = this.shadowRoot?.getElementById("exportSheetAnimations") as HTMLSelectElement | null;
-      const names = new Set<string>();
-      if (select !== null) {
-        for (const option of Array.from(select.selectedOptions)) {
-          if (option.value !== "") {
-            names.add(option.value);
-          }
-        }
-      }
+      const names = new Set(options.sheetAnimations);
       for (const animation of this.engine.getNamedAnimations()) {
         if (names.has(animation.name)) {
           pushFrameStrip(resolveExportSequence(animation).map((entry) => entry.frame));
         }
       }
-      const listInput = this.shadowRoot?.getElementById("exportSheetFrames") as HTMLInputElement | null;
-      const listText = listInput?.value.trim() ?? "";
+      const listText = options.sheetFrames.trim();
       if (listText !== "") {
         pushFrameStrip(parseFrameList(listText, this.engine.getFrameCount()));
       }
@@ -23727,15 +23863,7 @@ export class GnumarusShell extends LitElement {
       pushFrameStrip(frames);
     }
     if (source === "regions" || source === "both") {
-      const regionSelect = this.shadowRoot?.getElementById("exportSheetRegions") as HTMLSelectElement | null;
-      const ids = new Set<string>();
-      if (regionSelect !== null) {
-        for (const option of Array.from(regionSelect.selectedOptions)) {
-          if (option.value !== "") {
-            ids.add(option.value);
-          }
-        }
-      }
+      const ids = new Set(options.sheetRegions);
       const regions = this.engine.getAllRegions().filter((region) => ids.has(region.id));
       if (source === "regions" && regions.length === 0) {
         if (this.engine.getAllRegions().length === 0) {
@@ -23767,58 +23895,109 @@ export class GnumarusShell extends LitElement {
     return compositeFinalImage(size.width, size.height, inputs, background);
   }
 
-  private async confirmExportSheet(): Promise<void> {
+  /** Read every sheet-tab control into the reactive fields and return a full snapshot. */
+  private readExportSheetOptionsFromControls(): GnumarusExportDialogOptions {
+    const layoutSelect = this.shadowRoot?.getElementById("exportSheetLayout") as HTMLSelectElement | null;
+    const layoutRaw = layoutSelect?.value ?? this.exportSheetLayout;
+    this.exportSheetLayout =
+      layoutRaw === "line" || layoutRaw === "column" || layoutRaw === "per-line" || layoutRaw === "per-column" ||
+      layoutRaw === "packed" || layoutRaw === "fixed-rows" || layoutRaw === "fixed-cols" || layoutRaw === "individual"
+        ? layoutRaw
+        : "line";
+    const trimSelect = this.shadowRoot?.getElementById("exportSheetTrim") as HTMLSelectElement | null;
+    const trimRaw = trimSelect?.value ?? this.exportSheetTrim;
+    this.exportSheetTrim = trimRaw === "uniform" || trimRaw === "individual" ? trimRaw : "none";
+    const rotationInput = this.shadowRoot?.getElementById("exportSheetRotation") as HTMLInputElement | null;
+    this.exportSheetAllowRotation = rotationInput?.checked ?? this.exportSheetAllowRotation;
+    const formatSelect = this.shadowRoot?.getElementById("exportSheetFormat") as HTMLSelectElement | null;
+    if (formatSelect !== null) {
+      this.exportSheetFormat = formatSelect.value;
+    }
+    const countInput = this.shadowRoot?.getElementById("exportSheetCount") as HTMLInputElement | null;
+    if (countInput !== null) {
+      const countRaw = Math.floor(Number(countInput.value));
+      this.exportSheetCount = Number.isFinite(countRaw) ? countRaw : 0;
+    }
+    const fullInput = this.shadowRoot?.getElementById("exportSheetFull") as HTMLInputElement | null;
+    this.exportSheetFullSize = fullInput?.checked ?? this.exportSheetFullSize;
+    const dataInput = this.shadowRoot?.getElementById("exportSheetAnimationData") as HTMLInputElement | null;
+    this.exportSheetAnimationData = dataInput?.checked ?? this.exportSheetAnimationData;
+    const debugInput = this.shadowRoot?.getElementById("exportSheetDebugCorners") as HTMLInputElement | null;
+    this.exportSheetDebugCorners = debugInput?.checked ?? this.exportSheetDebugCorners;
+    const extrudeInput = this.shadowRoot?.getElementById("exportSheetExtrude") as HTMLInputElement | null;
+    this.exportSheetExtrude = extrudeInput?.checked ?? this.exportSheetExtrude;
+    const borderInput = this.shadowRoot?.getElementById("exportSheetBorder") as HTMLInputElement | null;
+    this.exportSheetBorder = borderInput?.checked ?? this.exportSheetBorder;
+    const paddingInput = this.shadowRoot?.getElementById("exportSheetPadding") as HTMLInputElement | null;
+    this.exportSheetPadding = paddingInput?.checked ?? this.exportSheetPadding;
+    const innerPadInput = this.shadowRoot?.getElementById("exportSheetInnerPadding") as HTMLInputElement | null;
+    this.exportSheetInnerPadding = innerPadInput?.checked ?? this.exportSheetInnerPadding;
+    const visibleOnlyInput = this.shadowRoot?.getElementById("exportSheetVisibleLayersOnly") as HTMLInputElement | null;
+    this.exportSheetVisibleLayersOnly = visibleOnlyInput?.checked ?? this.exportSheetVisibleLayersOnly;
+    const sourceSelect = this.shadowRoot?.getElementById("exportSheetSource") as HTMLSelectElement | null;
+    if (sourceSelect !== null) {
+      const sourceRaw = sourceSelect.value;
+      this.exportSheetSource =
+        sourceRaw === "all" || sourceRaw === "regions" || sourceRaw === "both" ? sourceRaw : "animations";
+    }
+    const animationsSelect = this.shadowRoot?.getElementById("exportSheetAnimations") as HTMLSelectElement | null;
+    if (animationsSelect !== null) {
+      this.exportSheetAnimations = Array.from(animationsSelect.selectedOptions)
+        .map((option) => option.value)
+        .filter((value) => value !== "");
+    }
+    const regionsSelect = this.shadowRoot?.getElementById("exportSheetRegions") as HTMLSelectElement | null;
+    if (regionsSelect !== null) {
+      this.exportSheetRegions = Array.from(regionsSelect.selectedOptions)
+        .map((option) => option.value)
+        .filter((value) => value !== "");
+    }
+    const framesInput = this.shadowRoot?.getElementById("exportSheetFrames") as HTMLInputElement | null;
+    if (framesInput !== null) {
+      this.exportSheetFrames = framesInput.value;
+    }
+    const prefixInput = this.shadowRoot?.getElementById("exportSheetAnimationPrefix") as HTMLInputElement | null;
+    if (prefixInput !== null) {
+      this.exportSheetAnimationNamePrefix = prefixInput.value;
+    }
+    const suffixInput = this.shadowRoot?.getElementById("exportSheetAnimationSuffix") as HTMLInputElement | null;
+    if (suffixInput !== null) {
+      this.exportSheetAnimationNameSuffix = suffixInput.value;
+    }
+    const losslessInput = this.shadowRoot?.getElementById("exportSheetLossless") as HTMLInputElement | null;
+    this.exportSheetLossless = losslessInput?.checked ?? this.exportSheetLossless;
+    const qualityInput = this.shadowRoot?.getElementById("exportSheetQuality") as HTMLInputElement | null;
+    if (qualityInput !== null) {
+      this.exportSheetQuality = normalizeStillQualityPercent(Number(qualityInput.value));
+    }
+    return this.collectExportDialogOptions();
+  }
+
+  private async confirmExportSheet(optionsOverride?: GnumarusExportDialogOptions): Promise<void> {
     if (this.engine === null) {
       this.closeExportDialog();
       return;
     }
-    const layoutSelect = this.shadowRoot?.getElementById("exportSheetLayout") as HTMLSelectElement | null;
-    const layoutRaw = layoutSelect?.value ?? this.exportSheetLayout;
-    const layoutValue: GnumarusSheetLayout | "individual" =
-      layoutRaw === "line" || layoutRaw === "column" || layoutRaw === "per-line" || layoutRaw === "per-column" || layoutRaw === "packed" || layoutRaw === "fixed-rows" || layoutRaw === "fixed-cols" || layoutRaw === "individual"
-        ? layoutRaw
-        : "line";
-    this.exportSheetLayout = layoutValue;
-    const trimSelect = this.shadowRoot?.getElementById("exportSheetTrim") as HTMLSelectElement | null;
-    const trimRaw = trimSelect?.value ?? this.exportSheetTrim;
-    const trimValue: GnumarusSheetTrim = trimRaw === "uniform" || trimRaw === "individual" ? trimRaw : "none";
-    this.exportSheetTrim = trimValue;
-    const rotationInput = this.shadowRoot?.getElementById("exportSheetRotation") as HTMLInputElement | null;
-    this.exportSheetAllowRotation = rotationInput?.checked ?? true;
-    const allowRotation = trimValue === "individual" && layoutValue !== "individual" && this.exportSheetAllowRotation;
-    const formatSelect = this.shadowRoot?.getElementById("exportSheetFormat") as HTMLSelectElement | null;
-    const formatValue = formatSelect?.value ?? this.exportSheetFormat;
-    this.exportSheetFormat = formatValue;
-    const countInput = this.shadowRoot?.getElementById("exportSheetCount") as HTMLInputElement | null;
-    const countRaw = Math.floor(Number(countInput?.value ?? String(this.exportSheetCount)));
-    this.exportSheetCount = Number.isFinite(countRaw) ? countRaw : 0;
-    const fullInput = this.shadowRoot?.getElementById("exportSheetFull") as HTMLInputElement | null;
-    this.exportSheetFullSize = fullInput?.checked === true;
-    const dataInput = this.shadowRoot?.getElementById("exportSheetAnimationData") as HTMLInputElement | null;
-    this.exportSheetAnimationData = dataInput?.checked === true;
-    const debugInput = this.shadowRoot?.getElementById("exportSheetDebugCorners") as HTMLInputElement | null;
-    this.exportSheetDebugCorners = debugInput?.checked === true;
-    const debugCorners = this.exportSheetDebugCorners;
-    const extrudeInput = this.shadowRoot?.getElementById("exportSheetExtrude") as HTMLInputElement | null;
-    this.exportSheetExtrude = extrudeInput?.checked === true;
-    const extrude = this.exportSheetExtrude;
-    const borderInput = this.shadowRoot?.getElementById("exportSheetBorder") as HTMLInputElement | null;
-    this.exportSheetBorder = borderInput?.checked === true;
-    const addBorder = this.exportSheetBorder;
-    const paddingInput = this.shadowRoot?.getElementById("exportSheetPadding") as HTMLInputElement | null;
-    this.exportSheetPadding = paddingInput?.checked === true;
-    const padding = this.exportSheetPadding && layoutValue !== "individual";
-    const innerPadInput = this.shadowRoot?.getElementById("exportSheetInnerPadding") as HTMLInputElement | null;
-    this.exportSheetInnerPadding = innerPadInput?.checked === true;
-    const inner = this.exportSheetInnerPadding && layoutValue !== "individual" ? 1 : 0;
+    const override = optionsOverride ?? null;
+    const options = override ?? this.readExportSheetOptionsFromControls();
+    const layoutValue: GnumarusSheetLayout | "individual" = options.sheetLayout;
+    const trimValue: GnumarusSheetTrim = options.sheetTrim;
+    const allowRotation =
+      trimValue === "individual" && layoutValue !== "individual" && options.sheetAllowRotation;
+    const formatValue = options.sheetFormat;
+    const debugCorners = options.sheetDebugCorners;
+    const extrude = options.sheetExtrude;
+    const addBorder = options.sheetBorder;
+    const padding = options.sheetPadding && layoutValue !== "individual";
+    const inner = options.sheetInnerPadding && layoutValue !== "individual" ? 1 : 0;
     const edge = extrude ? 1 : 0;
     const gap = padding ? 1 : 0;
-    const visibleOnlyInput = this.shadowRoot?.getElementById("exportSheetVisibleLayersOnly") as HTMLInputElement | null;
-    this.exportSheetVisibleLayersOnly = visibleOnlyInput?.checked !== false;
-    const includeHidden = !this.exportSheetVisibleLayersOnly;
-    const withAnimationData = this.exportSheetAnimationData && layoutValue !== "individual";
+    const includeHidden = !options.sheetVisibleLayersOnly;
+    const withAnimationData = options.sheetAnimationData && layoutValue !== "individual";
     const fail = (message: string): void => {
-      this.closeExportDialog();
+      if (override === null) {
+        this.closeExportDialog();
+      }
       this.statusMessage = message;
       this.showToast(message);
     };
@@ -23827,15 +24006,11 @@ export class GnumarusShell extends LitElement {
       fail(tr("status.exportNoFormat"));
       return;
     }
-    const sourceSelect = this.shadowRoot?.getElementById("exportSheetSource") as HTMLSelectElement | null;
-    const sourceRaw = sourceSelect?.value ?? this.exportSheetSource;
-    const sourceValue: GnumarusSheetSource =
-      sourceRaw === "all" || sourceRaw === "regions" || sourceRaw === "both" ? sourceRaw : "animations";
-    this.exportSheetSource = sourceValue;
+    const sourceValue: GnumarusSheetSource = options.sheetSource;
     let strips: Array<{ frames: number[] }>;
     let slots: GnumarusSheetExportSlot[];
     try {
-      ({ strips, slots } = this.resolveSheetSlots(sourceValue));
+      ({ strips, slots } = this.resolveSheetSlots(sourceValue, options));
     } catch (error) {
       fail(error instanceof Error ? error.message : tr("status.exportBadSources"));
       return;
@@ -23851,14 +24026,8 @@ export class GnumarusShell extends LitElement {
     const base = exportBaseName(this.projectName);
     try {
       const size = this.engine.size;
-      const background = this.exportBackgroundForFormat(format.alpha);
-      const sheetQualityInput = this.shadowRoot?.getElementById(
-        "exportSheetQuality",
-      ) as HTMLInputElement | null;
-      const sheetQuality = normalizeStillQualityPercent(
-        Number(sheetQualityInput?.value ?? this.exportSheetQuality),
-      );
-      this.exportSheetQuality = sheetQuality;
+      const background = this.exportBackgroundForFormat(format.alpha, options);
+      const sheetQuality = normalizeStillQualityPercent(options.sheetQuality);
       const sheetQualityValue = format.mime === "image/png" ? undefined : sheetQuality;
       if (layoutValue === "individual") {
         const blobs: Blob[] = [];
@@ -23877,7 +24046,7 @@ export class GnumarusShell extends LitElement {
                 cropped.height,
                 format,
                 sheetQualityValue,
-                this.exportSheetLossless,
+                options.sheetLossless,
               );
               if (blob === null) {
                 fail(tr("status.exportUnsupported", { label: format.label }));
@@ -23901,7 +24070,7 @@ export class GnumarusShell extends LitElement {
               size.height,
               format,
               sheetQualityValue,
-              this.exportSheetLossless,
+              options.sheetLossless,
             );
             if (blob === null) {
               fail(tr("status.exportUnsupported", { label: format.label }));
@@ -23910,11 +24079,15 @@ export class GnumarusShell extends LitElement {
             blobs.push(blob);
           }
         }
-        this.closeExportDialog();
-        await this.saveStillSequence(blobs, `${base}-sheet`, format);
+        if (override === null) {
+          this.closeExportDialog();
+        }
+        if (await this.saveStillSequence(blobs, `${base}-sheet`, format)) {
+          this.recordLastExport("sheet", options);
+        }
         return;
       }
-      const geometry = computeSheetGeometry(strips, layoutValue as GnumarusSheetLayout, this.exportSheetCount, this.wideSpritesheetPacks, this.exportSheetFullSize);
+      const geometry = computeSheetGeometry(strips, layoutValue as GnumarusSheetLayout, options.sheetCount, this.wideSpritesheetPacks, options.sheetFullSize);
       // Unique project frames across all strips, in first-seen order, plus
       // region slots. Geometry cells reference slot indices.
       const frameForSlot = new Map<number, number>();
@@ -24059,7 +24232,7 @@ export class GnumarusShell extends LitElement {
           sheet.height,
           format,
           sheetQualityValue,
-          this.exportSheetLossless,
+          options.sheetLossless,
         );
         if (blob === null) {
           fail(tr("status.exportUnsupported", { label: format.label }));
@@ -24094,11 +24267,16 @@ export class GnumarusShell extends LitElement {
             sourceValue === "regions",
             cellWidth,
             cellHeight,
+            undefined,
+            options,
           );
           return;
         }
-        this.closeExportDialog();
+        if (override === null) {
+          this.closeExportDialog();
+        }
         if (await this.saveExportBlob(blob, fileName, tr("export.pickStill", { label: format.label }))) {
+          this.recordLastExport("sheet", options);
           this.statusMessage = tr("status.exported", { file: fileName });
           this.showToast(tr("status.exported", { file: fileName }));
         }
@@ -24193,7 +24371,7 @@ export class GnumarusShell extends LitElement {
         sheet.height,
         format,
         sheetQualityValue,
-        this.exportSheetLossless,
+        options.sheetLossless,
       );
       if (blob === null) {
         fail(tr("status.exportUnsupported", { label: format.label }));
@@ -24217,11 +24395,15 @@ export class GnumarusShell extends LitElement {
           cellWidth,
           cellHeight,
           contentPitch,
+          options,
         );
         return;
       }
-      this.closeExportDialog();
+      if (override === null) {
+        this.closeExportDialog();
+      }
       if (await this.saveExportBlob(blob, fileName, tr("export.pickStill", { label: format.label }))) {
+        this.recordLastExport("sheet", options);
         this.statusMessage = tr("status.exported", { file: fileName });
         this.showToast(tr("status.exported", { file: fileName }));
       }
@@ -24254,16 +24436,19 @@ export class GnumarusShell extends LitElement {
     fullWidth?: number,
     fullHeight?: number,
     contentPitch?: { x: number; y: number; inset: number },
+    options?: GnumarusExportDialogOptions,
   ): void {
     if (this.engine === null) {
       this.closeExportDialog();
       return;
     }
+    const snapshot = options ?? this.collectExportDialogOptions();
     this.sheetNamePending = {
       blob, ext, cells, frameWidth, frameHeight, sheetWidth, sheetHeight,
       packed, offsets, resolve, skipAnimations, fullWidth, fullHeight, base, contentPitch,
+      options: snapshot,
     };
-    this.sheetNameStem = this.sheetNameStem !== "" ? this.sheetNameStem : base;
+    this.sheetNameStem = snapshot.sheetNameStem !== "" ? snapshot.sheetNameStem : base;
     this.sheetNameOpenedStem = this.sheetNameStem;
     this.requestUpdate();
     const dialog = this.shadowRoot?.getElementById("sheetNameDialog") as HTMLDialogElement | null;
@@ -24301,21 +24486,9 @@ export class GnumarusShell extends LitElement {
     const cleaned = asked.trim().replace(/[\\/]/g, "_");
     const stem = cleaned === "" ? base : cleaned;
     this.sheetNameStem = stem;
-    const prefixInput = this.shadowRoot?.getElementById("exportSheetAnimationPrefix") as HTMLInputElement | null;
-    this.exportSheetAnimationNamePrefix = prefixInput?.value ?? this.exportSheetAnimationNamePrefix;
-    const suffixInput = this.shadowRoot?.getElementById("exportSheetAnimationSuffix") as HTMLInputElement | null;
-    this.exportSheetAnimationNameSuffix = suffixInput?.value ?? this.exportSheetAnimationNameSuffix;
-    const namePrefix = this.exportSheetAnimationNamePrefix;
-    const nameSuffix = this.exportSheetAnimationNameSuffix;
-    const names = new Set<string>();
-    const select = this.shadowRoot?.getElementById("exportSheetAnimations") as HTMLSelectElement | null;
-    if (select !== null) {
-      for (const option of Array.from(select.selectedOptions)) {
-        if (option.value !== "") {
-          names.add(option.value);
-        }
-      }
-    }
+    const namePrefix = pending.options.sheetAnimationNamePrefix;
+    const nameSuffix = pending.options.sheetAnimationNameSuffix;
+    const names = new Set(pending.options.sheetAnimations);
     const animations: Array<{ name: string; loop: boolean; pingpong: boolean; reverse: boolean; sequence: Array<{ frame: number; secs: number }> }> = [];
     for (const animation of engine.getNamedAnimations()) {
       if (skipAnimations === true || !names.has(animation.name)) {
@@ -24364,7 +24537,7 @@ export class GnumarusShell extends LitElement {
         pitchX: contentPitch?.x,
         pitchY: contentPitch?.y,
         contentInset: contentPitch?.inset,
-        innerPad: this.exportSheetInnerPadding ? 1 : 0,
+        innerPad: pending.options.sheetInnerPadding ? 1 : 0,
         fullWidth: fullWidth ?? frameWidth,
         fullHeight: fullHeight ?? frameHeight,
         sheet: "./" + stem + "." + ext,
@@ -24378,12 +24551,14 @@ export class GnumarusShell extends LitElement {
     const textureName = `${stem}.${ext}`;
     const jsonName = `${stem}.json`;
     const jsonBlob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+    const finalOptions: GnumarusExportDialogOptions = { ...pending.options, tab: "sheet", sheetNameStem: stem };
     this.closeExportDialog();
     try {
       if (isFileSystemAccessSupported()) {
         const dir = await pickProjectDirectory();
         await writeBlobToDirectory(dir, textureName, blob);
         await writeBlobToDirectory(dir, jsonName, jsonBlob);
+        this.recordLastExport("sheet", finalOptions);
         this.statusMessage = tr("status.exportedMany", { count: 2, dir: dir.name });
         this.showToast(tr("status.exportedMany", { count: 2, dir: dir.name }));
         return;
@@ -24396,6 +24571,7 @@ export class GnumarusShell extends LitElement {
     }
     downloadBlob(blob, textureName);
     downloadBlob(jsonBlob, jsonName);
+    this.recordLastExport("sheet", finalOptions);
     this.statusMessage = tr("status.exportedManyNoDir", { count: 2 });
     this.showToast(tr("status.exportedManyNoDir", { count: 2 }));
   }
@@ -24414,42 +24590,71 @@ export class GnumarusShell extends LitElement {
   }
 
   /** Capture the atlas-tab settings and ask for the export subdirectory name. */
-  private startAtlasExport(): void {
+  private startAtlasExport(optionsOverride?: GnumarusExportDialogOptions): boolean {
     if (this.engine === null) {
       this.closeExportDialog();
-      return;
+      return false;
     }
-    const atlasSelect = this.shadowRoot?.getElementById("exportAtlas") as HTMLSelectElement | null;
-    const atlasId = atlasSelect?.value ?? this.exportAtlasId;
+    const override = optionsOverride ?? null;
+    const atlasId =
+      override !== null
+        ? override.atlasId
+        : ((this.shadowRoot?.getElementById("exportAtlas") as HTMLSelectElement | null)?.value ?? this.exportAtlasId);
     const atlas = atlasId === "" ? null : this.engine.getAtlas(atlasId);
     if (atlas === null) {
       this.failAtlasExport(tr("status.atlasExportMissing"));
-      return;
+      return false;
     }
-    this.exportAtlasId = atlasId;
-    const formatSelect = this.shadowRoot?.getElementById("exportAtlasFormat") as HTMLSelectElement | null;
-    const formatMime = formatSelect?.value ?? this.exportAtlasFormat;
+    if (override === null) {
+      this.exportAtlasId = atlasId;
+    }
+    const formatMime =
+      override !== null
+        ? override.atlasFormat
+        : ((this.shadowRoot?.getElementById("exportAtlasFormat") as HTMLSelectElement | null)?.value ?? this.exportAtlasFormat);
     const format = GNUMARUS_ATLAS_EXPORT_FORMATS.find((entry) => entry.mime === formatMime) ?? null;
     if (format === null) {
       this.failAtlasExport(tr("status.exportNoFormat"));
-      return;
+      return false;
     }
-    this.exportAtlasFormat = format.mime;
-    const losslessInput = this.shadowRoot?.getElementById("exportAtlasLossless") as HTMLInputElement | null;
-    this.exportAtlasLossless = losslessInput?.checked ?? this.exportAtlasLossless;
-    const qualityInput = this.shadowRoot?.getElementById("exportAtlasQuality") as HTMLInputElement | null;
-    this.exportAtlasQuality = normalizeStillQualityPercent(
-      Number(qualityInput?.value ?? this.exportAtlasQuality),
-    );
+    if (override === null) {
+      this.exportAtlasFormat = format.mime;
+    }
+    const lossless =
+      override !== null
+        ? override.atlasLossless
+        : ((this.shadowRoot?.getElementById("exportAtlasLossless") as HTMLInputElement | null)?.checked ?? this.exportAtlasLossless);
+    let quality: number;
+    if (override !== null) {
+      quality = normalizeStillQualityPercent(override.atlasQuality);
+    } else {
+      const qualityInput = this.shadowRoot?.getElementById("exportAtlasQuality") as HTMLInputElement | null;
+      quality = normalizeStillQualityPercent(Number(qualityInput?.value ?? this.exportAtlasQuality));
+      this.exportAtlasLossless = lossless;
+      this.exportAtlasQuality = quality;
+    }
+    const snapshot: GnumarusExportDialogOptions =
+      override !== null ? { ...override } : this.collectExportDialogOptions();
+    const fallback = sanitizeAtlasExportFolderName(atlas.name, "atlas");
+    const folderName = snapshot.atlasFolderName !== "" ? snapshot.atlasFolderName : fallback;
+    this.atlasFolderName = folderName;
+    this.atlasFolderNameOpened = folderName;
+    const pendingOptions: GnumarusExportDialogOptions = {
+      ...snapshot,
+      tab: "atlas",
+      atlasId: atlas.id,
+      atlasFormat: format.mime,
+      atlasLossless: lossless,
+      atlasQuality: quality,
+      atlasFolderName: folderName,
+    };
     this.atlasNamePending = {
       atlasId: atlas.id,
       formatMime: format.mime,
-      quality: this.exportAtlasQuality,
-      lossless: this.exportAtlasLossless,
+      quality,
+      lossless,
+      options: pendingOptions,
     };
-    const fallback = sanitizeAtlasExportFolderName(atlas.name, "atlas");
-    this.atlasFolderName = this.atlasFolderName !== "" ? this.atlasFolderName : fallback;
-    this.atlasFolderNameOpened = this.atlasFolderName;
     this.requestUpdate();
     const dialog = this.shadowRoot?.getElementById("atlasExportNameDialog") as HTMLDialogElement | null;
     dialog?.showModal();
@@ -24458,6 +24663,7 @@ export class GnumarusShell extends LitElement {
       input?.focus();
       input?.select();
     });
+    return true;
   }
 
   /**
@@ -24507,7 +24713,7 @@ export class GnumarusShell extends LitElement {
     try {
       const parent = await pickProjectDirectory();
       const dir = await parent.getDirectoryHandle(folderName, { create: true });
-      const background = this.exportBackgroundForFormat(format.alpha);
+      const background = this.exportBackgroundForFormat(format.alpha, pending.options);
       const htmlTiles: Array<{ tx: number; ty: number; fileName: string }> = [];
       let count = 0;
       for (const tile of tiles) {
@@ -24557,6 +24763,14 @@ export class GnumarusShell extends LitElement {
         new Blob([htmlText], { type: "text/html" }),
       );
       count += 1;
+      this.recordLastExport("atlas", {
+        ...pending.options,
+        atlasId: pending.atlasId,
+        atlasFormat: format.mime,
+        atlasLossless: pending.lossless,
+        atlasQuality: pending.quality,
+        atlasFolderName: folderName,
+      });
       this.statusMessage = tr("status.exportedMany", { count, dir: dir.name });
       this.showToast(this.statusMessage);
     } catch (error) {
@@ -24746,10 +24960,8 @@ export class GnumarusShell extends LitElement {
     fullHeight?: number;
     base: string;
     contentPitch?: { x: number; y: number; inset: number };
+    options: GnumarusExportDialogOptions;
   } | null = null;
-
-  /** File stem typed into the sheet name dialog. */
-  private sheetNameStem = "";
 
   /** Persisted stem shown when the sheet name dialog opens (cancel restores it). */
   private sheetNameOpenedStem = "";
@@ -24760,10 +24972,8 @@ export class GnumarusShell extends LitElement {
     formatMime: string;
     quality: number;
     lossless: boolean;
+    options: GnumarusExportDialogOptions;
   } | null = null;
-
-  /** Subdirectory name typed into the atlas export name dialog. */
-  private atlasFolderName = "";
 
   /** Name shown when the atlas name dialog opens (cancel restores it). */
   private atlasFolderNameOpened = "";

@@ -47,7 +47,8 @@ nunca limpam.
 Diálogo de exportação
 ---------------------
 
-**Arquivo > Exportar projeto** abre um diálogo com cinco abas:
+**Arquivo > Exportar projeto** (ou ``Ctrl+Shift+E``) abre um diálogo
+com cinco abas:
 
 * **Exportar quadro**: exporta um quadro selecionado como imagem parada.
 * **Exportar animação**: exporta a animação nomeada selecionada (ou
@@ -63,9 +64,18 @@ Diálogo de exportação
   arquivos do projeto, montado com os mesmos bytes do salvamento;
   reimportável com **Enviar projeto** em navegadores com armazenamento
   do navegador, ou pela paleta de ações). O diálogo lembra sua aba ativa
-  e todos os campos de cada aba no instantâneo ``exportDialog`` do
-  projeto e os restaura na próxima abertura (campos cujo formato/animação
-  sumiu caem para um valor seguro).
+  e todos os campos de cada aba ao fechar e reabrir e no instantâneo
+  ``exportDialog`` do projeto, restaurando-os na próxima abertura (campos
+  cujo formato/animação/atlas sumiu caem para um valor seguro).
+
+**Repetir última exportação** é uma ação da paleta de ações
+(``Ctrl+Alt+Shift+E``) que repete a última exportação concluída com
+sucesso, com o mesmo tipo e os mesmos parâmetros, exatamente como se
+aquela aba tivesse sido aberta com essas opções e o botão de exportar
+tivesse sido clicado (incluindo o diálogo de nome da spritesheet e o de
+pasta do atlas quando aplicável). Exportações canceladas ou com falha
+não substituem a última exportação bem-sucedida; executar a ação antes
+de qualquer exportação mostra um aviso.
 
 Quadros e folhas
 ----------------
