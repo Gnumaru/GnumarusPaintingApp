@@ -95,9 +95,9 @@ size, frame indicator, zoom, rotation, flips, project name and the
 transient status message. Filter and live adjustment windows offer
 preview plus ``OK``/``Apply``/``Cancel`` semantics (released sliders
 preview on the canvas and ``Cancel`` always reverts); many other
-destructive or structural operations (Invert colors, Delete cell reset,
-Merge Down, layer deletion, cell expand, transform reset, etc.) are
-immediate and undoable instead of opening a dialog.
+destructive or structural operations (Invert colors, Delete selection
+or cell reset, Merge Down, layer deletion, cell expand, transform
+reset, etc.) are immediate and undoable instead of opening a dialog.
 
 Floating windows
 ----------------

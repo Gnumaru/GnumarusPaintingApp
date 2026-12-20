@@ -461,6 +461,7 @@ import {
   type GnumarusAssistantSnapshot,
   type GnumarusAtlasStrokeRecord,
   type GnumarusFitRecord,
+  type GnumarusFloatingEraseRecord,
   type GnumarusFloatingPlacement,
   type GnumarusFloatingSnapshot,
   type GnumarusHistoryEntry,
@@ -11723,6 +11724,7 @@ export class GnumarusCanvasEngine {
     atlasId: string,
     floating?: GnumarusFloatingSnapshot,
     cutSelection?: true,
+    eraseSelection?: true,
   ): boolean {
     const atlas = this.atlases.get(atlasId);
     if (atlas === undefined) {
@@ -11805,6 +11807,7 @@ export class GnumarusCanvasEngine {
         atlasId,
         ...(layer === null ? {} : { layerName: layer.name }),
         ...(cutSelection === true ? { cutSelection: true as const } : {}),
+        ...(eraseSelection === true ? { eraseSelection: true as const } : {}),
         diffs,
         added,
         removed,
@@ -22255,6 +22258,30 @@ export class GnumarusCanvasEngine {
   }
 
   /** Apply one persisted floating transform (undo/redo); false without a matching active floating. */
+  /** Apply one floating-buffer erase diff (undo restores, redo clears again). */
+  private applyFloatingEraseForHistory(
+    record: GnumarusFloatingEraseRecord,
+    side: "before" | "after",
+  ): boolean {
+    const floating = this.floating;
+    if (
+      floating === null ||
+      !floating.active ||
+      floating.pendingCut ||
+      floating.layerId !== record.layerId ||
+      floating.frame !== record.frame ||
+      floating.width !== record.width ||
+      floating.height !== record.height ||
+      floating.buffer.length !== record.width * record.height * 4
+    ) {
+      return false;
+    }
+    applyImageDiff(floating.buffer, floating.width, record.diff, side);
+    this.disposeFloatingPlane();
+    this.syncFloatingPlane();
+    return true;
+  }
+
   private applyFloatingTransformForHistory(
     layerId: string,
     frame: number,
@@ -32386,9 +32413,13 @@ export class GnumarusCanvasEngine {
   }
 
   /**
-   * Reset the current cell texture to zeros in all RGBA channels, ignoring
-   * channel locks. Does not materialize empty cells. Returns true when pixels
-   * changed (undoable via the same region-diff history as strokes).
+   * Delete action. With a visible floating selection, zeros only pixels
+   * inside its mask (pending: home texture/atlas tiles; materialized:
+   * floating buffer, revealing untouched home pixels beneath) and leaves
+   * the selection active, pushing one undoable history entry. Without a
+   * selection, resets the whole current cell texture to zeros in all RGBA
+   * channels (ignoring locks); does not materialize empty cells. Returns
+   * true when pixels changed.
    */
   clearCurrentCellTexture(): boolean {
     if (this.denyEditsLocked()) {
@@ -32400,6 +32431,10 @@ export class GnumarusCanvasEngine {
     }
     if (this.denyEditIfLayerNotEditable(layer.id)) {
       return false;
+    }
+    const floating = this.floating;
+    if (floating !== null && floating.active && this.floatingHomeVisible()) {
+      return this.clearFloatingSelectionPixels(floating);
     }
     const contentId = this.getCellContentId(layer.id, this.currentFrame);
     if (contentId === null) {
@@ -32427,6 +32462,192 @@ export class GnumarusCanvasEngine {
     this.onPixelsChanged();
     this.onLayersChanged?.();
     this.emitStats();
+    return true;
+  }
+
+  /**
+   * Delete with a visible floating selection: zero only pixels inside the
+   * selection mask. Pending selections clear the home pixels (selection
+   * stays pending); materialized selections clear their floating buffer
+   * (the underlying home texture shows through) with its own undo entry.
+   */
+  private clearFloatingSelectionPixels(floating: GnumarusFloatingSelection): boolean {
+    if (
+      floating.width < 1 ||
+      floating.height < 1 ||
+      floating.mask.length !== floating.width * floating.height ||
+      countSelectionMask(floating.mask) === 0
+    ) {
+      return false;
+    }
+    if (floating.pendingCut) {
+      if (floating.textureId.startsWith("atlas:")) {
+        return this.clearPendingSelectionAtlasPixels(floating, floating.textureId.slice("atlas:".length));
+      }
+      return this.clearPendingSelectionTexturePixels(floating);
+    }
+    return this.clearMaterializedFloatingPixels(floating);
+  }
+
+  /** Clear masked pixels of a pending selection on its intact home texture. */
+  private clearPendingSelectionTexturePixels(floating: GnumarusFloatingSelection): boolean {
+    const tex = this.textures.get(floating.textureId);
+    if (tex === undefined) {
+      return false;
+    }
+    const width = floating.width;
+    const height = floating.height;
+    const mask = floating.mask;
+    const minX = Math.round(floating.cx - width / 2);
+    const minY = Math.round(floating.cy - height / 2);
+    const base = tex.buffer.slice();
+    let changed = false;
+    for (let row = 0; row < height; row += 1) {
+      const hy = minY + row;
+      if (hy < 0 || hy >= tex.height) {
+        continue;
+      }
+      for (let col = 0; col < width; col += 1) {
+        if ((mask[row * width + col] ?? 0) === 0) {
+          continue;
+        }
+        const hx = minX + col;
+        if (hx < 0 || hx >= tex.width) {
+          continue;
+        }
+        const at = (hy * tex.width + hx) * 4;
+        if (
+          tex.buffer[at] === 0 &&
+          tex.buffer[at + 1] === 0 &&
+          tex.buffer[at + 2] === 0 &&
+          tex.buffer[at + 3] === 0
+        ) {
+          continue;
+        }
+        tex.buffer[at] = 0;
+        tex.buffer[at + 1] = 0;
+        tex.buffer[at + 2] = 0;
+        tex.buffer[at + 3] = 0;
+        changed = true;
+      }
+    }
+    if (!changed) {
+      return false;
+    }
+    const diff = computeImageDiff(base, tex.buffer, tex.width, tex.height);
+    if (diff === null) {
+      return false;
+    }
+    this.pushHistory({ type: "stroke", layerId: tex.id, diff, eraseSelection: true });
+    this.syncAllLayerRenders();
+    this.markTextureViewsDirty(tex.id);
+    this.refreshLayerStacking();
+    this.render();
+    this.onPixelsChanged();
+    this.onLayersChanged?.();
+    this.emitStats();
+    this.updatePreviews();
+    return true;
+  }
+
+  /** Clear masked pixels of a pending selection across atlas tiles (one atlas-stroke). */
+  private clearPendingSelectionAtlasPixels(floating: GnumarusFloatingSelection, atlasId: string): boolean {
+    if (!this.atlases.has(atlasId)) {
+      return false;
+    }
+    const placement = this.floatingPlacement(floating);
+    const corners = selectionCornerBox(placement);
+    const minX = Math.floor(corners.minX);
+    const minY = Math.floor(corners.minY);
+    const maxX = Math.ceil(corners.maxX);
+    const maxY = Math.ceil(corners.maxY);
+    if (!(maxX > minX) || !(maxY > minY)) {
+      return false;
+    }
+    const sample = selectionMaskValueSampler(
+      floating.mask,
+      floating.width,
+      floating.height,
+      floating.maskFull,
+      placement,
+    );
+    this.beginAtlasStroke(atlasId);
+    let changed = false;
+    for (let y = minY; y < maxY; y += 1) {
+      for (let x = minX; x < maxX; x += 1) {
+        if (sample(x, y) === 0) {
+          continue;
+        }
+        const px = this.readAtlasPixel(atlasId, x, y);
+        if (px.r === 0 && px.g === 0 && px.b === 0 && px.a === 0) {
+          continue;
+        }
+        changed = true;
+        this.clearAtlasPixel(atlasId, x, y);
+      }
+    }
+    if (!changed) {
+      this.clearAtlasStrokeState();
+      return false;
+    }
+    const committed = this.commitAtlasStroke(atlasId, undefined, undefined, true);
+    if (committed) {
+      this.markAtlasViewsDirty(atlasId);
+    }
+    return committed;
+  }
+
+  /** Clear masked pixels of an already-materialized floating selection buffer. */
+  private clearMaterializedFloatingPixels(floating: GnumarusFloatingSelection): boolean {
+    const width = floating.width;
+    const height = floating.height;
+    const mask = floating.mask;
+    const buffer = floating.buffer;
+    if (buffer.length !== width * height * 4) {
+      return false;
+    }
+    const base = buffer.slice();
+    let changed = false;
+    for (let index = 0; index < mask.length; index += 1) {
+      if ((mask[index] ?? 0) === 0) {
+        continue;
+      }
+      const at = index * 4;
+      if (buffer[at] === 0 && buffer[at + 1] === 0 && buffer[at + 2] === 0 && buffer[at + 3] === 0) {
+        continue;
+      }
+      buffer[at] = 0;
+      buffer[at + 1] = 0;
+      buffer[at + 2] = 0;
+      buffer[at + 3] = 0;
+      changed = true;
+    }
+    if (!changed) {
+      return false;
+    }
+    const diff = computeImageDiff(base, buffer, width, height);
+    if (diff === null) {
+      return false;
+    }
+    const layerName = this.getLayerName(floating.layerId) ?? this.activeLayer()?.name ?? undefined;
+    this.pushHistory({
+      type: "floating-erase",
+      floatingErase: {
+        layerId: floating.layerId,
+        frame: floating.frame,
+        ...(layerName === undefined ? {} : { layerName }),
+        width,
+        height,
+        diff,
+      },
+    });
+    this.disposeFloatingPlane();
+    this.syncFloatingPlane();
+    this.render();
+    this.onPixelsChanged();
+    this.onLayersChanged?.();
+    this.emitStats();
+    this.updatePreviews();
     return true;
   }
 
@@ -33315,6 +33536,7 @@ export class GnumarusCanvasEngine {
         (snapshot, remove) => this.applyAddedPanel(snapshot, remove),
         (panelId, document) => this.applyPanelForHistory(panelId, document),
         (record, side) => this.applyAtlasStrokeForHistory(record, side),
+        (record, side) => this.applyFloatingEraseForHistory(record, side),
       );
     } finally {
       this.applyingHistory = false;
@@ -33371,6 +33593,7 @@ export class GnumarusCanvasEngine {
         (snapshot, remove) => this.applyAddedPanel(snapshot, remove),
         (panelId, document) => this.applyPanelForHistory(panelId, document),
         (record, side) => this.applyAtlasStrokeForHistory(record, side),
+        (record, side) => this.applyFloatingEraseForHistory(record, side),
       );
     } finally {
       this.applyingHistory = false;

@@ -17,6 +17,7 @@ import type {
   GnumarusAtlasStrokeRecord,
   GnumarusCellTransformRecord,
   GnumarusFitRecord,
+  GnumarusFloatingEraseRecord,
   GnumarusFloatingSnapshot,
   GnumarusFloatingTransformRecord,
   GnumarusHistoryEntry,
@@ -133,14 +134,33 @@ export interface GnumarusHistoryAtlasStrokeMeta {
   atlasId: string;
   layerName?: string;
   cutSelection?: true;
+  eraseSelection?: true;
   diffs: GnumarusHistoryAtlasTileMeta[];
   added: Array<{ tx: number; ty: number; textureId: string }>;
   removed: Array<{ tx: number; ty: number; textureId: string }>;
   floating?: GnumarusHistoryFloatingMeta;
 }
 
+/** Persisted floating-buffer erase (masked Delete while floating). */
+export interface GnumarusHistoryFloatingEraseMeta {
+  layerId: string;
+  frame: number;
+  layerName?: string;
+  width: number;
+  height: number;
+  diff: GnumarusHistoryDiffMeta;
+}
+
 export type GnumarusHistoryEntryMeta =
-  | { type: "stroke"; layerId: string; layerName?: string; cutSelection?: true; diff: GnumarusHistoryDiffMeta; floating?: GnumarusHistoryFloatingMeta }
+  | {
+      type: "stroke";
+      layerId: string;
+      layerName?: string;
+      cutSelection?: true;
+      eraseSelection?: true;
+      diff: GnumarusHistoryDiffMeta;
+      floating?: GnumarusHistoryFloatingMeta;
+    }
   | { type: "atlas-stroke"; atlasStroke: GnumarusHistoryAtlasStrokeMeta }
   | { type: "merge"; merge: GnumarusHistoryMergeMeta }
   | { type: "resize"; resize: GnumarusHistoryResizeMeta }
@@ -160,7 +180,8 @@ export type GnumarusHistoryEntryMeta =
  | { type: "addText"; addText: GnumarusAddedTextSnapshot }
  | { type: "addPanel"; addPanel: GnumarusAddedPanelSnapshot }
   | { type: "cell-transform"; transform: GnumarusCellTransformRecord }
-  | { type: "floating-transform"; transform: GnumarusFloatingTransformRecord };
+  | { type: "floating-transform"; transform: GnumarusFloatingTransformRecord }
+  | { type: "floating-erase"; floatingErase: GnumarusHistoryFloatingEraseMeta };
 
 export interface GnumarusHistoryTextureHash {
   id: string;
@@ -269,6 +290,9 @@ export function historyEntryTextureBytes(entry: GnumarusHistoryEntry): number {
         total += entry.floating.buffer.byteLength + entry.floating.mask.byteLength;
       }
       break;
+    case "floating-erase":
+      diffBytes(entry.floatingErase.diff);
+      break;
     case "merge":
       if (entry.merge.lowerDiff !== null) {
         diffBytes(entry.merge.lowerDiff);
@@ -337,6 +361,9 @@ export async function serializeHistoryEntry(
       if (entry.cutSelection === true) {
         out.cutSelection = true;
       }
+      if (entry.eraseSelection === true) {
+        out.eraseSelection = true;
+      }
       if (entry.floating !== undefined) {
         out.floating = await serializeFloating(entry.floating, files, makePath, encode);
       }
@@ -372,8 +399,29 @@ export async function serializeHistoryEntry(
       if (entry.atlasStroke.cutSelection === true) {
         out.atlasStroke.cutSelection = true;
       }
+      if (entry.atlasStroke.eraseSelection === true) {
+        out.atlasStroke.eraseSelection = true;
+      }
       if (entry.atlasStroke.floating !== undefined) {
         out.atlasStroke.floating = await serializeFloating(entry.atlasStroke.floating, files, makePath, encode);
+      }
+      return out;
+    }
+    case "floating-erase": {
+      const r = entry.floatingErase;
+      const diff = await serializeDiff(r.diff, files, makePath, encode);
+      const out: Extract<GnumarusHistoryEntryMeta, { type: "floating-erase" }> = {
+        type: "floating-erase",
+        floatingErase: {
+          layerId: r.layerId,
+          frame: r.frame,
+          width: r.width,
+          height: r.height,
+          diff,
+        },
+      };
+      if (typeof r.layerName === "string" && r.layerName.length > 0) {
+        out.floatingErase.layerName = r.layerName;
       }
       return out;
     }
@@ -793,6 +841,46 @@ function isFloatingTransformMeta(value: unknown): value is GnumarusFloatingTrans
   return isFloatingPlacement(value["before"]) && isFloatingPlacement(value["after"]);
 }
 
+function isFloatingEraseMeta(value: unknown): value is GnumarusHistoryFloatingEraseMeta {
+  if (!isRecord(value)) {
+    return false;
+  }
+  if (typeof value["layerId"] !== "string" || (value["layerId"] as string).length === 0) {
+    return false;
+  }
+  if (!Number.isInteger(value["frame"]) || (value["frame"] as number) < 0) {
+    return false;
+  }
+  if (value["layerName"] !== undefined && typeof value["layerName"] !== "string") {
+    return false;
+  }
+  const width = value["width"];
+  const height = value["height"];
+  if (!Number.isInteger(width) || (width as number) < 1 || !Number.isInteger(height) || (height as number) < 1) {
+    return false;
+  }
+  const diff = value["diff"];
+  if (!isDiffMeta(diff)) {
+    return false;
+  }
+  const w = diff.w;
+  const h = diff.h;
+  if (diff.x < 0 || diff.y < 0 || w < 1 || h < 1) {
+    return false;
+  }
+  if (diff.x + w > (width as number) || diff.y + h > (height as number)) {
+    return false;
+  }
+  return (
+    diff.before.width === w &&
+    diff.before.height === h &&
+    diff.before.bytes === w * h * 4 &&
+    diff.after.width === w &&
+    diff.after.height === h &&
+    diff.after.bytes === w * h * 4
+  );
+}
+
 function isAddedTextMeta(value: unknown): value is GnumarusAddedTextSnapshot {
   if (!isRecord(value)) {
     return false;
@@ -872,6 +960,7 @@ const KNOWN_ENTRY_TYPES = new Set([
   "addPanel",
   "cell-transform",
   "floating-transform",
+  "floating-erase",
 ]);
 
 function isFloatingSnapshotMeta(value: unknown): value is GnumarusHistoryFloatingMeta {
@@ -942,6 +1031,9 @@ function isAtlasStrokeMeta(value: unknown): value is GnumarusHistoryAtlasStrokeM
   if (value["cutSelection"] !== undefined && value["cutSelection"] !== true) {
     return false;
   }
+  if (value["eraseSelection"] !== undefined && value["eraseSelection"] !== true) {
+    return false;
+  }
   const diffs = value["diffs"];
   const added = value["added"];
   const removed = value["removed"];
@@ -971,12 +1063,14 @@ function isEntryMeta(value: unknown): value is GnumarusHistoryEntryMeta {
     case "stroke": {
       const layerName = value["layerName"];
       const cutSelection = value["cutSelection"];
+      const eraseSelection = value["eraseSelection"];
       const floating = value["floating"];
       return (
         typeof value["layerId"] === "string" &&
         isDiffMeta(value["diff"]) &&
         (layerName === undefined || typeof layerName === "string") &&
         (cutSelection === undefined || cutSelection === true) &&
+        (eraseSelection === undefined || eraseSelection === true) &&
         (floating === undefined || isFloatingSnapshotMeta(floating))
       );
     }
@@ -1000,6 +1094,8 @@ function isEntryMeta(value: unknown): value is GnumarusHistoryEntryMeta {
       return isCellTransformMeta(value["transform"]);
     case "floating-transform":
       return isFloatingTransformMeta(value["transform"]);
+    case "floating-erase":
+      return isFloatingEraseMeta(value["floatingErase"]);
     case "addText":
       return isAddedTextMeta(value["addText"]);
     case "addPanel":
@@ -1243,6 +1339,9 @@ export function materializeHistoryEntry(
       if (meta.cutSelection === true) {
         entry.cutSelection = true;
       }
+      if (meta.eraseSelection === true) {
+        entry.eraseSelection = true;
+      }
       if (meta.floating !== undefined) {
         entry.floating = takeFloating(meta.floating);
       }
@@ -1266,10 +1365,25 @@ export function materializeHistoryEntry(
       if (meta.atlasStroke.cutSelection === true) {
         record.cutSelection = true;
       }
+      if (meta.atlasStroke.eraseSelection === true) {
+        record.eraseSelection = true;
+      }
       if (meta.atlasStroke.floating !== undefined) {
         record.floating = takeFloating(meta.atlasStroke.floating);
       }
       return { entry: { type: "atlas-stroke", atlasStroke: record }, loads };
+    }
+    case "floating-erase": {
+      const r = meta.floatingErase;
+      const record: GnumarusFloatingEraseRecord = {
+        layerId: r.layerId,
+        frame: r.frame,
+        ...(typeof r.layerName === "string" && r.layerName.length > 0 ? { layerName: r.layerName } : {}),
+        width: r.width,
+        height: r.height,
+        diff: takeDiff(r.diff),
+      };
+      return { entry: { type: "floating-erase", floatingErase: record }, loads };
     }
     case "merge": {
       const diff = meta.merge.lowerDiff === null ? null : takeDiff(meta.merge.lowerDiff);

@@ -72,6 +72,16 @@ inteiros; qualquer uma dessas transformações mantém o posicionamento
 fracionário livre. Cada traço sobre ela é uma entrada de desfazer. Sem
 seleção flutuante, não há seleção.
 
+Com uma seleção flutuante ativa, ``Delete`` apaga apenas os pixels dentro
+da máscara de seleção em vez da célula inteira: uma seleção pendente
+apaga os pixels correspondentes da textura original (ou dos tiles do
+atlas) e continua pendente; uma seleção materializada apaga seu buffer
+flutuante, revelando os pixels intactos da camada por baixo, e continua
+ativa. Cada apagamento é uma entrada desfazível do histórico
+(``Apagar pixels da seleção``); limpar ou confirmar a seleção depois
+mantém os pixels apagados transparentes. Sem seleção ativa, ``Delete``
+redefine toda a textura da célula atual para transparente.
+
 Área de transferência
 ---------------------
 

@@ -210,6 +210,8 @@ export interface GnumarusAtlasStrokeRecord {
   layerName?: string;
   /** Selection cut (hole punch), not a paint stroke. */
   cutSelection?: true;
+  /** Delete inside a pending selection (clears masked pixels only). */
+  eraseSelection?: true;
   diffs: GnumarusAtlasTileDiff[];
   added: Array<{ tx: number; ty: number; textureId: string }>;
   removed: Array<{ tx: number; ty: number; textureId: string }>;
@@ -358,6 +360,20 @@ export interface GnumarusFloatingTransformRecord {
   layerName?: string;
   before: GnumarusFloatingPlacement;
   after: GnumarusFloatingPlacement;
+}
+
+/**
+ * One masked pixel erase inside an already-materialized floating selection
+ * (Delete while floating): diff in floating-buffer local pixels, so undo
+ * restores the floating content without touching the home texture.
+ */
+export interface GnumarusFloatingEraseRecord {
+  layerId: string;
+  frame: number;
+  layerName?: string;
+  width: number;
+  height: number;
+  diff: GnumarusImageDiff;
 }
 
 /**
@@ -582,6 +598,11 @@ export function historyEntryLabelDetail(
           ? { key: "history.cutSelection", params: {} }
           : { key: "history.cutSelectionTarget", params: { name } };
       }
+      if (entry.eraseSelection === true) {
+        return name === null
+          ? { key: "history.eraseSelection", params: {} }
+          : { key: "history.eraseSelectionTarget", params: { name } };
+      }
       return name === null
         ? { key: "history.stroke", params: {} }
         : { key: "history.strokeTarget", params: { name } };
@@ -682,6 +703,11 @@ export function historyEntryLabelDetail(
           ? { key: "history.cutSelection", params: {} }
           : { key: "history.cutSelectionTarget", params: { name } };
       }
+      if (entry.atlasStroke.eraseSelection === true) {
+        return name === null
+          ? { key: "history.eraseSelection", params: {} }
+          : { key: "history.eraseSelectionTarget", params: { name } };
+      }
       return name === null
         ? { key: "history.stroke", params: {} }
         : { key: "history.strokeTarget", params: { name } };
@@ -779,6 +805,15 @@ export function historyEntryLabelDetail(
       }
       return { key: "history.floatingTransform", params: {} };
     }
+    case "floating-erase": {
+      const stored = typeof entry.floatingErase.layerName === "string" && entry.floatingErase.layerName.length > 0
+        ? entry.floatingErase.layerName
+        : null;
+      const name = stored ?? lookup.layerName(entry.floatingErase.layerId);
+      return name === null
+        ? { key: "history.eraseSelection", params: {} }
+        : { key: "history.eraseSelectionTarget", params: { name } };
+    }
   }
 }
 
@@ -789,6 +824,8 @@ export type GnumarusHistoryEntry =
       layerName?: string;
       /** Selection cut (hole punch), not a paint stroke. */
       cutSelection?: true;
+      /** Delete inside a pending selection (clears masked pixels only). */
+      eraseSelection?: true;
       /** Commit snapshot (in-place merge): undo resurrects the floating selection. */
       floating?: GnumarusFloatingSnapshot;
       diff: GnumarusImageDiff;
@@ -812,7 +849,8 @@ export type GnumarusHistoryEntry =
   | { type: "addText"; addText: GnumarusAddedTextSnapshot }
   | { type: "addPanel"; addPanel: GnumarusAddedPanelSnapshot }
   | { type: "cell-transform"; transform: GnumarusCellTransformRecord }
-  | { type: "floating-transform"; transform: GnumarusFloatingTransformRecord };
+  | { type: "floating-transform"; transform: GnumarusFloatingTransformRecord }
+  | { type: "floating-erase"; floatingErase: GnumarusFloatingEraseRecord };
 
 export interface GnumarusHistoryLayer {
   buffer: Uint8ClampedArray;
@@ -982,6 +1020,7 @@ export class GnumarusHistory {
     applyAddedPanel?: (snapshot: GnumarusAddedPanelSnapshot, remove: boolean) => boolean,
     applyPanel?: (panelId: string, document: GnumarusPanelDocument) => boolean,
     applyAtlasStroke?: (record: GnumarusAtlasStrokeRecord, side: "before" | "after") => boolean,
+    applyFloatingErase?: (record: GnumarusFloatingEraseRecord, side: "before" | "after") => boolean,
   ): Promise<boolean> {
     let preserved = false;
     for (;;) {
@@ -1221,6 +1260,19 @@ export class GnumarusHistory {
         this.redoStack.push(entry);
         return true;
       }
+      if (entry.type === "floating-erase") {
+        if (applyFloatingErase === undefined) {
+          continue;
+        }
+        if (!applyFloatingErase(entry.floatingErase, "before")) {
+          // No matching active floating selection: preserve the step.
+          this.redoStack.push(entry);
+          preserved = true;
+          continue;
+        }
+        this.redoStack.push(entry);
+        return true;
+      }
       const needsAssociate = !entry.merge.removedLayer;
       if (needsAssociate && associateCell === undefined) {
         continue;
@@ -1296,6 +1348,7 @@ export class GnumarusHistory {
     applyAddedPanel?: (snapshot: GnumarusAddedPanelSnapshot, remove: boolean) => boolean,
     applyPanel?: (panelId: string, document: GnumarusPanelDocument) => boolean,
     applyAtlasStroke?: (record: GnumarusAtlasStrokeRecord, side: "before" | "after") => boolean,
+    applyFloatingErase?: (record: GnumarusFloatingEraseRecord, side: "before" | "after") => boolean,
   ): Promise<boolean> {
     let preserved = false;
     for (;;) {
@@ -1518,6 +1571,19 @@ export class GnumarusHistory {
         if (
           !applyFloatingTransform(entry.transform.layerId, entry.transform.frame, { ...entry.transform.after })
         ) {
+          // No matching active floating selection: preserve the step.
+          this.undoStack.push(entry);
+          preserved = true;
+          continue;
+        }
+        this.undoStack.push(entry);
+        return true;
+      }
+      if (entry.type === "floating-erase") {
+        if (applyFloatingErase === undefined) {
+          continue;
+        }
+        if (!applyFloatingErase(entry.floatingErase, "after")) {
           // No matching active floating selection: preserve the step.
           this.undoStack.push(entry);
           preserved = true;

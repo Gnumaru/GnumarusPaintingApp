@@ -35,8 +35,10 @@ Painting
   15 degrees); ``Ctrl`` +wheel resizes the brush; right-click on tools
   that do not consume it opens the paint color picker; ``Shift``/
   ``Ctrl+Shift``/``Alt+Shift`` selection modifiers
-* ``Delete`` resets the current cell texture to transparent (or deletes
-  the selected assistant while the Assistants tool is active); in the
+* ``Delete`` clears only the pixels inside the active floating selection
+  (keeping the selection active), or resets the whole current cell
+  texture to transparent when no selection exists (or deletes the
+  selected assistant while the Assistants tool is active); in the
   transform tool, middle-click flips the layer (``Shift`` vertical) and
   ``Alt`` +middle-click resets its transform
 

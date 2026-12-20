@@ -1223,6 +1223,37 @@ describe("historyEntryLabelDetail", () => {
       params: { kinds: "[move]" },
     });
   });
+
+  it("names selection erase entries", () => {
+    const lookup = testLookup({ layers: { layer0: "L1" }, textureLayers: { tex0: "L1" } });
+    expect(historyEntryLabelDetail({ ...stroke("tex0"), eraseSelection: true }, lookup)).toEqual({
+      key: "history.eraseSelectionTarget",
+      params: { name: "L1" },
+    });
+    expect(historyEntryLabelDetail({ ...stroke("gone"), eraseSelection: true }, lookup)).toEqual({
+      key: "history.eraseSelection",
+      params: {},
+    });
+    const diff = { x: 0, y: 0, w: 1, h: 1, before: new Uint8ClampedArray(4), after: new Uint8ClampedArray(4) };
+    expect(
+      historyEntryLabelDetail(
+        { type: "floating-erase", floatingErase: { layerId: "layer0", frame: 0, layerName: "L1", width: 2, height: 2, diff } },
+        lookup,
+      ),
+    ).toEqual({ key: "history.eraseSelectionTarget", params: { name: "L1" } });
+    expect(
+      historyEntryLabelDetail(
+        { type: "floating-erase", floatingErase: { layerId: "gone", frame: 0, width: 2, height: 2, diff } },
+        testLookup({}),
+      ),
+    ).toEqual({ key: "history.eraseSelection", params: {} });
+    expect(
+      historyEntryLabelDetail(
+        { type: "atlas-stroke", atlasStroke: { atlasId: "atlas1", layerName: "L7", eraseSelection: true, diffs: [], added: [], removed: [] } },
+        testLookup({ layers: { layer0: "L1" } }),
+      ),
+    ).toEqual({ key: "history.eraseSelectionTarget", params: { name: "L7" } });
+  });
 });
 
 describe("GnumarusFloatingTransform", () => {
@@ -1367,6 +1398,49 @@ describe("GnumarusFloatingTransform", () => {
     ).toBe(true);
     expect(layer.buffer).toEqual(after);
     expect(cleared).toBe(1);
+  });
+
+  it("undoes and redoes a floating-buffer erase", async () => {
+    const history = new GnumarusHistory();
+    const before = new Uint8ClampedArray([8, 8, 8, 255, 8, 8, 8, 255, 8, 8, 8, 255, 8, 8, 8, 255]);
+    const after = before.slice();
+    after.set([0, 0, 0, 0], 0);
+    const diff = computeImageDiff(before, after, 2, 2);
+    if (diff === null) {
+      throw new Error("expected a diff");
+    }
+    const floating = { buffer: after.slice(), width: 2 };
+    const apply = (record: { diff: typeof diff }, side: "before" | "after"): boolean => {
+      applyImageDiff(floating.buffer, floating.width, record.diff, side);
+      return true;
+    };
+    const none = undefined;
+    history.push({
+      type: "floating-erase",
+      floatingErase: { layerId: "layer0", frame: 0, width: 2, height: 2, diff },
+    });
+    const undoArgs = [none, none, none, none, none, none, none, none, none, none, none, none, none, none, none, none, none, none, none, none, none, none, apply] as const;
+    expect(await history.undo(() => null, async () => {}, ...undoArgs)).toBe(true);
+    expect([...floating.buffer.slice(0, 4)]).toEqual([8, 8, 8, 255]);
+    expect(await history.redo(() => null, async () => {}, ...undoArgs)).toBe(true);
+    expect([...floating.buffer.slice(0, 4)]).toEqual([0, 0, 0, 0]);
+
+    // Missing floating target: preserve the entry for a later redo/undo cycle.
+    const preserved = new GnumarusHistory();
+    preserved.push({
+      type: "floating-erase",
+      floatingErase: { layerId: "layer0", frame: 0, width: 2, height: 2, diff },
+    });
+    const reject = [
+      none, none, none, none, none, none, none, none, none, none, none, none, none, none, none, none, none, none, none, none, none, none,
+      (): boolean => false,
+    ] as const;
+    expect(await preserved.undo(() => null, async () => {}, ...reject)).toBe(true);
+    expect(preserved.undoDepth()).toBe(0);
+    expect(preserved.redoDepth()).toBe(1);
+    expect(await preserved.redo(() => null, async () => {}, ...reject)).toBe(true);
+    expect(preserved.undoDepth()).toBe(1);
+    expect(preserved.redoDepth()).toBe(0);
   });
 
   it("names floating-transform targets with kinds", () => {

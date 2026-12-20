@@ -443,7 +443,7 @@ test("Edit menu lists every keyboard shortcut in a modal", async ({ page }) => {
   await expect(dialog).toContainText("Transform");
   await expect(dialog).toContainText("Temporary eyedropper");
   await expect(dialog).toContainText("Merge floating selection into the cell");
-  await expect(dialog).toContainText("Reset current cell texture to transparent");
+  await expect(dialog).toContainText("Erase selection pixels or reset current cell texture to transparent");
   await expect(dialog).toContainText("Resize tool live");
   await expect(dialog).toContainText("wheel");
   await expect(dialog).toContainText("Zoom canvas at cursor");

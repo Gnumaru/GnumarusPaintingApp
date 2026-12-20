@@ -158,6 +158,77 @@ describe("history persistence", () => {
     expect(parseHistoryManifest({ version: 1, undo: [meta], redo: [], textures: [] })?.undo.length).toBe(1);
   });
 
+  it("round-trips a floating-buffer erase and stroke erase flag", async () => {
+    const { encode, decode } = await jxlCodec();
+    const before = createPixelBuffer(4, 4);
+    for (let i = 0; i < before.length; i += 4) {
+      before[i] = 20;
+      before[i + 1] = 30;
+      before[i + 2] = 40;
+      before[i + 3] = 255;
+    }
+    const after = before.slice();
+    after.set([0, 0, 0, 0, 0, 0, 0, 0], (1 * 4 + 1) * 4);
+    const diff = computeImageDiff(before, after, 4, 4);
+    if (diff === null) {
+      throw new Error("expected a diff");
+    }
+    const entry: GnumarusHistoryEntry = {
+      type: "floating-erase",
+      floatingErase: { layerId: "layer0", frame: 0, layerName: "L1", width: 4, height: 4, diff },
+    };
+    expect(historyEntryTextureBytes(entry)).toBe(diff.before.byteLength + diff.after.byteLength);
+    const files = new Map<string, Uint8Array>();
+    const meta = await serializeHistoryEntry(entry, "u", 0, files, encode);
+    expect(meta.type).toBe("floating-erase");
+    expect(files.size).toBe(2);
+    if (meta.type !== "floating-erase") {
+      throw new Error("expected floating-erase meta");
+    }
+    expect(meta.floatingErase.layerName).toBe("L1");
+    expect(parseHistoryManifest({ version: 1, undo: [meta], redo: [], textures: [] })?.undo.length).toBe(1);
+    const materialized = materializeHistoryEntry(meta, decode);
+    expect(materialized.loads.length).toBe(2);
+    for (const load of materialized.loads) {
+      const bytes = files.get(load.path);
+      if (bytes === undefined) {
+        throw new Error(`missing file ${load.path}`);
+      }
+      await load.assign(bytes);
+    }
+    if (materialized.entry.type !== "floating-erase") {
+      throw new Error("expected floating-erase entry");
+    }
+    expect(materialized.entry.floatingErase.layerId).toBe("layer0");
+    expect(materialized.entry.floatingErase.frame).toBe(0);
+    expect(materialized.entry.floatingErase.layerName).toBe("L1");
+    expect(materialized.entry.floatingErase.width).toBe(4);
+    expect(materialized.entry.floatingErase.height).toBe(4);
+    expect([...materialized.entry.floatingErase.diff.before]).toEqual([...diff.before]);
+    expect([...materialized.entry.floatingErase.diff.after]).toEqual([...diff.after]);
+
+    const bad = JSON.parse(JSON.stringify({ version: 1, undo: [meta], redo: [], textures: [] })) as {
+      undo: Array<{ floatingErase: Record<string, unknown> }>;
+    };
+    bad.undo[0]!.floatingErase["width"] = 2;
+    expect(parseHistoryManifest(bad)).toBeNull();
+
+    const eraseStroke = { ...strokeEntry(4, 9), eraseSelection: true } as Extract<GnumarusHistoryEntry, { type: "stroke" }>;
+    const strokeFiles = new Map<string, Uint8Array>();
+    const strokeMeta = await serializeHistoryEntry(eraseStroke, "u", 1, strokeFiles, encode);
+    expect(strokeMeta.type).toBe("stroke");
+    if (strokeMeta.type !== "stroke") {
+      throw new Error("expected stroke meta");
+    }
+    expect(strokeMeta.eraseSelection).toBe(true);
+    expect(parseHistoryManifest({ version: 1, undo: [strokeMeta], redo: [], textures: [] })?.undo.length).toBe(1);
+    const strokeMaterialized = materializeHistoryEntry(strokeMeta, decode);
+    if (strokeMaterialized.entry.type !== "stroke") {
+      throw new Error("expected stroke entry");
+    }
+    expect(strokeMaterialized.entry.eraseSelection).toBe(true);
+  });
+
   it("tolerates stroke manifests without a layer name and rejects bad ones", async () => {
     const { encode, decode } = await jxlCodec();
     const files = new Map<string, Uint8Array>();

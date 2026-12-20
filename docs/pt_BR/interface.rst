@@ -106,9 +106,9 @@ espelhamentos, nome do projeto e a mensagem de status transitória. Janelas de f
 ajuste ao vivo oferecem prévia mais semântica ``OK``/``Aplicar``/
 ``Cancelar`` (controles soltos mostram a prévia no canvas e ``Cancelar``
 sempre reverte); muitas outras operações destrutivas ou estruturais
-(Inverter cores, reset da célula com Delete, Fundir abaixo, excluir
-camada, expandir célula, reset de transformação etc.) são imediatas e
-desfazíveis em vez de abrir diálogo.
+(Inverter cores, apagar seleção ou reset da célula com Delete, Fundir
+abaixo, excluir camada, expandir célula, reset de transformação etc.)
+são imediatas e desfazíveis em vez de abrir diálogo.
 
 Janelas flutuantes
 ------------------

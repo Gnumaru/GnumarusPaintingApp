@@ -70,6 +70,16 @@ transform keeps the free fractional placement. Every stroke on a
 floating selection is a single undo entry. There is no Deselect tool:
 the absence of a floating selection is the deselected state.
 
+With a floating selection active, ``Delete`` clears only pixels inside
+the selection mask instead of the whole cell: a pending selection
+clears the matching home pixels (or atlas tiles) and stays pending; a
+materialized selection clears its floating buffer, revealing any
+untouched pixels of the layer underneath, and stays active. Each erase
+is one undoable history entry (``Erase selection pixels``); clearing or
+committing the selection afterwards leaves the erased pixels
+transparent. With no selection active, ``Delete`` resets the whole
+current cell texture to transparent.
+
 Clipboard
 ---------
 

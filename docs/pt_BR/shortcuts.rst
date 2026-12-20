@@ -37,10 +37,12 @@ Pintura
   pincel; botão direito em ferramentas que não o consomem abre o seletor
   de cor de pintura; ``Shift``/``Ctrl+Shift``/``Alt+Shift``
   modificadores de seleção
-* ``Delete`` redefines a textura da célula atual para transparente (ou
-  apaga o assistente selecionado com a ferramenta Assistentes ativa); na
-  ferramenta de transformação, clique do meio espelha a camada (``Shift``
-  vertical) e ``Alt`` +clique do meio reseta a transformação
+* ``Delete`` apaga só os pixels dentro da seleção flutuante ativa
+  (mantendo a seleção ativa), ou redefine toda a textura da célula atual
+  para transparente quando não há seleção (ou apaga o assistente
+  selecionado com a ferramenta Assistentes ativa); na ferramenta de
+  transformação, clique do meio espelha a camada (``Shift`` vertical) e
+  ``Alt`` +clique do meio reseta a transformação
 
 Camadas
 -------
