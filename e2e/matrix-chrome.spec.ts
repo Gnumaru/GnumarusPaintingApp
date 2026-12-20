@@ -68,7 +68,7 @@ test("changing frame/layer scrolls the matrix and layers list into view @recent"
   await expect.poll(async () => scrollState(), { timeout: 10000 }).toMatchObject({ cellVisible: true });
   // Step down to the bottom layer; both panes must follow.
   for (let i = 0; i < 8; i += 1) {
-    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("PageDown");
   }
   await expect.poll(async () => scrollState(), { timeout: 10000 }).toMatchObject({ cellVisible: true, rowVisible: true });
   let after = await scrollState();
@@ -76,7 +76,7 @@ test("changing frame/layer scrolls the matrix and layers list into view @recent"
   expect(after.scrollTop).toBeGreaterThan(0);
   // Step back up to the top layer: the cell must clear the corner.
   for (let i = 0; i < 8; i += 1) {
-    await page.keyboard.press("ArrowUp");
+    await page.keyboard.press("PageUp");
   }
   await expect.poll(async () => scrollState(), { timeout: 10000 }).toMatchObject({ cellVisible: true, rowVisible: true });
   after = await scrollState();
@@ -88,7 +88,7 @@ test("changing frame/layer scrolls the matrix and layers list into view @recent"
   await expect.poll(async () => scrollState(), { timeout: 10000 }).toMatchObject({ cellVisible: true });
   // Bottom layer on the last frame: the corner cell must clear both scrollbars.
   for (let i = 0; i < 8; i += 1) {
-    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("PageDown");
   }
   await expect.poll(async () => scrollState(), { timeout: 10000 }).toMatchObject({ cellVisible: true, rowVisible: true });
 });

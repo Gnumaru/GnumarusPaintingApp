@@ -4,8 +4,7 @@ Atalhos de teclado
 Pintura
 -------
 
-* ``B`` pincel, ``N`` linha, ``C`` curva, ``G`` balde (``F``
-  continua funcionando com os padrões de fábrica), ``D`` retângulo,
+* ``B`` pincel, ``N`` linha, ``C`` curva, ``G`` balde, ``D`` retângulo,
   ``H`` elipse, ``J`` polígono, ``K`` gradiente, ``T``
   transformação, ``Y`` rotação 3D da célula, ``V`` transformação
   destrutiva, ``U`` 3D destrutivo de seleção
@@ -47,9 +46,8 @@ Pintura
 Camadas
 -------
 
-* ``PageUp``/``PageDown`` selecionam a camada acima/abaixo (setas
-  ``ArrowUp``/``ArrowDown`` puras também valem com os padrões de
-  fábrica), ``Shift+ArrowUp``/``Shift+ArrowDown`` movem a camada,
+* ``PageUp``/``PageDown`` selecionam a camada acima/abaixo,
+  ``Shift+ArrowUp``/``Shift+ArrowDown`` movem a camada,
   ``Alt+ArrowLeft``/``Alt+ArrowRight`` aninham fora/dentro,
   ``Insert`` nova camada, ``Ctrl+Shift+ArrowUp``/
   ``Ctrl+Shift+ArrowDown`` nova camada acima/abaixo,
@@ -79,8 +77,7 @@ Canvas
 Ações
 -----
 
-* ``Ctrl+Z``/``Ctrl+Y`` desfazer/refazer (``Ctrl+Shift+Z`` também
-  refaz com os padrões de fábrica), ``Ctrl+X/C/V``
+* ``Ctrl+Z``/``Ctrl+Y`` desfazer/refazer, ``Ctrl+X/C/V``
   recortar/copiar/colar, ``Ctrl+Shift+V`` colar especial (diálogo de
   opções de imagem), ``Ctrl+A`` selecionar toda a textura da célula
   atual (somente células de textura), ``Ctrl+Shift+I`` inverter a
@@ -92,9 +89,10 @@ Ações
   animação atual, ``Ctrl+K`` paleta de ações (desktop), ``Tab`` ocultar
   interface, ``Z`` lupa
 
-Todas as combinações acima são o padrão de fábrica: abra **Editar >
-Editar atalhos** (ou execute a ação ``edit shortcuts``) para remapear a parte do
-teclado de qualquer entrada. O editor lista todos os atalhos de
+Todas as combinações acima são o padrão de fábrica, e cada ação tem
+exatamente um atalho de teclado: abra **Editar > Editar atalhos** (ou
+execute a ação ``edit shortcuts``) para remapear a parte do teclado de
+qualquer entrada. O editor lista todos os atalhos de
 menu/ferramenta/ação com filtro de busca dinâmico, menu de predefinições
 (Gnumaru's Paint, Photoshop, Krita, Gimp, MyPaint, Aseprite, Procreate,
 MediBang Paint, ibis Paint X, Paint Tool SAI, FireAlpaca), diálogos de

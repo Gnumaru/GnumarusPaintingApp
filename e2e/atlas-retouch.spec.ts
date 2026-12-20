@@ -67,7 +67,7 @@ test("atlas shading paints and undoes without blocked toast @recent", async ({ p
   // Undo removes the shade stroke but keeps the red base.
   await page.keyboard.press("Control+z");
   expect(await paintedPixelCount(page)).toBe(count);
-  await page.keyboard.press("Control+Shift+z");
+  await page.keyboard.press("Control+y");
   expect(await paintedPixelCount(page)).toBeGreaterThan(0);
 });
 

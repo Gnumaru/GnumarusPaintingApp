@@ -89,7 +89,7 @@ test("moving a ruler handle is undoable @recent", async ({ page }) => {
   await page.keyboard.press("Control+z");
   const undone = await overlayAssistants(page);
   expect(undone[0]?.handles[1]).toEqual(before[0]?.handles[1]);
-  await page.keyboard.press("Control+Shift+z");
+  await page.keyboard.press("Control+y");
   const redone = await overlayAssistants(page);
   expect(redone[0]?.handles[1]).toEqual(moved[0]?.handles[1]);
 });

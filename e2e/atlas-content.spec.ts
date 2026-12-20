@@ -79,7 +79,7 @@ test("atlas cell paints with brush but refuses transform tools @recent", async (
   // Undo the atlas stroke and confirm the pixels clear.
   await page.keyboard.press("Control+z");
   expect(await paintedPixelCount(page)).toBe(0);
-  await page.keyboard.press("Control+Shift+z");
+  await page.keyboard.press("Control+y");
   expect(await paintedPixelCount(page)).toBeGreaterThan(0);
   // Non-destructive transform gestures are refused too.
   await page.keyboard.press("t");
@@ -161,7 +161,7 @@ test("atlas stroke across a tile boundary creates two tiles @recent", async ({ p
   await page.keyboard.press("Control+z");
   expect(await paintedPixelCount(page)).toBe(0);
   expect(await engineAtlasTileCount(page, atlasId)).toBe(0);
-  await page.keyboard.press("Control+Shift+z");
+  await page.keyboard.press("Control+y");
   expect(await paintedPixelCount(page)).toBeGreaterThan(0);
   expect(await engineAtlasTileCount(page, atlasId)).toBe(2);
 });
@@ -460,7 +460,7 @@ test("atlas rect cut moves across tiles and merges @recent", async ({ page }) =>
   const afterMove = await paintedPixelCount(page);
   await page.keyboard.press("Control+z");
   expect(await readPixel(page, 605, 32)).not.toEqual({ r: 255, g: 0, b: 0, a: 255 });
-  await page.keyboard.press("Control+Shift+z");
+  await page.keyboard.press("Control+y");
   expect(await readPixel(page, 605, 32)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
   expect(await paintedPixelCount(page)).toBe(afterMove);
 });

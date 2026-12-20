@@ -2,15 +2,19 @@ import { expect, test } from "@playwright/test";
 import { projectToScreen } from "../src/canvas/GnumarusViewportMath";
 import { getLayers, getMatrix, getMatrixFrame, getViewState, loadBlankProject, openPicker, paintCenter, readPixel, selectTool, setBrushColor } from "./e2e-helpers";
 
-test("F selects the bucket tool", async ({ page }) => {
+test("bucket tool answers only to G, not F @recent", async ({ page }) => {
   await page.goto("/");
   await page.waitForSelector("gnumarus-shell canvas");
   await expect(page.locator("gnumarus-shell")).toContainText("brush");
   await page.keyboard.press("f");
+  await expect(page.locator("gnumarus-shell")).toContainText("brush");
+  await page.keyboard.press("F");
+  await expect(page.locator("gnumarus-shell")).toContainText("brush");
+  await page.keyboard.press("g");
   await expect(page.locator("gnumarus-shell")).toContainText("bucket");
   await page.keyboard.press("b");
   await expect(page.locator("gnumarus-shell")).toContainText("brush");
-  await page.keyboard.press("F");
+  await page.keyboard.press("G");
   await expect(page.locator("gnumarus-shell")).toContainText("bucket");
 });
 
@@ -245,20 +249,24 @@ test("ArrowLeft and ArrowRight select frames with wraparound", async ({ page }) 
   expect(await getMatrixFrame(page)).toBe(1);
 });
 
-test("ArrowUp and ArrowDown select layers like PageUp and PageDown", async ({ page }) => {
+test("PageUp and PageDown select layers while plain ArrowUp and ArrowDown do not @recent", async ({ page }) => {
   await page.goto("/");
   await page.waitForSelector("gnumarus-shell canvas");
   await page.getByRole("button", { name: "Add layer" }).click();
   await page.locator('gnumarus-shell [data-layer-id="layer0"] .layer-name').click();
   expect((await getLayers(page)).active).toBe("layer0");
   await page.keyboard.press("ArrowUp");
-  expect((await getLayers(page)).active).toBe("layer1");
-  await expect(page.locator('gnumarus-shell [data-testid="toast"]')).toContainText("2/2");
-  await page.keyboard.press("ArrowUp");
   expect((await getLayers(page)).active).toBe("layer0");
   await page.keyboard.press("ArrowDown");
+  expect((await getLayers(page)).active).toBe("layer0");
+  await page.keyboard.press("PageUp");
   expect((await getLayers(page)).active).toBe("layer1");
-  await page.keyboard.press("ArrowDown");
+  await expect(page.locator('gnumarus-shell [data-testid="toast"]')).toContainText("2/2");
+  await page.keyboard.press("PageUp");
+  expect((await getLayers(page)).active).toBe("layer0");
+  await page.keyboard.press("PageDown");
+  expect((await getLayers(page)).active).toBe("layer1");
+  await page.keyboard.press("PageDown");
   expect((await getLayers(page)).active).toBe("layer0");
 });
 

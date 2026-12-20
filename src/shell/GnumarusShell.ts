@@ -13314,34 +13314,7 @@ export class GnumarusShell extends LitElement {
     if (effective === undefined) {
       return false;
     }
-    if (shortcutMatchesEvent(event, this.shortcutSpaceDown, effective.keyboard)) {
-      return true;
-    }
-    // Legacy aliases preserved while the binding stays factory-default.
-    if (!effective.isDefault) {
-      return false;
-    }
-    return this.matchesLegacyAlias(id, event);
-  }
-
-  /** Historic secondary bindings kept while factory defaults are untouched. */
-  private matchesLegacyAlias(id: string, event: KeyboardEvent): boolean {
-    const key = event.key.toLowerCase();
-    const hasMod = event.ctrlKey || event.metaKey;
-    switch (id) {
-      case "tool-bucket":
-        return !hasMod && !event.altKey && key === "f";
-      case "edit-redo":
-        return (event.ctrlKey || event.metaKey) && event.shiftKey && !event.altKey && key === "z";
-      case "layer-above":
-        return !hasMod && !event.altKey && !event.shiftKey && event.key === "ArrowUp";
-      case "layer-below":
-        return !hasMod && !event.altKey && !event.shiftKey && event.key === "ArrowDown";
-      case "edit-confirm":
-        return !hasMod && !event.altKey && !event.shiftKey && event.key === "Return";
-      default:
-        return false;
-    }
+    return shortcutMatchesEvent(event, this.shortcutSpaceDown, effective.keyboard);
   }
 
   private openShortcutsEditor(): void {

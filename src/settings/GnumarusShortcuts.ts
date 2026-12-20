@@ -375,7 +375,6 @@ export interface GnumarusShortcutEffective {
   keyboard: GnumarusShortcutKeyboard;
   mouse: string;
   allowOverlap: boolean;
-  isDefault: boolean;
 }
 
 /** Merge factory defaults with user overrides (unknown ids become unbound). */
@@ -388,16 +387,16 @@ export function resolveEffectiveShortcuts(
     const override = overrides[def.id];
     out[def.id] =
       override === undefined
-        ? { keyboard: { ...def.keyboard }, mouse: def.mouse, allowOverlap: def.allowOverlap ?? false, isDefault: true }
-        : { keyboard: { ...override }, mouse: def.mouse, allowOverlap: def.allowOverlap ?? false, isDefault: false };
+        ? { keyboard: { ...def.keyboard }, mouse: def.mouse, allowOverlap: def.allowOverlap ?? false }
+        : { keyboard: { ...override }, mouse: def.mouse, allowOverlap: def.allowOverlap ?? false };
   }
   for (const id of extraIds) {
     if (out[id] === undefined) {
       const override = overrides[id];
       out[id] =
         override === undefined
-          ? { keyboard: { ...NONE }, mouse: "", allowOverlap: false, isDefault: true }
-          : { keyboard: { ...override }, mouse: "", allowOverlap: false, isDefault: false };
+          ? { keyboard: { ...NONE }, mouse: "", allowOverlap: false }
+          : { keyboard: { ...override }, mouse: "", allowOverlap: false };
     }
   }
   return out;

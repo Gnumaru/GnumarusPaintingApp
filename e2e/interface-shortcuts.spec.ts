@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { getLayers, loadBlankProject, readPixel, setBrushColor } from "./e2e-helpers";
+import { getLayers, loadBlankProject, paintCenter, readPixel, setBrushColor } from "./e2e-helpers";
 
 test("shortcuts dialog shows translated key labels in Brazilian Portuguese @recent", async ({ page }) => {
   await page.goto("/");
@@ -230,4 +230,19 @@ test("flycam and model rows are translated in the shortcuts editor @recent", asy
   );
   await expect(dialog).not.toContainText("Flycam Forward");
   await page.keyboard.press("Escape");
+});
+
+test("Ctrl+Shift+Z is not an extra redo shortcut @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  await setBrushColor(page, "#ff0000");
+  await paintCenter(page);
+  await expect.poll(async () => readPixel(page, 32, 32)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
+  await page.keyboard.press("Control+z");
+  await expect.poll(async () => readPixel(page, 32, 32)).toEqual({ r: 0, g: 0, b: 0, a: 0 });
+  await page.keyboard.press("Control+Shift+z");
+  expect(await readPixel(page, 32, 32)).toEqual({ r: 0, g: 0, b: 0, a: 0 });
+  await page.keyboard.press("Control+y");
+  await expect.poll(async () => readPixel(page, 32, 32)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
 });

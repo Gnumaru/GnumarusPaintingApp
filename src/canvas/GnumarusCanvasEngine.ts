@@ -33210,28 +33210,7 @@ export class GnumarusCanvasEngine {
     if (entry === undefined) {
       return false;
     }
-    if (shortcutMatchesEvent(event, this.spaceDown, entry.keyboard)) {
-      return true;
-    }
-    if (!entry.isDefault) {
-      return false;
-    }
-    return this.matchesLegacyAlias(id, event);
-  }
-
-  private matchesLegacyAlias(id: string, event: KeyboardEvent): boolean {
-    const key = event.key.toLowerCase();
-    const hasMod = event.ctrlKey || event.metaKey;
-    switch (id) {
-      case "tool-bucket":
-        return !hasMod && !event.altKey && key === "f";
-      case "edit-redo":
-        return (event.ctrlKey || event.metaKey) && event.shiftKey && !event.altKey && key === "z";
-      case "edit-confirm":
-        return !hasMod && !event.altKey && !event.shiftKey && event.key === "Return";
-      default:
-        return false;
-    }
+    return shortcutMatchesEvent(event, this.spaceDown, entry.keyboard);
   }
 
   /** Keyboard-part check for pointer/wheel gestures (fixed mouse part implied by the caller). */
