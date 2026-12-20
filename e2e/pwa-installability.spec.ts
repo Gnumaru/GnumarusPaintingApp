@@ -1,6 +1,10 @@
 import { expect, test } from "@playwright/test";
 // @ts-ignore node builtin types would need @types/node; the import itself is standard.
 import { execSync, spawn } from "node:child_process";
+// @ts-ignore node builtin types would need @types/node; the import itself is standard.
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+
+test.describe.configure({ mode: "serial" });
 
 // The service worker only exists in production builds, so this file builds
 // once and serves dist/ over `vite preview` instead of using the dev server
@@ -13,6 +17,19 @@ let preview: ReturnType<typeof spawn> | null = null;
 test.beforeAll(async () => {
   test.setTimeout(360_000);
   execSync("npm run build", { stdio: "inherit", timeout: 300_000 });
+  // Static manual fixture under the same origin/scope: the real Sphinx
+  // build is produced after the app build in deploy/CI, so this spec proves
+  // the service worker leaves /manual/ navigations to the network without
+  // requiring the Sphinx toolchain.
+  mkdirSync("dist/manual/en", { recursive: true });
+  writeFileSync(
+    "dist/manual/en/index.html",
+    '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Manual probe</title></head><body><h1 id="manual-probe">Manual route bypasses service worker</h1><a id="manual-next" href="page2.html">Next manual page</a></body></html>',
+  );
+  writeFileSync(
+    "dist/manual/en/page2.html",
+    '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Manual page 2</title></head><body><h1 id="manual-probe-2">Second manual page</h1></body></html>',
+  );
   preview = spawn(
     "npx",
     ["vite", "preview", "--port", String(PREVIEW_PORT), "--strictPort"],
@@ -39,6 +56,7 @@ test.beforeAll(async () => {
 test.afterAll(() => {
   preview?.kill("SIGTERM");
   preview = null;
+  rmSync("dist/manual", { recursive: true, force: true });
 });
 
 test("prod manifest meets installability criteria @recent", async ({ page }) => {
@@ -119,4 +137,41 @@ test("service worker registers and precaches the shell @recent", async ({ page }
   expect(state.caches).toBeGreaterThan(0);
   // 30 build entries (bundle + WASM codecs + icons + manifest).
   expect(state.precached).toBeGreaterThanOrEqual(25);
+});
+
+test("service worker navigation fallback lets manual pages load from the network @recent", async ({ page }) => {
+  await page.goto(PREVIEW_URL);
+  await page.waitForSelector("gnumarus-shell canvas");
+  // Wait for the production service worker to activate and take control of
+  // the tab (clientsClaim), then reload once so the page is SW-controlled
+  // exactly like a returning visitor opening Help > Manual.
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.ready;
+  });
+  await page.reload();
+  await page.waitForSelector("gnumarus-shell canvas");
+  await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
+  const manualResponses: Array<{ path: string; status: number }> = [];
+  page.context().on("response", (response) => {
+    const path = new URL(response.url()).pathname;
+    if (path.includes("/manual/")) {
+      manualResponses.push({ path, status: response.status() });
+    }
+  });
+  await page.getByRole("button", { name: "Help", exact: true }).click();
+  const entry = page
+    .locator("gnumarus-shell .menu .dropdown")
+    .getByRole("button", { name: "Manual", exact: true });
+  const [popup] = await Promise.all([page.waitForEvent("popup"), entry.click()]);
+  await popup.waitForLoadState("domcontentloaded");
+  expect(new URL(popup.url()).pathname).toBe("/manual/en/");
+  await expect(popup.locator("#manual-probe")).toHaveText("Manual route bypasses service worker");
+  await expect(popup.locator("gnumarus-shell")).toHaveCount(0);
+  // Clicking another manual page must also bypass the app fallback.
+  await popup.locator("#manual-next").click();
+  await popup.waitForURL(/\/manual\/en\/page2\.html$/);
+  await expect(popup.locator("#manual-probe-2")).toHaveText("Second manual page");
+  expect(manualResponses.length).toBeGreaterThanOrEqual(2);
+  expect(manualResponses.every((response) => response.status === 200)).toBe(true);
+  await popup.close();
 });

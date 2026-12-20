@@ -20,7 +20,11 @@ Instalando o aplicativo
   inicial" faz o mesmo. O service worker pré-carrega a interface e os
   codecs embutidos, então a cópia instalada continua abrindo offline.
   Atualizações do service worker se aplicam sozinhas na próxima
-  abertura. Em builds publicados, o shell desktop também consulta a
+  abertura. O fallback de navegação do service worker cobre apenas a
+  interface do app: páginas em ``manual/`` (nos dois idiomas) são sempre
+  carregadas da rede, então Ajuda > Manual e seus links internos abrem
+  normalmente mesmo com o app controlado ou instalado. Em builds
+  publicados, o shell desktop também consulta a
   página publicada a cada ~10 segundos e mostra um aviso **Atualização
   disponível — clique para recarregar** quando detecta uma publicação
   mais nova; clicar recarrega com uma query que fura o cache. A

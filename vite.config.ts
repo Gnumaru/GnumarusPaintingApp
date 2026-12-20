@@ -65,6 +65,12 @@ export default defineConfig({
         globIgnores: ["**/test-fixtures/**"],
         maximumFileSizeToCacheInBytes: 12 * 1024 * 1024,
         navigateFallback: "index.html",
+        // The Sphinx manual lives under <scope>/manual/ as static HTML
+        // pages. Without this denylist the navigation fallback would answer
+        // every manual page request with the app's index.html, whose
+        // relative assets then 404 under /manual/ (black tab); Ctrl+Shift+R
+        // bypasses the stale service worker until the next navigation.
+        navigateFallbackDenylist: [/\/manual(?:\/|$)/],
       },
     }),
   ],

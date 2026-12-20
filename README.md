@@ -39,7 +39,7 @@ Whether you are sketching a pixel-art sprite, painting an illustration, animatin
 <summary>For developers and contributors</summary>
 
 - Built with TypeScript (`strict`), Vite, Three.js (WebGL2 renderer), Lit, Vitest, and Playwright. All dependencies use permissive licenses (MIT / BSD / Apache-2.0); no GPL or proprietary code.
-- Requirements: Node.js 20+ and npm. The build uses relative asset URLs, so it works at a domain root or any nested path, and ships as an offline-capable PWA.
+- Requirements: Node.js 20+ and npm. The build uses relative asset URLs, so it works at a domain root or any nested path, and ships as an offline-capable PWA whose service-worker navigation fallback excludes `/manual/` (the built-in manual always loads from the network).
 - Commands: `npm run dev` (dev server), `npm run build` (type-check + build to `dist/`), `npm run test` (unit), `npm run test:e2e` (full Playwright suite), `npm run docs:build` (Sphinx manual into `dist/manual/` for English + pt_BR), `npm run deploy` (build + manual + copy `dist/` to `/var/www/html/GnumarusPaintingAndAnimationApp`), and `npm run zip` (self-contained zip bundle with `serve.sh`/`serve.ps1`).
 
 </details>

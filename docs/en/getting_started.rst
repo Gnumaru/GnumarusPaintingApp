@@ -18,7 +18,11 @@ Installing the app
   standalone window with its own icon; on phones, "Add to Home
   screen" does the same. The service worker precaches the app shell
   and the bundled codecs, so an installed copy keeps opening offline.
-  Service-worker updates apply automatically on the next launch. On
+  Service-worker updates apply automatically on the next launch. The
+  service worker's navigation fallback covers only the app shell: pages
+  under ``manual/`` (both locales) are always served from the network, so
+  Help > Manual and its internal links open normally while the app is
+  controlled or installed. On
   deployed builds the desktop shell also polls the deployed page about
   every 10 seconds and shows an **Update available — click to reload**
   banner when a newer deployment is detected; clicking reloads with a
