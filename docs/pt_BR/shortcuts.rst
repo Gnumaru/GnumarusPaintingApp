@@ -46,7 +46,7 @@ Pintura
 Camadas
 -------
 
-* ``PageUp``/``PageDown`` selecionam a camada acima/abaixo,
+* ``ArrowUp``/``ArrowDown`` selecionam a camada acima/abaixo,
   ``Shift+ArrowUp``/``Shift+ArrowDown`` movem a camada,
   ``Alt+ArrowLeft``/``Alt+ArrowRight`` aninham fora/dentro,
   ``Insert`` nova camada, ``Ctrl+Shift+ArrowUp``/

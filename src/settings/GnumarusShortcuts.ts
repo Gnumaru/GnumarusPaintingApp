@@ -125,8 +125,8 @@ export const GNUMARUS_DEFAULT_SHORTCUTS: GnumarusShortcutDef[] = [
   { id: "edit-quick-search", keyboard: k("k", { ctrl: true }), mouse: "" },
   { id: "edit-hide-chrome", keyboard: k("Tab"), mouse: "" },
   // Layers.
-  { id: "layer-above", keyboard: k("PageUp"), mouse: "" },
-  { id: "layer-below", keyboard: k("PageDown"), mouse: "" },
+  { id: "layer-above", keyboard: k("ArrowUp"), mouse: "" },
+  { id: "layer-below", keyboard: k("ArrowDown"), mouse: "" },
   { id: "layer-move-up", keyboard: k("ArrowUp", { shift: true }), mouse: "" },
   { id: "layer-move-down", keyboard: k("ArrowDown", { shift: true }), mouse: "" },
   { id: "layer-nest-out", keyboard: k("ArrowLeft", { alt: true }), mouse: "" },

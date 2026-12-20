@@ -49,6 +49,7 @@ import {
   paintEllipseFilled,
   paintGradient,
   paintRectFilled,
+  shapeDragBoundingSize,
   type GnumarusShapeStyle,
 } from "../shapes/GnumarusShapes";
 import {
@@ -261,6 +262,7 @@ import {
   countSelectionMask,
   dilateSelectionMask,
   ellipseSelectMask,
+  ellipseSelectionTightSize,
   erodeSelectionMask,
   floodSelectMask,
   globalSelectMask,
@@ -488,6 +490,10 @@ export interface GnumarusEngineStats {
   selectionWidth: number | null;
   /** Active selection mask tight bounding-box height in texture pixels, or null. */
   selectionHeight: number | null;
+  /** In-progress rectangle/ellipse shape bounding-box width in pixels, or null. */
+  shapeWidth: number | null;
+  /** In-progress rectangle/ellipse shape bounding-box height in pixels, or null. */
+  shapeHeight: number | null;
 }
 
 export type GnumarusCanvasTool =
@@ -1789,6 +1795,8 @@ export class GnumarusCanvasEngine {
   private gradientDither = false;
   /** Active rect/ellipse/gradient drag in cell image pixels (floats), or null. */
   private shapeDrag: { tool: "rectangle" | "ellipseShape" | "gradient"; x0: number; y0: number; x1: number; y1: number } | null = null;
+  /** Last committed rectangle/ellipse size while its tool stays active. */
+  private lastShapeSize: { tool: "rectangle" | "ellipseShape"; width: number; height: number } | null = null;
   /** Active polygon vertices in cell image pixels (floats), or null. */
   private shapePolygon: Array<{ x: number; y: number }> | null = null;
   /** Panel tool sub-mode (hole shapes vs knife vs hole picker). */
@@ -22995,12 +23003,137 @@ export class GnumarusCanvasEngine {
   }
 
   /**
+   * Bounding box of an in-progress selection-creation gesture (the rubber
+   * band/lasso being dragged), mirroring the box the commit would cut.
+   * Null when no selection gesture is active or it cannot select anything.
+   */
+  private selectionDragPreviewSize(): { width: number; height: number } | null {
+    const layer = this.activeLayer();
+    if (layer === null) {
+      return null;
+    }
+    const atlasId = this.getCellAtlasId(layer.id, this.currentFrame);
+    let texWidth = 0;
+    let texHeight = 0;
+    if (atlasId === null) {
+      if (this.isCellDerived(layer.id, this.currentFrame)) {
+        return null;
+      }
+      const texId = this.getCellTextureId(layer.id, this.currentFrame);
+      const tex = texId === null ? undefined : this.textures.get(texId);
+      texWidth = tex === undefined ? this.imageWidth : tex.width;
+      texHeight = tex === undefined ? this.imageHeight : tex.height;
+    }
+    if (this.rectDrag !== null) {
+      const x0 = Math.floor(Math.min(this.rectDrag.x0, this.rectDrag.x1));
+      const y0 = Math.floor(Math.min(this.rectDrag.y0, this.rectDrag.y1));
+      const x1 = Math.ceil(Math.max(this.rectDrag.x0, this.rectDrag.x1)) + 1;
+      const y1 = Math.ceil(Math.max(this.rectDrag.y0, this.rectDrag.y1)) + 1;
+      if (atlasId === null) {
+        const minX = Math.max(0, x0);
+        const minY = Math.max(0, y0);
+        const maxX = Math.min(texWidth, x1);
+        const maxY = Math.min(texHeight, y1);
+        if (maxX <= minX || maxY <= minY) {
+          return null;
+        }
+        return { width: maxX - minX, height: maxY - minY };
+      }
+      const width = x1 - x0;
+      const height = y1 - y0;
+      if (width < 1 || height < 1 || width > GNUMARUS_MAX_TEXTURE_DIM || height > GNUMARUS_MAX_TEXTURE_DIM) {
+        return null;
+      }
+      return { width, height };
+    }
+    if (this.ellipseDrag !== null) {
+      const norm = normalizeSelectionRect(
+        Math.floor(this.ellipseDrag.x0),
+        Math.floor(this.ellipseDrag.y0),
+        Math.floor(this.ellipseDrag.x1),
+        Math.floor(this.ellipseDrag.y1),
+      );
+      if (atlasId === null) {
+        const box = clampSelectionRect(norm, texWidth, texHeight);
+        if (box === null) {
+          return null;
+        }
+        return ellipseSelectionTightSize(box.maxX - box.minX, box.maxY - box.minY);
+      }
+      const width = norm.maxX - norm.minX;
+      const height = norm.maxY - norm.minY;
+      if (width < 1 || height < 1 || width > GNUMARUS_MAX_TEXTURE_DIM || height > GNUMARUS_MAX_TEXTURE_DIM) {
+        return null;
+      }
+      return ellipseSelectionTightSize(width, height);
+    }
+    const path = this.lassoPath ?? this.polyLassoPath;
+    if (path !== null && path.length > 0) {
+      let loX = Number.POSITIVE_INFINITY;
+      let loY = Number.POSITIVE_INFINITY;
+      let hiX = Number.NEGATIVE_INFINITY;
+      let hiY = Number.NEGATIVE_INFINITY;
+      for (const point of path) {
+        if (point.x < loX) {
+          loX = point.x;
+        }
+        if (point.y < loY) {
+          loY = point.y;
+        }
+        if (point.x > hiX) {
+          hiX = point.x;
+        }
+        if (point.y > hiY) {
+          hiY = point.y;
+        }
+      }
+      let minX = Math.floor(loX);
+      let minY = Math.floor(loY);
+      let maxX = Math.ceil(hiX);
+      let maxY = Math.ceil(hiY);
+      if (atlasId === null) {
+        minX = Math.max(0, minX);
+        minY = Math.max(0, minY);
+        maxX = Math.min(texWidth, maxX);
+        maxY = Math.min(texHeight, maxY);
+      }
+      const width = maxX - minX;
+      const height = maxY - minY;
+      if (width < 1 || height < 1 || width > GNUMARUS_MAX_TEXTURE_DIM || height > GNUMARUS_MAX_TEXTURE_DIM) {
+        return null;
+      }
+      return { width, height };
+    }
+    return null;
+  }
+
+  /** Bounding box width/height of the active (or last committed) rect/ellipse shape drag. */
+  private shapeStatsSize(): { width: number; height: number } | null {
+    const drag = this.shapeDrag;
+    if (drag !== null) {
+      if (drag.tool !== "rectangle" && drag.tool !== "ellipseShape") {
+        return null;
+      }
+      return shapeDragBoundingSize(drag.x0, drag.y0, drag.x1, drag.y1);
+    }
+    if (this.lastShapeSize !== null && this.lastShapeSize.tool === this.tool) {
+      return { width: this.lastShapeSize.width, height: this.lastShapeSize.height };
+    }
+    return null;
+  }
+
+  /**
    * Width and height in pixels of the active selection mask's tight
    * bounding box in its current placement (rotated/scaled boxes report
    * their axis-aligned pixel extent), or null without a selection visible
-   * in the current cell.
+   * in the current cell. While a selection-creation drag is in progress its
+   * live rubber-band/lasso bounding box is reported instead.
    */
   getSelectionMaskSize(): { width: number; height: number } | null {
+    const dragSize = this.selectionDragPreviewSize();
+    if (dragSize !== null) {
+      return dragSize;
+    }
     const floating = this.floating;
     if (floating === null || !floating.active || !this.floatingHomeVisible()) {
       this.selectionMaskBoxCache = null;
@@ -32887,6 +33020,7 @@ export class GnumarusCanvasEngine {
   private commitPolyLasso(event: { shiftKey: boolean; ctrlKey: boolean; metaKey: boolean; altKey: boolean }): boolean {
     const path = this.polyLassoPath;
     this.polyLassoPath = null;
+    this.emitStats();
     if (path === null || path.length < 2) {
       this.updatePreviews();
       return false;
@@ -33264,6 +33398,7 @@ export class GnumarusCanvasEngine {
     this.tileModShift = false;
     this.tileModCtrl = false;
     this.shapeDrag = null;
+    this.lastShapeSize = null;
     this.shapePolygon = null;
     this.panelDrag = null;
     this.panelPolygon = null;
@@ -33290,6 +33425,7 @@ export class GnumarusCanvasEngine {
     this.clearTransformGestures();
     this.resetBrushPixelPerfect();
     this.updatePreviews();
+    this.emitStats();
     this.onToolChanged?.(tool);
   }
 
@@ -34763,6 +34899,7 @@ export class GnumarusCanvasEngine {
         this.lastMouseClient = { x: event.clientX, y: event.clientY };
         canvas.setPointerCapture(event.pointerId);
         this.updatePreviews();
+        this.emitStats();
         return;
       }
       if (this.tool === "ellipse") {
@@ -34797,6 +34934,7 @@ export class GnumarusCanvasEngine {
         this.lastMouseClient = { x: event.clientX, y: event.clientY };
         canvas.setPointerCapture(event.pointerId);
         this.updatePreviews();
+        this.emitStats();
         return;
       }
       if (this.tool === "lasso") {
@@ -34816,6 +34954,7 @@ export class GnumarusCanvasEngine {
         this.lastMouseClient = { x: event.clientX, y: event.clientY };
         canvas.setPointerCapture(event.pointerId);
         this.updatePreviews();
+        this.emitStats();
         return;
       }
       if (this.tool === "polylasso") {
@@ -34849,6 +34988,7 @@ export class GnumarusCanvasEngine {
         this.lastMouseClient = { x: event.clientX, y: event.clientY };
         canvas.setPointerCapture(event.pointerId);
         this.updatePreviews();
+        this.emitStats();
         return;
       }
       if (this.tool === "colorselect") {
@@ -34948,9 +35088,11 @@ export class GnumarusCanvasEngine {
           x1: start.x,
           y1: start.y,
         };
+        this.lastShapeSize = null;
         this.lastMouseClient = { x: event.clientX, y: event.clientY };
         canvas.setPointerCapture(event.pointerId);
         this.updatePreviews();
+        this.emitStats();
         return;
       }
       if (this.tool === "polygon") {
@@ -35925,6 +36067,7 @@ export class GnumarusCanvasEngine {
           this.rectDrag.y1 = end.y1;
           this.lastMouseClient = { x: event.clientX, y: event.clientY };
           this.updatePreviews();
+          this.emitStats();
         }
         return;
       }
@@ -35939,6 +36082,7 @@ export class GnumarusCanvasEngine {
           this.ellipseDrag.y1 = end.y1;
           this.lastMouseClient = { x: event.clientX, y: event.clientY };
           this.updatePreviews();
+          this.emitStats();
         }
         return;
       }
@@ -35953,6 +36097,7 @@ export class GnumarusCanvasEngine {
             this.lassoPath.push({ x: target.x, y: target.y });
             this.lastMouseClient = { x: event.clientX, y: event.clientY };
             this.updatePreviews();
+            this.emitStats();
           }
         }
         return;
@@ -36044,6 +36189,7 @@ export class GnumarusCanvasEngine {
           this.shapeDrag.y1 = end.y1;
           this.lastMouseClient = { x: event.clientX, y: event.clientY };
           this.updatePreviews();
+          this.emitStats();
         }
         return;
       }
@@ -36463,6 +36609,12 @@ export class GnumarusCanvasEngine {
       if (this.shapeDrag !== null && event.button === 0) {
         const drag = this.shapeDrag;
         this.shapeDrag = null;
+        if (drag.tool === "rectangle" || drag.tool === "ellipseShape") {
+          const size = shapeDragBoundingSize(drag.x0, drag.y0, drag.x1, drag.y1);
+          this.lastShapeSize = { tool: drag.tool, width: size.width, height: size.height };
+        } else {
+          this.lastShapeSize = null;
+        }
         this.updatePreviews();
         if (drag.tool === "rectangle") {
           this.commitShapeRect(drag.x0, drag.y0, drag.x1, drag.y1);
@@ -36471,6 +36623,7 @@ export class GnumarusCanvasEngine {
         } else {
           this.commitGradient(drag.x0, drag.y0, drag.x1, drag.y1);
         }
+        this.emitStats();
         return;
       }
       if (this.panelDrag !== null && event.button === 0) {
@@ -36552,6 +36705,7 @@ export class GnumarusCanvasEngine {
       if (this.rectDrag !== null && event.button === 0) {
         const drag = this.rectDrag;
         this.rectDrag = null;
+        this.emitStats();
         const mode = this.selectionReleaseMode(event);
         if (
           mode === null ||
@@ -36564,6 +36718,7 @@ export class GnumarusCanvasEngine {
       if (this.ellipseDrag !== null && event.button === 0) {
         const drag = this.ellipseDrag;
         this.ellipseDrag = null;
+        this.emitStats();
         const layer = this.activeLayer();
         if (layer === null) {
           return;
@@ -36644,6 +36799,7 @@ export class GnumarusCanvasEngine {
         const path = this.lassoPath;
         this.lassoPath = null;
         this.hidePreviewSvgIfIdle();
+        this.emitStats();
         const layer = this.activeLayer();
         if (layer === null || path.length < 3) {
           return;
@@ -36724,6 +36880,7 @@ export class GnumarusCanvasEngine {
       this.layerFlipTap = null;
       this.rot3dCenterTap = null;
       this.cancelTileStroke();
+      let statsChanged = false;
       if (
         this.rectDrag !== null ||
         this.ellipseDrag !== null ||
@@ -36735,6 +36892,15 @@ export class GnumarusCanvasEngine {
         this.lassoPath = null;
         this.polyLassoPath = null;
         this.updatePreviews();
+        statsChanged = true;
+      }
+      if (this.shapeDrag !== null) {
+        this.shapeDrag = null;
+        this.updatePreviews();
+        statsChanged = true;
+      }
+      if (statsChanged) {
+        this.emitStats();
       }
       if (this.tool === "curve" && this.curvePhase === "dragging") {
         this.resetCurveState();
@@ -37071,6 +37237,7 @@ export class GnumarusCanvasEngine {
           this.lassoPath = null;
           this.polyLassoPath = null;
           this.updatePreviews();
+          this.emitStats();
           return;
         }
         if (
@@ -37081,7 +37248,9 @@ export class GnumarusCanvasEngine {
         ) {
           this.shapeDrag = null;
           this.shapePolygon = null;
+          this.lastShapeSize = null;
           this.updatePreviews();
+          this.emitStats();
           return;
         }
         if (this.matchesShortcut("edit-cancel", event) && this.tool === "crop" && this.cropDrag !== null) {
@@ -37700,6 +37869,7 @@ export class GnumarusCanvasEngine {
 
   private emitStats(): void {
     const selectionSize = this.getSelectionMaskSize();
+    const shapeSize = this.shapeStatsSize();
     this.onStats({
       width: this.imageWidth,
       height: this.imageHeight,
@@ -37713,6 +37883,8 @@ export class GnumarusCanvasEngine {
       cursorY: this.cursor === null ? null : this.cursor.y,
       selectionWidth: selectionSize === null ? null : selectionSize.width,
       selectionHeight: selectionSize === null ? null : selectionSize.height,
+      shapeWidth: shapeSize === null ? null : shapeSize.width,
+      shapeHeight: shapeSize === null ? null : shapeSize.height,
     });
   }
 

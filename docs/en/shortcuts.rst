@@ -44,7 +44,7 @@ Painting
 Layers
 ------
 
-* ``PageUp``/``PageDown`` select the layer above/below,
+* ``ArrowUp``/``ArrowDown`` select the layer above/below,
   ``Shift+ArrowUp``/``Shift+ArrowDown`` move the layer,
   ``Alt+ArrowLeft``/``Alt+ArrowRight`` nest out/in, ``Insert`` a new
   layer, ``Ctrl+Shift+ArrowUp``/``Ctrl+Shift+ArrowDown`` a new layer

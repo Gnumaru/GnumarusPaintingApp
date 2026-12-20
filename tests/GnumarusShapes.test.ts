@@ -16,6 +16,7 @@ import {
   paintPolygon,
   paintRectFilled,
   paintRectOutline,
+  shapeDragBoundingSize,
   walkRectOutline,
   type GnumarusShapeStyle,
   type GnumarusShapeTex,
@@ -37,6 +38,13 @@ describe("GnumarusShapes", () => {
     expect([...forward].sort((a, b) => a.y - b.y || a.x - b.x)).toEqual(
       [...backward].sort((a, b) => a.y - b.y || a.x - b.x),
     );
+  });
+
+  it("measures inclusive pixel bounds of a rectangle/ellipse drag", () => {
+    expect(shapeDragBoundingSize(10.5, 12.5, 29.5, 21.5)).toEqual({ width: 20, height: 10 });
+    expect(shapeDragBoundingSize(29.5, 21.5, 10.5, 12.5)).toEqual({ width: 20, height: 10 });
+    expect(shapeDragBoundingSize(10.2, 19.6, 20.7, 19.6)).toEqual({ width: 12, height: 1 });
+    expect(shapeDragBoundingSize(5, 5, 5, 5)).toEqual({ width: 1, height: 1 });
   });
 
   it("fills rect rows covering the full box", () => {

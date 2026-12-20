@@ -110,7 +110,11 @@ delas mostram as mesmas opções de pincel (menos o estabilizador).
 Os contornos de **retângulo/elipse/polígono** também pintam com o
 preset ativo do pincel (mesmas linhas menos o estabilizador, mais um
 interruptor de preenchimento; formas preenchidas somam o
-preenchimento sólido sob o contorno do pincel). As formas de
+preenchimento sólido sob o contorno do pincel). Enquanto um retângulo
+ou elipse é arrastado, a **barra de status** mostra seu bounding box em
+pixels (``Retângulo: L x A px`` / ``Elipse: L x A px``), atualizando ao
+vivo com o arraste e permanecendo visível após soltar enquanto essa
+ferramenta de forma estiver ativa. As formas de
 **gradiente** somam um menu de modo (linear/radial) e um interruptor
 de dithering; o **balde** (mesclagem e fechar vãos 0..16, que emenda
 vãos na borda em vez de vazar por eles) completa a gaveta de

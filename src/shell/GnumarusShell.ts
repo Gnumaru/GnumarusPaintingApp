@@ -2711,6 +2711,8 @@ export class GnumarusShell extends LitElement {
     canvasText: { type: String },
     selectionWidth: { type: Number },
     selectionHeight: { type: Number },
+    shapeSizeWidth: { type: Number },
+    shapeSizeHeight: { type: Number },
     layerText: { type: String },
     frameText: { type: String },
     projectName: { type: String },
@@ -3062,6 +3064,8 @@ export class GnumarusShell extends LitElement {
   declare canvasText: string;
   declare selectionWidth: number | null;
   declare selectionHeight: number | null;
+  declare shapeSizeWidth: number | null;
+  declare shapeSizeHeight: number | null;
   declare projectName: string;
   declare dirty: boolean;
   declare statusMessage: string;
@@ -3534,6 +3538,8 @@ export class GnumarusShell extends LitElement {
     this.canvasText = "64 x 64";
     this.selectionWidth = null;
     this.selectionHeight = null;
+    this.shapeSizeWidth = null;
+    this.shapeSizeHeight = null;
     this.projectName = "Untitled";
     this.dirty = false;
     this.statusMessage = tr("status.ready");
@@ -5609,6 +5615,10 @@ export class GnumarusShell extends LitElement {
           data-testid="status-selection-size"
           ?hidden=${this.selectionWidth === null || this.selectionHeight === null}
         >${this.selectionSizeText()}</span>
+        <span
+          data-testid="status-shape-size"
+          ?hidden=${this.shapeSizeWidth === null || this.shapeSizeHeight === null}
+        >${this.shapeSizeText()}</span>
         <span>${this.layerText}</span>
         <span>${this.frameText}</span>
         <span>${this.zoomText}</span>
@@ -7725,6 +7735,15 @@ export class GnumarusShell extends LitElement {
       return "";
     }
     return tr("status.selectionSize", { width: this.selectionWidth, height: this.selectionHeight });
+  }
+
+  /** Status-bar rectangle/ellipse shape size text, or empty without a shape size. */
+  private shapeSizeText(): string {
+    if (this.shapeSizeWidth === null || this.shapeSizeHeight === null) {
+      return "";
+    }
+    const shape = tr(this.tool === "ellipseShape" ? "tool.ellipseShape" : "tool.rectangle");
+    return tr("status.shapeSize", { shape, width: this.shapeSizeWidth, height: this.shapeSizeHeight });
   }
 
   /** User-facing name of a tool. The internal id stays unchanged. */
@@ -10729,6 +10748,8 @@ export class GnumarusShell extends LitElement {
           this.canvasText = `${stats.width} x ${stats.height}`;
           this.selectionWidth = stats.selectionWidth;
           this.selectionHeight = stats.selectionHeight;
+          this.shapeSizeWidth = stats.shapeWidth;
+          this.shapeSizeHeight = stats.shapeHeight;
         },
         onPixelsChanged: (): void => {
           this.dirty = true;

@@ -104,7 +104,11 @@ snap, not brush-size resize). Their bars show the same brush options
 as the brush tool (minus the stabilizer).
 **Rectangle/ellipse/polygon** outlines paint with the active brush
 preset too (same rows minus the stabilizer, plus a fill toggle;
-filled shapes add the solid fill under the brush outline). **Gradient**
+filled shapes add the solid fill under the brush outline). While a
+rectangle or ellipse is being dragged, the **status bar** shows its
+pixel bounding box (``Rectangle: W x H px`` / ``Ellipse: W x H px``),
+updating live with the drag and remaining visible after release while
+that shape tool stays active. **Gradient**
 shapes add a mode dropdown (linear/radial) and a dither toggle; the
 **bucket** fill (blend option, plus Close gaps 0..16 to bridge
 boundary gaps instead of leaking through them) completes the paint

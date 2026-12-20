@@ -70,6 +70,16 @@ describe("GnumarusShortcuts", () => {
     expect([...findShortcutConflicts(effective)]).toEqual([]);
   });
 
+  test("layer above/below default to plain ArrowUp and ArrowDown", () => {
+    const byId = new Map(GNUMARUS_DEFAULT_SHORTCUTS.map((entry) => [entry.id, entry.keyboard]));
+    expect(byId.get("layer-above")).toMatchObject({ key: "ArrowUp", ctrl: false, alt: false, shift: false });
+    expect(byId.get("layer-below")).toMatchObject({ key: "ArrowDown", ctrl: false, alt: false, shift: false });
+    const effective = resolveEffectiveShortcuts({});
+    expect(effective["layer-above"]?.keyboard).toMatchObject({ key: "ArrowUp" });
+    expect(effective["layer-below"]?.keyboard).toMatchObject({ key: "ArrowDown" });
+    expect([...findShortcutConflicts(effective)]).toEqual([]);
+  });
+
   test("factory defaults contain no browser-reserved chords (see FORBIDEN_KEYBOARD_SHORTCUTS.md)", () => {
     // Hard-reserved in Chromium (N/T/W/Shift-variants/Tab/Shift+Q) or
     // Firefox (N/T/W, Shift+P private, Shift+Q quit) or Safari (N/W/T/Q/R/L/O/E).

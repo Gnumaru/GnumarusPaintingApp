@@ -249,6 +249,35 @@ export function ellipseSelectMask(box: GnumarusSelectionRect): Uint8Array {
 }
 
 /**
+ * Tight pixel bounding-box size of an ellipse selection mask for a W x H
+ * box, computed analytically from the pixel-center test in
+ * `ellipseSelectMask`. Odd heights include a center row (full width); even
+ * heights only have rows one half-pixel from the center (trimmed by
+ * sqrt(1 - 1 / height^2)). Matches `selectionMaskBox(ellipseSelectMask(...))`.
+ */
+export function ellipseSelectionTightSize(
+  width: number,
+  height: number,
+): { width: number; height: number } {
+  if (!Number.isFinite(width) || !Number.isFinite(height) || width < 1 || height < 1) {
+    return { width: 0, height: 0 };
+  }
+  const span = (length: number, perpendicular: number): number => {
+    const limit =
+      perpendicular % 2 === 0
+        ? length * Math.sqrt(1 - 1 / (perpendicular * perpendicular))
+        : length;
+    const min = Math.ceil((length - limit - 1) / 2 - 1e-9);
+    const max = Math.floor((length + limit - 1) / 2 + 1e-9);
+    return Math.max(0, max - min + 1);
+  };
+  return {
+    width: span(width, height),
+    height: span(height, width),
+  };
+}
+
+/**
  * Even-odd scanline fill of a freehand polygon in layer pixels. Returns the
  * tight bbox mask or null for fewer than 3 distinct points or an empty fill.
  */

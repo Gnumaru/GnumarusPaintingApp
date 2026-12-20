@@ -224,6 +224,107 @@ test("selection size follows floating transforms and hides after commit @recent"
   expect(await engineSelectionSize(page)).toBeNull();
 });
 
+test("selection size updates live while dragging, resizing and transforming @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  await selectTool(page, "Rectangular selection");
+  const start = await layerScreenTarget(page, 10, 12);
+  const grown = await layerScreenTarget(page, 29, 21);
+  const shrunk = await layerScreenTarget(page, 19, 16);
+  await page.mouse.move(start.x, start.y);
+  await page.mouse.down();
+  await expectSelectionSize(page, 1, 1);
+  await page.mouse.move(grown.x, grown.y, { steps: 4 });
+  await expectSelectionSize(page, 20, 10);
+  await page.mouse.move(shrunk.x, shrunk.y, { steps: 3 });
+  await expectSelectionSize(page, 10, 5);
+  await page.mouse.up();
+  await expectSelectionSize(page, 10, 5);
+
+  // Pending resize handles update the dimensions before pointer release.
+  const zoom = (await getViewState(page)).zoom;
+  const handle = await getPendingResizeHandle(page, "se");
+  await page.mouse.move(handle.x, handle.y);
+  await page.mouse.down();
+  await page.mouse.move(handle.x + 5 * zoom, handle.y + 3 * zoom, { steps: 4 });
+  await expectSelectionSize(page, 15, 8);
+  await page.mouse.up();
+  await expectSelectionSize(page, 15, 8);
+
+  await page.keyboard.press("Escape");
+  await expect(selectionSizeSpan(page)).toBeHidden();
+
+  // Destructive selection transforms update live too.
+  await dragRect(page, 28, 28, 32, 32);
+  await expectSelectionSize(page, 5, 5);
+  await selectTool(page, "Destructive selection transform");
+  const anchor = await getSelectionHandle(page, "resize-se");
+  await page.mouse.move(anchor.x, anchor.y);
+  await page.mouse.down();
+  await page.mouse.move(anchor.x + 5 * zoom, anchor.y + 3 * zoom, { steps: 5 });
+  await expectSelectionSize(page, 10, 8);
+  await page.mouse.up();
+  await expectSelectionSize(page, 10, 8);
+  await page.keyboard.press("Enter");
+  await expect(selectionSizeSpan(page)).toBeHidden();
+});
+
+test("elliptical selection tight size updates live while dragging @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  await selectTool(page, "Elliptical selection");
+  const start = await layerScreenTarget(page, 10, 10);
+  const flat = await layerScreenTarget(page, 20, 11);
+  const round = await layerScreenTarget(page, 20, 20);
+  await page.mouse.move(start.x, start.y);
+  await page.mouse.down();
+  await expectSelectionSize(page, 1, 1);
+  await page.mouse.move(flat.x, flat.y, { steps: 3 });
+  await expectSelectionSize(page, 9, 2);
+  await page.mouse.move(round.x, round.y, { steps: 3 });
+  await expectSelectionSize(page, 11, 11);
+  await page.mouse.up();
+  await expectSelectionSize(page, 11, 11);
+  await page.keyboard.press("Escape");
+  await expect(selectionSizeSpan(page)).toBeHidden();
+});
+
+test("lasso and polygonal lasso report live bounds before commit @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+
+  await selectTool(page, "Freehand lasso");
+  const first = await layerScreenTarget(page, 10, 10);
+  const second = await layerScreenTarget(page, 30, 10);
+  const third = await layerScreenTarget(page, 30, 30);
+  await page.mouse.move(first.x, first.y);
+  await page.mouse.down();
+  await expectSelectionSize(page, 1, 1);
+  await page.mouse.move(second.x, second.y, { steps: 5 });
+  await expectSelectionSize(page, 21, 1);
+  await page.mouse.move(third.x, third.y, { steps: 5 });
+  await expectSelectionSize(page, 21, 21);
+  await page.mouse.up();
+  await expect(selectionSizeSpan(page)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(selectionSizeSpan(page)).toBeHidden();
+
+  await selectTool(page, "Polygonal lasso");
+  await clickLayerPoint(page, 10, 10);
+  await expectSelectionSize(page, 1, 1);
+  await clickLayerPoint(page, 30, 10);
+  await expectSelectionSize(page, 21, 1);
+  await clickLayerPoint(page, 30, 30);
+  await expectSelectionSize(page, 21, 21);
+  await page.keyboard.press("Enter");
+  await expect(selectionSizeSpan(page)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(selectionSizeSpan(page)).toBeHidden();
+});
+
 test("selection size is localized in Brazilian Portuguese @recent", async ({ page }) => {
   await page.addInitScript(() => {
     window.localStorage.setItem("gnumarus.settings.locale.v1", JSON.stringify({ locale: "pt-BR" }));

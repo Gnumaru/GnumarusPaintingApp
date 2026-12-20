@@ -17,7 +17,7 @@ per-row move/delete. Every mode composites identically on the canvas,
 the final preview and the flattened export. Multi-select layers with ``Ctrl``/``Shift`` for
 bulk delete; drag layer names to reparent under nesting masks
 (``Alt+Left``/``Alt+Right`` nest out/in, ``Shift+ArrowUp``/
-``Shift+ArrowDown`` move the layer, ``PageUp``/``PageDown`` select
+``Shift+ArrowDown`` move the layer, ``ArrowUp``/``ArrowDown`` select
 above/below, ``Insert`` adds a layer); collapsed parents hide their
 children. Every layer row carries a permanent subtle muted-blue inset
 outline so nested children (indented 8 px per depth) stay visually

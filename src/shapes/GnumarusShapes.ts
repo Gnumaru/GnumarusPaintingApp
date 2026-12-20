@@ -67,6 +67,27 @@ export function walkRectOutline(x0: number, y0: number, x1: number, y1: number):
   return out;
 }
 
+/**
+ * Inclusive pixel bounding-box size of a rectangle/ellipse shape drag
+ * between two layer-image points (floats allowed, endpoints rounded like
+ * the filled shape). Both axes are at least one pixel.
+ */
+export function shapeDragBoundingSize(
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number,
+): { width: number; height: number } {
+  const left = Math.min(Math.round(x0), Math.round(x1));
+  const right = Math.max(Math.round(x0), Math.round(x1));
+  const top = Math.min(Math.round(y0), Math.round(y1));
+  const bottom = Math.max(Math.round(y0), Math.round(y1));
+  return {
+    width: Math.max(1, right - left + 1),
+    height: Math.max(1, bottom - top + 1),
+  };
+}
+
 /** Scanline rows filling the axis-aligned rect cornered at the two points. */
 export function fillRectRows(x0: number, y0: number, x1: number, y1: number): GnumarusPixelRow[] {
   const left = Math.min(x0, x1);

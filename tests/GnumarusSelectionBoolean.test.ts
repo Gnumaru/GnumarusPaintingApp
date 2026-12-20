@@ -7,6 +7,7 @@ import {
   colorSelectTolerance,
   dilateSelectionMask,
   ellipseSelectMask,
+  ellipseSelectionTightSize,
   erodeSelectionMask,
   featherSelectionMask,
   floodSelectMask,
@@ -319,6 +320,22 @@ describe("GnumarusMultiSelection", () => {
     expect(cellRectCells({ layerId: "top", frame: 0 }, { layerId: "top", frame: 1 }, order, 0)).toEqual([]);
   });
 
+
+  it("computes the exact tight size of ellipse selection masks", () => {
+    for (let width = 1; width <= 24; width += 1) {
+      for (let height = 1; height <= 24; height += 1) {
+        const mask = ellipseSelectMask({ minX: 0, minY: 0, maxX: width, maxY: height });
+        const box = selectionMaskBox(mask, width, height);
+        expect(ellipseSelectionTightSize(width, height)).toEqual({
+          width: (box?.maxX ?? 0) - (box?.minX ?? 0),
+          height: (box?.maxY ?? 0) - (box?.minY ?? 0),
+        });
+      }
+    }
+    // Flat ellipses lose edge columns whose centers fall outside the curve.
+    expect(ellipseSelectionTightSize(100, 2)).toEqual({ width: 86, height: 2 });
+    expect(ellipseSelectionTightSize(0, 10)).toEqual({ width: 0, height: 0 });
+  });
 
   it("resizeSelectionBox drags corners and edges with clamping", () => {
     const box = { x0: 10, y0: 10, x1: 21, y1: 21 };

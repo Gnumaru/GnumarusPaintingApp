@@ -113,7 +113,7 @@ test("Tab hides and shows the interface, toast still works", async ({ page }) =>
   await expect(matrix).toBeHidden();
   await expect(page.locator("gnumarus-shell .statusbar")).toBeHidden();
   await expect(page.locator("gnumarus-shell canvas")).toBeVisible();
-  await page.keyboard.press("PageUp");
+  await page.keyboard.press("ArrowUp");
   const toast = page.locator('gnumarus-shell [data-testid="toast"]');
   await expect(toast).toBeVisible();
   await expect(toast).toContainText("1/1:");
@@ -123,7 +123,7 @@ test("Tab hides and shows the interface, toast still works", async ({ page }) =>
   await expect(matrix).toBeVisible();
 });
 
-test("PageUp and PageDown select layers with wrap-around and toast", async ({ page }) => {
+test("ArrowUp and ArrowDown select layers with wrap-around and toast", async ({ page }) => {
   await page.goto("/");
   await page.waitForSelector("gnumarus-shell canvas");
   await page.getByRole("button", { name: "Add layer" }).click();
@@ -139,27 +139,27 @@ test("PageUp and PageDown select layers with wrap-around and toast", async ({ pa
   expect(state.layers[1]?.name).toBe("MyLayer2Name");
   await page.locator('gnumarus-shell [data-layer-id="layer2"] .layer-name').click();
   const toast = page.locator('gnumarus-shell [data-testid="toast"]');
-  await page.keyboard.press("PageUp");
+  await page.keyboard.press("ArrowUp");
   state = await getLayers(page);
   expect(state.active).toBe("layer0");
   await expect(toast).toContainText("1/3: L1");
-  await page.keyboard.press("PageUp");
+  await page.keyboard.press("ArrowUp");
   state = await getLayers(page);
   expect(state.active).toBe("layer1");
   await expect(toast).toContainText("2/3: MyLayer2Name");
-  await page.keyboard.press("PageUp");
+  await page.keyboard.press("ArrowUp");
   state = await getLayers(page);
   expect(state.active).toBe("layer2");
   await expect(toast).toContainText("3/3: L3");
-  await page.keyboard.press("PageUp");
+  await page.keyboard.press("ArrowUp");
   state = await getLayers(page);
   expect(state.active).toBe("layer0");
   await expect(toast).toContainText("1/3: L1");
-  await page.keyboard.press("PageDown");
+  await page.keyboard.press("ArrowDown");
   state = await getLayers(page);
   expect(state.active).toBe("layer2");
   await expect(toast).toContainText("3/3: L3");
-  await page.keyboard.press("PageDown");
+  await page.keyboard.press("ArrowDown");
   state = await getLayers(page);
   expect(state.active).toBe("layer1");
   await expect(toast).toContainText("2/3: MyLayer2Name");
