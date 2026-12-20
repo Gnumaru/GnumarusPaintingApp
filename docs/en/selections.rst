@@ -91,7 +91,9 @@ Clipboard
   selection — or the first image in the OS clipboard (Print Screen,
   other apps), centered and clipped to the layer. A fresh screenshot
   always wins over an older paste; an unchanged clipboard falls back
-  to copy memory. Pasting alpha-blends over the layer.
+  to copy memory. Pasting alpha-blends over the layer and automatically
+  activates the **destructive selection transform** tool so the pasted
+  floating selection is ready to move, resize, rotate or skew.
 * ``Ctrl+Shift+V`` (or **Edit > Paste special**) opens the same
   image-options dialog used for dropped raster images for an image in
   the OS clipboard (or copy memory), with every option available

@@ -13671,6 +13671,14 @@ export class GnumarusShell extends LitElement {
   private lastOsImageKey: string | null = null;
 
   /**
+   * A successful paste creates a floating selection; switch to the
+   * destructive selection transform tool so it starts ready to move.
+   */
+  private selectDestructiveTransformAfterPaste(): void {
+    this.selectDrawerTool("destructive", "destransform", true);
+  }
+
+  /**
    * Paste as a floating selection: a fresh system image (Print Screen,
    * other apps) wins; otherwise copy memory. The OS clipboard is read on
    * every paste and compared by hash, so a second screenshot pastes the
@@ -13689,6 +13697,7 @@ export class GnumarusShell extends LitElement {
       if (key !== this.lastOsImageKey) {
         if (this.engine?.pasteExternalImage(system.buffer, system.width, system.height) === true) {
           this.lastOsImageKey = key;
+          this.selectDestructiveTransformAfterPaste();
           return true;
         }
         this.showToast(tr("status.pasteBlocked"));
@@ -13696,12 +13705,14 @@ export class GnumarusShell extends LitElement {
       }
     }
     if (this.engine?.pasteClipboard() === true) {
+      this.selectDestructiveTransformAfterPaste();
       return true;
     }
     if (system !== null) {
       // Known system image but empty copy memory (e.g. a fresh project
       // cleared it): paste the system pixels again instead of failing.
       if (this.engine?.pasteExternalImage(system.buffer, system.width, system.height) === true) {
+        this.selectDestructiveTransformAfterPaste();
         return true;
       }
     }
@@ -13848,6 +13859,7 @@ export class GnumarusShell extends LitElement {
         }
         // Pasted from a real user gesture: definitely the newest image.
         this.lastOsImageKey = hashImageBytes(decoded.buffer, decoded.width, decoded.height);
+        this.selectDestructiveTransformAfterPaste();
       } catch {
         this.showToast(tr("status.pasteBlocked"));
       }

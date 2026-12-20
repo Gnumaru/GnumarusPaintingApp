@@ -63,10 +63,14 @@ test("system clipboard image pastes centered as a floating selection @recent", a
   await page.waitForSelector("gnumarus-shell canvas");
   await loadBlankProject(page, 64);
   await stubClipboardImage(page, 8, 8, "#ff0000");
-  await pasteViaAction(page);
+  await page.keyboard.press("Control+v");
   await expect
     .poll(() => getFloatingSelection(page), { timeout: 10000 })
     .toEqual({ x: 28, y: 28, width: 8, height: 8, selected: 64 });
+  await expect(page.locator('gnumarus-shell [data-testid="tool-options"]')).toHaveAttribute(
+    "aria-label",
+    "Destructive selection transform options",
+  );
   expect(await readFloatingPixel(page, 4, 4)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
   await page.keyboard.press("Enter");
   expect(await readPixel(page, 32, 32)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
@@ -120,6 +124,10 @@ test("paste event with an image file pastes without clipboard.read @recent", asy
   await expect
     .poll(() => getFloatingSelection(page), { timeout: 10000 })
     .toEqual({ x: 28, y: 28, width: 8, height: 8, selected: 64 });
+  await expect(page.locator('gnumarus-shell [data-testid="tool-options"]')).toHaveAttribute(
+    "aria-label",
+    "Destructive selection transform options",
+  );
   expect(await readFloatingPixel(page, 4, 4)).toEqual({ r: 0, g: 255, b: 0, a: 255 });
 });
 
@@ -166,6 +174,7 @@ test("an internal copy wins while the system image is unchanged @recent", async 
     .toEqual({ r: 255, g: 0, b: 0, a: 255 });
   await page.keyboard.press("Enter");
   // Copy a different region internally; the unchanged OS image must not override it.
+  await selectTool(page, "Brush");
   await setBrushColor(page, "#00ff00");
   await paintDot(page, "#00ff00", 10, 10);
   await selectTool(page, "Rectangular selection");

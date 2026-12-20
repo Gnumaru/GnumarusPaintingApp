@@ -3,6 +3,7 @@ import {
   dragRect,
   floatingRect,
   getFloatingSelection,
+  getSelectionHandle,
   loadBlankProject,
   clickLayerPoint,
   paintCenter,
@@ -23,6 +24,27 @@ async function runAction(page: import("@playwright/test").Page, id: string): Pro
 function toast(page: import("@playwright/test").Page): import("@playwright/test").Locator {
   return page.locator('gnumarus-shell [data-testid="toast"]');
 }
+
+test("Ctrl+V selects destructive selection transform after pasting @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  await setBrushColor(page, "#ff0000");
+  await paintCenter(page);
+  await selectTool(page, "Rectangular selection");
+  await dragRect(page, 28, 28, 36, 36);
+  await page.keyboard.press("Control+c");
+  await page.keyboard.press("Escape");
+  await selectTool(page, "Brush");
+  const options = page.locator('gnumarus-shell [data-testid="tool-options"]');
+  await expect(options).toHaveAttribute("aria-label", "Brush options");
+  await page.keyboard.press("Control+v");
+  await expect
+    .poll(async () => (await getFloatingSelection(page)) !== null, { timeout: 10000 })
+    .toBe(true);
+  await expect(options).toHaveAttribute("aria-label", "Destructive selection transform options");
+  expect(await getSelectionHandle(page, "resize-se")).not.toBeNull();
+});
 
 test("copy selection and paste round-trips pixels at the same origin @recent", async ({ page }) => {
   await page.goto("/");
@@ -95,6 +117,10 @@ test("copy without floating and paste without memory show error toasts @recent",
   });
   expect(await runAction(page, "paste")).toBe(true);
   await expect(toast(page)).toContainText("Cannot paste here");
+  await expect(page.locator('gnumarus-shell [data-testid="tool-options"]')).toHaveAttribute(
+    "aria-label",
+    "Brush options",
+  );
 });
 
 test("shortcuts and Edit menu invoke copy and paste @recent", async ({ page }) => {
