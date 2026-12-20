@@ -22328,6 +22328,48 @@ export class GnumarusCanvasEngine {
     return this.floating !== null && this.floating.active;
   }
 
+  /** Whether the active floating selection lives in the visible current cell. */
+  hasVisibleFloatingSelection(): boolean {
+    return this.floating !== null && this.floating.active && this.floatingHomeVisible();
+  }
+
+  /**
+   * Nudge the visible floating selection by whole layer-image pixels
+   * (keyboard arrows). A pending mask-only selection is materialized first,
+   * the position change is one undoable floating-transform step, and the
+   * plane/overlays/stats refresh immediately. False when there is no visible
+   * floating selection or the edit is locked.
+   */
+  nudgeFloatingSelection(dx: number, dy: number): boolean {
+    if (!Number.isInteger(dx) || !Number.isInteger(dy) || (dx === 0 && dy === 0)) {
+      return false;
+    }
+    if (this.denyEditsLocked()) {
+      return false;
+    }
+    const floating = this.floating;
+    if (floating === null || !floating.active || !this.floatingHomeVisible()) {
+      return false;
+    }
+    if (this.denyEditIfLayerNotEditable(floating.layerId)) {
+      return false;
+    }
+    if (!this.materializeFloatingCut()) {
+      return false;
+    }
+    const before = GnumarusCanvasEngine.floatingPlacementOf(floating);
+    floating.cx += dx;
+    floating.cy += dy;
+    this.pushFloatingTransformHistory(
+      floating.layerId,
+      floating.frame,
+      before,
+      GnumarusCanvasEngine.floatingPlacementOf(floating),
+    );
+    this.afterFloatingChange();
+    return true;
+  }
+
   /** Copy memory for copy-selection / copy-merged (app-local, not the OS clipboard). */
   private clipboard: {
     buffer: Uint8ClampedArray;

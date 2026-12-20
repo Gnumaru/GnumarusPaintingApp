@@ -71,8 +71,12 @@ seleção flutuante materializada, enquanto numa seleção pendente só de
 máscara ele simplesmente limpa a seleção sem tocar pixels. Arrastar uma
 seleção sem rotação, escala, inclinação ou tilt 3D a move em pixels
 inteiros; qualquer uma dessas transformações mantém o posicionamento
-fracionário livre. Cada traço sobre ela é uma entrada de desfazer. Sem
-seleção flutuante, não há seleção.
+fracionário livre. Com uma seleção flutuante visível na célula atual, as
+setas puras do teclado a deslocam em um pixel da textura na direção da
+seta (um passo desfazível por pressionada, materializando primeiro uma
+seleção pendente só de máscara) em vez de trocar de camada ou quadro.
+Cada traço sobre ela é uma entrada de desfazer. Sem seleção flutuante,
+não há seleção.
 
 Com uma seleção flutuante ativa, ``Delete`` apaga apenas os pixels dentro
 da máscara de seleção em vez da célula inteira: uma seleção pendente

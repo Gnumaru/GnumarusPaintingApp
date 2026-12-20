@@ -67,9 +67,13 @@ content back; ``Esc`` (``edit-cancel``) also commits a materialized
 floating selection, while for a pending mask-only selection it simply
 clears the selection without touching pixels. Dragging a selection with
 no rotation, scale, skew or 3D tilt moves it in whole pixels; any such
-transform keeps the free fractional placement. Every stroke on a
-floating selection is a single undo entry. There is no Deselect tool:
-the absence of a floating selection is the deselected state.
+transform keeps the free fractional placement. While a floating
+selection is visible in the current cell, plain arrow keys nudge it one
+texture pixel in the arrow direction (one undoable step per press,
+materializing a pending mask-only selection first) instead of switching
+layers or frames. Every stroke on a floating selection is a single undo
+entry. There is no Deselect tool: the absence of a floating selection is
+the deselected state.
 
 With a floating selection active, ``Delete`` clears only pixels inside
 the selection mask instead of the whole cell: a pending selection

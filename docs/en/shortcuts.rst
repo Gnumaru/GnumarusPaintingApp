@@ -44,7 +44,9 @@ Painting
 Layers
 ------
 
-* ``ArrowUp``/``ArrowDown`` select the layer above/below,
+* ``ArrowUp``/``ArrowDown`` select the layer above/below (with a
+  floating selection visible in the current cell they nudge it one
+  pixel up/down instead),
   ``Shift+ArrowUp``/``Shift+ArrowDown`` move the layer,
   ``Alt+ArrowLeft``/``Alt+ArrowRight`` nest out/in, ``Insert`` a new
   layer, ``Ctrl+Shift+ArrowUp``/``Ctrl+Shift+ArrowDown`` a new layer
@@ -55,7 +57,9 @@ Layers
 Frames
 ------
 
-* Plain ``ArrowLeft``/``ArrowRight`` select the previous/next frame;
+* Plain ``ArrowLeft``/``ArrowRight`` select the previous/next frame
+  (with a floating selection visible in the current cell they nudge it
+  one pixel left/right instead);
   with ``Shift`` held, the frame moves instead (wrapping around);
   with ``Ctrl+Shift`` held, a frame is inserted before/after
 

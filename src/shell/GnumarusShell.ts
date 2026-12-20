@@ -11720,6 +11720,14 @@ export class GnumarusShell extends LitElement {
     if (inField) {
       return;
     }
+    if (!inPicker && this.engine !== null && this.engine.hasVisibleFloatingSelection()) {
+      const nudge = this.floatingSelectionNudgeForEvent(event);
+      if (nudge !== null) {
+        event.preventDefault();
+        this.engine.nudgeFloatingSelection(nudge.dx, nudge.dy);
+        return;
+      }
+    }
     if (this.matchesShortcut("layer-above", event)) {
       if (inPicker) {
         return;
@@ -11795,6 +11803,27 @@ export class GnumarusShell extends LitElement {
       this.toggleEraserBlend();
     }
   };
+
+  /**
+   * Arrow-direction nudge for the navigation shortcuts while a floating
+   * selection is active: layer above/below map to up/down (image y grows
+   * downward) and frame prev/next map to left/right, one pixel each.
+   */
+  private floatingSelectionNudgeForEvent(event: KeyboardEvent): { dx: number; dy: number } | null {
+    if (this.matchesShortcut("layer-above", event)) {
+      return { dx: 0, dy: -1 };
+    }
+    if (this.matchesShortcut("layer-below", event)) {
+      return { dx: 0, dy: 1 };
+    }
+    if (this.matchesShortcut("frame-prev", event)) {
+      return { dx: -1, dy: 0 };
+    }
+    if (this.matchesShortcut("frame-next", event)) {
+      return { dx: 1, dy: 0 };
+    }
+    return null;
+  }
 
   /** Detect focus inside the custom color picker, whose ring/triangle/bars own the arrow keys. */
   private eventInColorPicker(event: Event): boolean {
