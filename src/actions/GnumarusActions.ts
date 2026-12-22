@@ -149,6 +149,9 @@ export function actionBlockedMessage(
   if (locale === "it") {
     return `Impossibile eseguire "${actionName}": richiede ${reasons.join(" e ")}.`;
   }
+  if (locale === "uk") {
+    return `Не вдалося виконати "${actionName}": потрібно ${reasons.join(" та ")}.`;
+  }
   return `Cannot run "${actionName}": requires ${reasons.join(" and ")}.`;
 }
 

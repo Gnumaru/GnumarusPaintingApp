@@ -29,7 +29,8 @@ export function parseLocaleSetting(value: unknown): GnumarusLocaleSetting {
     value === "es" ||
     value === "fr" ||
     value === "de" ||
-    value === "it"
+    value === "it" ||
+    value === "uk"
     ? value
     : DEFAULT_LOCALE_SETTING;
 }

@@ -6,6 +6,7 @@ import {
   FR_STRINGS,
   IT_STRINGS,
   PT_BR_STRINGS,
+  UK_STRINGS,
   resolveLocale,
   setActiveLocale,
   tr,
@@ -35,6 +36,9 @@ describe("GnumarusI18n", () => {
     expect(resolveLocale("system", "it-IT")).toBe("it");
     expect(resolveLocale("system", "it-CH")).toBe("it");
     expect(resolveLocale("system", "it")).toBe("it");
+    expect(resolveLocale("uk", "en-US")).toBe("uk");
+    expect(resolveLocale("system", "uk-UA")).toBe("uk");
+    expect(resolveLocale("system", "uk")).toBe("uk");
     expect(resolveLocale("system", "pt-BR")).toBe("pt-BR");
     expect(resolveLocale("system", "pt-PT")).toBe("pt-BR");
     expect(resolveLocale("system", "pt")).toBe("pt-BR");
@@ -48,18 +52,20 @@ describe("GnumarusI18n", () => {
     expect(resolveLocale("system", "")).toBe("en");
   });
 
-  it("keeps key parity between English, Brazilian Portuguese, Spanish, French, German and Italian", () => {
+  it("keeps key parity between English, Brazilian Portuguese, Spanish, French, German, Italian and Ukrainian", () => {
     const enKeys = Object.keys(EN_STRINGS).sort();
     const ptKeys = Object.keys(PT_BR_STRINGS).sort();
     const esKeys = Object.keys(ES_STRINGS).sort();
     const frKeys = Object.keys(FR_STRINGS).sort();
     const deKeys = Object.keys(DE_STRINGS).sort();
     const itKeys = Object.keys(IT_STRINGS).sort();
+    const ukKeys = Object.keys(UK_STRINGS).sort();
     expect(ptKeys).toEqual(enKeys);
     expect(esKeys).toEqual(enKeys);
     expect(frKeys).toEqual(enKeys);
     expect(deKeys).toEqual(enKeys);
     expect(itKeys).toEqual(enKeys);
+    expect(ukKeys).toEqual(enKeys);
     expect(enKeys.length).toBeGreaterThan(0);
     for (const key of enKeys as GnumarusMessageKey[]) {
       expect(PT_BR_STRINGS[key].trim().length).toBeGreaterThan(0);
@@ -67,6 +73,7 @@ describe("GnumarusI18n", () => {
       expect(FR_STRINGS[key].trim().length).toBeGreaterThan(0);
       expect(DE_STRINGS[key].trim().length).toBeGreaterThan(0);
       expect(IT_STRINGS[key].trim().length).toBeGreaterThan(0);
+      expect(UK_STRINGS[key].trim().length).toBeGreaterThan(0);
     }
   });
 
@@ -79,6 +86,7 @@ describe("GnumarusI18n", () => {
       expect(placeholders(FR_STRINGS[key])).toEqual(placeholders(EN_STRINGS[key]));
       expect(placeholders(DE_STRINGS[key])).toEqual(placeholders(EN_STRINGS[key]));
       expect(placeholders(IT_STRINGS[key])).toEqual(placeholders(EN_STRINGS[key]));
+      expect(placeholders(UK_STRINGS[key])).toEqual(placeholders(EN_STRINGS[key]));
     }
   });
 
@@ -89,6 +97,7 @@ describe("GnumarusI18n", () => {
     expect(tr("locale.french")).toBe("Français");
     expect(tr("locale.german")).toBe("Deutsch");
     expect(tr("locale.italian")).toBe("Italiano");
+    expect(tr("locale.ukrainian")).toBe("Українська");
     expect(tr("status.language", { value: "English" })).toBe("Language: English");
     setActiveLocale("pt-BR");
     expect(tr("locale.language")).toBe("Idioma");
@@ -115,6 +124,11 @@ describe("GnumarusI18n", () => {
     expect(tr("locale.system")).toBe("Sistema (browser)");
     expect(tr("locale.italian")).toBe("Italiano");
     expect(tr("status.language", { value: "Italiano" })).toBe("Lingua: Italiano");
+    setActiveLocale("uk");
+    expect(tr("locale.language")).toBe("Мова");
+    expect(tr("locale.system")).toBe("Система (браузер)");
+    expect(tr("locale.ukrainian")).toBe("Українська");
+    expect(tr("status.language", { value: "Українська" })).toBe("Мова: Українська");
     setActiveLocale("en");
   });
 
@@ -195,6 +209,19 @@ describe("GnumarusI18n", () => {
     expect(messageOf(() => parseFrameList("3-1", 4))).toBe(
       "Intervallo non valido \"3-1\": la fine dell'intervallo precede l'inizio.",
     );
+    setActiveLocale("uk");
+    expect(messageOf(() => parseNamedAnimationFrames("1,9", 2))).toBe(
+      "Кадру 9 не існує: у цьому проєкті 2 кадрів.",
+    );
+    expect(messageOf(() => parseNamedAnimationFrames("2", 1))).toBe(
+      "Кадру 2 не існує: у цьому проєкті 1 кадр.",
+    );
+    expect(messageOf(() => parseFrameList("", 2))).toBe(
+      "Список кадрів порожній: використайте 1,3-5,7.",
+    );
+    expect(messageOf(() => parseFrameList("3-1", 4))).toBe(
+      "Неприпустимий діапазон «3-1»: кінець діапазону стоїть перед його початком.",
+    );
     setActiveLocale("en");
   });
 
@@ -206,6 +233,7 @@ describe("GnumarusI18n", () => {
       expect(key in FR_STRINGS).toBe(true);
       expect(key in DE_STRINGS).toBe(true);
       expect(key in IT_STRINGS).toBe(true);
+      expect(key in UK_STRINGS).toBe(true);
     };
     for (const def of GNUMARUS_FILTERS) {
       covered(`filter.${def.id}`);

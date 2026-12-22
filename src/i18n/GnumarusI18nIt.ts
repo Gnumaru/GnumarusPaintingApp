@@ -13,6 +13,7 @@ export const IT_STRINGS: Record<GnumarusMessageKey, string> = {
   "locale.french": "Français",
   "locale.german": "Deutsch",
   "locale.italian": "Italiano",
+  "locale.ukrainian": "Українська",
   "status.language": "Lingua: {value}",
   "status.languageReset": "Lingua ripristinata al valore predefinito",
   "a11y.resetSetting": "Ripristina {name} al valore predefinito",

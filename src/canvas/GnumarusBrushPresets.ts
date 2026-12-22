@@ -32,6 +32,8 @@ export interface GnumarusBrushPreset {
   labelDe?: string;
   /** Italian display label; absent means showing `name`. */
   labelIt?: string;
+  /** Ukrainian display label; absent means showing `name`. */
+  labelUk?: string;
   brushSize: number;
   /** Minimum pressure size; absent in older files means a fixed brushSize. */
   brushSizeMin?: number;
@@ -185,6 +187,11 @@ export function parseBrushPreset(jsonText: string): GnumarusBrushPreset {
     throw new GnumarusBrushPresetError("preset has an invalid labelIt");
   }
   const labelIt = labelItRaw === undefined ? undefined : (labelItRaw as string);
+  const labelUkRaw = parsed["labelUk"];
+  if (labelUkRaw !== undefined && (typeof labelUkRaw !== "string" || labelUkRaw.length === 0 || labelUkRaw.length > 64)) {
+    throw new GnumarusBrushPresetError("preset has an invalid labelUk");
+  }
+  const labelUk = labelUkRaw === undefined ? undefined : (labelUkRaw as string);
   const numbers: Array<[string, number, number]> = [
     ["brushSize", 0.1, GNUMARUS_MAX_MAX_BRUSH_SIZE],
     ["brushSizeMin", 0.1, GNUMARUS_MAX_MAX_BRUSH_SIZE],
@@ -259,6 +266,7 @@ export function parseBrushPreset(jsonText: string): GnumarusBrushPreset {
     ...(labelFr === undefined ? {} : { labelFr }),
     ...(labelDe === undefined ? {} : { labelDe }),
     ...(labelIt === undefined ? {} : { labelIt }),
+    ...(labelUk === undefined ? {} : { labelUk }),
     brushSize: numeric["brushSize"] ?? 1,
     brushSizeMin: numeric["brushSizeMin"] ?? numeric["brushSize"] ?? 1,
     brushShape: checkString(parsed["brushShape"], "brushShape", ["square", "circle", "line"]) as GnumarusBrushShape,
@@ -350,6 +358,9 @@ export function displayBrushPresetName(preset: GnumarusBrushPreset, locale: Gnum
   if (locale === "it" && preset.labelIt !== undefined && preset.labelIt.length > 0) {
     return preset.labelIt;
   }
+  if (locale === "uk" && preset.labelUk !== undefined && preset.labelUk.length > 0) {
+    return preset.labelUk;
+  }
   return preset.name;
 }
 
@@ -380,6 +391,7 @@ export const BUILT_IN_BRUSH_PRESETS: GnumarusBrushPreset[] = [  {
     labelFr: "Pixel dur",
     labelDe: "Harter Pixel",
     labelIt: "Pixel duro",
+    labelUk: "Твердий піксель",
     brushSize: 1,
     brushSizeMin: 1,
     brushShape: "circle",
@@ -432,6 +444,7 @@ export const BUILT_IN_BRUSH_PRESETS: GnumarusBrushPreset[] = [  {
     labelFr: "Pixel dur (pression = taille)",
     labelDe: "Harter Pixel (Druck = Größe)",
     labelIt: "Pixel duro (pressione = dimensione)",
+    labelUk: "Твердий піксель (натиск = розмір)",
     brushSize: 8,
     brushSizeMin: 1,
     brushShape: "circle",
@@ -484,6 +497,7 @@ export const BUILT_IN_BRUSH_PRESETS: GnumarusBrushPreset[] = [  {
     labelFr: "Vaporisation de pixels",
     labelDe: "Pixel-Spray",
     labelIt: "Spruzzo di pixel",
+    labelUk: "Розпилення пікселів",
     brushSize: 8,
     brushSizeMin: 8,
     brushShape: "circle",
@@ -536,6 +550,7 @@ export const BUILT_IN_BRUSH_PRESETS: GnumarusBrushPreset[] = [  {
     labelFr: "Vaporisation de pixels (pression = taille)",
     labelDe: "Pixel-Spray (Druck = Größe)",
     labelIt: "Spruzzo di pixel (pressione = dimensione)",
+    labelUk: "Розпилення пікселів (натиск = розмір)",
     brushSize: 8,
     brushSizeMin: 1,
     brushShape: "circle",
@@ -588,6 +603,7 @@ export const BUILT_IN_BRUSH_PRESETS: GnumarusBrushPreset[] = [  {
     labelFr: "Tramage de pixels",
     labelDe: "Pixel-Dithering",
     labelIt: "Tramatura di pixel",
+    labelUk: "Піксельний дизеринг",
     brushSize: 8,
     brushSizeMin: 8,
     brushShape: "circle",
@@ -640,6 +656,7 @@ export const BUILT_IN_BRUSH_PRESETS: GnumarusBrushPreset[] = [  {
     labelFr: "Ombrage de palette",
     labelDe: "Paletten-Schattierung",
     labelIt: "Ombreggiatura della tavolozza",
+    labelUk: "Затінення палітрою",
     brushSize: 4,
     brushSizeMin: 4,
     brushShape: "circle",
@@ -692,6 +709,7 @@ export const BUILT_IN_BRUSH_PRESETS: GnumarusBrushPreset[] = [  {
     labelFr: "Rond doux",
     labelDe: "Weicher Rundpinsel",
     labelIt: "Tondo morbido",
+    labelUk: "М'який круглий",
     brushSize: 16,
     brushSizeMin: 4,
     brushShape: "circle",
@@ -744,6 +762,7 @@ export const BUILT_IN_BRUSH_PRESETS: GnumarusBrushPreset[] = [  {
     labelFr: "Craie",
     labelDe: "Kreide",
     labelIt: "Gesso",
+    labelUk: "Крейда",
     brushSize: 20,
     brushSizeMin: 6,
     brushShape: "circle",
@@ -796,6 +815,7 @@ export const BUILT_IN_BRUSH_PRESETS: GnumarusBrushPreset[] = [  {
     labelFr: "Encre",
     labelDe: "Tinte",
     labelIt: "Inchiostro",
+    labelUk: "Туш",
     brushSize: 8,
     brushSizeMin: 2,
     brushShape: "circle",
@@ -848,6 +868,7 @@ export const BUILT_IN_BRUSH_PRESETS: GnumarusBrushPreset[] = [  {
     labelFr: "Aérographe",
     labelDe: "Spritzpistole",
     labelIt: "Aerografo",
+    labelUk: "Аерограф",
     brushSize: 32,
     brushSizeMin: 8,
     brushShape: "circle",
@@ -900,6 +921,7 @@ export const BUILT_IN_BRUSH_PRESETS: GnumarusBrushPreset[] = [  {
     labelFr: "Estompe",
     labelDe: "Wischfinger",
     labelIt: "Sfumino",
+    labelUk: "Розтушовка",
     brushSize: 24,
     brushSizeMin: 8,
     brushShape: "circle",
@@ -952,6 +974,7 @@ export const BUILT_IN_BRUSH_PRESETS: GnumarusBrushPreset[] = [  {
     labelFr: "Gomme dure",
     labelDe: "Harter Radierer",
     labelIt: "Gomma dura",
+    labelUk: "Тверда гумка",
     brushSize: 32,
     brushSizeMin: 8,
     brushShape: "circle",
@@ -1004,6 +1027,7 @@ export const BUILT_IN_BRUSH_PRESETS: GnumarusBrushPreset[] = [  {
     labelFr: "Gomme douce",
     labelDe: "Weicher Radierer",
     labelIt: "Gomma morbida",
+    labelUk: "М'яка гумка",
     brushSize: 48,
     brushSizeMin: 12,
     brushShape: "circle",
@@ -1056,6 +1080,7 @@ export const BUILT_IN_BRUSH_PRESETS: GnumarusBrushPreset[] = [  {
     labelFr: "Glacis",
     labelDe: "Lasur",
     labelIt: "Velatura",
+    labelUk: "Лісирування",
     brushSize: 64,
     brushSizeMin: 16,
     brushShape: "circle",
@@ -1108,6 +1133,7 @@ export const BUILT_IN_BRUSH_PRESETS: GnumarusBrushPreset[] = [  {
     labelFr: "Pinceau sec",
     labelDe: "Trockenpinsel",
     labelIt: "Pennello asciutto",
+    labelUk: "Сухий пензель",
     brushSize: 32,
     brushSizeMin: 8,
     brushShape: "circle",
@@ -1160,6 +1186,7 @@ export const BUILT_IN_BRUSH_PRESETS: GnumarusBrushPreset[] = [  {
     labelFr: "Fusain",
     labelDe: "Kohlestift",
     labelIt: "Carboncino",
+    labelUk: "Вугілля",
     brushSize: 24,
     brushSizeMin: 6,
     brushShape: "circle",
@@ -1212,6 +1239,7 @@ export const BUILT_IN_BRUSH_PRESETS: GnumarusBrushPreset[] = [  {
     labelFr: "Mélangeur",
     labelDe: "Mischpinsel",
     labelIt: "Miscelatore",
+    labelUk: "Змішувач",
     brushSize: 24,
     brushSizeMin: 8,
     brushShape: "circle",
@@ -1264,6 +1292,7 @@ export const BUILT_IN_BRUSH_PRESETS: GnumarusBrushPreset[] = [  {
     labelFr: "Vaporisateur",
     labelDe: "Sprühpinsel",
     labelIt: "Spruzzatore",
+    labelUk: "Розпилювач",
     brushSize: 16,
     brushSizeMin: 16,
     brushShape: "circle",
@@ -1316,6 +1345,7 @@ export const BUILT_IN_BRUSH_PRESETS: GnumarusBrushPreset[] = [  {
     labelFr: "Marqueur biseauté",
     labelDe: "Schrägmarker",
     labelIt: "Pennarello a scalpello",
+    labelUk: "Скошений маркер",
     brushSize: 16,
     brushSizeMin: 4,
     brushShape: "square",
@@ -1368,6 +1398,7 @@ export const BUILT_IN_BRUSH_PRESETS: GnumarusBrushPreset[] = [  {
     labelFr: "Encre par vélocité",
     labelDe: "Geschwindigkeits-Tinte",
     labelIt: "Inchiostro per velocità",
+    labelUk: "Туш за швидкістю",
     brushSize: 12,
     brushSizeMin: 2,
     brushShape: "circle",
@@ -1420,6 +1451,7 @@ export const BUILT_IN_BRUSH_PRESETS: GnumarusBrushPreset[] = [  {
     labelFr: "Pinceau à inclinaison",
     labelDe: "Neigungspinsel",
     labelIt: "Pennello a inclinazione",
+    labelUk: "Пензель із нахилом",
     brushSize: 16,
     brushSizeMin: 4,
     brushShape: "circle",

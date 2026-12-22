@@ -230,4 +230,26 @@ describe("GnumarusAtlasExport", () => {
       setActiveLocale("en");
     }
   });
+  it("localizes the exported viewer in Ukrainian", () => {
+    try {
+      setActiveLocale("uk");
+      const html = buildAtlasExportHtml({
+        name: "Мій атлас",
+        tileSize: 512,
+        tiles: [{ tx: 0, ty: 0, fileName: "tile_0_0.png" }],
+      });
+      expect(html).toContain('<html lang="uk">');
+      expect(html).toContain("Параметри перегляду");
+      expect(html).toContain("Колір поза плиткою");
+      expect(html).toContain("Режим фону в плитці");
+      expect(html).toContain("Суцільний колір");
+      expect(html).toContain("Шахова сітка");
+      expect(html).toContain("Колір фону в плитці");
+      expect(html).toContain("Фільтрація текстури");
+      expect(html).toContain("білінійна фільтрація");
+      expect(html).not.toContain("Out of tile color");
+    } finally {
+      setActiveLocale("en");
+    }
+  });
 });
