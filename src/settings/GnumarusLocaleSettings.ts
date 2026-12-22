@@ -24,7 +24,12 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 export function parseLocaleSetting(value: unknown): GnumarusLocaleSetting {
-  return value === "en" || value === "pt-BR" || value === "es" || value === "fr" || value === "de"
+  return value === "en" ||
+    value === "pt-BR" ||
+    value === "es" ||
+    value === "fr" ||
+    value === "de" ||
+    value === "it"
     ? value
     : DEFAULT_LOCALE_SETTING;
 }

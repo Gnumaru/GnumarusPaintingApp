@@ -208,4 +208,26 @@ describe("GnumarusAtlasExport", () => {
       setActiveLocale("en");
     }
   });
+  it("localizes the exported viewer in Italian", () => {
+    try {
+      setActiveLocale("it");
+      const html = buildAtlasExportHtml({
+        name: "Il mio atlante",
+        tileSize: 512,
+        tiles: [{ tx: 0, ty: 0, fileName: "tile_0_0.png" }],
+      });
+      expect(html).toContain('<html lang="it">');
+      expect(html).toContain("Opzioni del visualizzatore");
+      expect(html).toContain("Colore fuori tassello");
+      expect(html).toContain("Modalità sfondo interno al tassello");
+      expect(html).toContain("Colore solido");
+      expect(html).toContain("Scacchiera");
+      expect(html).toContain("Colore sfondo interno al tassello");
+      expect(html).toContain("Filtro texture");
+      expect(html).toContain("filtro bilineare");
+      expect(html).not.toContain("Out of tile color");
+    } finally {
+      setActiveLocale("en");
+    }
+  });
 });

@@ -57,11 +57,11 @@ de configurações móvel):
 * Permitir alterações durante a reprodução (padrão desligado),
   pacotes largos de spritesheet (padrão ligado).
 * Sair do preto no seletor de cores (padrão ligado).
-* Idioma (sistema/inglês/português/espanhol/francês/alemão) — a
-  interface é traduzida para inglês, português do Brasil, espanhol
-  latino-americano, francês ou alemão; o link do manual na Ajuda abre o
-  manual em português do Brasil para pt-BR e o manual em inglês nos
-  demais casos.
+* Idioma (sistema/inglês/português/espanhol/francês/alemão/italiano) —
+  a interface é traduzida para inglês, português do Brasil, espanhol
+  latino-americano, francês, alemão ou italiano; o link do manual na
+  Ajuda abre o manual em português do Brasil para pt-BR e o manual em
+  inglês nos demais casos.
 
 A seta de redefinição de qualquer linha de armazenamento redefine a
 **seção de armazenamento inteira** (formato, sem perdas/qualidade,

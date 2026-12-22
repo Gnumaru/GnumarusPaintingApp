@@ -54,10 +54,11 @@ the mobile settings sheet):
   (default on).
 * Color picker "switch out of black" (default on).
 * Language
-  (system/English/Português/Español/Français/Deutsch) — the interface is
-  translated to English, Brazilian Portuguese, Latin American Spanish,
-  French or German; the manual link in Help opens the Brazilian
-  Portuguese manual for pt-BR and the English manual otherwise.
+  (system/English/Português/Español/Français/Deutsch/Italiano) — the
+  interface is translated to English, Brazilian Portuguese, Latin
+  American Spanish, French, German or Italian; the manual link in Help
+  opens the Brazilian Portuguese manual for pt-BR and the English manual
+  otherwise.
 
 Any storage row's reset arrow resets the **whole storage section**
 (format, lossless/quality, PNG compression, JXL effort, AVIF speed, WebP

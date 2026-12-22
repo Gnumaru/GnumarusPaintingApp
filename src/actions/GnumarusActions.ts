@@ -146,6 +146,9 @@ export function actionBlockedMessage(
   if (locale === "de") {
     return `"${actionName}" kann nicht ausgeführt werden: erfordert ${reasons.join(" und ")}.`;
   }
+  if (locale === "it") {
+    return `Impossibile eseguire "${actionName}": richiede ${reasons.join(" e ")}.`;
+  }
   return `Cannot run "${actionName}": requires ${reasons.join(" and ")}.`;
 }
 
