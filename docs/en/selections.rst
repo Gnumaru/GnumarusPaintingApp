@@ -71,7 +71,10 @@ transform keeps the free fractional placement. While a floating
 selection is visible in the current cell, plain arrow keys nudge it one
 texture pixel in the arrow direction (one undoable step per press,
 materializing a pending mask-only selection first) instead of switching
-layers or frames. Every stroke on a floating selection is a single undo
+layers or frames. With the non-destructive cell transform tool active,
+plain arrow keys likewise nudge the active cell transform by one pixel
+in the arrow direction instead of switching layers or frames (one
+undoable step per press). Every stroke on a floating selection is a single undo
 entry. There is no Deselect tool: the absence of a floating selection is
 the deselected state.
 

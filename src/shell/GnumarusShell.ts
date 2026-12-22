@@ -11774,8 +11774,16 @@ export class GnumarusShell extends LitElement {
     if (inField) {
       return;
     }
+    if (!inPicker && this.engine !== null && this.tool === "transform") {
+      const nudge = this.arrowNudgeForEvent(event);
+      if (nudge !== null) {
+        event.preventDefault();
+        this.engine.nudgeActiveCellTransform(nudge.dx, nudge.dy);
+        return;
+      }
+    }
     if (!inPicker && this.engine !== null && this.engine.hasVisibleFloatingSelection()) {
-      const nudge = this.floatingSelectionNudgeForEvent(event);
+      const nudge = this.arrowNudgeForEvent(event);
       if (nudge !== null) {
         event.preventDefault();
         this.engine.nudgeFloatingSelection(nudge.dx, nudge.dy);
@@ -11859,11 +11867,12 @@ export class GnumarusShell extends LitElement {
   };
 
   /**
-   * Arrow-direction nudge for the navigation shortcuts while a floating
-   * selection is active: layer above/below map to up/down (image y grows
-   * downward) and frame prev/next map to left/right, one pixel each.
+   * Arrow-direction nudge for the navigation shortcuts: layer above/below
+   * map to up/down (image y grows downward) and frame prev/next map to
+   * left/right, one pixel each. Shared by floating selections and the
+   * non-destructive cell transform tool.
    */
-  private floatingSelectionNudgeForEvent(event: KeyboardEvent): { dx: number; dy: number } | null {
+  private arrowNudgeForEvent(event: KeyboardEvent): { dx: number; dy: number } | null {
     if (this.matchesShortcut("layer-above", event)) {
       return { dx: 0, dy: -1 };
     }

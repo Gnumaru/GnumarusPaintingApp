@@ -12,7 +12,10 @@ steps. Dragging an untransformed cell moves it in whole pixels; any
 rotation, scale, skew or 3D tilt keeps the free fractional placement.
 Every drag is one undoable step (``Ctrl+Z``/``Ctrl+Y``, listed as
 "Transform cell" in View > Undo history) and persists across
-save/reopen. The transform is stored on the cell content and applied
+save/reopen. Plain arrow keys nudge the active cell's transform one
+project pixel in the arrow direction (one undoable step per press)
+instead of switching layers or frames. The transform is stored on the
+cell content and applied
 live while rendering; there is no Enter/Esc commit or cancel step and
 rotating never grows the home texture. With the transform tool active,
 middle-click flips the layer horizontally (``Shift`` +middle-click

@@ -47,8 +47,9 @@ Camadas
 -------
 
 * ``ArrowUp``/``ArrowDown`` selecionam a camada acima/abaixo (com uma
-  seleção flutuante visível na célula atual, movem-na um pixel para
-  cima/baixo),
+  seleção flutuante visível na célula atual, ou com a ferramenta de
+  transformação não destrutiva de célula ativa, movem a seleção ou a
+  transformação da célula ativa um pixel para cima/baixo),
   ``Shift+ArrowUp``/``Shift+ArrowDown`` movem a camada,
   ``Alt+ArrowLeft``/``Alt+ArrowRight`` aninham fora/dentro,
   ``Insert`` nova camada, ``Ctrl+Shift+ArrowUp``/
@@ -62,7 +63,9 @@ Quadros
 
 * ``ArrowLeft``/``ArrowRight`` puras selecionam o quadro
   anterior/próximo (com uma seleção flutuante visível na célula atual,
-  movem-na um pixel para esquerda/direita); com ``Shift`` segurado, o
+  ou com a ferramenta de transformação não destrutiva de célula ativa,
+  movem a seleção ou a transformação da célula ativa um pixel para
+  esquerda/direita); com ``Shift`` segurado, o
   quadro se move (dando a volta); com ``Ctrl+Shift`` segurado, um quadro
   é inserido antes/depois
 

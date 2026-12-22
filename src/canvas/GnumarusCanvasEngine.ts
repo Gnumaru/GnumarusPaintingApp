@@ -22370,6 +22370,37 @@ export class GnumarusCanvasEngine {
     return true;
   }
 
+  /**
+   * Nudge the active cell's non-destructive transform by whole project
+   * pixels (keyboard arrows with the cell transform tool). Each call is
+   * one undoable cell-transform step; false when there is no active layer
+   * or the cell cannot be transformed (locked, hidden or atlas-backed).
+   */
+  nudgeActiveCellTransform(dx: number, dy: number): boolean {
+    if (!Number.isInteger(dx) || !Number.isInteger(dy) || (dx === 0 && dy === 0)) {
+      return false;
+    }
+    if (this.denyEditsLocked()) {
+      return false;
+    }
+    const layer = this.activeLayer();
+    if (layer === null) {
+      return false;
+    }
+    if (this.denyEditIfLayerNotEditable(layer.id)) {
+      return false;
+    }
+    if (this.getCellAtlasId(layer.id, this.currentFrame) !== null) {
+      // Atlas cells never transform in place, matching the pointer gestures.
+      this.onNotice?.("atlas-paint-blocked");
+      return false;
+    }
+    return this.setLayerTransform(layer.id, {
+      x: layer.transform.x + dx,
+      y: layer.transform.y + dy,
+    });
+  }
+
   /** Copy memory for copy-selection / copy-merged (app-local, not the OS clipboard). */
   private clipboard: {
     buffer: Uint8ClampedArray;

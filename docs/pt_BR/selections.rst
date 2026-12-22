@@ -75,7 +75,10 @@ fracionário livre. Com uma seleção flutuante visível na célula atual, as
 setas puras do teclado a deslocam em um pixel da textura na direção da
 seta (um passo desfazível por pressionada, materializando primeiro uma
 seleção pendente só de máscara) em vez de trocar de camada ou quadro.
-Cada traço sobre ela é uma entrada de desfazer. Sem seleção flutuante,
+Com a ferramenta de transformação não destrutiva de célula ativa, as
+setas puras também deslocam a transformação da célula ativa em um pixel
+na direção da seta em vez de trocar de camada ou quadro (um passo
+desfazível por pressionada). Cada traço sobre ela é uma entrada de desfazer. Sem seleção flutuante,
 não há seleção.
 
 Com uma seleção flutuante ativa, ``Delete`` apaga apenas os pixels dentro

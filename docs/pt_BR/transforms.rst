@@ -12,7 +12,10 @@ uma célula sem transformação move em pixels inteiros; qualquer rotação,
 escala, inclinação ou tilt 3D mantém o posicionamento fracionário
 livre. Cada arrasto é um passo desfazível (``Ctrl+Z``/``Ctrl+Y``,
 "Transformar célula" em Exibir > Histórico de desfazer) e persiste ao
-salvar/reabrir. A transformação é guardada no conteúdo da célula e
+salvar/reabrir. As setas puras do teclado deslocam a transformação da
+célula ativa em um pixel do projeto na direção da seta (um passo
+desfazível por pressionada) em vez de trocar de camada ou quadro. A
+transformação é guardada no conteúdo da célula e
 aplicada ao vivo na renderização; não há passo de confirmar/cancelar com
 Enter/Esc e girar nunca aumenta a textura original. Com a ferramenta de
 transformação ativa, o clique do meio espelha a camada horizontalmente

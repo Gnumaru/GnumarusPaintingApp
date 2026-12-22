@@ -30,7 +30,7 @@ test("undo and redo restore image pixels via menu and shortcuts", async ({ page 
   await page.keyboard.press("Meta+z");
   expect(await readPixel(page, 32, 32)).toEqual({ r: 0, g: 0, b: 0, a: 0 });
 
-  await page.keyboard.press("Meta+Shift+z");
+  await page.keyboard.press("Meta+y");
   expect(await readPixel(page, 32, 32)).toEqual({ r: 0, g: 0, b: 0, a: 255 });
 
   await page.getByRole("button", { name: "Edit", exact: true }).click();
