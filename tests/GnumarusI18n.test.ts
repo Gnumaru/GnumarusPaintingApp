@@ -6,6 +6,7 @@ import {
   FR_STRINGS,
   IT_STRINGS,
   PT_BR_STRINGS,
+  RU_STRINGS,
   UK_STRINGS,
   resolveLocale,
   setActiveLocale,
@@ -39,6 +40,9 @@ describe("GnumarusI18n", () => {
     expect(resolveLocale("uk", "en-US")).toBe("uk");
     expect(resolveLocale("system", "uk-UA")).toBe("uk");
     expect(resolveLocale("system", "uk")).toBe("uk");
+    expect(resolveLocale("ru", "en-US")).toBe("ru");
+    expect(resolveLocale("system", "ru-RU")).toBe("ru");
+    expect(resolveLocale("system", "ru")).toBe("ru");
     expect(resolveLocale("system", "pt-BR")).toBe("pt-BR");
     expect(resolveLocale("system", "pt-PT")).toBe("pt-BR");
     expect(resolveLocale("system", "pt")).toBe("pt-BR");
@@ -52,7 +56,7 @@ describe("GnumarusI18n", () => {
     expect(resolveLocale("system", "")).toBe("en");
   });
 
-  it("keeps key parity between English, Brazilian Portuguese, Spanish, French, German, Italian and Ukrainian", () => {
+  it("keeps key parity between English, Brazilian Portuguese, Spanish, French, German, Italian, Ukrainian and Russian", () => {
     const enKeys = Object.keys(EN_STRINGS).sort();
     const ptKeys = Object.keys(PT_BR_STRINGS).sort();
     const esKeys = Object.keys(ES_STRINGS).sort();
@@ -60,12 +64,14 @@ describe("GnumarusI18n", () => {
     const deKeys = Object.keys(DE_STRINGS).sort();
     const itKeys = Object.keys(IT_STRINGS).sort();
     const ukKeys = Object.keys(UK_STRINGS).sort();
+    const ruKeys = Object.keys(RU_STRINGS).sort();
     expect(ptKeys).toEqual(enKeys);
     expect(esKeys).toEqual(enKeys);
     expect(frKeys).toEqual(enKeys);
     expect(deKeys).toEqual(enKeys);
     expect(itKeys).toEqual(enKeys);
     expect(ukKeys).toEqual(enKeys);
+    expect(ruKeys).toEqual(enKeys);
     expect(enKeys.length).toBeGreaterThan(0);
     for (const key of enKeys as GnumarusMessageKey[]) {
       expect(PT_BR_STRINGS[key].trim().length).toBeGreaterThan(0);
@@ -74,6 +80,7 @@ describe("GnumarusI18n", () => {
       expect(DE_STRINGS[key].trim().length).toBeGreaterThan(0);
       expect(IT_STRINGS[key].trim().length).toBeGreaterThan(0);
       expect(UK_STRINGS[key].trim().length).toBeGreaterThan(0);
+      expect(RU_STRINGS[key].trim().length).toBeGreaterThan(0);
     }
   });
 
@@ -87,6 +94,7 @@ describe("GnumarusI18n", () => {
       expect(placeholders(DE_STRINGS[key])).toEqual(placeholders(EN_STRINGS[key]));
       expect(placeholders(IT_STRINGS[key])).toEqual(placeholders(EN_STRINGS[key]));
       expect(placeholders(UK_STRINGS[key])).toEqual(placeholders(EN_STRINGS[key]));
+      expect(placeholders(RU_STRINGS[key])).toEqual(placeholders(EN_STRINGS[key]));
     }
   });
 
@@ -98,6 +106,7 @@ describe("GnumarusI18n", () => {
     expect(tr("locale.german")).toBe("Deutsch");
     expect(tr("locale.italian")).toBe("Italiano");
     expect(tr("locale.ukrainian")).toBe("Українська");
+    expect(tr("locale.russian")).toBe("Русский");
     expect(tr("status.language", { value: "English" })).toBe("Language: English");
     setActiveLocale("pt-BR");
     expect(tr("locale.language")).toBe("Idioma");
@@ -129,6 +138,11 @@ describe("GnumarusI18n", () => {
     expect(tr("locale.system")).toBe("Система (браузер)");
     expect(tr("locale.ukrainian")).toBe("Українська");
     expect(tr("status.language", { value: "Українська" })).toBe("Мова: Українська");
+    setActiveLocale("ru");
+    expect(tr("locale.language")).toBe("Язык");
+    expect(tr("locale.system")).toBe("Системный (браузер)");
+    expect(tr("locale.russian")).toBe("Русский");
+    expect(tr("status.language", { value: "Русский" })).toBe("Язык: Русский");
     setActiveLocale("en");
   });
 
@@ -222,6 +236,19 @@ describe("GnumarusI18n", () => {
     expect(messageOf(() => parseFrameList("3-1", 4))).toBe(
       "Неприпустимий діапазон «3-1»: кінець діапазону стоїть перед його початком.",
     );
+    setActiveLocale("ru");
+    expect(messageOf(() => parseNamedAnimationFrames("1,9", 2))).toBe(
+      "Кадр 9 не существует: в этом проекте всего 2 кадров.",
+    );
+    expect(messageOf(() => parseNamedAnimationFrames("2", 1))).toBe(
+      "Кадр 2 не существует: в этом проекте всего 1 кадр.",
+    );
+    expect(messageOf(() => parseFrameList("", 2))).toBe(
+      "Список кадров пуст: используйте 1,3-5,7.",
+    );
+    expect(messageOf(() => parseFrameList("3-1", 4))).toBe(
+      "Неверный диапазон «3-1»: конец диапазона стоит перед началом.",
+    );
     setActiveLocale("en");
   });
 
@@ -234,6 +261,7 @@ describe("GnumarusI18n", () => {
       expect(key in DE_STRINGS).toBe(true);
       expect(key in IT_STRINGS).toBe(true);
       expect(key in UK_STRINGS).toBe(true);
+      expect(key in RU_STRINGS).toBe(true);
     };
     for (const def of GNUMARUS_FILTERS) {
       covered(`filter.${def.id}`);

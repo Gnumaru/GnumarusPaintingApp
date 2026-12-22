@@ -14,6 +14,7 @@ export const UK_STRINGS: Record<GnumarusMessageKey, string> = {
   "locale.german": "Deutsch",
   "locale.italian": "Italiano",
   "locale.ukrainian": "Українська",
+  "locale.russian": "Русский",
   "status.language": "Мова: {value}",
   "status.languageReset": "Мову скинуто до стандартної",
   "a11y.resetSetting": "Скинути {name} до значення за замовчуванням",

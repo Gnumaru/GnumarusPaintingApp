@@ -58,10 +58,10 @@ de configurações móvel):
   pacotes largos de spritesheet (padrão ligado).
 * Sair do preto no seletor de cores (padrão ligado).
 * Idioma
-  (sistema/inglês/português/espanhol/francês/alemão/italiano/ucraniano)
+  (sistema/inglês/português/espanhol/francês/alemão/italiano/ucraniano/russo)
   — a interface é traduzida para inglês, português do Brasil, espanhol
-  latino-americano, francês, alemão, italiano ou ucraniano; o link do
-  manual na Ajuda abre o manual em português do Brasil para pt-BR e o
+  latino-americano, francês, alemão, italiano, ucraniano ou russo; o link
+  do manual na Ajuda abre o manual em português do Brasil para pt-BR e o
   manual em inglês nos demais casos.
 
 A seta de redefinição de qualquer linha de armazenamento redefine a
