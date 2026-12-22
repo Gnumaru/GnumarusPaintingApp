@@ -808,16 +808,30 @@ func _get_json_data() -> Dictionary:
 	return v_data
 
 
+func _resolve_resource_path(p_path: String) -> String:
+	# aceita tanto res:// quanto uid:// (o editor pode serializar @export_file como uid://)
+	if not p_path.begins_with('uid://'):
+		return p_path
+	var v_uid: int = ResourceUID.text_to_id(p_path)
+	if v_uid == ResourceUID.INVALID_ID or not ResourceUID.has_id(v_uid):
+		return ''
+	return ResourceUID.uid_to_path(p_path)
+
+
 func _read_sidecar(p_json_path: String) -> Dictionary:
 	if p_json_path == '':
 		_print('sidecar path not provided. aborting')
 		return {}
-	if not FileAccess.file_exists(p_json_path):
-		_print('json file at %s does not exist. aborting' % p_json_path)
+	var v_json_path: String = _resolve_resource_path(p_json_path)
+	if v_json_path == '':
+		_print('json uid at %s could not be resolved. aborting' % p_json_path)
 		return {}
-	_print('loading json at %s' % p_json_path)
+	if not FileAccess.file_exists(v_json_path):
+		_print('json file at %s does not exist. aborting' % v_json_path)
+		return {}
+	_print('loading json at %s' % v_json_path)
 	var v_converter := JSON.new()
-	var v_err: int = v_converter.parse(FileAccess.open(p_json_path, FileAccess.READ).get_as_text())
+	var v_err: int = v_converter.parse(FileAccess.open(v_json_path, FileAccess.READ).get_as_text())
 	if v_err != OK:
 		_print('error parsing json:\n' + str(v_converter.get_error_line()) + '\n' + str(v_converter.get_error_message()))
 		return {}
@@ -825,7 +839,7 @@ func _read_sidecar(p_json_path: String) -> Dictionary:
 	if not v_data.has('frames') or not v_data.has('animations'):
 		_print('json is not a gnumarus spritesheet sidecar (missing frames/animations). aborting')
 		return {}
-	v_data['json_path'] = p_json_path
+	v_data['json_path'] = v_json_path
 	return v_data
 
 
@@ -849,13 +863,17 @@ func _load_sheet_from_json(p_json_data: Dictionary) -> Texture2D:
 	var v_json_path: String = str(p_json_data.get('json_path', ''))
 	if v_json_path == '':
 		v_json_path = _sidecar_json_path(str(p_json_data.get('texture_path', '')))
+	v_json_path = _resolve_resource_path(v_json_path)
 	if v_json_path == '':
 		return null
-	var v_path: String = v_rel
+	var v_path: String = _resolve_resource_path(v_rel)
+	if v_path == '':
+		_print('sheet texture uid at %s (from json) could not be resolved. aborting' % v_rel)
+		return null
 	if not v_path.is_absolute_path():
 		if v_path.begins_with('./'):
 			v_path = v_path.trim_prefix('./')
-		v_path = v_json_path.get_base_dir().path_join(v_path)
+		v_path = v_json_path.get_base_dir().path_join(v_path).simplify_path()
 	if not FileAccess.file_exists(v_path):
 		_print('sheet texture at %s (from json) not found. aborting' % v_path)
 		return null
