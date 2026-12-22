@@ -135,6 +135,9 @@ describe("GnumarusActions", () => {
     expect(actionBlockedMessage("Paint", ["the Brush tool selected", "an active floating selection"], "ko")).toBe(
       '"Paint"을(를) 실행할 수 없습니다: the Brush tool selected 및 an active floating selection이(가) 필요합니다.',
     );
+    expect(actionBlockedMessage("Paint", ["the Brush tool selected", "an active floating selection"], "ar")).toBe(
+      'لا يمكن تنفيذ "Paint": يتطلب the Brush tool selected وan active floating selection.',
+    );
   });
 
   it("lists everything alphabetically for an empty query", () => {

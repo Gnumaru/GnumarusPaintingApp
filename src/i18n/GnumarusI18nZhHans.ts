@@ -18,6 +18,7 @@ export const ZH_HANS_STRINGS: Record<GnumarusMessageKey, string> = {
   "locale.chineseSimplified": "简体中文",
   "locale.japanese": "日本語",
   "locale.korean": "한국어",
+  "locale.arabic": "العربية",
   "status.language": "语言：{value}",
   "status.languageReset": "语言已重置为默认值",
   "a11y.resetSetting": "将{name}重置为默认值",

@@ -763,6 +763,11 @@ export class GnumarusShell extends LitElement {
       color: #e6e6e6;
       font-size: 13px;
       user-select: none;
+      direction: ltr;
+    }
+    :host,
+    :host * {
+      unicode-bidi: plaintext;
     }
     [hidden] {
       display: none !important;
@@ -8870,6 +8875,7 @@ export class GnumarusShell extends LitElement {
       <option value="zh-Hans">${tr("locale.chineseSimplified")}</option>
       <option value="ja">${tr("locale.japanese")}</option>
       <option value="ko">${tr("locale.korean")}</option>
+      <option value="ar">${tr("locale.arabic")}</option>
     `;
   }
 
@@ -14540,6 +14546,7 @@ export class GnumarusShell extends LitElement {
     setActiveLocale(resolved);
     try {
       document.documentElement.lang = resolved;
+      document.documentElement.dir = "ltr";
     } catch {
       // Non-DOM environments (unit tests) have no document.
     }
@@ -14582,6 +14589,9 @@ export class GnumarusShell extends LitElement {
     if (locale === "ko") {
       return tr("locale.korean");
     }
+    if (locale === "ar") {
+      return tr("locale.arabic");
+    }
     return tr("locale.english");
   }
 
@@ -14600,7 +14610,7 @@ export class GnumarusShell extends LitElement {
     this.statusMessage = tr("status.languageReset");
   }
 
-  /** Test hook: set the UI language (`system`, `en`, `pt-BR`, `es`, `fr`, `de`, `it`, `uk`, `ru`, `zh-Hans`, `ja` or `ko`). */
+  /** Test hook: set the UI language (`system`, `en`, `pt-BR`, `es`, `fr`, `de`, `it`, `uk`, `ru`, `zh-Hans`, `ja`, `ko` or `ar`). */
   setLocale(value: GnumarusLocaleSetting): void {
     this.locale = parseLocaleSetting(value);
     this.persistLocale();

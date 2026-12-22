@@ -114,12 +114,16 @@ export function buildAtlasExportHtml(options: {
     --out-of-tile-color: #ffffff;
     --tile-bg-color: #ffffff;
   }
+  *, *::before, *::after {
+    unicode-bidi: plaintext;
+  }
   html, body {
     margin: 0;
     width: 100%;
     height: 100%;
     overflow: hidden;
     background: var(--out-of-tile-color);
+    direction: ltr;
   }
   #viewport {
     position: fixed;

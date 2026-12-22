@@ -85,6 +85,11 @@ export class GnumarusColorPicker extends LitElement {
       display: inline-block;
       font-size: 13px;
       color: #e6e6e6;
+      direction: ltr;
+    }
+    :host,
+    :host * {
+      unicode-bidi: plaintext;
     }
     .swatch {
       width: 36px;

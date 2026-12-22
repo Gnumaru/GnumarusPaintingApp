@@ -328,4 +328,28 @@ describe("GnumarusAtlasExport", () => {
       setActiveLocale("en");
     }
   });
+  it("localizes the exported viewer in Arabic with strict LTR layout and plaintext bidi", () => {
+    try {
+      setActiveLocale("ar");
+      const html = buildAtlasExportHtml({
+        name: "أطلسي",
+        tileSize: 512,
+        tiles: [{ tx: 0, ty: 0, fileName: "tile_0_0.png" }],
+      });
+      expect(html).toContain('<html lang="ar">');
+      expect(html).toContain("خيارات العارض");
+      expect(html).toContain("لون خارج البلاطة");
+      expect(html).toContain("وضع خلفية داخل البلاطة");
+      expect(html).toContain("لون ثابت");
+      expect(html).toContain("رقعة الشطرنج");
+      expect(html).toContain("لون خلفية داخل البلاطة");
+      expect(html).toContain("تصفية الخامة");
+      expect(html).toContain("تصفية ثنائية الخطية");
+      expect(html).toContain("unicode-bidi: plaintext");
+      expect(html).toContain("direction: ltr");
+      expect(html).not.toContain("Out of tile color");
+    } finally {
+      setActiveLocale("en");
+    }
+  });
 });

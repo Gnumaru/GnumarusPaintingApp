@@ -1,10 +1,11 @@
 /**
  * UI localization: typed message catalog with English (default),
  * Brazilian Portuguese, Latin American Spanish, French, German, Italian,
- * Ukrainian, Russian, Simplified Chinese, Japanese and Korean translations,
- * `{name}` interpolation, and locale resolution (`system` follows the
- * browser language with English fallback). Keyboard shortcuts never change;
- * only visible UI texts and console messages go through this catalog.
+ * Ukrainian, Russian, Simplified Chinese, Japanese, Korean and Arabic
+ * translations, `{name}` interpolation, and locale resolution (`system`
+ * follows the browser language with English fallback). Keyboard shortcuts
+ * never change; only visible UI texts and console messages go through this
+ * catalog.
  */
 import { ES_STRINGS } from "./GnumarusI18nEs";
 import { FR_STRINGS } from "./GnumarusI18nFr";
@@ -15,6 +16,7 @@ import { RU_STRINGS } from "./GnumarusI18nRu";
 import { ZH_HANS_STRINGS } from "./GnumarusI18nZhHans";
 import { JA_STRINGS } from "./GnumarusI18nJa";
 import { KO_STRINGS } from "./GnumarusI18nKo";
+import { AR_STRINGS } from "./GnumarusI18nAr";
 
 export {
   ES_STRINGS,
@@ -26,6 +28,7 @@ export {
   ZH_HANS_STRINGS,
   JA_STRINGS,
   KO_STRINGS,
+  AR_STRINGS,
 };
 
 export type GnumarusLocale =
@@ -39,7 +42,8 @@ export type GnumarusLocale =
   | "ru"
   | "zh-Hans"
   | "ja"
-  | "ko";
+  | "ko"
+  | "ar";
 
 /** Language setting: a concrete locale or `system` (browser language). */
 export type GnumarusLocaleSetting = "system" | GnumarusLocale;
@@ -53,11 +57,11 @@ export const DEFAULT_LOCALE_SETTING: GnumarusLocaleSetting = "system";
  * Latin American Spanish catalog, every `fr-*` variant to French, every
  * `de-*` variant to German, every `it-*` variant to Italian, every `uk-*`
  * variant to Ukrainian, every `ru-*` variant to Russian, every `ja-*`
- * variant to Japanese and every `ko-*` variant to Korean). Simplified
- * Chinese variants (`zh-Hans*`, `zh-CN`, `zh-SG`, bare `zh`) resolve to the
- * Simplified catalog; Traditional variants (`zh-Hant*`, `zh-TW`, `zh-HK`,
- * `zh-MO`) are unsupported and fall back to English. Anything else falls
- * back to English.
+ * variant to Japanese, every `ko-*` variant to Korean and every `ar-*`
+ * variant to Arabic). Simplified Chinese variants (`zh-Hans*`, `zh-CN`,
+ * `zh-SG`, bare `zh`) resolve to the Simplified catalog; Traditional
+ * variants (`zh-Hant*`, `zh-TW`, `zh-HK`, `zh-MO`) are unsupported and fall
+ * back to English. Anything else falls back to English.
  */
 export function resolveLocale(setting: GnumarusLocaleSetting, browserLanguage?: string): GnumarusLocale {
   if (
@@ -71,7 +75,8 @@ export function resolveLocale(setting: GnumarusLocaleSetting, browserLanguage?: 
     setting === "ru" ||
     setting === "zh-Hans" ||
     setting === "ja" ||
-    setting === "ko"
+    setting === "ko" ||
+    setting === "ar"
   ) {
     return setting;
   }
@@ -113,6 +118,9 @@ export function resolveLocale(setting: GnumarusLocaleSetting, browserLanguage?: 
   if (base === "ko") {
     return "ko";
   }
+  if (base === "ar") {
+    return "ar";
+  }
   return "en";
 }
 
@@ -130,6 +138,7 @@ export const EN_STRINGS = {
   "locale.chineseSimplified": "简体中文",
   "locale.japanese": "日本語",
   "locale.korean": "한국어",
+  "locale.arabic": "العربية",
   "status.language": "Language: {value}",
   "status.languageReset": "Language reset to default",
   "a11y.resetSetting": "Reset {name} to default",
@@ -2508,6 +2517,7 @@ export const PT_BR_STRINGS: Record<GnumarusMessageKey, string> = {
   "locale.chineseSimplified": "简体中文",
   "locale.japanese": "日本語",
   "locale.korean": "한국어",
+  "locale.arabic": "العربية",
   "status.language": "Idioma: {value}",
   "status.languageReset": "Idioma redefinido para o padrão",
   "a11y.resetSetting": "Redefinir {name} para o padrão",
@@ -4882,6 +4892,7 @@ const CATALOG: Record<GnumarusLocale, Record<GnumarusMessageKey, string>> = {
   "zh-Hans": ZH_HANS_STRINGS,
   ja: JA_STRINGS,
   ko: KO_STRINGS,
+  ar: AR_STRINGS,
 };
 
 let activeLocale: GnumarusLocale = "en";

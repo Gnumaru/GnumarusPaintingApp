@@ -18,6 +18,7 @@ export const KO_STRINGS: Record<GnumarusMessageKey, string> = {
   "locale.chineseSimplified": "简体中文",
   "locale.japanese": "日本語",
   "locale.korean": "한국어",
+  "locale.arabic": "العربية",
   "status.language": "언어: {value}",
   "status.languageReset": "언어가 기본값으로 초기화되었습니다",
   "a11y.resetSetting": "{name} 기본값으로 초기화",

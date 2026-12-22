@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  AR_STRINGS,
   DE_STRINGS,
   EN_STRINGS,
   ES_STRINGS,
@@ -62,6 +63,10 @@ describe("GnumarusI18n", () => {
     expect(resolveLocale("ko", "en-US")).toBe("ko");
     expect(resolveLocale("system", "ko-KR")).toBe("ko");
     expect(resolveLocale("system", "ko")).toBe("ko");
+    expect(resolveLocale("ar", "en-US")).toBe("ar");
+    expect(resolveLocale("system", "ar-SA")).toBe("ar");
+    expect(resolveLocale("system", "ar-EG")).toBe("ar");
+    expect(resolveLocale("system", "ar")).toBe("ar");
     expect(resolveLocale("system", "pt-BR")).toBe("pt-BR");
     expect(resolveLocale("system", "pt-PT")).toBe("pt-BR");
     expect(resolveLocale("system", "pt")).toBe("pt-BR");
@@ -71,7 +76,7 @@ describe("GnumarusI18n", () => {
     expect(resolveLocale("system", "es-MX")).toBe("es");
     expect(resolveLocale("system", "es-419")).toBe("es");
     expect(resolveLocale("system", "es")).toBe("es");
-    expect(resolveLocale("system", "ar-EG")).toBe("en");
+    expect(resolveLocale("system", "he-IL")).toBe("en");
     expect(resolveLocale("system", "")).toBe("en");
   });
 
@@ -88,6 +93,7 @@ describe("GnumarusI18n", () => {
       ["zh-Hans", ZH_HANS_STRINGS],
       ["ja", JA_STRINGS],
       ["ko", KO_STRINGS],
+      ["ar", AR_STRINGS],
     ] as const;
     expect(enKeys.length).toBeGreaterThan(0);
     for (const [name, catalog] of catalogs) {
@@ -95,6 +101,12 @@ describe("GnumarusI18n", () => {
       for (const key of enKeys as GnumarusMessageKey[]) {
         expect(catalog[key].trim().length, `${name}:${key}`).toBeGreaterThan(0);
       }
+    }
+  });
+
+  it("keeps Arabic strings free of bidi control characters (text direction comes from CSS)", () => {
+    for (const key of Object.keys(EN_STRINGS) as GnumarusMessageKey[]) {
+      expect(AR_STRINGS[key], key).not.toMatch(/[\u202A-\u202E\u2066-\u2069]/);
     }
   });
 
@@ -112,6 +124,7 @@ describe("GnumarusI18n", () => {
       expect(placeholders(ZH_HANS_STRINGS[key])).toEqual(placeholders(EN_STRINGS[key]));
       expect(placeholders(JA_STRINGS[key])).toEqual(placeholders(EN_STRINGS[key]));
       expect(placeholders(KO_STRINGS[key])).toEqual(placeholders(EN_STRINGS[key]));
+      expect(placeholders(AR_STRINGS[key])).toEqual(placeholders(EN_STRINGS[key]));
     }
   });
 
@@ -127,6 +140,7 @@ describe("GnumarusI18n", () => {
     expect(tr("locale.chineseSimplified")).toBe("简体中文");
     expect(tr("locale.japanese")).toBe("日本語");
     expect(tr("locale.korean")).toBe("한국어");
+    expect(tr("locale.arabic")).toBe("العربية");
     expect(tr("status.language", { value: "English" })).toBe("Language: English");
     setActiveLocale("pt-BR");
     expect(tr("locale.language")).toBe("Idioma");
@@ -178,6 +192,11 @@ describe("GnumarusI18n", () => {
     expect(tr("locale.system")).toBe("시스템 (브라우저)");
     expect(tr("locale.korean")).toBe("한국어");
     expect(tr("status.language", { value: "한국어" })).toBe("언어: 한국어");
+    setActiveLocale("ar");
+    expect(tr("locale.language")).toBe("اللغة");
+    expect(tr("locale.system")).toBe("النظام (المتصفح)");
+    expect(tr("locale.arabic")).toBe("العربية");
+    expect(tr("status.language", { value: "العربية" })).toBe("اللغة: العربية");
     setActiveLocale("en");
   });
 
@@ -323,6 +342,19 @@ describe("GnumarusI18n", () => {
     expect(messageOf(() => parseFrameList("3-1", 4))).toBe(
       "잘못된 범위 \"3-1\": 범위 끝이 시작보다 앞에 있습니다.",
     );
+    setActiveLocale("ar");
+    expect(messageOf(() => parseNamedAnimationFrames("1,9", 2))).toBe(
+      "الإطار 9 غير موجود: هذا المشروع يحتوي على 2 من الإطارات.",
+    );
+    expect(messageOf(() => parseNamedAnimationFrames("2", 1))).toBe(
+      "الإطار 2 غير موجود: هذا المشروع يحتوي على 1 إطار.",
+    );
+    expect(messageOf(() => parseFrameList("", 2))).toBe(
+      "قائمة الإطارات فارغة: استخدم 1,3-5,7.",
+    );
+    expect(messageOf(() => parseFrameList("3-1", 4))).toBe(
+      "نطاق غير صالح \"3-1\": نهاية النطاق تأتي قبل بدايته.",
+    );
     setActiveLocale("en");
   });
 
@@ -339,6 +371,7 @@ describe("GnumarusI18n", () => {
       expect(key in ZH_HANS_STRINGS).toBe(true);
       expect(key in JA_STRINGS).toBe(true);
       expect(key in KO_STRINGS).toBe(true);
+      expect(key in AR_STRINGS).toBe(true);
     };
     for (const def of GNUMARUS_FILTERS) {
       covered(`filter.${def.id}`);

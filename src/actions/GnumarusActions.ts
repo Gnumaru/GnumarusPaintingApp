@@ -164,6 +164,9 @@ export function actionBlockedMessage(
   if (locale === "ko") {
     return `"${actionName}"을(를) 실행할 수 없습니다: ${reasons.join(" 및 ")}이(가) 필요합니다.`;
   }
+  if (locale === "ar") {
+    return `لا يمكن تنفيذ "${actionName}": يتطلب ${reasons.join(" و")}.`;
+  }
   return `Cannot run "${actionName}": requires ${reasons.join(" and ")}.`;
 }
 

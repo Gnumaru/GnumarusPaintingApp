@@ -93,7 +93,8 @@ describe("GnumarusBrushPresets", () => {
     expect(preset.labelZhHans).toBe("硬像素（压力 = 大小）");
     expect(preset.labelJa).toBe("ハードピクセル（筆圧 = サイズ）");
     expect(preset.labelKo).toBe("하드 픽셀(필압 = 크기)");
-    expect({ ...preset, name: hard.name, labelPt: hard.labelPt, labelEs: hard.labelEs, labelFr: hard.labelFr, labelDe: hard.labelDe, labelIt: hard.labelIt, labelUk: hard.labelUk, labelRu: hard.labelRu, labelZhHans: hard.labelZhHans, labelJa: hard.labelJa, labelKo: hard.labelKo, pressureResponse: hard.pressureResponse, brushSize: hard.brushSize, brushSizeMin: hard.brushSizeMin }).toEqual(hard);
+    expect(preset.labelAr).toBe("بكسل صلب (الضغط = الحجم)");
+    expect({ ...preset, name: hard.name, labelPt: hard.labelPt, labelEs: hard.labelEs, labelFr: hard.labelFr, labelDe: hard.labelDe, labelIt: hard.labelIt, labelUk: hard.labelUk, labelRu: hard.labelRu, labelZhHans: hard.labelZhHans, labelJa: hard.labelJa, labelKo: hard.labelKo, labelAr: hard.labelAr, pressureResponse: hard.pressureResponse, brushSize: hard.brushSize, brushSizeMin: hard.brushSizeMin }).toEqual(hard);
     expect(displayBrushPresetName(preset, "pt-BR")).toBe("Pixel duro (pressão = tamanho)");
     expect(displayBrushPresetName(preset, "es")).toBe("Píxel duro (presión = tamaño)");
     expect(displayBrushPresetName(preset, "fr")).toBe("Pixel dur (pression = taille)");
@@ -104,6 +105,7 @@ describe("GnumarusBrushPresets", () => {
     expect(displayBrushPresetName(preset, "zh-Hans")).toBe("硬像素（压力 = 大小）");
     expect(displayBrushPresetName(preset, "ja")).toBe("ハードピクセル（筆圧 = サイズ）");
     expect(displayBrushPresetName(preset, "ko")).toBe("하드 픽셀(필압 = 크기)");
+    expect(displayBrushPresetName(preset, "ar")).toBe("بكسل صلب (الضغط = الحجم)");
     expect(parseBrushPreset(serializeBrushPreset(preset))).toEqual(preset);
   });
 
@@ -129,7 +131,8 @@ describe("GnumarusBrushPresets", () => {
     expect(preset.labelZhHans).toBe("像素喷雾（压力 = 大小）");
     expect(preset.labelJa).toBe("ピクセルスプレー（筆圧 = サイズ）");
     expect(preset.labelKo).toBe("픽셀 스프레이(필압 = 크기)");
-    expect({ ...preset, name: spray.name, labelPt: spray.labelPt, labelEs: spray.labelEs, labelFr: spray.labelFr, labelDe: spray.labelDe, labelIt: spray.labelIt, labelUk: spray.labelUk, labelRu: spray.labelRu, labelZhHans: spray.labelZhHans, labelJa: spray.labelJa, labelKo: spray.labelKo, pressureResponse: spray.pressureResponse, brushSizeMin: spray.brushSizeMin }).toEqual(spray);
+    expect(preset.labelAr).toBe("رش البكسل (الضغط = الحجم)");
+    expect({ ...preset, name: spray.name, labelPt: spray.labelPt, labelEs: spray.labelEs, labelFr: spray.labelFr, labelDe: spray.labelDe, labelIt: spray.labelIt, labelUk: spray.labelUk, labelRu: spray.labelRu, labelZhHans: spray.labelZhHans, labelJa: spray.labelJa, labelKo: spray.labelKo, labelAr: spray.labelAr, pressureResponse: spray.pressureResponse, brushSizeMin: spray.brushSizeMin }).toEqual(spray);
     expect(displayBrushPresetName(preset, "pt-BR")).toBe("Spray de pixels (pressão = tamanho)");
     expect(displayBrushPresetName(preset, "es")).toBe("Rociado de píxeles (presión = tamaño)");
     expect(displayBrushPresetName(preset, "fr")).toBe("Vaporisation de pixels (pression = taille)");
@@ -140,6 +143,7 @@ describe("GnumarusBrushPresets", () => {
     expect(displayBrushPresetName(preset, "zh-Hans")).toBe("像素喷雾（压力 = 大小）");
     expect(displayBrushPresetName(preset, "ja")).toBe("ピクセルスプレー（筆圧 = サイズ）");
     expect(displayBrushPresetName(preset, "ko")).toBe("픽셀 스프레이(필압 = 크기)");
+    expect(displayBrushPresetName(preset, "ar")).toBe("رش البكسل (الضغط = الحجم)");
     expect(parseBrushPreset(serializeBrushPreset(preset))).toEqual(preset);
   });
 
@@ -159,6 +163,7 @@ describe("GnumarusBrushPresets", () => {
     expect(parsed.labelZhHans).toBe(preset.labelZhHans);
     expect(parsed.labelJa).toBe(preset.labelJa);
     expect(parsed.labelKo).toBe(preset.labelKo);
+    expect(parsed.labelAr).toBe(preset.labelAr);
     const without = JSON.parse(serializeBrushPreset(preset)) as Record<string, unknown>;
     delete without["labelPt"];
     delete without["labelEs"];
@@ -170,6 +175,7 @@ describe("GnumarusBrushPresets", () => {
     delete without["labelZhHans"];
     delete without["labelJa"];
     delete without["labelKo"];
+    delete without["labelAr"];
     expect(parseBrushPreset(JSON.stringify(without)).labelPt).toBeUndefined();
     expect(parseBrushPreset(JSON.stringify(without)).labelEs).toBeUndefined();
     expect(parseBrushPreset(JSON.stringify(without)).labelFr).toBeUndefined();
@@ -180,6 +186,7 @@ describe("GnumarusBrushPresets", () => {
     expect(parseBrushPreset(JSON.stringify(without)).labelZhHans).toBeUndefined();
     expect(parseBrushPreset(JSON.stringify(without)).labelJa).toBeUndefined();
     expect(parseBrushPreset(JSON.stringify(without)).labelKo).toBeUndefined();
+    expect(parseBrushPreset(JSON.stringify(without)).labelAr).toBeUndefined();
     expect(() => parseBrushPreset(JSON.stringify({ ...without, labelPt: "" }))).toThrow(
       GnumarusBrushPresetError,
     );
@@ -210,6 +217,9 @@ describe("GnumarusBrushPresets", () => {
     expect(() => parseBrushPreset(JSON.stringify({ ...without, labelKo: "" }))).toThrow(
       GnumarusBrushPresetError,
     );
+    expect(() => parseBrushPreset(JSON.stringify({ ...without, labelAr: "" }))).toThrow(
+      GnumarusBrushPresetError,
+    );
   });
 
   it("shows localized labels only in their locale with fallback to the name", () => {
@@ -224,6 +234,7 @@ describe("GnumarusBrushPresets", () => {
       expect(preset.labelZhHans).toBeTruthy();
       expect(preset.labelJa).toBeTruthy();
       expect(preset.labelKo).toBeTruthy();
+      expect(preset.labelAr).toBeTruthy();
       expect(displayBrushPresetName(preset, "pt-BR")).toBe(preset.labelPt);
       expect(displayBrushPresetName(preset, "es")).toBe(preset.labelEs);
       expect(displayBrushPresetName(preset, "fr")).toBe(preset.labelFr);
@@ -234,6 +245,7 @@ describe("GnumarusBrushPresets", () => {
       expect(displayBrushPresetName(preset, "zh-Hans")).toBe(preset.labelZhHans);
       expect(displayBrushPresetName(preset, "ja")).toBe(preset.labelJa);
       expect(displayBrushPresetName(preset, "ko")).toBe(preset.labelKo);
+      expect(displayBrushPresetName(preset, "ar")).toBe(preset.labelAr);
       expect(displayBrushPresetName(preset, "en")).toBe(preset.name);
     }
     const first = BUILT_IN_BRUSH_PRESETS[0];
@@ -251,6 +263,7 @@ describe("GnumarusBrushPresets", () => {
     delete custom.labelZhHans;
     delete custom.labelJa;
     delete custom.labelKo;
+    delete custom.labelAr;
     expect(displayBrushPresetName(custom, "pt-BR")).toBe(custom.name);
     expect(displayBrushPresetName(custom, "es")).toBe(custom.name);
     expect(displayBrushPresetName(custom, "fr")).toBe(custom.name);
@@ -261,6 +274,7 @@ describe("GnumarusBrushPresets", () => {
     expect(displayBrushPresetName(custom, "zh-Hans")).toBe(custom.name);
     expect(displayBrushPresetName(custom, "ja")).toBe(custom.name);
     expect(displayBrushPresetName(custom, "ko")).toBe(custom.name);
+    expect(displayBrushPresetName(custom, "ar")).toBe(custom.name);
     expect(displayBrushPresetName(custom, "en")).toBe(custom.name);
   });
 

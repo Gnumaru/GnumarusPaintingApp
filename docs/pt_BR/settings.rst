@@ -58,13 +58,15 @@ de configurações móvel):
   pacotes largos de spritesheet (padrão ligado).
 * Sair do preto no seletor de cores (padrão ligado).
 * Idioma
-  (sistema/inglês/português/espanhol/francês/alemão/italiano/ucraniano/russo/chinês simplificado/japonês/coreano)
+  (sistema/inglês/português/espanhol/francês/alemão/italiano/ucraniano/russo/chinês simplificado/japonês/coreano/árabe)
   — a interface é traduzida para inglês, português do Brasil, espanhol
   latino-americano, francês, alemão, italiano, ucraniano, russo, chinês
-  simplificado, japonês ou coreano; o link do manual na Ajuda abre o
-  manual em português do Brasil para pt-BR e o manual em inglês nos
+  simplificado, japonês, coreano ou árabe; o link do manual na Ajuda abre
+  o manual em português do Brasil para pt-BR e o manual em inglês nos
   demais casos. O mesmo dropdown de idioma é o primeiro item da barra
-  global de opções do editor.
+  global de opções do editor. O layout do aplicativo permanece
+  estritamente left-to-right em todos os idiomas: labels e textos em
+  árabe usam direção de texto RTL apenas, sem espelhar a interface.
 
 A seta de redefinição de qualquer linha de armazenamento redefine a
 **seção de armazenamento inteira** (formato, sem perdas/qualidade,

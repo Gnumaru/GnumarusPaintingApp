@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import {
+  AR_STRINGS,
   DE_STRINGS,
   EN_STRINGS,
   ES_STRINGS,
@@ -94,7 +95,7 @@ function findRawKeys(strings: string[], namespaces: Set<string>): string[] {
 
 interface LocaleCoverageSpec {
   name: string;
-  value: "zh-Hans" | "ja" | "ko";
+  value: "zh-Hans" | "ja" | "ko" | "ar";
   optionText: string;
   browserLocale: string;
   htmlLang: string;
@@ -239,6 +240,100 @@ registerLocaleCoverageTests({
   strings: KO_STRINGS,
   actionBlockedText: "실행할 수 없습니다",
   brushLabel: "하드 픽셀",
+});
+
+registerLocaleCoverageTests({
+  name: "Arabic",
+  value: "ar",
+  optionText: "العربية",
+  browserLocale: "ar-SA",
+  htmlLang: "ar",
+  strings: AR_STRINGS,
+  actionBlockedText: "لا يمكن تنفيذ",
+  brushLabel: "بكسل صلب",
+});
+
+test("arabic locale keeps the layout strictly LTR and renders text with plaintext bidi @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  const dialog = page.locator("gnumarus-shell dialog#settingsDialog");
+  await expect(dialog).toBeVisible();
+  await dialog.locator("select#localeSelect").selectOption("ar");
+  await expect(page.locator("html")).toHaveAttribute("lang", "ar");
+  const layout = await page.evaluate(() => {
+    const host = document.querySelector("gnumarus-shell") as HTMLElement | null;
+    const root = host?.shadowRoot ?? null;
+    if (host === null || root === null) {
+      throw new Error("shell shadow root is missing");
+    }
+    const editor = root.querySelector('[data-testid="editor-options"]') as HTMLElement | null;
+    const select = editor?.querySelector("select#editorLocaleSelect") as HTMLSelectElement | null;
+    const firstTextLeft = (el: Element | null): number | null => {
+      if (el === null) {
+        return null;
+      }
+      const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      let node = walker.nextNode();
+      while (node !== null) {
+        if ((node.textContent ?? "").trim() !== "") {
+          const range = document.createRange();
+          range.selectNodeContents(node);
+          const rect = range.getBoundingClientRect();
+          if (rect.width > 0) {
+            return rect.left;
+          }
+        }
+        node = walker.nextNode();
+      }
+      return null;
+    };
+    const label = select?.closest("label") ?? null;
+    const editorTextLeft = firstTextLeft(label);
+    const dialogEl = root.getElementById("settingsDialog") as HTMLElement | null;
+    const rotation = dialogEl?.querySelector("input#rotationStep") as HTMLInputElement | null;
+    const rotationLabel = rotation?.closest("label") ?? null;
+    const rotationTextLeft = firstTextLeft(rotationLabel);
+    const picker = root.querySelector("gnumarus-color-picker#outOfCanvasColor") as HTMLElement | null;
+    const swatch = picker?.shadowRoot?.querySelector("button.swatch") as HTMLElement | null;
+    return {
+      docDir: document.documentElement.dir,
+      htmlDirection: getComputedStyle(document.documentElement).direction,
+      shellDirection: getComputedStyle(host).direction,
+      editorDirection: editor === null ? "" : getComputedStyle(editor).direction,
+      selectDirection: select === null ? "" : getComputedStyle(select).direction,
+      selectBidi: select === null ? "" : getComputedStyle(select).unicodeBidi,
+      rotationBidi: rotation === null ? "" : getComputedStyle(rotation).unicodeBidi,
+      editorTextLeft,
+      selectLeft: select?.getBoundingClientRect().left ?? null,
+      rotationTextLeft,
+      rotationLeft: rotation?.getBoundingClientRect().left ?? null,
+      pickerDirection: picker === null ? "" : getComputedStyle(picker).direction,
+      swatchBidi: swatch === null ? "" : getComputedStyle(swatch).unicodeBidi,
+      selectText: select?.options[select.selectedIndex]?.textContent ?? "",
+      ariaLabel: editor?.getAttribute("aria-label") ?? "",
+    };
+  });
+  expect(layout.docDir).toBe("ltr");
+  expect(layout.htmlDirection).toBe("ltr");
+  expect(layout.shellDirection).toBe("ltr");
+  expect(layout.editorDirection).toBe("ltr");
+  expect(layout.selectDirection).toBe("ltr");
+  expect(layout.selectBidi).toBe("plaintext");
+  expect(layout.rotationBidi).toBe("plaintext");
+  expect(layout.editorTextLeft).not.toBeNull();
+  expect(layout.selectLeft).not.toBeNull();
+  expect(layout.editorTextLeft ?? 0).toBeLessThan(layout.selectLeft ?? 0);
+  expect(layout.rotationTextLeft).not.toBeNull();
+  expect(layout.rotationLeft).not.toBeNull();
+  expect(layout.rotationTextLeft ?? 0).toBeLessThan(layout.rotationLeft ?? 0);
+  expect(layout.pickerDirection).toBe("ltr");
+  expect(layout.swatchBidi).toBe("plaintext");
+  expect(layout.selectText).toBe("العربية");
+  expect(layout.ariaLabel).toBe(AR_STRINGS["opt.editorAria"]);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
 });
 
 test("rendered desktop UI leaks no untranslated catalog keys @recent", async ({ page }) => {
