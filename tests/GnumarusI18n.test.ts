@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   EN_STRINGS,
   ES_STRINGS,
+  FR_STRINGS,
   PT_BR_STRINGS,
   resolveLocale,
   setActiveLocale,
@@ -19,6 +20,10 @@ describe("GnumarusI18n", () => {
     expect(resolveLocale("en", "pt-BR")).toBe("en");
     expect(resolveLocale("pt-BR", "en-US")).toBe("pt-BR");
     expect(resolveLocale("es", "pt-BR")).toBe("es");
+    expect(resolveLocale("fr", "en-US")).toBe("fr");
+    expect(resolveLocale("system", "fr-FR")).toBe("fr");
+    expect(resolveLocale("system", "fr-CA")).toBe("fr");
+    expect(resolveLocale("system", "fr")).toBe("fr");
     expect(resolveLocale("system", "pt-BR")).toBe("pt-BR");
     expect(resolveLocale("system", "pt-PT")).toBe("pt-BR");
     expect(resolveLocale("system", "pt")).toBe("pt-BR");
@@ -28,20 +33,23 @@ describe("GnumarusI18n", () => {
     expect(resolveLocale("system", "es-MX")).toBe("es");
     expect(resolveLocale("system", "es-419")).toBe("es");
     expect(resolveLocale("system", "es")).toBe("es");
-    expect(resolveLocale("system", "fr-FR")).toBe("en");
+    expect(resolveLocale("system", "de-DE")).toBe("en");
     expect(resolveLocale("system", "")).toBe("en");
   });
 
-  it("keeps key parity between English, Brazilian Portuguese and Spanish", () => {
+  it("keeps key parity between English, Brazilian Portuguese, Spanish and French", () => {
     const enKeys = Object.keys(EN_STRINGS).sort();
     const ptKeys = Object.keys(PT_BR_STRINGS).sort();
     const esKeys = Object.keys(ES_STRINGS).sort();
+    const frKeys = Object.keys(FR_STRINGS).sort();
     expect(ptKeys).toEqual(enKeys);
     expect(esKeys).toEqual(enKeys);
+    expect(frKeys).toEqual(enKeys);
     expect(enKeys.length).toBeGreaterThan(0);
     for (const key of enKeys as GnumarusMessageKey[]) {
       expect(PT_BR_STRINGS[key].trim().length).toBeGreaterThan(0);
       expect(ES_STRINGS[key].trim().length).toBeGreaterThan(0);
+      expect(FR_STRINGS[key].trim().length).toBeGreaterThan(0);
     }
   });
 
@@ -51,6 +59,7 @@ describe("GnumarusI18n", () => {
     for (const key of Object.keys(EN_STRINGS) as GnumarusMessageKey[]) {
       expect(placeholders(PT_BR_STRINGS[key])).toEqual(placeholders(EN_STRINGS[key]));
       expect(placeholders(ES_STRINGS[key])).toEqual(placeholders(EN_STRINGS[key]));
+      expect(placeholders(FR_STRINGS[key])).toEqual(placeholders(EN_STRINGS[key]));
     }
   });
 
@@ -58,6 +67,7 @@ describe("GnumarusI18n", () => {
     setActiveLocale("en");
     expect(tr("locale.language")).toBe("Language");
     expect(tr("locale.spanish")).toBe("Español (Latinoamérica)");
+    expect(tr("locale.french")).toBe("Français");
     expect(tr("status.language", { value: "English" })).toBe("Language: English");
     setActiveLocale("pt-BR");
     expect(tr("locale.language")).toBe("Idioma");
@@ -69,6 +79,11 @@ describe("GnumarusI18n", () => {
     expect(tr("status.language", { value: "Español (Latinoamérica)" })).toBe(
       "Idioma: Español (Latinoamérica)",
     );
+    setActiveLocale("fr");
+    expect(tr("locale.language")).toBe("Langue");
+    expect(tr("locale.system")).toBe("Système (navigateur)");
+    expect(tr("locale.french")).toBe("Français");
+    expect(tr("status.language", { value: "Français" })).toBe("Langue : Français");
     setActiveLocale("en");
   });
 
@@ -110,6 +125,19 @@ describe("GnumarusI18n", () => {
     expect(messageOf(() => parseFrameList("3-1", 4))).toBe(
       "Rango no válido \"3-1\": el fin del rango está antes que el inicio.",
     );
+    setActiveLocale("fr");
+    expect(messageOf(() => parseNamedAnimationFrames("1,9", 2))).toBe(
+      "L'image 9 n'existe pas : ce projet possède 2 images.",
+    );
+    expect(messageOf(() => parseNamedAnimationFrames("2", 1))).toBe(
+      "L'image 2 n'existe pas : ce projet possède 1 image.",
+    );
+    expect(messageOf(() => parseFrameList("", 2))).toBe(
+      "La liste d'images est vide : utilisez 1,3-5,7.",
+    );
+    expect(messageOf(() => parseFrameList("3-1", 4))).toBe(
+      "Plage « 3-1 » non valide : la fin de la plage précède son début.",
+    );
     setActiveLocale("en");
   });
 
@@ -118,6 +146,7 @@ describe("GnumarusI18n", () => {
       expect(key in EN_STRINGS).toBe(true);
       expect(key in PT_BR_STRINGS).toBe(true);
       expect(key in ES_STRINGS).toBe(true);
+      expect(key in FR_STRINGS).toBe(true);
     };
     for (const def of GNUMARUS_FILTERS) {
       covered(`filter.${def.id}`);

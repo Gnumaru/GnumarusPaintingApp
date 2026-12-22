@@ -18,8 +18,9 @@ describe("GnumarusLocaleSettings", () => {
     expect(parseLocaleSetting("en")).toBe("en");
     expect(parseLocaleSetting("pt-BR")).toBe("pt-BR");
     expect(parseLocaleSetting("es")).toBe("es");
+    expect(parseLocaleSetting("fr")).toBe("fr");
     expect(parseLocaleSetting("system")).toBe("system");
-    expect(parseLocaleSetting("fr")).toBe("system");
+    expect(parseLocaleSetting("de")).toBe("system");
     expect(parseLocaleSetting(undefined)).toBe("system");
     expect(parseLocaleSetting(42)).toBe("system");
   });
@@ -27,6 +28,7 @@ describe("GnumarusLocaleSettings", () => {
   it("round-trips settings and rejects invalid payloads", () => {
     expect(parseLocaleSettings(serializeLocaleSettings({ locale: "pt-BR" }))).toEqual({ locale: "pt-BR" });
     expect(parseLocaleSettings(serializeLocaleSettings({ locale: "es" }))).toEqual({ locale: "es" });
+    expect(parseLocaleSettings(serializeLocaleSettings({ locale: "fr" }))).toEqual({ locale: "fr" });
     expect(parseLocaleSettings(serializeLocaleSettings(DEFAULT_LOCALE_SETTINGS))).toEqual(
       DEFAULT_LOCALE_SETTINGS,
     );

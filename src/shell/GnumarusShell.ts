@@ -6314,6 +6314,7 @@ export class GnumarusShell extends LitElement {
               <option value="en">${tr("locale.english")}</option>
               <option value="pt-BR">${tr("locale.portuguese")}</option>
               <option value="es">${tr("locale.spanish")}</option>
+              <option value="fr">${tr("locale.french")}</option>
             </select>
           </label>
           ${this.locale !== DEFAULT_LOCALE_SETTINGS.locale
@@ -14527,6 +14528,9 @@ export class GnumarusShell extends LitElement {
     if (locale === "es") {
       return tr("locale.spanish");
     }
+    if (locale === "fr") {
+      return tr("locale.french");
+    }
     return tr("locale.english");
   }
 
@@ -14544,7 +14548,7 @@ export class GnumarusShell extends LitElement {
     this.statusMessage = tr("status.languageReset");
   }
 
-  /** Test hook: set the UI language (`system`, `en`, `pt-BR` or `es`). */
+  /** Test hook: set the UI language (`system`, `en`, `pt-BR`, `es` or `fr`). */
   setLocale(value: GnumarusLocaleSetting): void {
     this.locale = parseLocaleSetting(value);
     this.persistLocale();

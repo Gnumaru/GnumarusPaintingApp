@@ -111,6 +111,9 @@ describe("GnumarusActions", () => {
     expect(actionBlockedMessage("Paint", ["the Brush tool selected", "an active floating selection"], "es")).toBe(
       'No se puede ejecutar "Paint": requiere the Brush tool selected y an active floating selection.',
     );
+    expect(actionBlockedMessage("Paint", ["the Brush tool selected", "an active floating selection"], "fr")).toBe(
+      'Impossible d\'exécuter "Paint" : nécessite the Brush tool selected et an active floating selection.',
+    );
   });
 
   it("lists everything alphabetically for an empty query", () => {
