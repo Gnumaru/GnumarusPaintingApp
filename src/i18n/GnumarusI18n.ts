@@ -1,16 +1,18 @@
 /**
  * UI localization: typed message catalog with English (default),
- * Brazilian Portuguese, Latin American Spanish and French translations,
- * `{name}` interpolation, and locale resolution (`system` follows the
- * browser language with English fallback). Keyboard shortcuts never change;
- * only visible UI texts and console messages go through this catalog.
+ * Brazilian Portuguese, Latin American Spanish, French and German
+ * translations, `{name}` interpolation, and locale resolution (`system`
+ * follows the browser language with English fallback). Keyboard shortcuts
+ * never change; only visible UI texts and console messages go through
+ * this catalog.
  */
 import { ES_STRINGS } from "./GnumarusI18nEs";
 import { FR_STRINGS } from "./GnumarusI18nFr";
+import { DE_STRINGS } from "./GnumarusI18nDe";
 
-export { ES_STRINGS, FR_STRINGS };
+export { ES_STRINGS, FR_STRINGS, DE_STRINGS };
 
-export type GnumarusLocale = "en" | "pt-BR" | "es" | "fr";
+export type GnumarusLocale = "en" | "pt-BR" | "es" | "fr" | "de";
 
 /** Language setting: a concrete locale or `system` (browser language). */
 export type GnumarusLocaleSetting = "system" | GnumarusLocale;
@@ -21,11 +23,11 @@ export const DEFAULT_LOCALE_SETTING: GnumarusLocaleSetting = "system";
  * Resolve a language setting to a concrete locale. `browserLanguage` is a
  * BCP 47 tag such as `navigator.language`; base-language matches count as
  * similar (e.g. `pt-PT` resolves to `pt-BR`, every `es-*` variant to the
- * Latin American Spanish catalog and every `fr-*` variant to French),
- * anything else falls back to English.
+ * Latin American Spanish catalog, every `fr-*` variant to French and every
+ * `de-*` variant to German), anything else falls back to English.
  */
 export function resolveLocale(setting: GnumarusLocaleSetting, browserLanguage?: string): GnumarusLocale {
-  if (setting === "en" || setting === "pt-BR" || setting === "es" || setting === "fr") {
+  if (setting === "en" || setting === "pt-BR" || setting === "es" || setting === "fr" || setting === "de") {
     return setting;
   }
   const tag =
@@ -40,6 +42,9 @@ export function resolveLocale(setting: GnumarusLocaleSetting, browserLanguage?: 
   if (base === "fr") {
     return "fr";
   }
+  if (base === "de") {
+    return "de";
+  }
   return "en";
 }
 
@@ -50,6 +55,7 @@ export const EN_STRINGS = {
   "locale.portuguese": "Português (Brasil)",
   "locale.spanish": "Español (Latinoamérica)",
   "locale.french": "Français",
+  "locale.german": "Deutsch",
   "status.language": "Language: {value}",
   "status.languageReset": "Language reset to default",
   "a11y.resetSetting": "Reset {name} to default",
@@ -2421,6 +2427,7 @@ export const PT_BR_STRINGS: Record<GnumarusMessageKey, string> = {
   "locale.portuguese": "Português (Brasil)",
   "locale.spanish": "Español (Latinoamérica)",
   "locale.french": "Français",
+  "locale.german": "Deutsch",
   "status.language": "Idioma: {value}",
   "status.languageReset": "Idioma redefinido para o padrão",
   "a11y.resetSetting": "Redefinir {name} para o padrão",
@@ -4788,6 +4795,7 @@ const CATALOG: Record<GnumarusLocale, Record<GnumarusMessageKey, string>> = {
   "pt-BR": PT_BR_STRINGS,
   es: ES_STRINGS,
   fr: FR_STRINGS,
+  de: DE_STRINGS,
 };
 
 let activeLocale: GnumarusLocale = "en";

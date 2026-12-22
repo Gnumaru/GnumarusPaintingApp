@@ -186,4 +186,26 @@ describe("GnumarusAtlasExport", () => {
       setActiveLocale("en");
     }
   });
+  it("localizes the exported viewer in German", () => {
+    try {
+      setActiveLocale("de");
+      const html = buildAtlasExportHtml({
+        name: "Mein Atlas",
+        tileSize: 512,
+        tiles: [{ tx: 0, ty: 0, fileName: "tile_0_0.png" }],
+      });
+      expect(html).toContain('<html lang="de">');
+      expect(html).toContain("Anzeigeoptionen");
+      expect(html).toContain("Farbe außerhalb der Kachel");
+      expect(html).toContain("Hintergrundmodus in der Kachel");
+      expect(html).toContain("Einfarbig");
+      expect(html).toContain("Schachbrettmuster");
+      expect(html).toContain("Hintergrundfarbe in der Kachel");
+      expect(html).toContain("Texturfilterung");
+      expect(html).toContain("bilineare Filterung");
+      expect(html).not.toContain("Out of tile color");
+    } finally {
+      setActiveLocale("en");
+    }
+  });
 });

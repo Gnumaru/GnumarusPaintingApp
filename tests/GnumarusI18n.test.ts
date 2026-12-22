@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  DE_STRINGS,
   EN_STRINGS,
   ES_STRINGS,
   FR_STRINGS,
@@ -24,6 +25,11 @@ describe("GnumarusI18n", () => {
     expect(resolveLocale("system", "fr-FR")).toBe("fr");
     expect(resolveLocale("system", "fr-CA")).toBe("fr");
     expect(resolveLocale("system", "fr")).toBe("fr");
+    expect(resolveLocale("de", "en-US")).toBe("de");
+    expect(resolveLocale("system", "de-DE")).toBe("de");
+    expect(resolveLocale("system", "de-AT")).toBe("de");
+    expect(resolveLocale("system", "de-CH")).toBe("de");
+    expect(resolveLocale("system", "de")).toBe("de");
     expect(resolveLocale("system", "pt-BR")).toBe("pt-BR");
     expect(resolveLocale("system", "pt-PT")).toBe("pt-BR");
     expect(resolveLocale("system", "pt")).toBe("pt-BR");
@@ -33,23 +39,26 @@ describe("GnumarusI18n", () => {
     expect(resolveLocale("system", "es-MX")).toBe("es");
     expect(resolveLocale("system", "es-419")).toBe("es");
     expect(resolveLocale("system", "es")).toBe("es");
-    expect(resolveLocale("system", "de-DE")).toBe("en");
+    expect(resolveLocale("system", "it-IT")).toBe("en");
     expect(resolveLocale("system", "")).toBe("en");
   });
 
-  it("keeps key parity between English, Brazilian Portuguese, Spanish and French", () => {
+  it("keeps key parity between English, Brazilian Portuguese, Spanish, French and German", () => {
     const enKeys = Object.keys(EN_STRINGS).sort();
     const ptKeys = Object.keys(PT_BR_STRINGS).sort();
     const esKeys = Object.keys(ES_STRINGS).sort();
     const frKeys = Object.keys(FR_STRINGS).sort();
+    const deKeys = Object.keys(DE_STRINGS).sort();
     expect(ptKeys).toEqual(enKeys);
     expect(esKeys).toEqual(enKeys);
     expect(frKeys).toEqual(enKeys);
+    expect(deKeys).toEqual(enKeys);
     expect(enKeys.length).toBeGreaterThan(0);
     for (const key of enKeys as GnumarusMessageKey[]) {
       expect(PT_BR_STRINGS[key].trim().length).toBeGreaterThan(0);
       expect(ES_STRINGS[key].trim().length).toBeGreaterThan(0);
       expect(FR_STRINGS[key].trim().length).toBeGreaterThan(0);
+      expect(DE_STRINGS[key].trim().length).toBeGreaterThan(0);
     }
   });
 
@@ -60,6 +69,7 @@ describe("GnumarusI18n", () => {
       expect(placeholders(PT_BR_STRINGS[key])).toEqual(placeholders(EN_STRINGS[key]));
       expect(placeholders(ES_STRINGS[key])).toEqual(placeholders(EN_STRINGS[key]));
       expect(placeholders(FR_STRINGS[key])).toEqual(placeholders(EN_STRINGS[key]));
+      expect(placeholders(DE_STRINGS[key])).toEqual(placeholders(EN_STRINGS[key]));
     }
   });
 
@@ -68,6 +78,7 @@ describe("GnumarusI18n", () => {
     expect(tr("locale.language")).toBe("Language");
     expect(tr("locale.spanish")).toBe("Español (Latinoamérica)");
     expect(tr("locale.french")).toBe("Français");
+    expect(tr("locale.german")).toBe("Deutsch");
     expect(tr("status.language", { value: "English" })).toBe("Language: English");
     setActiveLocale("pt-BR");
     expect(tr("locale.language")).toBe("Idioma");
@@ -84,6 +95,11 @@ describe("GnumarusI18n", () => {
     expect(tr("locale.system")).toBe("Système (navigateur)");
     expect(tr("locale.french")).toBe("Français");
     expect(tr("status.language", { value: "Français" })).toBe("Langue : Français");
+    setActiveLocale("de");
+    expect(tr("locale.language")).toBe("Sprache");
+    expect(tr("locale.system")).toBe("System (Browser)");
+    expect(tr("locale.german")).toBe("Deutsch");
+    expect(tr("status.language", { value: "Deutsch" })).toBe("Sprache: Deutsch");
     setActiveLocale("en");
   });
 
@@ -138,6 +154,19 @@ describe("GnumarusI18n", () => {
     expect(messageOf(() => parseFrameList("3-1", 4))).toBe(
       "Plage « 3-1 » non valide : la fin de la plage précède son début.",
     );
+    setActiveLocale("de");
+    expect(messageOf(() => parseNamedAnimationFrames("1,9", 2))).toBe(
+      "Bild 9 existiert nicht: Dieses Projekt hat 2 Bilder.",
+    );
+    expect(messageOf(() => parseNamedAnimationFrames("2", 1))).toBe(
+      "Bild 2 existiert nicht: Dieses Projekt hat 1 Bild.",
+    );
+    expect(messageOf(() => parseFrameList("", 2))).toBe(
+      "Die Bilderliste ist leer: Verwenden Sie 1,3-5,7.",
+    );
+    expect(messageOf(() => parseFrameList("3-1", 4))).toBe(
+      "Ungültiger Bereich „3-1“: Das Bereichsende liegt vor dem Anfang.",
+    );
     setActiveLocale("en");
   });
 
@@ -147,6 +176,7 @@ describe("GnumarusI18n", () => {
       expect(key in PT_BR_STRINGS).toBe(true);
       expect(key in ES_STRINGS).toBe(true);
       expect(key in FR_STRINGS).toBe(true);
+      expect(key in DE_STRINGS).toBe(true);
     };
     for (const def of GNUMARUS_FILTERS) {
       covered(`filter.${def.id}`);
