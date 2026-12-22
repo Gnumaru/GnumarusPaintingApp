@@ -1,14 +1,17 @@
 import { expect, test } from "@playwright/test";
 import { loadBlankProject } from "./e2e-helpers";
 
-test("general bar has a Tool options button and 3D Lighting label", async ({ page }) => {
+test("general bar starts with the language dropdown, then Tool options and the 3D Lighting label", async ({ page }) => {
   await page.goto("/");
   await page.waitForSelector("gnumarus-shell canvas");
   const bar = page.locator('gnumarus-shell [data-testid="editor-options"]');
   await expect(bar.getByRole("button", { name: "Tool options" })).toBeVisible();
-  // The button is the leftmost control of the bar.
-  const firstLabel = await bar.locator(":scope > *").first().textContent();
-  expect(firstLabel).toContain("Tool options");
+  // The language dropdown is the leftmost control of the bar.
+  const first = bar.locator(":scope > *").first();
+  await expect(first.locator("select#editorLocaleSelect")).toBeVisible();
+  await expect(first).toContainText("Language");
+  const second = bar.locator(":scope > *").nth(1);
+  expect(await second.textContent()).toContain("Tool options");
   await expect(bar).toContainText("3D Lighting");
 });
 

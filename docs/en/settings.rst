@@ -58,7 +58,8 @@ the mobile settings sheet):
   — the interface is translated to English, Brazilian Portuguese, Latin
   American Spanish, French, German, Italian, Ukrainian or Russian; the
   manual link in Help opens the Brazilian Portuguese manual for pt-BR and
-  the English manual otherwise.
+  the English manual otherwise. The same language dropdown is the first
+  item of the global editor options bar.
 
 Any storage row's reset arrow resets the **whole storage section**
 (format, lossless/quality, PNG compression, JXL effort, AVIF speed, WebP

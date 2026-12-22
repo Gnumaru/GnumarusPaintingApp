@@ -123,8 +123,8 @@ Onde fica o quê
 
 * Em cima: a barra de menus (**Arquivo**, **Editar**, **Ver**,
   **Ferramentas**, **Filtros**, **Ajuda**), a barra geral de opções do
-  editor (Opções da ferramenta, repetição, simetria, Iluminação 3D,
-  prévia em tons de cinza, sensibilidade à pressão e Fundo) e, logo
+  editor (idioma, Opções da ferramenta, repetição, simetria, Iluminação
+  3D, prévia em tons de cinza, sensibilidade à pressão e Fundo) e, logo
   abaixo, a barra de opções da ferramenta ativa.
 * À esquerda: a barra de ferramentas (gavetas de pintura, retoque,
   preenchimento, visão, forma, modelos 3D, seleção, destrutivas e

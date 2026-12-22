@@ -62,7 +62,8 @@ de configurações móvel):
   — a interface é traduzida para inglês, português do Brasil, espanhol
   latino-americano, francês, alemão, italiano, ucraniano ou russo; o link
   do manual na Ajuda abre o manual em português do Brasil para pt-BR e o
-  manual em inglês nos demais casos.
+  manual em inglês nos demais casos. O mesmo dropdown de idioma é o
+  primeiro item da barra global de opções do editor.
 
 A seta de redefinição de qualquer linha de armazenamento redefine a
 **seção de armazenamento inteira** (formato, sem perdas/qualidade,

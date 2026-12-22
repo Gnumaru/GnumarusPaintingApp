@@ -118,7 +118,7 @@ Where things are
 ----------------
 
 * Top: the menu bar (**File**, **Edit**, **View**, **Tools**, **Filters**,
-  **Help**), the general editor options bar (Tool options, wrap,
+  **Help**), the general editor options bar (language, Tool options, wrap,
   symmetry, 3D Lighting, grayscale preview, pressure sensitivity and
   Background) and, below it, the tool options bar for the active tool.
 * Left: the tool drawer bar (paint, retouch, fill, view, shape, model,

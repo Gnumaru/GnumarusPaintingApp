@@ -6308,17 +6308,9 @@ export class GnumarusShell extends LitElement {
             <select
               title=${tr("setting.localeHint")} id="localeSelect"
               .value=${this.locale}
-              @change=${(): void => this.applyLocaleFromDialog()}
+              @change=${(event: Event): void => this.applyLocaleFromSelect(event)}
             >
-              <option value="system">${tr("locale.system")}</option>
-              <option value="en">${tr("locale.english")}</option>
-              <option value="pt-BR">${tr("locale.portuguese")}</option>
-              <option value="es">${tr("locale.spanish")}</option>
-              <option value="fr">${tr("locale.french")}</option>
-              <option value="de">${tr("locale.german")}</option>
-              <option value="it">${tr("locale.italian")}</option>
-              <option value="uk">${tr("locale.ukrainian")}</option>
-              <option value="ru">${tr("locale.russian")}</option>
+              ${this.renderLocaleOptions()}
             </select>
           </label>
           ${this.locale !== DEFAULT_LOCALE_SETTINGS.locale
@@ -8863,6 +8855,21 @@ export class GnumarusShell extends LitElement {
   }
 
 
+  /** Locale options shared by the Settings dialog and the global editor bar. */
+  private renderLocaleOptions() {
+    return html`
+      <option value="system">${tr("locale.system")}</option>
+      <option value="en">${tr("locale.english")}</option>
+      <option value="pt-BR">${tr("locale.portuguese")}</option>
+      <option value="es">${tr("locale.spanish")}</option>
+      <option value="fr">${tr("locale.french")}</option>
+      <option value="de">${tr("locale.german")}</option>
+      <option value="it">${tr("locale.italian")}</option>
+      <option value="uk">${tr("locale.ukrainian")}</option>
+      <option value="ru">${tr("locale.russian")}</option>
+    `;
+  }
+
   /**
    * Editor-level options bar, always visible regardless of the active tool
    * (unlike the per-tool options below it). Hosts canvas-wide settings that
@@ -8871,6 +8878,18 @@ export class GnumarusShell extends LitElement {
   private renderEditorOptions() {
     return html`
       <div class="tool-options" data-testid="editor-options" aria-label=${tr("opt.editorAria")} ?hidden=${this.uiHidden}>
+        <label title=${tr("setting.localeHint")}
+          >${tr("locale.language")}
+          <select
+            id="editorLocaleSelect"
+            data-testid="editor-locale-select"
+            title=${tr("setting.localeHint")}
+            .value=${this.locale}
+            @change=${(event: Event): void => this.applyLocaleFromSelect(event)}
+          >
+            ${this.renderLocaleOptions()}
+          </select>
+        </label>
         <button
           data-testid="tool-options-button"
           title=${tr("opt.toolOptionsHint")}
@@ -14529,11 +14548,6 @@ export class GnumarusShell extends LitElement {
     return resolved;
   }
 
-  private currentDialogLocale(): GnumarusLocaleSetting {
-    const select = this.shadowRoot?.getElementById("localeSelect") as HTMLSelectElement | null;
-    return parseLocaleSetting(select?.value ?? this.locale);
-  }
-
   private localeDisplayName(locale: GnumarusLocale): string {
     if (locale === "pt-BR") {
       return tr("locale.portuguese");
@@ -14559,8 +14573,9 @@ export class GnumarusShell extends LitElement {
     return tr("locale.english");
   }
 
-  private applyLocaleFromDialog(): void {
-    this.locale = this.currentDialogLocale();
+  private applyLocaleFromSelect(event: Event): void {
+    const select = event.currentTarget as HTMLSelectElement | null;
+    this.locale = parseLocaleSetting(select?.value ?? this.locale);
     this.persistLocale();
     const resolved = this.applyActiveLocale();
     this.statusMessage = tr("status.language", { value: this.localeDisplayName(resolved) });

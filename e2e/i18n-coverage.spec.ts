@@ -153,6 +153,60 @@ test("portuguese locale localizes the project name and default text @recent", as
 });
 
 
+test("global editor bar language dropdown is first and mirrors the Settings dropdown @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  const bar = page.locator('gnumarus-shell [data-testid="editor-options"]');
+  const select = bar.locator("select#editorLocaleSelect");
+  await expect(select).toBeVisible();
+  await expect(bar.locator(":scope > *").first().locator("select#editorLocaleSelect")).toBeVisible();
+  await expect(select).toHaveValue("system");
+  await expect(select).toHaveAttribute("title", EN_STRINGS["setting.localeHint"]);
+  const barOptions = await select.locator("option").evaluateAll((nodes) =>
+    nodes.map((node) => ({
+      value: (node as HTMLOptionElement).value,
+      text: (node.textContent ?? "").trim(),
+    })),
+  );
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  const settings = page.locator("gnumarus-shell dialog#settingsDialog");
+  await expect(settings).toBeVisible();
+  const settingsOptions = await settings.locator("select#localeSelect option").evaluateAll((nodes) =>
+    nodes.map((node) => ({
+      value: (node as HTMLOptionElement).value,
+      text: (node.textContent ?? "").trim(),
+    })),
+  );
+  expect(settingsOptions).toEqual(barOptions);
+  await settings.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(settings).toBeHidden();
+
+  // Changing the language from the global bar updates the whole app,
+  // persists the setting and leaves the bar select in sync.
+  await select.selectOption("pt-BR");
+  const languageStatus = PT_BR_STRINGS["status.language"].replace("{value}", PT_BR_STRINGS["locale.portuguese"]);
+  await expect(page.locator("gnumarus-shell .statusbar")).toContainText(languageStatus);
+  const persisted = await page.evaluate(() => window.localStorage.getItem("gnumarus.settings.locale.v1"));
+  expect(persisted).toContain('"locale": "pt-BR"');
+  await expect(page.locator("html")).toHaveAttribute("lang", "pt-BR");
+  await expect(select).toHaveValue("pt-BR");
+  await expect(page.getByRole("button", { name: PT_BR_STRINGS["menu.file"], exact: true })).toBeVisible();
+
+  // The Settings dropdown reflects the bar selection; resetting from
+  // Settings updates the bar dropdown back to System.
+  await page.getByRole("button", { name: PT_BR_STRINGS["menu.edit"], exact: true }).click();
+  await page.getByRole("button", { name: PT_BR_STRINGS["menu.settings"], exact: true }).click();
+  const settingsAgain = page.locator("gnumarus-shell dialog#settingsDialog");
+  await expect(settingsAgain).toBeVisible();
+  await expect(settingsAgain.locator("select#localeSelect")).toHaveValue("pt-BR");
+  await settingsAgain.getByRole("button", { name: PT_BR_STRINGS["a11y.resetLanguage"], exact: true }).click();
+  await expect(select).toHaveValue("system");
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
+  await page.keyboard.press("Escape");
+  await expect(settingsAgain).toBeHidden();
+});
+
 test.describe("russian browser locale", () => {
   test.use({ locale: "ru-RU" });
 
