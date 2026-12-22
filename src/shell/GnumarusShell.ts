@@ -3891,10 +3891,11 @@ export class GnumarusShell extends LitElement {
   private renderDefaultFrameDurationRow(sfx: "" | "Mobile"): unknown {
     return html`
         <div class="setting-row">
-          <label
+          <label title=${tr("setting.defaultFrameDurationHint")}
             >${tr("setting.defaultFrameDuration")}
             <input
               type="number"
+              title=${tr("setting.defaultFrameDurationHint")}
               id="defaultFrameDuration${sfx}"
               min="0.001"
               max="60"
@@ -3922,10 +3923,11 @@ export class GnumarusShell extends LitElement {
   private renderDefaultFpsRow(sfx: "" | "Mobile"): unknown {
     return html`
         <div class="setting-row">
-          <label
+          <label title=${tr("setting.defaultFpsHint")}
             >${tr("setting.defaultFps")}
             <input
               type="number"
+              title=${tr("setting.defaultFpsHint")}
               id="defaultFps${sfx}"
               min="1"
               max="24"
@@ -6044,11 +6046,11 @@ export class GnumarusShell extends LitElement {
         ${this.renderPixelGridSettingsRows("")}
         <div class="settings-section">${tr("setting.canvasView")}</div>
         <div class="setting-row">
-          <label
+          <label title=${tr("setting.rotationStepHint")}
             >${tr("setting.rotationStep")}
             <input
               type="number"
-              id="rotationStep"
+              title=${tr("setting.rotationStepHint")} id="rotationStep"
               min="1"
               max="90"
               step="1"
@@ -6068,11 +6070,11 @@ export class GnumarusShell extends LitElement {
             : html``}
         </div>
         <div class="setting-row">
-          <label
+          <label title=${tr("setting.zoomMinHint")}
             >${tr("setting.zoomMin")}
             <input
               type="number"
-              id="zoomMinZoom"
+              title=${tr("setting.zoomMinHint")} id="zoomMinZoom"
               min="1"
               max="100"
               step="1"
@@ -6095,9 +6097,9 @@ export class GnumarusShell extends LitElement {
         ${this.renderDefaultFrameDurationRow("")}
         ${this.renderDefaultFpsRow("")}
         <div class="setting-row">
-          <label
+          <label title=${tr("setting.emptyCellsHint")}
             >${tr("setting.emptyCells")}
-            <select id="emptyCellMode" .value=${this.emptyCellMode} @change=${(): void => this.applyEmptyCellFromDialog()}>
+            <select title=${tr("setting.emptyCellsHint")} id="emptyCellMode" .value=${this.emptyCellMode} @change=${(): void => this.applyEmptyCellFromDialog()}>
               <option value="hold">${tr("setting.emptyCellsHold")}</option>
               <option value="nothing">${tr("setting.emptyCellsNothing")}</option>
             </select>
@@ -6117,7 +6119,7 @@ export class GnumarusShell extends LitElement {
           <label title=${tr("setting.allowChangesWhilePlayingHint")}
             ><input
               type="checkbox"
-              id="allowChangesWhilePlaying"
+              title=${tr("setting.allowChangesWhilePlayingHint")} id="allowChangesWhilePlaying"
               .checked=${this.allowChangesWhilePlaying}
               @change=${(): void => this.applyPlaybackFromDialog()}
             />
@@ -6138,7 +6140,7 @@ export class GnumarusShell extends LitElement {
           <label title=${tr("setting.wideSpritesheetPacksHint")}
             ><input
               type="checkbox"
-              id="wideSpritesheetPacks"
+              title=${tr("setting.wideSpritesheetPacksHint")} id="wideSpritesheetPacks"
               .checked=${this.wideSpritesheetPacks}
               @change=${(): void => this.applySheetPackFromDialog()}
             />
@@ -6159,7 +6161,7 @@ export class GnumarusShell extends LitElement {
           <label title=${tr("setting.saveHistoryHint")}
             ><input
               type="checkbox"
-              id="saveHistoryWithProject"
+              title=${tr("setting.saveHistoryHint")} id="saveHistoryWithProject"
               .checked=${this.saveHistoryWithProject}
               @change=${(): void => this.applyHistoryFromDialog()}
             />
@@ -6171,7 +6173,7 @@ export class GnumarusShell extends LitElement {
             >${tr("setting.maxHistorySteps")}
             <input
               type="number"
-              id="maxHistorySteps"
+              title=${tr("setting.maxHistoryStepsHint")} id="maxHistorySteps"
               min="0"
               max="1000"
               step="1"
@@ -6185,7 +6187,7 @@ export class GnumarusShell extends LitElement {
             >${tr("setting.maxHistoryTextureMB")}
             <input
               type="number"
-              id="maxHistoryTextureMB"
+              title=${tr("setting.maxHistoryTextureMBHint")} id="maxHistoryTextureMB"
               min="0"
               max="200"
               step="1"
@@ -6211,7 +6213,7 @@ export class GnumarusShell extends LitElement {
           <label title=${tr("setting.onionEnabledHint")}
             ><input
               type="checkbox"
-              id="onionEnabled"
+              title=${tr("setting.onionEnabledHint")} id="onionEnabled"
               .checked=${this.onionEnabled}
               @change=${(): void => this.applyOnionFromDialog()}
             />
@@ -6223,7 +6225,7 @@ export class GnumarusShell extends LitElement {
             >${tr("setting.onionPast")}
             <input
               type="number"
-              id="onionPast"
+              title=${tr("setting.onionPastHint")} id="onionPast"
               min="0"
               max="8"
               step="1"
@@ -6237,7 +6239,7 @@ export class GnumarusShell extends LitElement {
             >${tr("setting.onionFuture")}
             <input
               type="number"
-              id="onionFuture"
+              title=${tr("setting.onionFutureHint")} id="onionFuture"
               min="0"
               max="8"
               step="1"
@@ -6250,7 +6252,7 @@ export class GnumarusShell extends LitElement {
           <label title=${tr("setting.onionTintHint")}
             ><input
               type="checkbox"
-              id="onionTint"
+              title=${tr("setting.onionTintHint")} id="onionTint"
               .checked=${this.onionTint}
               @change=${(): void => this.applyOnionFromDialog()}
             />
@@ -6277,7 +6279,7 @@ export class GnumarusShell extends LitElement {
             >${tr("setting.onionResolution")}
             <input
               type="number"
-              id="onionResolution"
+              title=${tr("setting.onionResolutionHint")} id="onionResolution"
               min="0.1"
               max="1"
               step="0.1"
@@ -6291,7 +6293,7 @@ export class GnumarusShell extends LitElement {
             >${tr("setting.onionCache")}
             <input
               type="number"
-              id="onionCacheFrames"
+              title=${tr("setting.onionCacheHint")} id="onionCacheFrames"
               min="0"
               max="1000"
               step="1"
@@ -6302,9 +6304,9 @@ export class GnumarusShell extends LitElement {
         </div>
         <div class="settings-section">${tr("setting.interface")}</div>
         <div class="setting-row">
-          <label>${tr("locale.language")}
+          <label title=${tr("setting.localeHint")}>${tr("locale.language")}
             <select
-              id="localeSelect"
+              title=${tr("setting.localeHint")} id="localeSelect"
               .value=${this.locale}
               @change=${(): void => this.applyLocaleFromDialog()}
             >
@@ -6325,11 +6327,11 @@ export class GnumarusShell extends LitElement {
             : html``}
         </div>
         <div class="setting-row">
-          <label
+          <label title=${tr("setting.toastDurationHint")}
             >${tr("setting.toastDuration")}
             <input
               type="number"
-              id="toastDuration"
+              title=${tr("setting.toastDurationHint")} id="toastDuration"
               min="0.5"
               max="10"
               step="0.1"
@@ -6349,11 +6351,11 @@ export class GnumarusShell extends LitElement {
             : html``}
         </div>
         <div class="setting-row">
-          <label
+          <label title=${tr("setting.fitThresholdHint")}
             >${tr("setting.fitThreshold")}
             <input
               type="number"
-              id="fitDefaultThreshold"
+              title=${tr("setting.fitThresholdHint")} id="fitDefaultThreshold"
               min="0"
               max="254"
               step="1"
@@ -6376,7 +6378,7 @@ export class GnumarusShell extends LitElement {
           <label title=${tr("setting.switchOutOfBlackHint")}
             ><input
               type="checkbox"
-              id="blackSwitchOutOfBlack"
+              title=${tr("setting.switchOutOfBlackHint")} id="blackSwitchOutOfBlack"
               .checked=${this.colorSwitchOutOfBlack}
               @change=${(): void => this.applyBlackSwitchFromDialog()}
             />
@@ -6394,9 +6396,9 @@ export class GnumarusShell extends LitElement {
             : html``}
         </div>
         <div class="setting-row">
-          <label>${tr("setting.projectFile")}
+          <label title=${tr("setting.projectFileHint")}>${tr("setting.projectFile")}
             <select
-              id="storageProjectFile"
+              title=${tr("setting.projectFileHint")} id="storageProjectFile"
               .value=${this.storageProjectFile}
               @change=${(): void => this.applyStorageFromDialog()}
             >
@@ -6406,9 +6408,9 @@ export class GnumarusShell extends LitElement {
           </label>
         </div>
         <div class="setting-row">
-          <label>${tr("setting.textStorage")}
+          <label title=${tr("setting.textStorageHint")}>${tr("setting.textStorage")}
             <select
-              id="storageTextStorage"
+              title=${tr("setting.textStorageHint")} id="storageTextStorage"
               .value=${this.storageTextStorage}
               @change=${(): void => this.applyStorageFromDialog()}
             >
@@ -6419,9 +6421,9 @@ export class GnumarusShell extends LitElement {
           </label>
         </div>
         <div class="setting-row">
-          <label>${tr("setting.svgStorage")}
+          <label title=${tr("setting.svgStorageHint")}>${tr("setting.svgStorage")}
             <select
-              id="storageSvgStorage"
+              title=${tr("setting.svgStorageHint")} id="storageSvgStorage"
               .value=${this.storageSvgStorage}
               @change=${(): void => this.applyStorageFromDialog()}
             >
@@ -6432,9 +6434,9 @@ export class GnumarusShell extends LitElement {
           </label>
         </div>
         <div class="setting-row">
-          <label>${tr("setting.modelLighting")}
+          <label title=${tr("setting.modelLightingHint")}>${tr("setting.modelLighting")}
             <select
-              id="storageModelLighting"
+              title=${tr("setting.modelLightingHint")} id="storageModelLighting"
               .value=${this.storageModelLighting}
               @change=${(): void => this.applyStorageFromDialog()}
             >
@@ -6444,9 +6446,9 @@ export class GnumarusShell extends LitElement {
           </label>
         </div>
         <div class="setting-row">
-          <label>${tr("setting.textureFormat")}
+          <label title=${tr("setting.textureFormatHint")}>${tr("setting.textureFormat")}
             <select
-              id="storageFormat"
+              title=${tr("setting.textureFormatHint")} id="storageFormat"
               .value=${this.storageFormat}
               @change=${(): void => this.applyStorageFromDialog()}
             >
@@ -6470,8 +6472,9 @@ export class GnumarusShell extends LitElement {
         </div>
         ${this.storageFormat === "jxl" || this.storageFormat === "webp" || this.storageFormat === "avif"
           ? html`<div class="setting-row">
-              <label>${tr("setting.textureMode", { format: this.storageFormatLabel() })}
+              <label title=${tr("setting.textureModeHint", { format: this.storageFormatLabel() })}>${tr("setting.textureMode", { format: this.storageFormatLabel() })}
                 <select
+                  title=${tr("setting.textureModeHint", { format: this.storageFormatLabel() })}
                   id="storageJxlMode"
                   .value=${this.storageLossless ? "lossless" : "lossy"}
                   @change=${(): void => this.applyStorageFromDialog()}
@@ -6486,11 +6489,11 @@ export class GnumarusShell extends LitElement {
           (this.storageLossless === false &&
             (this.storageFormat === "jxl" || this.storageFormat === "webp" || this.storageFormat === "avif")))
           ? html`<div class="setting-row">
-              <label
+              <label title=${tr("setting.lossyQualityHint")}
                 >${tr("setting.lossyQuality")}
                 <input
                   type="number"
-                  id="storageQuality"
+                  title=${tr("setting.lossyQualityHint")} id="storageQuality"
                   min="0"
                   max="100"
                   step="1"
@@ -6512,11 +6515,11 @@ export class GnumarusShell extends LitElement {
           : html``}
         ${this.storageFormat === "png"
           ? html`<div class="setting-row">
-              <label
+              <label title=${tr("setting.pngLevelHint")}
                 >${tr("setting.pngLevel")}
                 <input
                   type="number"
-                  id="storagePngLevel"
+                  title=${tr("setting.pngLevelHint")} id="storagePngLevel"
                   min="0"
                   max="9"
                   step="1"
@@ -6538,11 +6541,11 @@ export class GnumarusShell extends LitElement {
           : html``}
         ${this.storageFormat === "jxl"
           ? html`<div class="setting-row">
-              <label
+              <label title=${tr("setting.jxlEffortHint")}
                 >${tr("setting.jxlEffort")}
                 <input
                   type="number"
-                  id="storageJxlEffort"
+                  title=${tr("setting.jxlEffortHint")} id="storageJxlEffort"
                   min="1"
                   max="10"
                   step="1"
@@ -6564,11 +6567,11 @@ export class GnumarusShell extends LitElement {
           : html``}
         ${this.storageFormat === "avif"
           ? html`<div class="setting-row">
-              <label
+              <label title=${tr("setting.avifSpeedHint")}
                 >${tr("setting.avifSpeed")}
                 <input
                   type="number"
-                  id="storageAvifSpeed"
+                  title=${tr("setting.avifSpeedHint")} id="storageAvifSpeed"
                   min="0"
                   max="10"
                   step="1"
@@ -6590,11 +6593,11 @@ export class GnumarusShell extends LitElement {
           : html``}
         ${this.storageFormat === "webp"
           ? html`<div class="setting-row">
-                <label
+                <label title=${tr("setting.webpMethodHint")}
                   >${tr("setting.webpMethod")}
                   <input
                     type="number"
-                    id="storageWebpMethod"
+                    title=${tr("setting.webpMethodHint")} id="storageWebpMethod"
                     min="0"
                     max="6"
                     step="1"
@@ -6614,11 +6617,11 @@ export class GnumarusShell extends LitElement {
                   : html``}
               </div>
               <div class="setting-row">
-                <label
+                <label title=${tr("setting.webpEffortLevelHint")}
                   >${tr("setting.webpEffortLevel")}
                   <input
                     type="number"
-                    id="storageWebpEffortLevel"
+                    title=${tr("setting.webpEffortLevelHint")} id="storageWebpEffortLevel"
                     min="0"
                     max="9"
                     step="1"
@@ -6638,11 +6641,11 @@ export class GnumarusShell extends LitElement {
                   : html``}
               </div>
               <div class="setting-row">
-                <label
+                <label title=${tr("setting.webpNearLosslessHint")}
                   >${tr("setting.webpNearLossless")}
                   <input
                     type="number"
-                    id="storageWebpNearLossless"
+                    title=${tr("setting.webpNearLosslessHint")} id="storageWebpNearLossless"
                     min="0"
                     max="100"
                     step="1"
@@ -6663,11 +6666,11 @@ export class GnumarusShell extends LitElement {
               </div>`
           : html``}
         <div class="setting-row">
-          <label
+          <label title=${tr("setting.brushQualityHint")}
             >${tr("setting.brushQuality")}
             <input
               type="number"
-              id="brushQuality"
+              title=${tr("setting.brushQualityHint")} id="brushQuality"
               min="0"
               max="100"
               step="1"
@@ -6688,9 +6691,9 @@ export class GnumarusShell extends LitElement {
         </div>
         <div class="settings-section">${tr("setting.import")}</div>
         <div class="setting-row">
-          <label
+          <label title=${tr("setting.cleanupHint")}
             >${tr("setting.cleanup")}
-            <select id="importCleanup" .value=${this.importCleanup} @change=${(): void => this.applyImportCleanupFromDialog()}>
+            <select title=${tr("setting.cleanupHint")} id="importCleanup" .value=${this.importCleanup} @change=${(): void => this.applyImportCleanupFromDialog()}>
               <option value="none">${tr("val.none")}</option>
               <option value="fit">${tr("setting.cleanupFit")}</option>
               <option value="crop">${tr("setting.cleanupCrop")}</option>
@@ -6709,11 +6712,11 @@ export class GnumarusShell extends LitElement {
             : html``}
         </div>
         <div class="setting-row">
-          <label
+          <label title=${tr("setting.expandStepHint")}
             >${tr("setting.expandStep")}
             <input
               type="number"
-              id="expandStep"
+              title=${tr("setting.expandStepHint")} id="expandStep"
               min="1"
               max="1024"
               step="1"
@@ -6733,11 +6736,11 @@ export class GnumarusShell extends LitElement {
             : html``}
         </div>
         <div class="setting-row">
-          <label
+          <label title=${tr("setting.brushMaxSizeHint")}
             >${tr("setting.brushMaxSize")}
             <input
               type="number"
-              id="brushMaxSize"
+              title=${tr("setting.brushMaxSizeHint")} id="brushMaxSize"
               min="1"
               max="2048"
               step="1"
@@ -8586,9 +8589,11 @@ export class GnumarusShell extends LitElement {
     return html`
         <div class="settings-section">${tr("setting.background")}</div>
         <div class="setting-row">
-          <span>${tr("setting.outOfCanvasColor")}</span>
+          <span title=${tr("setting.outOfCanvasColorHint")}>${tr("setting.outOfCanvasColor")}</span>
           <gnumarus-color-picker
             id="outOfCanvasColor${sfx}"
+            title=${tr("setting.outOfCanvasColorHint")}
+            .hint=${tr("setting.outOfCanvasColorHint")}
             .switchOutOfBlack=${this.colorSwitchOutOfBlack}
             .value=${this.outOfCanvasColor}
             model="hsl"
@@ -8611,9 +8616,9 @@ export class GnumarusShell extends LitElement {
             : html``}
         </div>
         <div class="setting-row">
-          <label
+          <label title=${tr("setting.backgroundModeHint")}
             >${tr("setting.backgroundMode")}
-            <select id="backgroundMode${sfx}" .value=${this.backgroundMode} @change=${(): void => this.applyBackgroundFromDialog(sfx)}>
+            <select title=${tr("setting.backgroundModeHint")} id="backgroundMode${sfx}" .value=${this.backgroundMode} @change=${(): void => this.applyBackgroundFromDialog(sfx)}>
               <option value="checkerboard">${tr("setting.checkerboard")}</option>
               <option value="solid">${tr("setting.solidColor")}</option>
             </select>
@@ -8632,9 +8637,11 @@ export class GnumarusShell extends LitElement {
         ${this.backgroundMode === "solid"
           ? html`
               <div class="setting-row">
-                <span>${tr("setting.solidColor")}</span>
+                <span title=${tr("setting.solidColorHint")}>${tr("setting.solidColor")}</span>
                 <gnumarus-color-picker
                   id="backgroundColor${sfx}"
+                  title=${tr("setting.solidColorHint")}
+                  .hint=${tr("setting.solidColorHint")}
                   .switchOutOfBlack=${this.colorSwitchOutOfBlack}
                   .value=${this.backgroundColor}
                   model="hsl"
@@ -8662,9 +8669,10 @@ export class GnumarusShell extends LitElement {
           ? html`
               <div class="settings-section">${tr("setting.checkerboard")}</div>
               <div class="setting-row">
-                <label
+                <label title=${tr("setting.checkerboardModeHint")}
                   >${tr("setting.checkerboardMode")}
                   <select
+                    title=${tr("setting.checkerboardModeHint")}
                     id="checkerMode${sfx}"
                     .value=${this.checkerMode}
                     @change=${(): void => this.applyCheckerFromDialog(sfx)}
@@ -8685,10 +8693,11 @@ export class GnumarusShell extends LitElement {
                   : html``}
               </div>
               <div class="setting-row">
-                <label
+                <label title=${tr("setting.checkerWidthHint")}
                   >${tr("setting.checkerWidth")}
                   <input
                     type="number"
+                    title=${tr("setting.checkerWidthHint")}
                     id="checkerSizeX${sfx}"
                     min="1"
                     max="128"
@@ -8708,10 +8717,11 @@ export class GnumarusShell extends LitElement {
                   : html``}
               </div>
               <div class="setting-row">
-                <label
+                <label title=${tr("setting.checkerHeightHint")}
                   >${tr("setting.checkerHeight")}
                   <input
                     type="number"
+                    title=${tr("setting.checkerHeightHint")}
                     id="checkerSizeY${sfx}"
                     min="1"
                     max="128"
@@ -8731,9 +8741,11 @@ export class GnumarusShell extends LitElement {
                   : html``}
               </div>
               <div class="setting-row">
-                <span>${tr("setting.checkerColorA")}</span>
+                <span title=${tr("setting.checkerColorAHint")}>${tr("setting.checkerColorA")}</span>
                 <gnumarus-color-picker
                   id="checkerColorA${sfx}"
+                  title=${tr("setting.checkerColorAHint")}
+                  .hint=${tr("setting.checkerColorAHint")}
                   .switchOutOfBlack=${this.colorSwitchOutOfBlack}
                   .value=${this.checkerColorA}
                   model="hsl"
@@ -8756,9 +8768,11 @@ export class GnumarusShell extends LitElement {
                   : html``}
               </div>
               <div class="setting-row">
-                <span>${tr("setting.checkerColorB")}</span>
+                <span title=${tr("setting.checkerColorBHint")}>${tr("setting.checkerColorB")}</span>
                 <gnumarus-color-picker
                   id="checkerColorB${sfx}"
+                  title=${tr("setting.checkerColorBHint")}
+                  .hint=${tr("setting.checkerColorBHint")}
                   .switchOutOfBlack=${this.colorSwitchOutOfBlack}
                   .value=${this.checkerColorB}
                   model="hsl"
@@ -8790,10 +8804,11 @@ export class GnumarusShell extends LitElement {
     return html`
         <div class="settings-section">${tr("setting.pixelGrid")}</div>
         <div class="setting-row">
-          <label
+          <label title=${tr("setting.gridMinZoomHint")}
             >${tr("setting.gridMinZoom")}
             <input
               type="number"
+              title=${tr("setting.gridMinZoomHint")}
               id="gridMinZoom${sfx}"
               min="200"
               max="6400"
@@ -8814,10 +8829,11 @@ export class GnumarusShell extends LitElement {
             : html``}
         </div>
         <div class="setting-row">
-          <label
+          <label title=${tr("setting.gridOpacityHint")}
             >${tr("setting.gridOpacity")}
             <input
               type="number"
+              title=${tr("setting.gridOpacityHint")}
               id="gridOpacity${sfx}"
               min="0"
               max="100"

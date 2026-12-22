@@ -428,6 +428,7 @@ export class GnumarusColorPicker extends LitElement {
     switchOutOfBlack: { type: Boolean },
     swatches: { attribute: false },
     recents: { attribute: false },
+    hint: { type: String },
   };
 
   declare value: string;
@@ -441,6 +442,8 @@ export class GnumarusColorPicker extends LitElement {
   declare swatches: string[];
   /** Recently used colors (hex), owned by the host shell. */
   declare recents: string[];
+  /** Optional tooltip shown on the color swatch instead of the default pick text. */
+  declare hint: string;
 
   private rgba: GnumarusRgbaBytes = { r: 0, g: 0, b: 0, a: 255 };
   private modelValues: number[] = [0, 0, 0];
@@ -487,6 +490,7 @@ export class GnumarusColorPicker extends LitElement {
     this.switchOutOfBlack = true;
     this.swatches = [];
     this.recents = [];
+    this.hint = "";
     this.syncFromValue(this.value, "hsl");
   }
 
@@ -1247,7 +1251,7 @@ export class GnumarusColorPicker extends LitElement {
               aria-label=${tr("color.pick")}
               aria-haspopup="dialog"
               aria-expanded=${this.open ? "true" : "false"}
-              title=${tr("color.pickCurrent", { hex })}
+              title=${this.hint !== "" ? this.hint : tr("color.pickCurrent", { hex })}
               @click=${(): void => this.toggleOpen()}
             >
               <span class="swatch-inner" style=${swatchStyle}></span>

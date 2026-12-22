@@ -2,7 +2,10 @@ Settings
 ========
 
 **Edit > Settings** gathers every default in one dialog (most changes
-update the status bar, most rows carry their own reset arrow):
+update the status bar, most rows carry their own reset arrow). Every
+setting label and form field shows an explanatory tooltip when hovered
+(with the same rows shared by the floating **Background** window and
+the mobile settings sheet):
 
 * Canvas background: checkerboard (image-space 16x16 squares by
   default, colors ``#c7c7c7``/``#949494``, configurable width/height

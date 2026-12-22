@@ -3,7 +3,10 @@ Configurações
 
 **Editar > Configurações** reúne todos os padrões num diálogo (a
 maioria das mudanças atualiza a barra de status, a maioria das linhas
-tem sua própria seta de redefinição):
+tem sua própria seta de redefinição). Todo rótulo e campo de
+configuração mostra um tooltip explicativo ao passar o mouse (as mesmas
+linhas são compartilhadas pela janela flutuante **Fundo** e pela folha
+de configurações móvel):
 
 * Fundo do canvas (quadriculado com quadrados 16x16 no espaço da
   imagem por padrão, cores ``#c7c7c7``/``#949494``, largura/altura
