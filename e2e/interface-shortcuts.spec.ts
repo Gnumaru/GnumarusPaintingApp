@@ -123,6 +123,102 @@ test("Tab hides and shows the interface, toast still works", async ({ page }) =>
   await expect(matrix).toBeVisible();
 });
 
+test("Tab keeps floating windows, color picker and modals visible @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  await paintCenter(page);
+  // Open the root floating windows while the chrome is still visible.
+  await page.getByRole("button", { name: "Final preview" }).click();
+  await page.locator('gnumarus-shell [data-testid="background-button"]').click();
+  await page.getByRole("button", { name: "View", exact: true }).click();
+  await page.getByRole("button", { name: "Undo history", exact: true }).click();
+  await page.locator('gnumarus-shell [data-testid="tool-options-button"]').click();
+  const preview = page.locator('gnumarus-shell [data-testid="final-preview"]');
+  const toolFloat = page.locator('gnumarus-shell [data-testid="tool-options-float"]');
+  const toolContent = page.locator('gnumarus-shell [data-testid="tool-options-window"]');
+  const background = page.locator('gnumarus-shell [data-testid="background-window"]');
+  const history = page.locator('gnumarus-shell [data-testid="history-window"]');
+  await expect(preview).toBeVisible();
+  await expect(toolFloat).toBeVisible();
+  await expect(toolContent).toBeVisible();
+  await expect(background).toBeVisible();
+  await expect(history).toBeVisible();
+  // Hide the regular chrome with Tab.
+  await page.keyboard.press("Tab");
+  const fileButton = page.getByRole("button", { name: "File", exact: true });
+  await expect(fileButton).toBeHidden();
+  await expect(page.locator("gnumarus-shell .toolbar")).toBeHidden();
+  await expect(page.locator('gnumarus-shell aside[aria-label="Layers"]')).toBeHidden();
+  await expect(page.locator('gnumarus-shell [data-testid="editor-options"]')).toBeHidden();
+  await expect(page.locator('gnumarus-shell [data-testid="tool-options"]')).toBeHidden();
+  await expect(page.locator('gnumarus-shell [data-testid="animation-matrix"]')).toBeHidden();
+  await expect(page.locator("gnumarus-shell .statusbar")).toBeHidden();
+  // Floating windows stay visible and their controls remain usable.
+  await expect(preview).toBeVisible();
+  await expect(toolFloat).toBeVisible();
+  await expect(toolContent).toBeVisible();
+  await expect(toolContent.locator("#brushSizeWindow")).toBeVisible();
+  await expect(background).toBeVisible();
+  await expect(background.locator("select#backgroundModeBg")).toBeVisible();
+  await expect(history).toBeVisible();
+  await expect(history.locator('[data-testid="history-row-0"]')).toBeVisible();
+  // Close them from their own headers while the chrome stays hidden
+  // (topmost first, since the default windows overlap).
+  await toolFloat.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(toolFloat).toBeHidden();
+  await history.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(history).toBeHidden();
+  await background.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(background).toBeHidden();
+  await preview.getByRole("button", { name: "Close preview" }).click();
+  await expect(preview).toBeHidden();
+  // Right-click on the canvas opens the paint color picker even with the
+  // toolbar hidden; the popup is immediately visible above the canvas.
+  const canvas = page.locator("gnumarus-shell #canvasHost > canvas");
+  const box = await canvas.boundingBox();
+  if (box === null) {
+    throw new Error("canvas has no bounding box");
+  }
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2, { button: "right" });
+  const picker = page.locator("gnumarus-shell #brushColor");
+  const popup = picker.getByRole("dialog", { name: "Color picker" });
+  await expect(popup).toBeVisible();
+  const popupBox = await popup.boundingBox();
+  expect(popupBox).not.toBeNull();
+  expect(popupBox?.width ?? 0).toBeGreaterThan(200);
+  await page.keyboard.press("Escape");
+  await expect(popup).toBeHidden();
+  // A floating adjust window opened while hidden stays visible too.
+  await page.evaluate(() => {
+    const root = window as unknown as { __gnumarus?: { shell?: { runAction(id: string): boolean } } };
+    root.__gnumarus?.shell?.runAction("adjust-brightness-contrast");
+  });
+  const bcWindow = page.locator('gnumarus-shell [data-testid="bc-window"]');
+  await expect(bcWindow).toBeVisible();
+  await bcWindow.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(bcWindow).toBeHidden();
+  // Modals opened by shortcuts while hidden are visible as well.
+  await page.keyboard.press("Control+k");
+  const palette = page.locator("gnumarus-shell dialog#actionPaletteDialog");
+  await expect(palette).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(palette).toBeHidden();
+  await page.keyboard.press("Control+Alt+n");
+  const newDialog = page.locator("gnumarus-shell dialog#newDialog");
+  await expect(newDialog).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(newDialog).toBeHidden();
+  // Chrome is still hidden until Tab shows it again.
+  await expect(fileButton).toBeHidden();
+  await expect(page.locator("gnumarus-shell .toolbar")).toBeHidden();
+  await page.keyboard.press("Tab");
+  await expect(fileButton).toBeVisible();
+  await expect(page.locator("gnumarus-shell .toolbar")).toBeVisible();
+  await expect(page.locator('gnumarus-shell aside[aria-label="Layers"]')).toBeVisible();
+  await expect(page.locator('gnumarus-shell [data-testid="animation-matrix"]')).toBeVisible();
+});
+
 test("ArrowUp and ArrowDown select layers with wrap-around and toast", async ({ page }) => {
   await page.goto("/");
   await page.waitForSelector("gnumarus-shell canvas");

@@ -142,4 +142,5 @@ a ação faz. A paleta não abre com um diálogo modal ou janela de ajuste
 ao vivo aberta, e ``Ctrl+K`` é ignorado ao digitar num campo de texto ou
 dentro do seletor de cores a menos que a paleta já esteja aberta. O
 shell móvel não tem paleta de ações. ``0`` redefine a transformação do
-canvas; ``Tab`` oculta a interface.
+canvas; ``Tab`` oculta a interface, mantendo visíveis as janelas
+flutuantes, os diálogos modais e o seletor de cores.

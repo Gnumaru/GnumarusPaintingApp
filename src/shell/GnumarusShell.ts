@@ -1053,7 +1053,13 @@ export class GnumarusShell extends LitElement {
       overflow-y: auto;
       overflow-x: hidden;
     }
-    .toolbar gnumarus-color-picker {
+    #brushColor {
+      position: fixed;
+      left: 0;
+      top: 0;
+      width: 0;
+      height: 0;
+      z-index: 45;
       --gnumarus-swatch-width: 36px;
       --gnumarus-swatch-height: 28px;
     }
@@ -4739,66 +4745,6 @@ export class GnumarusShell extends LitElement {
           ${this.renderToolDrawer("selection")}
           ${this.renderToolDrawer("destructive")}
           ${this.renderToolDrawer("transform")}
-          <gnumarus-color-picker
-            id="brushColor"
-            hideSwatch
-            .switchOutOfBlack=${this.colorSwitchOutOfBlack}
-            .value=${this.pickerTarget === "background" ? this.secondaryColorValue : this.colorValue}
-            .swatches=${this.swatches}
-            .recents=${this.recentColors}
-            model="hsl"
-            @gnumarus-color-change=${(event: Event): void => {
-              const detail = (event as CustomEvent<{ value?: unknown }>).detail;
-              if (typeof detail?.value !== "string") {
-                return;
-              }
-              const parsed = parseHexToRgbaBytes(detail.value);
-              if (parsed === null) {
-                return;
-              }
-              if (this.pickerTarget === "background") {
-                this.secondaryColorValue = rgbaBytesToHex(parsed);
-                return;
-              }
-              this.colorValue = rgbaBytesToHex(parsed);
-              this.engine?.setColor(this.colorValue);
-            }}
-            @gnumarus-color-commit=${(event: Event): void => {
-              const detail = (event as CustomEvent<{ value?: unknown }>).detail;
-              if (typeof detail?.value === "string") {
-                this.pushRecentColor(detail.value);
-              }
-            }}
-            @gnumarus-palette-change=${(event: Event): void => {
-              const detail = (event as CustomEvent<{ hexes?: unknown }>).detail;
-              if (!Array.isArray(detail?.hexes)) {
-                return;
-              }
-              if (this.brushColorMode !== "palette") {
-                return;
-              }
-              this.refreshShadingPalette();
-            }}
-            @gnumarus-swatches-edit=${(event: Event): void => {
-              const detail = (event as CustomEvent<{ kind?: unknown; hex?: unknown }>).detail;
-              if (detail?.kind === "add") {
-                this.addSwatch(
-                  this.pickerTarget === "background" ? this.secondaryColorValue : this.colorValue,
-                );
-              } else if (detail?.kind === "remove" && typeof detail.hex === "string") {
-                this.removeSwatch(detail.hex);
-              }
-            }}
-          >
-            ${this.tool === "brush"
-              ? html`<div slot="side-panel">
-                  <div class="tool-options brush-side-panel" data-testid="brush-side-panel">
-                    ${this.renderBrushPresetRow("Panel")}
-                    ${this.renderBrushTipOptions("Panel")}
-                  </div>
-                </div>`
-              : html``}
-          </gnumarus-color-picker>
           <div class="paint-wells" title=${tr("color.wellsHint")}>
             <button
               class="paint-well paint-well-back"
@@ -5641,6 +5587,66 @@ export class GnumarusShell extends LitElement {
         ${this.webglError !== "" ? html`<span class="error">${this.webglError}</span>` : html``}
         <span>${this.statusMessage}</span>
       </div>
+      <gnumarus-color-picker
+        id="brushColor"
+        hideSwatch
+        .switchOutOfBlack=${this.colorSwitchOutOfBlack}
+        .value=${this.pickerTarget === "background" ? this.secondaryColorValue : this.colorValue}
+        .swatches=${this.swatches}
+        .recents=${this.recentColors}
+        model="hsl"
+        @gnumarus-color-change=${(event: Event): void => {
+          const detail = (event as CustomEvent<{ value?: unknown }>).detail;
+          if (typeof detail?.value !== "string") {
+            return;
+          }
+          const parsed = parseHexToRgbaBytes(detail.value);
+          if (parsed === null) {
+            return;
+          }
+          if (this.pickerTarget === "background") {
+            this.secondaryColorValue = rgbaBytesToHex(parsed);
+            return;
+          }
+          this.colorValue = rgbaBytesToHex(parsed);
+          this.engine?.setColor(this.colorValue);
+        }}
+        @gnumarus-color-commit=${(event: Event): void => {
+          const detail = (event as CustomEvent<{ value?: unknown }>).detail;
+          if (typeof detail?.value === "string") {
+            this.pushRecentColor(detail.value);
+          }
+        }}
+        @gnumarus-palette-change=${(event: Event): void => {
+          const detail = (event as CustomEvent<{ hexes?: unknown }>).detail;
+          if (!Array.isArray(detail?.hexes)) {
+            return;
+          }
+          if (this.brushColorMode !== "palette") {
+            return;
+          }
+          this.refreshShadingPalette();
+        }}
+        @gnumarus-swatches-edit=${(event: Event): void => {
+          const detail = (event as CustomEvent<{ kind?: unknown; hex?: unknown }>).detail;
+          if (detail?.kind === "add") {
+            this.addSwatch(
+              this.pickerTarget === "background" ? this.secondaryColorValue : this.colorValue,
+            );
+          } else if (detail?.kind === "remove" && typeof detail.hex === "string") {
+            this.removeSwatch(detail.hex);
+          }
+        }}
+      >
+        ${this.tool === "brush"
+          ? html`<div slot="side-panel">
+              <div class="tool-options brush-side-panel" data-testid="brush-side-panel">
+                ${this.renderBrushPresetRow("Panel")}
+                ${this.renderBrushTipOptions("Panel")}
+              </div>
+            </div>`
+          : html``}
+      </gnumarus-color-picker>
       <dialog id="newDialog">
         <h3>${tr("dialog.new")}</h3>
         <label
@@ -9459,7 +9465,7 @@ export class GnumarusShell extends LitElement {
     const assistants = this.engine?.getAssistants() ?? [];
     const implemented = GNUMARUS_ASSISTANT_TYPES.filter((type) => isAssistantTypeImplemented(type));
     return html`
-      <div class="tool-options" data-testid=${sfx === "" ? "tool-options" : "tool-options-window"} aria-label=${tr("options.suffix", { tool: this.toolDisplayName(this.tool) })} ?hidden=${this.uiHidden}>
+      <div class="tool-options" data-testid=${sfx === "" ? "tool-options" : "tool-options-window"} aria-label=${tr("options.suffix", { tool: this.toolDisplayName(this.tool) })} ?hidden=${this.uiHidden && sfx === ""}>
         <label title=${tr("opt.assistantsKindHint")}
           >${tr("opt.assistantsKind")}
           <select id="assistantKind${sfx}" .value=${this.assistantType} @change=${(): void => this.applyAssistantKindFromDialog(sfx)}>
@@ -9636,7 +9642,7 @@ export class GnumarusShell extends LitElement {
 
   private renderToolOptions(sfx: "" | "Window" = "") {
     if (this.tool === "brush") {      return html`
-        <div class="tool-options" data-testid=${sfx === "" ? "tool-options" : "tool-options-window"} aria-label=${tr("opt.brushAria")} ?hidden=${this.uiHidden}>
+        <div class="tool-options" data-testid=${sfx === "" ? "tool-options" : "tool-options-window"} aria-label=${tr("opt.brushAria")} ?hidden=${this.uiHidden && sfx === ""}>
           ${this.renderBrushPresetRow(sfx)}
           ${this.renderBrushTipOptions(sfx)}
         </div>
@@ -9644,7 +9650,7 @@ export class GnumarusShell extends LitElement {
     }
     if (this.tool === "line" || this.tool === "curve") {
       return html`
-        <div class="tool-options" data-testid=${sfx === "" ? "tool-options" : "tool-options-window"} aria-label=${this.tool === "line" ? tr("opt.lineAria") : tr("opt.curveAria")} ?hidden=${this.uiHidden}>
+        <div class="tool-options" data-testid=${sfx === "" ? "tool-options" : "tool-options-window"} aria-label=${this.tool === "line" ? tr("opt.lineAria") : tr("opt.curveAria")} ?hidden=${this.uiHidden && sfx === ""}>
           ${this.renderBrushPresetRow(sfx)}
           ${this.renderBrushTipOptions(sfx, false)}
         </div>
@@ -9652,7 +9658,7 @@ export class GnumarusShell extends LitElement {
     }
     if (this.tool === "bucket") {
       return html`
-        <div class="tool-options" data-testid=${sfx === "" ? "tool-options" : "tool-options-window"} aria-label=${tr("opt.bucketAria")} ?hidden=${this.uiHidden}>
+        <div class="tool-options" data-testid=${sfx === "" ? "tool-options" : "tool-options-window"} aria-label=${tr("opt.bucketAria")} ?hidden=${this.uiHidden && sfx === ""}>
           ${this.renderBlendModeOption(sfx)}
           <label title=${tr("opt.bucketGapHint")}
             >${tr("opt.bucketGap")}
@@ -9671,7 +9677,7 @@ export class GnumarusShell extends LitElement {
     }
     if (this.tool === "destransform" || this.tool === "destransform3d") {
       return html`
-        <div class="tool-options" data-testid=${sfx === "" ? "tool-options" : "tool-options-window"} aria-label=${tr("opt.destransformAria")} ?hidden=${this.uiHidden}>
+        <div class="tool-options" data-testid=${sfx === "" ? "tool-options" : "tool-options-window"} aria-label=${tr("opt.destransformAria")} ?hidden=${this.uiHidden && sfx === ""}>
           <button
             ?disabled=${!this.floatingActive}
             title=${tr("opt.commitSelectionHint")}
@@ -9724,7 +9730,7 @@ export class GnumarusShell extends LitElement {
     }
     if (this.tool === "text") {
       return html`
-        <div class="tool-options" data-testid=${sfx === "" ? "tool-options" : "tool-options-window"} aria-label=${tr("options.suffix", { tool: this.toolDisplayName(this.tool) })} ?hidden=${this.uiHidden}>
+        <div class="tool-options" data-testid=${sfx === "" ? "tool-options" : "tool-options-window"} aria-label=${tr("options.suffix", { tool: this.toolDisplayName(this.tool) })} ?hidden=${this.uiHidden && sfx === ""}>
           <span class="tool-options-empty">${tr("opt.textHint")}</span>
         </div>
       `;
@@ -9751,7 +9757,7 @@ export class GnumarusShell extends LitElement {
     }
     if (this.tool === "shading") {
       return html`
-        <div class="tool-options" data-testid=${sfx === "" ? "tool-options" : "tool-options-window"} aria-label=${tr("options.suffix", { tool: this.toolDisplayName(this.tool) })} ?hidden=${this.uiHidden}>
+        <div class="tool-options" data-testid=${sfx === "" ? "tool-options" : "tool-options-window"} aria-label=${tr("options.suffix", { tool: this.toolDisplayName(this.tool) })} ?hidden=${this.uiHidden && sfx === ""}>
           <label title=${tr("opt.shadeModeHint")}
             >${tr("opt.shadeMode")}
             <select id="shadeMode${sfx}" .value=${this.shadeMode} @change=${(): void => this.applyShadeModeFromDialog(sfx)}>
@@ -9779,7 +9785,7 @@ export class GnumarusShell extends LitElement {
     }
     if (this.tool === "blur") {
       return html`
-        <div class="tool-options" data-testid=${sfx === "" ? "tool-options" : "tool-options-window"} aria-label=${tr("options.suffix", { tool: this.toolDisplayName(this.tool) })} ?hidden=${this.uiHidden}>
+        <div class="tool-options" data-testid=${sfx === "" ? "tool-options" : "tool-options-window"} aria-label=${tr("options.suffix", { tool: this.toolDisplayName(this.tool) })} ?hidden=${this.uiHidden && sfx === ""}>
           <label title=${tr("opt.blurModeHint")}
             >${tr("opt.blurMode")}
             <select id="blurMode${sfx}" .value=${this.blurMode} @change=${(): void => this.applyBlurModeFromDialog(sfx)}>
@@ -9794,7 +9800,7 @@ export class GnumarusShell extends LitElement {
     }
     if (this.tool === "clone") {
       return html`
-        <div class="tool-options" data-testid=${sfx === "" ? "tool-options" : "tool-options-window"} aria-label=${tr("options.suffix", { tool: this.toolDisplayName(this.tool) })} ?hidden=${this.uiHidden}>
+        <div class="tool-options" data-testid=${sfx === "" ? "tool-options" : "tool-options-window"} aria-label=${tr("options.suffix", { tool: this.toolDisplayName(this.tool) })} ?hidden=${this.uiHidden && sfx === ""}>
           <span class="tool-options-empty">${tr("opt.cloneHint")}</span>
           ${this.renderBrushPresetRow(sfx)}
           ${this.renderBrushTipOptions(sfx, true, false, false)}
@@ -9803,7 +9809,7 @@ export class GnumarusShell extends LitElement {
     }
     if (this.tool === "recolor") {
       return html`
-        <div class="tool-options" data-testid=${sfx === "" ? "tool-options" : "tool-options-window"} aria-label=${tr("options.suffix", { tool: this.toolDisplayName(this.tool) })} ?hidden=${this.uiHidden}>
+        <div class="tool-options" data-testid=${sfx === "" ? "tool-options" : "tool-options-window"} aria-label=${tr("options.suffix", { tool: this.toolDisplayName(this.tool) })} ?hidden=${this.uiHidden && sfx === ""}>
           <label title=${tr("opt.recolorToleranceHint")}
             >${tr("opt.recolorTolerance")}
             <input
@@ -9823,7 +9829,7 @@ export class GnumarusShell extends LitElement {
     }
     if (this.tool === "jumble") {
       return html`
-        <div class="tool-options" data-testid=${sfx === "" ? "tool-options" : "tool-options-window"} aria-label=${tr("options.suffix", { tool: this.toolDisplayName(this.tool) })} ?hidden=${this.uiHidden}>
+        <div class="tool-options" data-testid=${sfx === "" ? "tool-options" : "tool-options-window"} aria-label=${tr("options.suffix", { tool: this.toolDisplayName(this.tool) })} ?hidden=${this.uiHidden && sfx === ""}>
           <span class="tool-options-empty">${tr("opt.jumbleHint")}</span>
           ${this.renderBrushPresetRow(sfx)}
           ${this.renderBrushTipOptions(sfx, true, false, false)}
@@ -9832,21 +9838,21 @@ export class GnumarusShell extends LitElement {
     }
     if (this.tool === "crop") {
       return html`
-        <div class="tool-options" data-testid=${sfx === "" ? "tool-options" : "tool-options-window"} aria-label=${tr("options.suffix", { tool: this.toolDisplayName(this.tool) })} ?hidden=${this.uiHidden}>
+        <div class="tool-options" data-testid=${sfx === "" ? "tool-options" : "tool-options-window"} aria-label=${tr("options.suffix", { tool: this.toolDisplayName(this.tool) })} ?hidden=${this.uiHidden && sfx === ""}>
           <span class="tool-options-empty">${tr("opt.cropHint")}</span>
         </div>
       `;
     }
     if (this.tool === "growcrop") {
       return html`
-        <div class="tool-options" data-testid=${sfx === "" ? "tool-options" : "tool-options-window"} aria-label=${tr("options.suffix", { tool: this.toolDisplayName(this.tool) })} ?hidden=${this.uiHidden}>
+        <div class="tool-options" data-testid=${sfx === "" ? "tool-options" : "tool-options-window"} aria-label=${tr("options.suffix", { tool: this.toolDisplayName(this.tool) })} ?hidden=${this.uiHidden && sfx === ""}>
           <span class="tool-options-empty">${tr("opt.growcropHint")}</span>
         </div>
       `;
     }
     if (this.tool === "regions") {
       return html`
-        <div class="tool-options" data-testid=${sfx === "" ? "tool-options" : "tool-options-window"} aria-label=${tr("options.suffix", { tool: this.toolDisplayName(this.tool) })} ?hidden=${this.uiHidden}>
+        <div class="tool-options" data-testid=${sfx === "" ? "tool-options" : "tool-options-window"} aria-label=${tr("options.suffix", { tool: this.toolDisplayName(this.tool) })} ?hidden=${this.uiHidden && sfx === ""}>
           <span class="tool-options-empty">${tr("opt.regionsHint")}</span>
         </div>
       `;
@@ -9862,7 +9868,7 @@ export class GnumarusShell extends LitElement {
       this.tool === "colorselect"
     ) {
       return html`
-        <div class="tool-options" data-testid=${sfx === "" ? "tool-options" : "tool-options-window"} aria-label=${tr("options.suffix", { tool: this.toolDisplayName(this.tool) })} ?hidden=${this.uiHidden}>
+        <div class="tool-options" data-testid=${sfx === "" ? "tool-options" : "tool-options-window"} aria-label=${tr("options.suffix", { tool: this.toolDisplayName(this.tool) })} ?hidden=${this.uiHidden && sfx === ""}>
           ${this.tool === "colorselect"
             ? html`<label title=${tr("opt.colorThresholdHint")}
                 >${tr("opt.colorThreshold")}
@@ -9890,7 +9896,7 @@ export class GnumarusShell extends LitElement {
       `;
     }
     return html`
-      <div class="tool-options" data-testid=${sfx === "" ? "tool-options" : "tool-options-window"} aria-label=${tr("options.suffix", { tool: this.toolDisplayName(this.tool) })} ?hidden=${this.uiHidden}>
+      <div class="tool-options" data-testid=${sfx === "" ? "tool-options" : "tool-options-window"} aria-label=${tr("options.suffix", { tool: this.toolDisplayName(this.tool) })} ?hidden=${this.uiHidden && sfx === ""}>
         <span class="tool-options-empty"
           >${tr("options.empty", { tool: this.toolDisplayName(this.tool) })}</span
         >
@@ -17594,7 +17600,7 @@ export class GnumarusShell extends LitElement {
   private renderPanelOptions(sfx: "" | "Window" = ""): unknown {
     const state = this.panelOptionsState();
     return html`
-      <div class="tool-options" data-testid=${sfx === "" ? "tool-options" : "tool-options-window"} aria-label=${tr("options.suffix", { tool: this.toolDisplayName(this.tool) })} ?hidden=${this.uiHidden}>
+      <div class="tool-options" data-testid=${sfx === "" ? "tool-options" : "tool-options-window"} aria-label=${tr("options.suffix", { tool: this.toolDisplayName(this.tool) })} ?hidden=${this.uiHidden && sfx === ""}>
         <label title=${tr("opt.panelSubModeHint")}
           >${tr("opt.panelSubMode")}
           <select id="panelSubMode${sfx}" .value=${state.subMode} @change=${(): void => this.applyPanelSubModeFromDialog(sfx)}>
@@ -21346,7 +21352,7 @@ export class GnumarusShell extends LitElement {
         : (this.engine.getAnimationMatrix().textures.find((entry) => entry.id === brush?.tilesetId) ?? undefined);
     const tilesetName = tilesetEntry === null || tilesetEntry === undefined ? tr("dialog.noTexture") : tilesetEntry.name;
     return html`
-      <div class="tool-options" data-testid=${sfx === "" ? "tool-options" : "tool-options-window"} aria-label=${tr("options.suffix", { tool: this.toolDisplayName(this.tool) })} ?hidden=${this.uiHidden}>
+      <div class="tool-options" data-testid=${sfx === "" ? "tool-options" : "tool-options-window"} aria-label=${tr("options.suffix", { tool: this.toolDisplayName(this.tool) })} ?hidden=${this.uiHidden && sfx === ""}>
         <label>${tr("opt.tileset")}
           <button data-testid="tile-tileset${sfx}" title=${tr("dialog.selectTileset")} @click=${(): void => void this.openTexturePickerForTileset()}>
             ${tilesetName}
@@ -21525,7 +21531,7 @@ export class GnumarusShell extends LitElement {
    */
   private renderPreviewWindow() {
     return html`
-      <div class="float-anchor" style="left: ${this.previewX}px; top: ${this.previewY}px; z-index: ${this.floatZ("preview")};" data-float-window="preview" ?hidden=${this.uiHidden}>
+      <div class="float-anchor" style="left: ${this.previewX}px; top: ${this.previewY}px; z-index: ${this.floatZ("preview")};" data-float-window="preview">
         <div class="preview-window ${this.floatFocus === "preview" ? "float-focused" : ""}" data-testid="final-preview">
           <div class="preview-header" @pointerdown=${(event: PointerEvent): void => this.onPreviewDragStart(event)}>
             <span>${tr("preview.title")}</span>
@@ -21585,7 +21591,7 @@ export class GnumarusShell extends LitElement {
   /** Floating window with the active tool's options, stacked vertically. */
   private renderToolOptionsWindow() {
     return html`
-      <div class="float-anchor" style="left: ${this.toolOptionsWindowX}px; top: ${this.toolOptionsWindowY}px; z-index: ${this.floatZ("tooloptions")};" data-float-window="tooloptions" ?hidden=${this.uiHidden}>
+      <div class="float-anchor" style="left: ${this.toolOptionsWindowX}px; top: ${this.toolOptionsWindowY}px; z-index: ${this.floatZ("tooloptions")};" data-float-window="tooloptions">
         <div class="preview-window size-auto ${this.floatFocus === "tooloptions" ? "float-focused" : ""}" data-testid="tool-options-float">
         <div class="preview-header" @pointerdown=${(event: PointerEvent): void => this.onToolOptionsWindowDragStart(event)}>
           <span>${this.toolDisplayName(this.tool)}</span>
@@ -21613,7 +21619,7 @@ export class GnumarusShell extends LitElement {
     const depth = this.engine?.undoDepth() ?? 0;
     const hasHistory = undos.length > 0 || redos.length > 0;
     return html`
-      <div class="float-anchor" style="left: ${this.undoHistoryX}px; top: ${this.undoHistoryY}px; z-index: ${this.floatZ("history")};" data-float-window="history" ?hidden=${this.uiHidden}>
+      <div class="float-anchor" style="left: ${this.undoHistoryX}px; top: ${this.undoHistoryY}px; z-index: ${this.floatZ("history")};" data-float-window="history">
         <div class="preview-window size-auto ${this.floatFocus === "history" ? "float-focused" : ""}" data-testid="history-window">
           <div class="preview-header" @pointerdown=${(event: PointerEvent): void => this.onUndoHistoryDragStart(event)}>
             <span>${tr("history.title")}</span>
@@ -21722,7 +21728,7 @@ export class GnumarusShell extends LitElement {
   /** Floating shortcut to the canvas background settings (same rows as Edit > Settings). */
   private renderBackgroundWindow() {
     return html`
-      <div class="float-anchor" style="left: ${this.backgroundWindowX}px; top: ${this.backgroundWindowY}px; z-index: ${this.floatZ("background")};" data-float-window="background" ?hidden=${this.uiHidden}>
+      <div class="float-anchor" style="left: ${this.backgroundWindowX}px; top: ${this.backgroundWindowY}px; z-index: ${this.floatZ("background")};" data-float-window="background">
         <div class="preview-window size-auto ${this.floatFocus === "background" ? "float-focused" : ""}" data-testid="background-window">
           <div class="preview-header" @pointerdown=${(event: PointerEvent): void => this.onBackgroundWindowDragStart(event)}>
             <span>${tr("setting.background")}</span>
@@ -21831,7 +21837,7 @@ export class GnumarusShell extends LitElement {
             z: Math.round(fly.z * 100) / 100,
           });
     return html`
-      <div class="tool-options" data-testid=${sfx === "" ? "tool-options" : "tool-options-window"} aria-label=${tr("options.suffix", { tool: this.toolDisplayName(this.tool) })} ?hidden=${this.uiHidden}>
+      <div class="tool-options" data-testid=${sfx === "" ? "tool-options" : "tool-options-window"} aria-label=${tr("options.suffix", { tool: this.toolDisplayName(this.tool) })} ?hidden=${this.uiHidden && sfx === ""}>
         ${fly === null
           ? html`<span class="tool-options-empty">${tr("opt.flycamNoCell")}</span>`
           : html`
@@ -21849,7 +21855,7 @@ export class GnumarusShell extends LitElement {
   private renderShapeOptions(sfx: "" | "Window" = "") {
     if (this.tool === "gradient") {
       return html`
-        <div class="tool-options" data-testid=${sfx === "" ? "tool-options" : "tool-options-window"} aria-label=${tr("options.suffix", { tool: this.toolDisplayName(this.tool) })} ?hidden=${this.uiHidden}>
+        <div class="tool-options" data-testid=${sfx === "" ? "tool-options" : "tool-options-window"} aria-label=${tr("options.suffix", { tool: this.toolDisplayName(this.tool) })} ?hidden=${this.uiHidden && sfx === ""}>
           <label title=${tr("opt.gradientModeHint")}
             >${tr("opt.gradientMode")}
             <select id="gradientMode${sfx}" .value=${this.gradientMode} @change=${(): void => this.applyGradientModeFromDialog(sfx)}>
@@ -21873,7 +21879,7 @@ export class GnumarusShell extends LitElement {
     // preset (like line/curve): same brush rows minus the stabilizer, plus
     // the fill toggle. Filled shapes keep the solid fill.
     return html`
-      <div class="tool-options" data-testid=${sfx === "" ? "tool-options" : "tool-options-window"} aria-label=${tr("options.suffix", { tool: this.toolDisplayName(this.tool) })} ?hidden=${this.uiHidden}>
+      <div class="tool-options" data-testid=${sfx === "" ? "tool-options" : "tool-options-window"} aria-label=${tr("options.suffix", { tool: this.toolDisplayName(this.tool) })} ?hidden=${this.uiHidden && sfx === ""}>
         <label title=${tr("opt.shapeFillHint")}
           ><input
             type="checkbox"
@@ -21904,7 +21910,7 @@ export class GnumarusShell extends LitElement {
   private renderModelTransformOptions(sfx: "" | "Window" = "") {
     const view = this.engine?.getModelViewForActiveCell() ?? null;
     return html`
-      <div class="tool-options" data-testid=${sfx === "" ? "tool-options" : "tool-options-window"} aria-label=${tr("options.suffix", { tool: this.toolDisplayName(this.tool) })} ?hidden=${this.uiHidden}>
+      <div class="tool-options" data-testid=${sfx === "" ? "tool-options" : "tool-options-window"} aria-label=${tr("options.suffix", { tool: this.toolDisplayName(this.tool) })} ?hidden=${this.uiHidden && sfx === ""}>
         ${view === null
           ? html`<span class="tool-options-empty">${tr("opt.modelNoCell")}</span>`
           : html`

@@ -87,7 +87,8 @@ Actions
 * ``Ctrl+S`` save, ``Ctrl+Alt+N``/``Ctrl+Alt+O`` new/open project,
   ``Ctrl+G`` toggle grayscale preview, ``Ctrl+Enter`` play/stop the
   current animation, ``Ctrl+K`` desktop action palette, ``Tab`` hide
-  interface, ``Z`` loupe
+  interface (floating windows, modals and the color picker stay visible),
+  ``Z`` loupe
 
 Every binding above is a factory default, and each action has exactly
 one keyboard binding: open **Edit > Edit shortcuts** (or run the

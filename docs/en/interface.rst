@@ -130,4 +130,5 @@ The palette does not open while a modal dialog or live adjust window is
 open, and ``Ctrl+K`` is ignored while typing in a text field or within
 the color picker unless the palette is already open. The mobile shell
 has no action palette. ``0`` resets the canvas transform; ``Tab`` hides
-the interface chrome.
+the interface chrome while floating windows, modal dialogs and the
+color picker stay visible.

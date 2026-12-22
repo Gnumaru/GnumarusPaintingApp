@@ -93,7 +93,8 @@ Ações
 * ``Ctrl+S`` salvar, ``Ctrl+Alt+N``/``Ctrl+Alt+O`` novo/abrir
   projeto, ``Ctrl+G`` tons de cinza, ``Ctrl+Enter`` tocar/parar a
   animação atual, ``Ctrl+K`` paleta de ações (desktop), ``Tab`` ocultar
-  interface, ``Z`` lupa
+  interface (janelas flutuantes, modais e o seletor de cores continuam
+  visíveis), ``Z`` lupa
 
 Todas as combinações acima são o padrão de fábrica, e cada ação tem
 exatamente um atalho de teclado: abra **Editar > Editar atalhos** (ou
