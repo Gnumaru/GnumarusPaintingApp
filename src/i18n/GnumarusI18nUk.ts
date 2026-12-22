@@ -19,6 +19,7 @@ export const UK_STRINGS: Record<GnumarusMessageKey, string> = {
   "locale.japanese": "日本語",
   "locale.korean": "한국어",
   "locale.arabic": "العربية",
+  "locale.hindi": "हिन्दी",
   "status.language": "Мова: {value}",
   "status.languageReset": "Мову скинуто до стандартної",
   "a11y.resetSetting": "Скинути {name} до значення за замовчуванням",

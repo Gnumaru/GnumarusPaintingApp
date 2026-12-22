@@ -352,4 +352,26 @@ describe("GnumarusAtlasExport", () => {
       setActiveLocale("en");
     }
   });
+  it("localizes the exported viewer in Hindi", () => {
+    try {
+      setActiveLocale("hi");
+      const html = buildAtlasExportHtml({
+        name: "मेरा एटलस",
+        tileSize: 512,
+        tiles: [{ tx: 0, ty: 0, fileName: "tile_0_0.png" }],
+      });
+      expect(html).toContain('<html lang="hi">');
+      expect(html).toContain("व्यूअर विकल्प");
+      expect(html).toContain("टाइल के बाहर का रंग");
+      expect(html).toContain("टाइल के अंदर पृष्ठभूमि मोड");
+      expect(html).toContain("ठोस रंग");
+      expect(html).toContain("चेकरबोर्ड");
+      expect(html).toContain("टाइल के अंदर पृष्ठभूमि रंग");
+      expect(html).toContain("टेक्सचर फ़िल्टरिंग");
+      expect(html).toContain("बिलिनियर फ़िल्टरिंग");
+      expect(html).not.toContain("Out of tile color");
+    } finally {
+      setActiveLocale("en");
+    }
+  });
 });

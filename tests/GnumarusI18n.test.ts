@@ -5,6 +5,7 @@ import {
   EN_STRINGS,
   ES_STRINGS,
   FR_STRINGS,
+  HI_STRINGS,
   IT_STRINGS,
   JA_STRINGS,
   KO_STRINGS,
@@ -67,6 +68,9 @@ describe("GnumarusI18n", () => {
     expect(resolveLocale("system", "ar-SA")).toBe("ar");
     expect(resolveLocale("system", "ar-EG")).toBe("ar");
     expect(resolveLocale("system", "ar")).toBe("ar");
+    expect(resolveLocale("hi", "en-US")).toBe("hi");
+    expect(resolveLocale("system", "hi-IN")).toBe("hi");
+    expect(resolveLocale("system", "hi")).toBe("hi");
     expect(resolveLocale("system", "pt-BR")).toBe("pt-BR");
     expect(resolveLocale("system", "pt-PT")).toBe("pt-BR");
     expect(resolveLocale("system", "pt")).toBe("pt-BR");
@@ -76,7 +80,7 @@ describe("GnumarusI18n", () => {
     expect(resolveLocale("system", "es-MX")).toBe("es");
     expect(resolveLocale("system", "es-419")).toBe("es");
     expect(resolveLocale("system", "es")).toBe("es");
-    expect(resolveLocale("system", "he-IL")).toBe("en");
+    expect(resolveLocale("system", "ta-IN")).toBe("en");
     expect(resolveLocale("system", "")).toBe("en");
   });
 
@@ -94,6 +98,7 @@ describe("GnumarusI18n", () => {
       ["ja", JA_STRINGS],
       ["ko", KO_STRINGS],
       ["ar", AR_STRINGS],
+      ["hi", HI_STRINGS],
     ] as const;
     expect(enKeys.length).toBeGreaterThan(0);
     for (const [name, catalog] of catalogs) {
@@ -125,6 +130,7 @@ describe("GnumarusI18n", () => {
       expect(placeholders(JA_STRINGS[key])).toEqual(placeholders(EN_STRINGS[key]));
       expect(placeholders(KO_STRINGS[key])).toEqual(placeholders(EN_STRINGS[key]));
       expect(placeholders(AR_STRINGS[key])).toEqual(placeholders(EN_STRINGS[key]));
+      expect(placeholders(HI_STRINGS[key])).toEqual(placeholders(EN_STRINGS[key]));
     }
   });
 
@@ -141,6 +147,7 @@ describe("GnumarusI18n", () => {
     expect(tr("locale.japanese")).toBe("日本語");
     expect(tr("locale.korean")).toBe("한국어");
     expect(tr("locale.arabic")).toBe("العربية");
+    expect(tr("locale.hindi")).toBe("हिन्दी");
     expect(tr("status.language", { value: "English" })).toBe("Language: English");
     setActiveLocale("pt-BR");
     expect(tr("locale.language")).toBe("Idioma");
@@ -197,6 +204,11 @@ describe("GnumarusI18n", () => {
     expect(tr("locale.system")).toBe("النظام (المتصفح)");
     expect(tr("locale.arabic")).toBe("العربية");
     expect(tr("status.language", { value: "العربية" })).toBe("اللغة: العربية");
+    setActiveLocale("hi");
+    expect(tr("locale.language")).toBe("भाषा");
+    expect(tr("locale.system")).toBe("सिस्टम (ब्राउज़र)");
+    expect(tr("locale.hindi")).toBe("हिन्दी");
+    expect(tr("status.language", { value: "हिन्दी" })).toBe("भाषा: हिन्दी");
     setActiveLocale("en");
   });
 
@@ -355,6 +367,19 @@ describe("GnumarusI18n", () => {
     expect(messageOf(() => parseFrameList("3-1", 4))).toBe(
       "نطاق غير صالح \"3-1\": نهاية النطاق تأتي قبل بدايته.",
     );
+    setActiveLocale("hi");
+    expect(messageOf(() => parseNamedAnimationFrames("1,9", 2))).toBe(
+      "फ़्रेम 9 मौजूद नहीं है: इस प्रोजेक्ट में 2 फ़्रेम हैं।",
+    );
+    expect(messageOf(() => parseNamedAnimationFrames("2", 1))).toBe(
+      "फ़्रेम 2 मौजूद नहीं है: इस प्रोजेक्ट में 1 फ़्रेम है।",
+    );
+    expect(messageOf(() => parseFrameList("", 2))).toBe(
+      "फ़्रेम सूची खाली है: 1,3-5,7 का उपयोग करें।",
+    );
+    expect(messageOf(() => parseFrameList("3-1", 4))).toBe(
+      "अमान्य श्रेणी \"3-1\": श्रेणी का अंत उसके आरंभ से पहले है।",
+    );
     setActiveLocale("en");
   });
 
@@ -372,6 +397,7 @@ describe("GnumarusI18n", () => {
       expect(key in JA_STRINGS).toBe(true);
       expect(key in KO_STRINGS).toBe(true);
       expect(key in AR_STRINGS).toBe(true);
+      expect(key in HI_STRINGS).toBe(true);
     };
     for (const def of GNUMARUS_FILTERS) {
       covered(`filter.${def.id}`);

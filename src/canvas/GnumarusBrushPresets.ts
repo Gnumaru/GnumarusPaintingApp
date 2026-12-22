@@ -44,6 +44,8 @@ export interface GnumarusBrushPreset {
   labelKo?: string;
   /** Arabic display label; absent means showing `name`. */
   labelAr?: string;
+  /** Hindi display label; absent means showing `name`. */
+  labelHi?: string;
   brushSize: number;
   /** Minimum pressure size; absent in older files means a fixed brushSize. */
   brushSizeMin?: number;
@@ -227,6 +229,11 @@ export function parseBrushPreset(jsonText: string): GnumarusBrushPreset {
     throw new GnumarusBrushPresetError("preset has an invalid labelAr");
   }
   const labelAr = labelArRaw === undefined ? undefined : (labelArRaw as string);
+  const labelHiRaw = parsed["labelHi"];
+  if (labelHiRaw !== undefined && (typeof labelHiRaw !== "string" || labelHiRaw.length === 0 || labelHiRaw.length > 64)) {
+    throw new GnumarusBrushPresetError("preset has an invalid labelHi");
+  }
+  const labelHi = labelHiRaw === undefined ? undefined : (labelHiRaw as string);
   const numbers: Array<[string, number, number]> = [
     ["brushSize", 0.1, GNUMARUS_MAX_MAX_BRUSH_SIZE],
     ["brushSizeMin", 0.1, GNUMARUS_MAX_MAX_BRUSH_SIZE],
@@ -307,6 +314,7 @@ export function parseBrushPreset(jsonText: string): GnumarusBrushPreset {
     ...(labelJa === undefined ? {} : { labelJa }),
     ...(labelKo === undefined ? {} : { labelKo }),
     ...(labelAr === undefined ? {} : { labelAr }),
+    ...(labelHi === undefined ? {} : { labelHi }),
     brushSize: numeric["brushSize"] ?? 1,
     brushSizeMin: numeric["brushSizeMin"] ?? numeric["brushSize"] ?? 1,
     brushShape: checkString(parsed["brushShape"], "brushShape", ["square", "circle", "line"]) as GnumarusBrushShape,
@@ -416,6 +424,9 @@ export function displayBrushPresetName(preset: GnumarusBrushPreset, locale: Gnum
   if (locale === "ar" && preset.labelAr !== undefined && preset.labelAr.length > 0) {
     return preset.labelAr;
   }
+  if (locale === "hi" && preset.labelHi !== undefined && preset.labelHi.length > 0) {
+    return preset.labelHi;
+  }
   return preset.name;
 }
 
@@ -452,6 +463,7 @@ export const BUILT_IN_BRUSH_PRESETS: GnumarusBrushPreset[] = [  {
     labelJa: "ハードピクセル",
     labelKo: "하드 픽셀",
     labelAr: "بكسل صلب",
+    labelHi: "हार्ड पिक्सेल",
     brushSize: 1,
     brushSizeMin: 1,
     brushShape: "circle",
@@ -510,6 +522,7 @@ export const BUILT_IN_BRUSH_PRESETS: GnumarusBrushPreset[] = [  {
     labelJa: "ハードピクセル（筆圧 = サイズ）",
     labelKo: "하드 픽셀(필압 = 크기)",
     labelAr: "بكسل صلب (الضغط = الحجم)",
+    labelHi: "हार्ड पिक्सेल (दबाव = आकार)",
     brushSize: 8,
     brushSizeMin: 1,
     brushShape: "circle",
@@ -568,6 +581,7 @@ export const BUILT_IN_BRUSH_PRESETS: GnumarusBrushPreset[] = [  {
     labelJa: "ピクセルスプレー",
     labelKo: "픽셀 스프레이",
     labelAr: "رش البكسل",
+    labelHi: "पिक्सेल स्प्रे",
     brushSize: 8,
     brushSizeMin: 8,
     brushShape: "circle",
@@ -626,6 +640,7 @@ export const BUILT_IN_BRUSH_PRESETS: GnumarusBrushPreset[] = [  {
     labelJa: "ピクセルスプレー（筆圧 = サイズ）",
     labelKo: "픽셀 스프레이(필압 = 크기)",
     labelAr: "رش البكسل (الضغط = الحجم)",
+    labelHi: "पिक्सेल स्प्रे (दबाव = आकार)",
     brushSize: 8,
     brushSizeMin: 1,
     brushShape: "circle",
@@ -684,6 +699,7 @@ export const BUILT_IN_BRUSH_PRESETS: GnumarusBrushPreset[] = [  {
     labelJa: "ピクセルディザ",
     labelKo: "픽셀 디더링",
     labelAr: "تنقيط البكسل",
+    labelHi: "पिक्सेल डिदरिंग",
     brushSize: 8,
     brushSizeMin: 8,
     brushShape: "circle",
@@ -742,6 +758,7 @@ export const BUILT_IN_BRUSH_PRESETS: GnumarusBrushPreset[] = [  {
     labelJa: "パレットシェード",
     labelKo: "팔레트 셰이드",
     labelAr: "تظليل لوحة الألوان",
+    labelHi: "पैलेट शेड",
     brushSize: 4,
     brushSizeMin: 4,
     brushShape: "circle",
@@ -800,6 +817,7 @@ export const BUILT_IN_BRUSH_PRESETS: GnumarusBrushPreset[] = [  {
     labelJa: "ソフト円形",
     labelKo: "소프트 원형",
     labelAr: "دائري ناعم",
+    labelHi: "सॉफ़्ट गोल",
     brushSize: 16,
     brushSizeMin: 4,
     brushShape: "circle",
@@ -858,6 +876,7 @@ export const BUILT_IN_BRUSH_PRESETS: GnumarusBrushPreset[] = [  {
     labelJa: "チョーク",
     labelKo: "분필",
     labelAr: "طباشير",
+    labelHi: "चॉक",
     brushSize: 20,
     brushSizeMin: 6,
     brushShape: "circle",
@@ -916,6 +935,7 @@ export const BUILT_IN_BRUSH_PRESETS: GnumarusBrushPreset[] = [  {
     labelJa: "インク",
     labelKo: "잉크",
     labelAr: "حبر",
+    labelHi: "स्याही",
     brushSize: 8,
     brushSizeMin: 2,
     brushShape: "circle",
@@ -974,6 +994,7 @@ export const BUILT_IN_BRUSH_PRESETS: GnumarusBrushPreset[] = [  {
     labelJa: "エアブラシ",
     labelKo: "에어브러시",
     labelAr: "بخاخ هوائي",
+    labelHi: "एयरब्रश",
     brushSize: 32,
     brushSizeMin: 8,
     brushShape: "circle",
@@ -1032,6 +1053,7 @@ export const BUILT_IN_BRUSH_PRESETS: GnumarusBrushPreset[] = [  {
     labelJa: "スミッジ",
     labelKo: "스머지",
     labelAr: "إصبع",
+    labelHi: "स्मज",
     brushSize: 24,
     brushSizeMin: 8,
     brushShape: "circle",
@@ -1090,6 +1112,7 @@ export const BUILT_IN_BRUSH_PRESETS: GnumarusBrushPreset[] = [  {
     labelJa: "ハード消しゴム",
     labelKo: "하드 지우개",
     labelAr: "ممحاة صلبة",
+    labelHi: "हार्ड इरेज़र",
     brushSize: 32,
     brushSizeMin: 8,
     brushShape: "circle",
@@ -1148,6 +1171,7 @@ export const BUILT_IN_BRUSH_PRESETS: GnumarusBrushPreset[] = [  {
     labelJa: "ソフト消しゴム",
     labelKo: "소프트 지우개",
     labelAr: "ممحاة ناعمة",
+    labelHi: "सॉफ़्ट इरेज़र",
     brushSize: 48,
     brushSizeMin: 12,
     brushShape: "circle",
@@ -1206,6 +1230,7 @@ export const BUILT_IN_BRUSH_PRESETS: GnumarusBrushPreset[] = [  {
     labelJa: "グレーズ",
     labelKo: "글레이즈",
     labelAr: "تزجيج",
+    labelHi: "ग्लेज़",
     brushSize: 64,
     brushSizeMin: 16,
     brushShape: "circle",
@@ -1264,6 +1289,7 @@ export const BUILT_IN_BRUSH_PRESETS: GnumarusBrushPreset[] = [  {
     labelJa: "ドライブラシ",
     labelKo: "드라이 브러시",
     labelAr: "فرشاة جافة",
+    labelHi: "ड्राई ब्रश",
     brushSize: 32,
     brushSizeMin: 8,
     brushShape: "circle",
@@ -1322,6 +1348,7 @@ export const BUILT_IN_BRUSH_PRESETS: GnumarusBrushPreset[] = [  {
     labelJa: "木炭",
     labelKo: "목탄",
     labelAr: "فحم",
+    labelHi: "चारकोल",
     brushSize: 24,
     brushSizeMin: 6,
     brushShape: "circle",
@@ -1380,6 +1407,7 @@ export const BUILT_IN_BRUSH_PRESETS: GnumarusBrushPreset[] = [  {
     labelJa: "ブレンダー",
     labelKo: "블렌더",
     labelAr: "مازج",
+    labelHi: "ब्लेंडर",
     brushSize: 24,
     brushSizeMin: 8,
     brushShape: "circle",
@@ -1438,6 +1466,7 @@ export const BUILT_IN_BRUSH_PRESETS: GnumarusBrushPreset[] = [  {
     labelJa: "スプレー",
     labelKo: "스프레이",
     labelAr: "بخاخ",
+    labelHi: "स्प्रे",
     brushSize: 16,
     brushSizeMin: 16,
     brushShape: "circle",
@@ -1496,6 +1525,7 @@ export const BUILT_IN_BRUSH_PRESETS: GnumarusBrushPreset[] = [  {
     labelJa: "斜角マーカー",
     labelKo: "비스듬한 마커",
     labelAr: "ماركر مشطوف",
+    labelHi: "बेवल मार्कर",
     brushSize: 16,
     brushSizeMin: 4,
     brushShape: "square",
@@ -1554,6 +1584,7 @@ export const BUILT_IN_BRUSH_PRESETS: GnumarusBrushPreset[] = [  {
     labelJa: "速度インク",
     labelKo: "속도 잉크",
     labelAr: "حبر حسب السرعة",
+    labelHi: "गति स्याही",
     brushSize: 12,
     brushSizeMin: 2,
     brushShape: "circle",
@@ -1612,6 +1643,7 @@ export const BUILT_IN_BRUSH_PRESETS: GnumarusBrushPreset[] = [  {
     labelJa: "チルトブラシ",
     labelKo: "기울기 브러시",
     labelAr: "فرشاة الإمالة",
+    labelHi: "टिल्ट ब्रश",
     brushSize: 16,
     brushSizeMin: 4,
     brushShape: "circle",

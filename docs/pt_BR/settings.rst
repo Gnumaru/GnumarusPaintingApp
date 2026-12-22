@@ -58,10 +58,10 @@ de configurações móvel):
   pacotes largos de spritesheet (padrão ligado).
 * Sair do preto no seletor de cores (padrão ligado).
 * Idioma
-  (sistema/inglês/português/espanhol/francês/alemão/italiano/ucraniano/russo/chinês simplificado/japonês/coreano/árabe)
+  (sistema/inglês/português/espanhol/francês/alemão/italiano/ucraniano/russo/chinês simplificado/japonês/coreano/árabe/hindi)
   — a interface é traduzida para inglês, português do Brasil, espanhol
   latino-americano, francês, alemão, italiano, ucraniano, russo, chinês
-  simplificado, japonês, coreano ou árabe; o link do manual na Ajuda abre
+  simplificado, japonês, coreano, árabe ou hindi; o link do manual na Ajuda abre
   o manual em português do Brasil para pt-BR e o manual em inglês nos
   demais casos. O mesmo dropdown de idioma é o primeiro item da barra
   global de opções do editor. O layout do aplicativo permanece

@@ -167,6 +167,9 @@ export function actionBlockedMessage(
   if (locale === "ar") {
     return `لا يمكن تنفيذ "${actionName}": يتطلب ${reasons.join(" و")}.`;
   }
+  if (locale === "hi") {
+    return `"${actionName}" निष्पादित नहीं किया जा सकता: ${reasons.join(" और ")} आवश्यक है।`;
+  }
   return `Cannot run "${actionName}": requires ${reasons.join(" and ")}.`;
 }
 

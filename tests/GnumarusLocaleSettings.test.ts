@@ -27,8 +27,9 @@ describe("GnumarusLocaleSettings", () => {
     expect(parseLocaleSetting("ja")).toBe("ja");
     expect(parseLocaleSetting("ko")).toBe("ko");
     expect(parseLocaleSetting("ar")).toBe("ar");
+    expect(parseLocaleSetting("hi")).toBe("hi");
     expect(parseLocaleSetting("system")).toBe("system");
-    expect(parseLocaleSetting("he")).toBe("system");
+    expect(parseLocaleSetting("ta")).toBe("system");
     expect(parseLocaleSetting(undefined)).toBe("system");
     expect(parseLocaleSetting(42)).toBe("system");
   });
@@ -47,6 +48,7 @@ describe("GnumarusLocaleSettings", () => {
     expect(parseLocaleSettings(serializeLocaleSettings({ locale: "ja" }))).toEqual({ locale: "ja" });
     expect(parseLocaleSettings(serializeLocaleSettings({ locale: "ko" }))).toEqual({ locale: "ko" });
     expect(parseLocaleSettings(serializeLocaleSettings({ locale: "ar" }))).toEqual({ locale: "ar" });
+    expect(parseLocaleSettings(serializeLocaleSettings({ locale: "hi" }))).toEqual({ locale: "hi" });
     expect(parseLocaleSettings(serializeLocaleSettings(DEFAULT_LOCALE_SETTINGS))).toEqual(
       DEFAULT_LOCALE_SETTINGS,
     );

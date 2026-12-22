@@ -5,6 +5,7 @@ import {
   EN_STRINGS,
   ES_STRINGS,
   FR_STRINGS,
+  HI_STRINGS,
   IT_STRINGS,
   JA_STRINGS,
   KO_STRINGS,
@@ -95,7 +96,7 @@ function findRawKeys(strings: string[], namespaces: Set<string>): string[] {
 
 interface LocaleCoverageSpec {
   name: string;
-  value: "zh-Hans" | "ja" | "ko" | "ar";
+  value: "zh-Hans" | "ja" | "ko" | "ar" | "hi";
   optionText: string;
   browserLocale: string;
   htmlLang: string;
@@ -251,6 +252,17 @@ registerLocaleCoverageTests({
   strings: AR_STRINGS,
   actionBlockedText: "لا يمكن تنفيذ",
   brushLabel: "بكسل صلب",
+});
+
+registerLocaleCoverageTests({
+  name: "Hindi",
+  value: "hi",
+  optionText: "हिन्दी",
+  browserLocale: "hi-IN",
+  htmlLang: "hi",
+  strings: HI_STRINGS,
+  actionBlockedText: "निष्पादित नहीं किया जा सकता",
+  brushLabel: "हार्ड पिक्सेल",
 });
 
 test("arabic locale keeps the layout strictly LTR and renders text with plaintext bidi @recent", async ({ page }) => {

@@ -21,6 +21,7 @@ export const AR_STRINGS: Record<GnumarusMessageKey, string> = {
   "locale.japanese": "日本語",
   "locale.korean": "한국어",
   "locale.arabic": "العربية",
+  "locale.hindi": "हिन्दी",
   "status.language": "اللغة: {value}",
   "status.languageReset": "تمت إعادة تعيين اللغة إلى الافتراضي",
   "a11y.resetSetting": "إعادة تعيين {name} إلى الوضع الافتراضي",

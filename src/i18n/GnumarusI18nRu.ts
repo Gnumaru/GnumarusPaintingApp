@@ -19,6 +19,7 @@ export const RU_STRINGS: Record<GnumarusMessageKey, string> = {
   "locale.japanese": "日本語",
   "locale.korean": "한국어",
   "locale.arabic": "العربية",
+  "locale.hindi": "हिन्दी",
   "status.language": "Язык: {value}",
   "status.languageReset": "Язык сброшен к значению по умолчанию",
   "a11y.resetSetting": "Сбросить {name} до значения по умолчанию",
