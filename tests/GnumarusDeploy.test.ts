@@ -29,5 +29,8 @@ describe("GnumarusDeploy", () => {
     expect(gnumarusManualPath("it")).toBe("manual/en/");
     expect(gnumarusManualPath("uk")).toBe("manual/en/");
     expect(gnumarusManualPath("ru")).toBe("manual/en/");
+    expect(gnumarusManualPath("zh-Hans")).toBe("manual/en/");
+    expect(gnumarusManualPath("ja")).toBe("manual/en/");
+    expect(gnumarusManualPath("ko")).toBe("manual/en/");
   });
 });

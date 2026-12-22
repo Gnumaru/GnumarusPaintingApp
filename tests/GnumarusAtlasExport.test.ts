@@ -274,4 +274,58 @@ describe("GnumarusAtlasExport", () => {
       setActiveLocale("en");
     }
   });
+  it("localizes the exported viewer in Simplified Chinese, Japanese and Korean", () => {
+    try {
+      setActiveLocale("zh-Hans");
+      const zh = buildAtlasExportHtml({
+        name: "我的图集",
+        tileSize: 512,
+        tiles: [{ tx: 0, ty: 0, fileName: "tile_0_0.png" }],
+      });
+      expect(zh).toContain('<html lang="zh-Hans">');
+      expect(zh).toContain("查看器选项");
+      expect(zh).toContain("图块外颜色");
+      expect(zh).toContain("图块内背景模式");
+      expect(zh).toContain("纯色");
+      expect(zh).toContain("棋盘格");
+      expect(zh).toContain("图块内背景颜色");
+      expect(zh).toContain("纹理过滤");
+      expect(zh).toContain("双线性过滤");
+
+      setActiveLocale("ja");
+      const ja = buildAtlasExportHtml({
+        name: "マイアトラス",
+        tileSize: 512,
+        tiles: [{ tx: 0, ty: 0, fileName: "tile_0_0.png" }],
+      });
+      expect(ja).toContain('<html lang="ja">');
+      expect(ja).toContain("ビューアーオプション");
+      expect(ja).toContain("タイル外の色");
+      expect(ja).toContain("タイル内背景モード");
+      expect(ja).toContain("単色");
+      expect(ja).toContain("市松模様");
+      expect(ja).toContain("タイル内背景色");
+      expect(ja).toContain("テクスチャフィルタリング");
+      expect(ja).toContain("双線形フィルタリング");
+
+      setActiveLocale("ko");
+      const ko = buildAtlasExportHtml({
+        name: "내 아틀라스",
+        tileSize: 512,
+        tiles: [{ tx: 0, ty: 0, fileName: "tile_0_0.png" }],
+      });
+      expect(ko).toContain('<html lang="ko">');
+      expect(ko).toContain("뷰어 옵션");
+      expect(ko).toContain("타일 외부 색상");
+      expect(ko).toContain("타일 내부 배경 모드");
+      expect(ko).toContain("단색");
+      expect(ko).toContain("체커보드");
+      expect(ko).toContain("타일 내부 배경 색상");
+      expect(ko).toContain("텍스처 필터링");
+      expect(ko).toContain("쌍선형 필터링");
+      expect(ko).not.toContain("Out of tile color");
+    } finally {
+      setActiveLocale("en");
+    }
+  });
 });

@@ -1,10 +1,10 @@
 /**
  * UI localization: typed message catalog with English (default),
  * Brazilian Portuguese, Latin American Spanish, French, German, Italian,
- * Ukrainian and Russian translations, `{name}` interpolation, and locale
- * resolution (`system` follows the browser language with English fallback).
- * Keyboard shortcuts never change; only visible UI texts and console
- * messages go through this catalog.
+ * Ukrainian, Russian, Simplified Chinese, Japanese and Korean translations,
+ * `{name}` interpolation, and locale resolution (`system` follows the
+ * browser language with English fallback). Keyboard shortcuts never change;
+ * only visible UI texts and console messages go through this catalog.
  */
 import { ES_STRINGS } from "./GnumarusI18nEs";
 import { FR_STRINGS } from "./GnumarusI18nFr";
@@ -12,10 +12,34 @@ import { DE_STRINGS } from "./GnumarusI18nDe";
 import { IT_STRINGS } from "./GnumarusI18nIt";
 import { UK_STRINGS } from "./GnumarusI18nUk";
 import { RU_STRINGS } from "./GnumarusI18nRu";
+import { ZH_HANS_STRINGS } from "./GnumarusI18nZhHans";
+import { JA_STRINGS } from "./GnumarusI18nJa";
+import { KO_STRINGS } from "./GnumarusI18nKo";
 
-export { ES_STRINGS, FR_STRINGS, DE_STRINGS, IT_STRINGS, UK_STRINGS, RU_STRINGS };
+export {
+  ES_STRINGS,
+  FR_STRINGS,
+  DE_STRINGS,
+  IT_STRINGS,
+  UK_STRINGS,
+  RU_STRINGS,
+  ZH_HANS_STRINGS,
+  JA_STRINGS,
+  KO_STRINGS,
+};
 
-export type GnumarusLocale = "en" | "pt-BR" | "es" | "fr" | "de" | "it" | "uk" | "ru";
+export type GnumarusLocale =
+  | "en"
+  | "pt-BR"
+  | "es"
+  | "fr"
+  | "de"
+  | "it"
+  | "uk"
+  | "ru"
+  | "zh-Hans"
+  | "ja"
+  | "ko";
 
 /** Language setting: a concrete locale or `system` (browser language). */
 export type GnumarusLocaleSetting = "system" | GnumarusLocale;
@@ -28,8 +52,12 @@ export const DEFAULT_LOCALE_SETTING: GnumarusLocaleSetting = "system";
  * similar (e.g. `pt-PT` resolves to `pt-BR`, every `es-*` variant to the
  * Latin American Spanish catalog, every `fr-*` variant to French, every
  * `de-*` variant to German, every `it-*` variant to Italian, every `uk-*`
- * variant to Ukrainian and every `ru-*` variant to Russian), anything else
- * falls back to English.
+ * variant to Ukrainian, every `ru-*` variant to Russian, every `ja-*`
+ * variant to Japanese and every `ko-*` variant to Korean). Simplified
+ * Chinese variants (`zh-Hans*`, `zh-CN`, `zh-SG`, bare `zh`) resolve to the
+ * Simplified catalog; Traditional variants (`zh-Hant*`, `zh-TW`, `zh-HK`,
+ * `zh-MO`) are unsupported and fall back to English. Anything else falls
+ * back to English.
  */
 export function resolveLocale(setting: GnumarusLocaleSetting, browserLanguage?: string): GnumarusLocale {
   if (
@@ -40,13 +68,17 @@ export function resolveLocale(setting: GnumarusLocaleSetting, browserLanguage?: 
     setting === "de" ||
     setting === "it" ||
     setting === "uk" ||
-    setting === "ru"
+    setting === "ru" ||
+    setting === "zh-Hans" ||
+    setting === "ja" ||
+    setting === "ko"
   ) {
     return setting;
   }
   const tag =
     browserLanguage ?? (typeof navigator !== "undefined" ? navigator.language : "") ?? "";
-  const base = tag.toLowerCase().split("-")[0];
+  const lower = tag.toLowerCase().replace(/_/g, "-");
+  const base = lower.split("-")[0];
   if (base === "pt") {
     return "pt-BR";
   }
@@ -68,6 +100,19 @@ export function resolveLocale(setting: GnumarusLocaleSetting, browserLanguage?: 
   if (base === "ru") {
     return "ru";
   }
+  if (base === "zh") {
+    const parts = lower.split("-");
+    if (parts.includes("hant") || parts.includes("tw") || parts.includes("hk") || parts.includes("mo")) {
+      return "en";
+    }
+    return "zh-Hans";
+  }
+  if (base === "ja") {
+    return "ja";
+  }
+  if (base === "ko") {
+    return "ko";
+  }
   return "en";
 }
 
@@ -82,6 +127,9 @@ export const EN_STRINGS = {
   "locale.italian": "Italiano",
   "locale.ukrainian": "Українська",
   "locale.russian": "Русский",
+  "locale.chineseSimplified": "简体中文",
+  "locale.japanese": "日本語",
+  "locale.korean": "한국어",
   "status.language": "Language: {value}",
   "status.languageReset": "Language reset to default",
   "a11y.resetSetting": "Reset {name} to default",
@@ -2457,6 +2505,9 @@ export const PT_BR_STRINGS: Record<GnumarusMessageKey, string> = {
   "locale.italian": "Italiano",
   "locale.ukrainian": "Українська",
   "locale.russian": "Русский",
+  "locale.chineseSimplified": "简体中文",
+  "locale.japanese": "日本語",
+  "locale.korean": "한국어",
   "status.language": "Idioma: {value}",
   "status.languageReset": "Idioma redefinido para o padrão",
   "a11y.resetSetting": "Redefinir {name} para o padrão",
@@ -4828,6 +4879,9 @@ const CATALOG: Record<GnumarusLocale, Record<GnumarusMessageKey, string>> = {
   it: IT_STRINGS,
   uk: UK_STRINGS,
   ru: RU_STRINGS,
+  "zh-Hans": ZH_HANS_STRINGS,
+  ja: JA_STRINGS,
+  ko: KO_STRINGS,
 };
 
 let activeLocale: GnumarusLocale = "en";

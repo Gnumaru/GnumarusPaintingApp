@@ -23,8 +23,11 @@ describe("GnumarusLocaleSettings", () => {
     expect(parseLocaleSetting("it")).toBe("it");
     expect(parseLocaleSetting("uk")).toBe("uk");
     expect(parseLocaleSetting("ru")).toBe("ru");
+    expect(parseLocaleSetting("zh-Hans")).toBe("zh-Hans");
+    expect(parseLocaleSetting("ja")).toBe("ja");
+    expect(parseLocaleSetting("ko")).toBe("ko");
     expect(parseLocaleSetting("system")).toBe("system");
-    expect(parseLocaleSetting("ja")).toBe("system");
+    expect(parseLocaleSetting("ar")).toBe("system");
     expect(parseLocaleSetting(undefined)).toBe("system");
     expect(parseLocaleSetting(42)).toBe("system");
   });
@@ -37,6 +40,11 @@ describe("GnumarusLocaleSettings", () => {
     expect(parseLocaleSettings(serializeLocaleSettings({ locale: "it" }))).toEqual({ locale: "it" });
     expect(parseLocaleSettings(serializeLocaleSettings({ locale: "uk" }))).toEqual({ locale: "uk" });
     expect(parseLocaleSettings(serializeLocaleSettings({ locale: "ru" }))).toEqual({ locale: "ru" });
+    expect(parseLocaleSettings(serializeLocaleSettings({ locale: "zh-Hans" }))).toEqual({
+      locale: "zh-Hans",
+    });
+    expect(parseLocaleSettings(serializeLocaleSettings({ locale: "ja" }))).toEqual({ locale: "ja" });
+    expect(parseLocaleSettings(serializeLocaleSettings({ locale: "ko" }))).toEqual({ locale: "ko" });
     expect(parseLocaleSettings(serializeLocaleSettings(DEFAULT_LOCALE_SETTINGS))).toEqual(
       DEFAULT_LOCALE_SETTINGS,
     );

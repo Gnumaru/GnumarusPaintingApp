@@ -5,9 +5,12 @@ import {
   ES_STRINGS,
   FR_STRINGS,
   IT_STRINGS,
+  JA_STRINGS,
+  KO_STRINGS,
   PT_BR_STRINGS,
   RU_STRINGS,
   UK_STRINGS,
+  ZH_HANS_STRINGS,
   resolveLocale,
   setActiveLocale,
   tr,
@@ -43,6 +46,22 @@ describe("GnumarusI18n", () => {
     expect(resolveLocale("ru", "en-US")).toBe("ru");
     expect(resolveLocale("system", "ru-RU")).toBe("ru");
     expect(resolveLocale("system", "ru")).toBe("ru");
+    expect(resolveLocale("zh-Hans", "en-US")).toBe("zh-Hans");
+    expect(resolveLocale("system", "zh-Hans")).toBe("zh-Hans");
+    expect(resolveLocale("system", "zh-Hans-CN")).toBe("zh-Hans");
+    expect(resolveLocale("system", "zh-CN")).toBe("zh-Hans");
+    expect(resolveLocale("system", "zh-SG")).toBe("zh-Hans");
+    expect(resolveLocale("system", "zh")).toBe("zh-Hans");
+    expect(resolveLocale("system", "zh-TW")).toBe("en");
+    expect(resolveLocale("system", "zh-HK")).toBe("en");
+    expect(resolveLocale("system", "zh-MO")).toBe("en");
+    expect(resolveLocale("system", "zh-Hant")).toBe("en");
+    expect(resolveLocale("ja", "en-US")).toBe("ja");
+    expect(resolveLocale("system", "ja-JP")).toBe("ja");
+    expect(resolveLocale("system", "ja")).toBe("ja");
+    expect(resolveLocale("ko", "en-US")).toBe("ko");
+    expect(resolveLocale("system", "ko-KR")).toBe("ko");
+    expect(resolveLocale("system", "ko")).toBe("ko");
     expect(resolveLocale("system", "pt-BR")).toBe("pt-BR");
     expect(resolveLocale("system", "pt-PT")).toBe("pt-BR");
     expect(resolveLocale("system", "pt")).toBe("pt-BR");
@@ -52,35 +71,30 @@ describe("GnumarusI18n", () => {
     expect(resolveLocale("system", "es-MX")).toBe("es");
     expect(resolveLocale("system", "es-419")).toBe("es");
     expect(resolveLocale("system", "es")).toBe("es");
-    expect(resolveLocale("system", "ja-JP")).toBe("en");
+    expect(resolveLocale("system", "ar-EG")).toBe("en");
     expect(resolveLocale("system", "")).toBe("en");
   });
 
-  it("keeps key parity between English, Brazilian Portuguese, Spanish, French, German, Italian, Ukrainian and Russian", () => {
+  it("keeps key parity across every locale", () => {
     const enKeys = Object.keys(EN_STRINGS).sort();
-    const ptKeys = Object.keys(PT_BR_STRINGS).sort();
-    const esKeys = Object.keys(ES_STRINGS).sort();
-    const frKeys = Object.keys(FR_STRINGS).sort();
-    const deKeys = Object.keys(DE_STRINGS).sort();
-    const itKeys = Object.keys(IT_STRINGS).sort();
-    const ukKeys = Object.keys(UK_STRINGS).sort();
-    const ruKeys = Object.keys(RU_STRINGS).sort();
-    expect(ptKeys).toEqual(enKeys);
-    expect(esKeys).toEqual(enKeys);
-    expect(frKeys).toEqual(enKeys);
-    expect(deKeys).toEqual(enKeys);
-    expect(itKeys).toEqual(enKeys);
-    expect(ukKeys).toEqual(enKeys);
-    expect(ruKeys).toEqual(enKeys);
+    const catalogs = [
+      ["pt-BR", PT_BR_STRINGS],
+      ["es", ES_STRINGS],
+      ["fr", FR_STRINGS],
+      ["de", DE_STRINGS],
+      ["it", IT_STRINGS],
+      ["uk", UK_STRINGS],
+      ["ru", RU_STRINGS],
+      ["zh-Hans", ZH_HANS_STRINGS],
+      ["ja", JA_STRINGS],
+      ["ko", KO_STRINGS],
+    ] as const;
     expect(enKeys.length).toBeGreaterThan(0);
-    for (const key of enKeys as GnumarusMessageKey[]) {
-      expect(PT_BR_STRINGS[key].trim().length).toBeGreaterThan(0);
-      expect(ES_STRINGS[key].trim().length).toBeGreaterThan(0);
-      expect(FR_STRINGS[key].trim().length).toBeGreaterThan(0);
-      expect(DE_STRINGS[key].trim().length).toBeGreaterThan(0);
-      expect(IT_STRINGS[key].trim().length).toBeGreaterThan(0);
-      expect(UK_STRINGS[key].trim().length).toBeGreaterThan(0);
-      expect(RU_STRINGS[key].trim().length).toBeGreaterThan(0);
+    for (const [name, catalog] of catalogs) {
+      expect(Object.keys(catalog).sort(), name).toEqual(enKeys);
+      for (const key of enKeys as GnumarusMessageKey[]) {
+        expect(catalog[key].trim().length, `${name}:${key}`).toBeGreaterThan(0);
+      }
     }
   });
 
@@ -95,6 +109,9 @@ describe("GnumarusI18n", () => {
       expect(placeholders(IT_STRINGS[key])).toEqual(placeholders(EN_STRINGS[key]));
       expect(placeholders(UK_STRINGS[key])).toEqual(placeholders(EN_STRINGS[key]));
       expect(placeholders(RU_STRINGS[key])).toEqual(placeholders(EN_STRINGS[key]));
+      expect(placeholders(ZH_HANS_STRINGS[key])).toEqual(placeholders(EN_STRINGS[key]));
+      expect(placeholders(JA_STRINGS[key])).toEqual(placeholders(EN_STRINGS[key]));
+      expect(placeholders(KO_STRINGS[key])).toEqual(placeholders(EN_STRINGS[key]));
     }
   });
 
@@ -107,6 +124,9 @@ describe("GnumarusI18n", () => {
     expect(tr("locale.italian")).toBe("Italiano");
     expect(tr("locale.ukrainian")).toBe("Українська");
     expect(tr("locale.russian")).toBe("Русский");
+    expect(tr("locale.chineseSimplified")).toBe("简体中文");
+    expect(tr("locale.japanese")).toBe("日本語");
+    expect(tr("locale.korean")).toBe("한국어");
     expect(tr("status.language", { value: "English" })).toBe("Language: English");
     setActiveLocale("pt-BR");
     expect(tr("locale.language")).toBe("Idioma");
@@ -143,6 +163,21 @@ describe("GnumarusI18n", () => {
     expect(tr("locale.system")).toBe("Системный (браузер)");
     expect(tr("locale.russian")).toBe("Русский");
     expect(tr("status.language", { value: "Русский" })).toBe("Язык: Русский");
+    setActiveLocale("zh-Hans");
+    expect(tr("locale.language")).toBe("语言");
+    expect(tr("locale.system")).toBe("跟随系统（浏览器）");
+    expect(tr("locale.chineseSimplified")).toBe("简体中文");
+    expect(tr("status.language", { value: "简体中文" })).toBe("语言：简体中文");
+    setActiveLocale("ja");
+    expect(tr("locale.language")).toBe("言語");
+    expect(tr("locale.system")).toBe("システム（ブラウザ）");
+    expect(tr("locale.japanese")).toBe("日本語");
+    expect(tr("status.language", { value: "日本語" })).toBe("言語: 日本語");
+    setActiveLocale("ko");
+    expect(tr("locale.language")).toBe("언어");
+    expect(tr("locale.system")).toBe("시스템 (브라우저)");
+    expect(tr("locale.korean")).toBe("한국어");
+    expect(tr("status.language", { value: "한국어" })).toBe("언어: 한국어");
     setActiveLocale("en");
   });
 
@@ -249,6 +284,45 @@ describe("GnumarusI18n", () => {
     expect(messageOf(() => parseFrameList("3-1", 4))).toBe(
       "Неверный диапазон «3-1»: конец диапазона стоит перед началом.",
     );
+    setActiveLocale("zh-Hans");
+    expect(messageOf(() => parseNamedAnimationFrames("1,9", 2))).toBe(
+      "帧 9 不存在：此项目只有 2 帧。",
+    );
+    expect(messageOf(() => parseNamedAnimationFrames("2", 1))).toBe(
+      "帧 2 不存在：此项目只有 1 帧。",
+    );
+    expect(messageOf(() => parseFrameList("", 2))).toBe(
+      "帧列表为空：请使用 1,3-5,7。",
+    );
+    expect(messageOf(() => parseFrameList("3-1", 4))).toBe(
+      "无效的范围“3-1”：范围结束早于开始。",
+    );
+    setActiveLocale("ja");
+    expect(messageOf(() => parseNamedAnimationFrames("1,9", 2))).toBe(
+      "フレーム 9 は存在しません：このプロジェクトのフレーム数は 2 です。",
+    );
+    expect(messageOf(() => parseNamedAnimationFrames("2", 1))).toBe(
+      "フレーム 2 は存在しません：このプロジェクトのフレーム数は 1 です。",
+    );
+    expect(messageOf(() => parseFrameList("", 2))).toBe(
+      "フレームリストが空です：「1,3-5,7」を使用してください。",
+    );
+    expect(messageOf(() => parseFrameList("3-1", 4))).toBe(
+      "範囲「3-1」が無効です：範囲の終了が開始より前になっています。",
+    );
+    setActiveLocale("ko");
+    expect(messageOf(() => parseNamedAnimationFrames("1,9", 2))).toBe(
+      "프레임 9이(가) 없습니다: 이 프로젝트에는 프레임이 2개 있습니다.",
+    );
+    expect(messageOf(() => parseNamedAnimationFrames("2", 1))).toBe(
+      "프레임 2이(가) 없습니다: 이 프로젝트에는 프레임이 1개 있습니다.",
+    );
+    expect(messageOf(() => parseFrameList("", 2))).toBe(
+      "프레임 목록이 비어 있습니다: 1,3-5,7 형식을 사용하세요.",
+    );
+    expect(messageOf(() => parseFrameList("3-1", 4))).toBe(
+      "잘못된 범위 \"3-1\": 범위 끝이 시작보다 앞에 있습니다.",
+    );
     setActiveLocale("en");
   });
 
@@ -262,6 +336,9 @@ describe("GnumarusI18n", () => {
       expect(key in IT_STRINGS).toBe(true);
       expect(key in UK_STRINGS).toBe(true);
       expect(key in RU_STRINGS).toBe(true);
+      expect(key in ZH_HANS_STRINGS).toBe(true);
+      expect(key in JA_STRINGS).toBe(true);
+      expect(key in KO_STRINGS).toBe(true);
     };
     for (const def of GNUMARUS_FILTERS) {
       covered(`filter.${def.id}`);

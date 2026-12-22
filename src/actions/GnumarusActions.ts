@@ -155,6 +155,15 @@ export function actionBlockedMessage(
   if (locale === "ru") {
     return `Не удалось выполнить "${actionName}": требуется ${reasons.join(" и ")}.`;
   }
+  if (locale === "zh-Hans") {
+    return `无法执行 "${actionName}"：需要${reasons.join("和")}。`;
+  }
+  if (locale === "ja") {
+    return `"${actionName}" を実行できません: ${reasons.join(" と ")}が必要です。`;
+  }
+  if (locale === "ko") {
+    return `"${actionName}"을(를) 실행할 수 없습니다: ${reasons.join(" 및 ")}이(가) 필요합니다.`;
+  }
   return `Cannot run "${actionName}": requires ${reasons.join(" and ")}.`;
 }
 

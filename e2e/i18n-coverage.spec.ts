@@ -1,5 +1,17 @@
 import { expect, test } from "@playwright/test";
-import { DE_STRINGS, EN_STRINGS, ES_STRINGS, FR_STRINGS, IT_STRINGS, PT_BR_STRINGS, RU_STRINGS, UK_STRINGS } from "../src/i18n/GnumarusI18n";
+import {
+  DE_STRINGS,
+  EN_STRINGS,
+  ES_STRINGS,
+  FR_STRINGS,
+  IT_STRINGS,
+  JA_STRINGS,
+  KO_STRINGS,
+  PT_BR_STRINGS,
+  RU_STRINGS,
+  UK_STRINGS,
+  ZH_HANS_STRINGS,
+} from "../src/i18n/GnumarusI18n";
 import {
   cellTextId,
   layerScreenTarget,
@@ -79,6 +91,155 @@ function findRawKeys(strings: string[], namespaces: Set<string>): string[] {
   }
   return [...new Set(hits)].sort();
 }
+
+interface LocaleCoverageSpec {
+  name: string;
+  value: "zh-Hans" | "ja" | "ko";
+  optionText: string;
+  browserLocale: string;
+  htmlLang: string;
+  strings: Record<string, string>;
+  actionBlockedText: string;
+  brushLabel: string;
+}
+
+function registerLocaleCoverageTests(spec: LocaleCoverageSpec): void {
+  test.describe(`${spec.name} browser locale`, () => {
+    test.use({ locale: spec.browserLocale });
+
+    test(`system language follows a ${spec.name} browser locale @recent`, async ({ page }) => {
+      await page.goto("/");
+      await page.waitForSelector("gnumarus-shell canvas");
+      await expect(page.locator("html")).toHaveAttribute("lang", spec.htmlLang);
+      await expect(page.getByRole("button", { name: spec.strings["menu.file"], exact: true })).toBeVisible();
+      await expect(page.getByRole("button", { name: spec.strings["menu.edit"], exact: true })).toBeVisible();
+      await expect(page.locator("gnumarus-shell .statusbar")).toContainText(spec.strings["project.untitled"]);
+    });
+  });
+
+  test(`${spec.name} locale translates the interface, persists and leaks no untranslated keys @recent`, async ({ page }) => {
+    await page.goto("/");
+    await page.waitForSelector("gnumarus-shell canvas");
+    await loadBlankProject(page, 64);
+    await page.getByRole("button", { name: "Edit", exact: true }).click();
+    await page.getByRole("button", { name: "Settings", exact: true }).click();
+    const settings = page.locator("gnumarus-shell dialog#settingsDialog");
+    await expect(settings).toBeVisible();
+    const localeSelect = settings.locator("select#localeSelect");
+    await expect(localeSelect.locator(`option[value="${spec.value}"]`)).toHaveText(spec.optionText);
+    await localeSelect.selectOption(spec.value);
+    const languageStatus = spec.strings["status.language"].replace("{value}", spec.optionText);
+    await expect(page.locator("gnumarus-shell .statusbar")).toContainText(languageStatus);
+    const persisted = await page.evaluate(() => window.localStorage.getItem("gnumarus.settings.locale.v1"));
+    expect(persisted).toContain(`"locale": "${spec.value}"`);
+    await expect(page.locator("html")).toHaveAttribute("lang", spec.htmlLang);
+    await expect(settings).toContainText(spec.strings["locale.language"]);
+    await expect(settings.locator("input#rotationStep")).toHaveAttribute(
+      "title",
+      spec.strings["setting.rotationStepHint"],
+    );
+    await expect(settings.locator("gnumarus-color-picker#outOfCanvasColor button.swatch")).toHaveAttribute(
+      "title",
+      spec.strings["setting.outOfCanvasColorHint"],
+    );
+    await settings.getByRole("button", { name: spec.strings["btn.close"], exact: true }).click();
+    await expect(settings).toBeHidden();
+    await expect(page.locator('gnumarus-shell select#brushPreset option[value="Pixel Hard"]')).toHaveText(
+      spec.brushLabel,
+    );
+    await expect(page.getByRole("button", { name: spec.strings["menu.file"], exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: spec.strings["menu.edit"], exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: spec.strings["menu.help"], exact: true })).toBeVisible();
+    await page.getByRole("button", { name: spec.strings["menu.file"], exact: true }).click();
+    await page.getByRole("button", { name: spec.strings["menu.newProject"], exact: true }).click();
+    const newDialog = page.locator("gnumarus-shell dialog#newDialog");
+    await expect(newDialog).toBeVisible();
+    await expect(newDialog).toContainText(spec.strings["dialog.new"]);
+    const presetOptions = await newDialog.locator("select#newPreset option").evaluateAll((nodes) =>
+      nodes.map((node) => ({
+        value: (node as HTMLOptionElement).value,
+        text: (node.textContent ?? "").trim(),
+      })),
+    );
+    expect(presetOptions).toContainEqual({
+      value: "digital painting lossless",
+      text: spec.strings["newPreset.digitalPaintingLossless"],
+    });
+    await newDialog.getByRole("button", { name: spec.strings["btn.cancel"], exact: true }).click();
+    await expect(newDialog).toBeHidden();
+    await page.evaluate(() => {
+      const root = window as unknown as { __gnumarus?: { shell?: { runAction(id: string): boolean } } };
+      root.__gnumarus?.shell?.runAction("cut");
+    });
+    await expect(page.locator("gnumarus-shell")).toContainText(spec.actionBlockedText);
+    await expect(page.locator("gnumarus-shell")).toContainText(spec.strings["requirement.floatingSelection"]);
+    const namespaces = new Set(Object.keys(EN_STRINGS).map((key) => key.split(".")[0] ?? ""));
+    const seen: string[] = [];
+    seen.push(...(await collectVisibleStrings(page)));
+    const menus = page.locator("gnumarus-shell .menubar > .menu");
+    await expect(menus).toHaveCount(6);
+    for (let m = 0; m < 6; m += 1) {
+      const container = menus.nth(m);
+      await container.getByRole("button").first().click();
+      const dropdown = container.locator(".dropdown");
+      await expect(dropdown).toBeVisible();
+      for (const row of await dropdown.locator(".submenu-row").all()) {
+        await row.hover();
+        seen.push(...(await collectVisibleStrings(page)));
+      }
+      seen.push(...(await collectVisibleStrings(page)));
+      await page.keyboard.press("Escape");
+    }
+    await page.getByRole("button", { name: spec.strings["menu.edit"], exact: true }).click();
+    await page.getByRole("button", { name: spec.strings["menu.settings"], exact: true }).click();
+    const settingsAgain = page.locator("gnumarus-shell dialog#settingsDialog");
+    await expect(settingsAgain).toBeVisible();
+    seen.push(...(await collectVisibleStrings(page)));
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: spec.strings["menu.edit"], exact: true }).click();
+    await page.getByRole("button", { name: spec.strings["menu.editShortcuts"], exact: true }).click();
+    const shortcuts = page.locator("gnumarus-shell dialog#shortcutsDialog");
+    await expect(shortcuts).toBeVisible();
+    const newRow = shortcuts.locator('[data-testid="shortcut-row"][data-shortcut-id="file-new"]');
+    await expect(newRow).toContainText(spec.strings["menu.newProject"]);
+    seen.push(...(await collectVisibleStrings(page)));
+    await page.keyboard.press("Escape");
+    expect(findRawKeys(seen, namespaces)).toEqual([]);
+  });
+}
+
+registerLocaleCoverageTests({
+  name: "Simplified Chinese",
+  value: "zh-Hans",
+  optionText: "简体中文",
+  browserLocale: "zh-CN",
+  htmlLang: "zh-Hans",
+  strings: ZH_HANS_STRINGS,
+  actionBlockedText: "无法执行",
+  brushLabel: "硬像素",
+});
+
+registerLocaleCoverageTests({
+  name: "Japanese",
+  value: "ja",
+  optionText: "日本語",
+  browserLocale: "ja-JP",
+  htmlLang: "ja",
+  strings: JA_STRINGS,
+  actionBlockedText: "を実行できません",
+  brushLabel: "ハードピクセル",
+});
+
+registerLocaleCoverageTests({
+  name: "Korean",
+  value: "ko",
+  optionText: "한국어",
+  browserLocale: "ko-KR",
+  htmlLang: "ko",
+  strings: KO_STRINGS,
+  actionBlockedText: "실행할 수 없습니다",
+  brushLabel: "하드 픽셀",
+});
 
 test("rendered desktop UI leaks no untranslated catalog keys @recent", async ({ page }) => {
   await page.goto("/");

@@ -31,7 +31,10 @@ export function parseLocaleSetting(value: unknown): GnumarusLocaleSetting {
     value === "de" ||
     value === "it" ||
     value === "uk" ||
-    value === "ru"
+    value === "ru" ||
+    value === "zh-Hans" ||
+    value === "ja" ||
+    value === "ko"
     ? value
     : DEFAULT_LOCALE_SETTING;
 }

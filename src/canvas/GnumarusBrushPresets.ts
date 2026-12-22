@@ -36,6 +36,12 @@ export interface GnumarusBrushPreset {
   labelUk?: string;
   /** Russian display label; absent means showing `name`. */
   labelRu?: string;
+  /** Simplified Chinese display label; absent means showing `name`. */
+  labelZhHans?: string;
+  /** Japanese display label; absent means showing `name`. */
+  labelJa?: string;
+  /** Korean display label; absent means showing `name`. */
+  labelKo?: string;
   brushSize: number;
   /** Minimum pressure size; absent in older files means a fixed brushSize. */
   brushSizeMin?: number;
@@ -199,6 +205,21 @@ export function parseBrushPreset(jsonText: string): GnumarusBrushPreset {
     throw new GnumarusBrushPresetError("preset has an invalid labelRu");
   }
   const labelRu = labelRuRaw === undefined ? undefined : (labelRuRaw as string);
+  const labelZhHansRaw = parsed["labelZhHans"];
+  if (labelZhHansRaw !== undefined && (typeof labelZhHansRaw !== "string" || labelZhHansRaw.length === 0 || labelZhHansRaw.length > 64)) {
+    throw new GnumarusBrushPresetError("preset has an invalid labelZhHans");
+  }
+  const labelZhHans = labelZhHansRaw === undefined ? undefined : (labelZhHansRaw as string);
+  const labelJaRaw = parsed["labelJa"];
+  if (labelJaRaw !== undefined && (typeof labelJaRaw !== "string" || labelJaRaw.length === 0 || labelJaRaw.length > 64)) {
+    throw new GnumarusBrushPresetError("preset has an invalid labelJa");
+  }
+  const labelJa = labelJaRaw === undefined ? undefined : (labelJaRaw as string);
+  const labelKoRaw = parsed["labelKo"];
+  if (labelKoRaw !== undefined && (typeof labelKoRaw !== "string" || labelKoRaw.length === 0 || labelKoRaw.length > 64)) {
+    throw new GnumarusBrushPresetError("preset has an invalid labelKo");
+  }
+  const labelKo = labelKoRaw === undefined ? undefined : (labelKoRaw as string);
   const numbers: Array<[string, number, number]> = [
     ["brushSize", 0.1, GNUMARUS_MAX_MAX_BRUSH_SIZE],
     ["brushSizeMin", 0.1, GNUMARUS_MAX_MAX_BRUSH_SIZE],
@@ -275,6 +296,9 @@ export function parseBrushPreset(jsonText: string): GnumarusBrushPreset {
     ...(labelIt === undefined ? {} : { labelIt }),
     ...(labelUk === undefined ? {} : { labelUk }),
     ...(labelRu === undefined ? {} : { labelRu }),
+    ...(labelZhHans === undefined ? {} : { labelZhHans }),
+    ...(labelJa === undefined ? {} : { labelJa }),
+    ...(labelKo === undefined ? {} : { labelKo }),
     brushSize: numeric["brushSize"] ?? 1,
     brushSizeMin: numeric["brushSizeMin"] ?? numeric["brushSize"] ?? 1,
     brushShape: checkString(parsed["brushShape"], "brushShape", ["square", "circle", "line"]) as GnumarusBrushShape,
@@ -372,6 +396,15 @@ export function displayBrushPresetName(preset: GnumarusBrushPreset, locale: Gnum
   if (locale === "ru" && preset.labelRu !== undefined && preset.labelRu.length > 0) {
     return preset.labelRu;
   }
+  if (locale === "zh-Hans" && preset.labelZhHans !== undefined && preset.labelZhHans.length > 0) {
+    return preset.labelZhHans;
+  }
+  if (locale === "ja" && preset.labelJa !== undefined && preset.labelJa.length > 0) {
+    return preset.labelJa;
+  }
+  if (locale === "ko" && preset.labelKo !== undefined && preset.labelKo.length > 0) {
+    return preset.labelKo;
+  }
   return preset.name;
 }
 
@@ -404,6 +437,9 @@ export const BUILT_IN_BRUSH_PRESETS: GnumarusBrushPreset[] = [  {
     labelIt: "Pixel duro",
     labelUk: "Твердий піксель",
     labelRu: "Твёрдый пиксель",
+    labelZhHans: "硬像素",
+    labelJa: "ハードピクセル",
+    labelKo: "하드 픽셀",
     brushSize: 1,
     brushSizeMin: 1,
     brushShape: "circle",
@@ -458,6 +494,9 @@ export const BUILT_IN_BRUSH_PRESETS: GnumarusBrushPreset[] = [  {
     labelIt: "Pixel duro (pressione = dimensione)",
     labelUk: "Твердий піксель (натиск = розмір)",
     labelRu: "Твёрдый пиксель (нажатие = размер)",
+    labelZhHans: "硬像素（压力 = 大小）",
+    labelJa: "ハードピクセル（筆圧 = サイズ）",
+    labelKo: "하드 픽셀(필압 = 크기)",
     brushSize: 8,
     brushSizeMin: 1,
     brushShape: "circle",
@@ -512,6 +551,9 @@ export const BUILT_IN_BRUSH_PRESETS: GnumarusBrushPreset[] = [  {
     labelIt: "Spruzzo di pixel",
     labelUk: "Розпилення пікселів",
     labelRu: "Распыление пикселей",
+    labelZhHans: "像素喷雾",
+    labelJa: "ピクセルスプレー",
+    labelKo: "픽셀 스프레이",
     brushSize: 8,
     brushSizeMin: 8,
     brushShape: "circle",
@@ -566,6 +608,9 @@ export const BUILT_IN_BRUSH_PRESETS: GnumarusBrushPreset[] = [  {
     labelIt: "Spruzzo di pixel (pressione = dimensione)",
     labelUk: "Розпилення пікселів (натиск = розмір)",
     labelRu: "Распыление пикселей (нажатие = размер)",
+    labelZhHans: "像素喷雾（压力 = 大小）",
+    labelJa: "ピクセルスプレー（筆圧 = サイズ）",
+    labelKo: "픽셀 스프레이(필압 = 크기)",
     brushSize: 8,
     brushSizeMin: 1,
     brushShape: "circle",
@@ -620,6 +665,9 @@ export const BUILT_IN_BRUSH_PRESETS: GnumarusBrushPreset[] = [  {
     labelIt: "Tramatura di pixel",
     labelUk: "Піксельний дизеринг",
     labelRu: "Пиксельный дизеринг",
+    labelZhHans: "像素抖动",
+    labelJa: "ピクセルディザ",
+    labelKo: "픽셀 디더링",
     brushSize: 8,
     brushSizeMin: 8,
     brushShape: "circle",
@@ -674,6 +722,9 @@ export const BUILT_IN_BRUSH_PRESETS: GnumarusBrushPreset[] = [  {
     labelIt: "Ombreggiatura della tavolozza",
     labelUk: "Затінення палітрою",
     labelRu: "Затенение палитрой",
+    labelZhHans: "调色板明暗",
+    labelJa: "パレットシェード",
+    labelKo: "팔레트 셰이드",
     brushSize: 4,
     brushSizeMin: 4,
     brushShape: "circle",
@@ -728,6 +779,9 @@ export const BUILT_IN_BRUSH_PRESETS: GnumarusBrushPreset[] = [  {
     labelIt: "Tondo morbido",
     labelUk: "М'який круглий",
     labelRu: "Мягкая круглая",
+    labelZhHans: "柔边圆头",
+    labelJa: "ソフト円形",
+    labelKo: "소프트 원형",
     brushSize: 16,
     brushSizeMin: 4,
     brushShape: "circle",
@@ -782,6 +836,9 @@ export const BUILT_IN_BRUSH_PRESETS: GnumarusBrushPreset[] = [  {
     labelIt: "Gesso",
     labelUk: "Крейда",
     labelRu: "Мел",
+    labelZhHans: "粉笔",
+    labelJa: "チョーク",
+    labelKo: "분필",
     brushSize: 20,
     brushSizeMin: 6,
     brushShape: "circle",
@@ -836,6 +893,9 @@ export const BUILT_IN_BRUSH_PRESETS: GnumarusBrushPreset[] = [  {
     labelIt: "Inchiostro",
     labelUk: "Туш",
     labelRu: "Тушь",
+    labelZhHans: "墨水",
+    labelJa: "インク",
+    labelKo: "잉크",
     brushSize: 8,
     brushSizeMin: 2,
     brushShape: "circle",
@@ -890,6 +950,9 @@ export const BUILT_IN_BRUSH_PRESETS: GnumarusBrushPreset[] = [  {
     labelIt: "Aerografo",
     labelUk: "Аерограф",
     labelRu: "Аэрограф",
+    labelZhHans: "喷枪",
+    labelJa: "エアブラシ",
+    labelKo: "에어브러시",
     brushSize: 32,
     brushSizeMin: 8,
     brushShape: "circle",
@@ -944,6 +1007,9 @@ export const BUILT_IN_BRUSH_PRESETS: GnumarusBrushPreset[] = [  {
     labelIt: "Sfumino",
     labelUk: "Розтушовка",
     labelRu: "Растушёвка",
+    labelZhHans: "涂抹",
+    labelJa: "スミッジ",
+    labelKo: "스머지",
     brushSize: 24,
     brushSizeMin: 8,
     brushShape: "circle",
@@ -998,6 +1064,9 @@ export const BUILT_IN_BRUSH_PRESETS: GnumarusBrushPreset[] = [  {
     labelIt: "Gomma dura",
     labelUk: "Тверда гумка",
     labelRu: "Жёсткий ластик",
+    labelZhHans: "硬橡皮擦",
+    labelJa: "ハード消しゴム",
+    labelKo: "하드 지우개",
     brushSize: 32,
     brushSizeMin: 8,
     brushShape: "circle",
@@ -1052,6 +1121,9 @@ export const BUILT_IN_BRUSH_PRESETS: GnumarusBrushPreset[] = [  {
     labelIt: "Gomma morbida",
     labelUk: "М'яка гумка",
     labelRu: "Мягкий ластик",
+    labelZhHans: "软橡皮擦",
+    labelJa: "ソフト消しゴム",
+    labelKo: "소프트 지우개",
     brushSize: 48,
     brushSizeMin: 12,
     brushShape: "circle",
@@ -1106,6 +1178,9 @@ export const BUILT_IN_BRUSH_PRESETS: GnumarusBrushPreset[] = [  {
     labelIt: "Velatura",
     labelUk: "Лісирування",
     labelRu: "Лессировка",
+    labelZhHans: "罩染",
+    labelJa: "グレーズ",
+    labelKo: "글레이즈",
     brushSize: 64,
     brushSizeMin: 16,
     brushShape: "circle",
@@ -1160,6 +1235,9 @@ export const BUILT_IN_BRUSH_PRESETS: GnumarusBrushPreset[] = [  {
     labelIt: "Pennello asciutto",
     labelUk: "Сухий пензель",
     labelRu: "Сухая кисть",
+    labelZhHans: "干画笔",
+    labelJa: "ドライブラシ",
+    labelKo: "드라이 브러시",
     brushSize: 32,
     brushSizeMin: 8,
     brushShape: "circle",
@@ -1214,6 +1292,9 @@ export const BUILT_IN_BRUSH_PRESETS: GnumarusBrushPreset[] = [  {
     labelIt: "Carboncino",
     labelUk: "Вугілля",
     labelRu: "Уголь",
+    labelZhHans: "炭笔",
+    labelJa: "木炭",
+    labelKo: "목탄",
     brushSize: 24,
     brushSizeMin: 6,
     brushShape: "circle",
@@ -1268,6 +1349,9 @@ export const BUILT_IN_BRUSH_PRESETS: GnumarusBrushPreset[] = [  {
     labelIt: "Miscelatore",
     labelUk: "Змішувач",
     labelRu: "Смеситель",
+    labelZhHans: "混合器",
+    labelJa: "ブレンダー",
+    labelKo: "블렌더",
     brushSize: 24,
     brushSizeMin: 8,
     brushShape: "circle",
@@ -1322,6 +1406,9 @@ export const BUILT_IN_BRUSH_PRESETS: GnumarusBrushPreset[] = [  {
     labelIt: "Spruzzatore",
     labelUk: "Розпилювач",
     labelRu: "Распылитель",
+    labelZhHans: "喷雾",
+    labelJa: "スプレー",
+    labelKo: "스프레이",
     brushSize: 16,
     brushSizeMin: 16,
     brushShape: "circle",
@@ -1376,6 +1463,9 @@ export const BUILT_IN_BRUSH_PRESETS: GnumarusBrushPreset[] = [  {
     labelIt: "Pennarello a scalpello",
     labelUk: "Скошений маркер",
     labelRu: "Скошенный маркер",
+    labelZhHans: "斜头马克笔",
+    labelJa: "斜角マーカー",
+    labelKo: "비스듬한 마커",
     brushSize: 16,
     brushSizeMin: 4,
     brushShape: "square",
@@ -1430,6 +1520,9 @@ export const BUILT_IN_BRUSH_PRESETS: GnumarusBrushPreset[] = [  {
     labelIt: "Inchiostro per velocità",
     labelUk: "Туш за швидкістю",
     labelRu: "Тушь по скорости",
+    labelZhHans: "速度墨水",
+    labelJa: "速度インク",
+    labelKo: "속도 잉크",
     brushSize: 12,
     brushSizeMin: 2,
     brushShape: "circle",
@@ -1484,6 +1577,9 @@ export const BUILT_IN_BRUSH_PRESETS: GnumarusBrushPreset[] = [  {
     labelIt: "Pennello a inclinazione",
     labelUk: "Пензель із нахилом",
     labelRu: "Кисть с наклоном",
+    labelZhHans: "倾斜画笔",
+    labelJa: "チルトブラシ",
+    labelKo: "기울기 브러시",
     brushSize: 16,
     brushSizeMin: 4,
     brushShape: "circle",
