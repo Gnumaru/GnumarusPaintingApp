@@ -274,8 +274,10 @@ ocupada em vez de errar.
 Projetos de terceiros
 ---------------------
 
-**Arquivo > Importar projeto completo** lê Aseprite (tags viram animações nomeadas),
-PSD/XCF em camadas (mesclagens do PSD mapeadas quando o modo é suportado,
+**Arquivo > Importar projeto completo** lê Aseprite (tags viram animações nomeadas;
+importar um arquivo `.ase`/`.aseprite` seleciona automaticamente o preset de
+pincel **Pixel Hard (Pressure = Size)**), PSD/XCF em camadas (mesclagens do PSD
+mapeadas quando o modo é suportado,
 senão normal; mesclagens do XCF, máscaras e grupos ignorados) e Kra/Krz, com
 tratamento de ocupação, corrupção e cancelamento — importação falha
 nunca toca o projeto atual. Soltar um arquivo de imagem raster em

@@ -1,15 +1,52 @@
 import { expect, test } from "@playwright/test";
 import { animationFrameCount, buildAsepriteBytes, buildKraBytes, buildPsdBytes, buildXcfBytes, frameDuration, getLayers, getMatrixFrame, paintCenter, readPixel, setImportCleanup, solidPsdPlane, stubAsepritePicker } from "./e2e-helpers";
 
-test("File > Import loads layers, frames and durations from .ase", async ({ page }) => {
+test("File > Import loads layers, frames and durations from .ase and picks Pixel Hard (Pressure = Size)", async ({ page }) => {
   await page.goto("/");
   await page.waitForSelector("gnumarus-shell");
+  const presetSelect = page.locator('gnumarus-shell [aria-label="Brush options"] select#brushPreset');
+  await presetSelect.selectOption("Ink");
   await stubAsepritePicker(page, "hero.ase", await buildAsepriteBytes(page));
   await page.getByRole("button", { name: "File" }).click();
   await page.locator('gnumarus-shell .menubar .dropdown').getByRole("button", { name: "Import full project", exact: true }).click();
   const toast = page.locator('gnumarus-shell [data-testid="toast"]');
   await expect(toast).toBeVisible();
   await expect(toast).toContainText("Imported hero.ase (2 layers, 2 frames)");
+  // Importing an .ase file selects the pressure-size pixel brush preset.
+  await expect(presetSelect).toHaveValue("Pixel Hard (Pressure = Size)");
+  const brushState = await page.evaluate(() => {
+    const root = window as unknown as {
+      __gnumarus?: {
+        shell?: {
+          brushPresetName: string;
+          brushPresetSelected(): string;
+          pressureResponse: string;
+          brushSize: number;
+          brushSizeMin: number;
+        };
+        engine?: { getBrushSize(): number; getBrushSizeMin(): number };
+      };
+    };
+    const shell = root.__gnumarus?.shell;
+    return {
+      presetName: shell?.brushPresetName ?? "",
+      selected: shell?.brushPresetSelected() ?? "",
+      pressureResponse: shell?.pressureResponse ?? "",
+      brushSize: shell?.brushSize ?? 0,
+      brushSizeMin: shell?.brushSizeMin ?? 0,
+      engineSize: root.__gnumarus?.engine?.getBrushSize() ?? 0,
+      engineSizeMin: root.__gnumarus?.engine?.getBrushSizeMin() ?? 0,
+    };
+  });
+  expect(brushState).toEqual({
+    presetName: "Pixel Hard (Pressure = Size)",
+    selected: "Pixel Hard (Pressure = Size)",
+    pressureResponse: "size",
+    brushSize: 8,
+    brushSizeMin: 1,
+    engineSize: 8,
+    engineSizeMin: 1,
+  });
   // Active layer is the top one (fg, 2x2 red texture): texture-space pixels.
   expect(await readPixel(page, 0, 0)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
   expect(await readPixel(page, 1, 1)).toEqual({ r: 255, g: 0, b: 0, a: 255 });

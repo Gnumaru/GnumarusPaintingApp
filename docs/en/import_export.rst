@@ -257,8 +257,10 @@ instead of erroring.
 Third-party projects
 --------------------
 
-**File > Import full project** reads Aseprite (tags become named animations),
-layered PSD/XCF (PSD blend modes map when the mode is supported,
+**File > Import full project** reads Aseprite (tags become named animations;
+importing an `.ase`/`.aseprite` file automatically selects the **Pixel Hard
+(Pressure = Size)** brush preset), layered PSD/XCF (PSD blend modes map when
+the mode is supported,
 otherwise normal; XCF blend modes, masks and groups are ignored) and
 Kra/Krz, with per-file
 occupancy, corruption and cancellation handling — failed imports never

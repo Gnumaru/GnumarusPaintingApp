@@ -123,10 +123,12 @@ test("dropping a project file asks for confirmation and cancel keeps everything 
   await expect(page.locator("gnumarus-shell")).not.toContainText("Imported hero.ase");
 });
 
-test("confirming a dropped .ase imports it as a new project @recent", async ({ page }) => {
+test("confirming a dropped .ase imports it as a new project and selects Pixel Hard (Pressure = Size) @recent", async ({ page }) => {
   await page.goto("/");
   await page.waitForSelector("gnumarus-shell canvas");
   await loadBlankProject(page, 64);
+  const presetSelect = page.locator('gnumarus-shell [aria-label="Brush options"] select#brushPreset');
+  await presetSelect.selectOption("Ink");
   const bytes = Array.from(await buildAsepriteBytes(page));
   await dropFiles(page, [{ name: "hero.ase", type: "", bytes }]);
   const dialog = await dropProjectDialog(page);
@@ -135,6 +137,19 @@ test("confirming a dropped .ase imports it as a new project @recent", async ({ p
   await expect(page.locator("gnumarus-shell")).toContainText("Imported hero.ase (2 layers, 2 frames)");
   expect(await readPixel(page, 0, 0)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
   expect(await animationFrameCount(page)).toBe(2);
+  await expect(presetSelect).toHaveValue("Pixel Hard (Pressure = Size)");
+  const brushState = await page.evaluate(() => {
+    const root = window as unknown as {
+      __gnumarus?: { shell?: { pressureResponse: string; brushSize: number; brushSizeMin: number } };
+    };
+    const shell = root.__gnumarus?.shell;
+    return {
+      pressureResponse: shell?.pressureResponse ?? "",
+      brushSize: shell?.brushSize ?? 0,
+      brushSizeMin: shell?.brushSizeMin ?? 0,
+    };
+  });
+  expect(brushState).toEqual({ pressureResponse: "size", brushSize: 8, brushSizeMin: 1 });
 });
 
 test("confirming a broken project drop reports failure without touching the project @recent", async ({ page }) => {

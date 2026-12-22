@@ -28292,6 +28292,12 @@ export class GnumarusShell extends LitElement {
     this.embeddedProjectName = null;
       this.projectName = dot > 0 ? fileName.slice(0, dot) : fileName;
       this.dirty = true;
+      const aseBrushPreset = BUILT_IN_BRUSH_PRESETS.find(
+        (entry) => entry.name === "Pixel Hard (Pressure = Size)",
+      );
+      if (aseBrushPreset !== undefined) {
+        this.applyBrushPreset(aseBrushPreset);
+      }
       const animationSuffix =
         imported.namedAnimations.length === 1
           ? tr("import.animSuffixOne")
