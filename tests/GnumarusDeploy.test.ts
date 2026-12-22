@@ -23,5 +23,6 @@ describe("GnumarusDeploy", () => {
   it("resolves the manual subpath per locale", () => {
     expect(gnumarusManualPath("en")).toBe("manual/en/");
     expect(gnumarusManualPath("pt-BR")).toBe("manual/pt_BR/");
+    expect(gnumarusManualPath("es")).toBe("manual/en/");
   });
 });

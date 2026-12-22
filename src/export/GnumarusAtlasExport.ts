@@ -93,7 +93,7 @@ export function buildAtlasExportHtml(options: {
   }
   const boundsJson = JSON.stringify({ minX, minY, maxX, maxY });
   const title = tr("atlasViewer.title", { name: options.name });
-  const lang = getActiveLocale() === "pt-BR" ? "pt-BR" : "en";
+  const lang = getActiveLocale();
   const images = tiles
     .map((tile) => {
       const left = tile.tx * tileSize;

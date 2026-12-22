@@ -25,7 +25,8 @@ export function isGitHubPagesDeploy(hostname: string, pathname: string): boolean
 /**
  * Relative subpath of the user manual for a locale, resolved against the
  * app page so it works at any hosting path (domain root or nested).
- * Brazilian Portuguese readers get the pt_BR tree, everyone else English.
+ * Brazilian Portuguese readers get the pt_BR tree; the remaining locales
+ * (English and Latin American Spanish) use the English manual for now.
  */
 export function gnumarusManualPath(locale: GnumarusLocale): string {
   return locale === "pt-BR" ? "manual/pt_BR/" : "manual/en/";

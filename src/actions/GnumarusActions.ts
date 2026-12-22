@@ -5,6 +5,8 @@
  * registry and binds each action's run callback to its methods.
  */
 
+import type { GnumarusLocale } from "../i18n/GnumarusI18n";
+
 /** Snapshot of the UI state an action's prerequisites are checked against. */
 export interface GnumarusActionContext {
   /** Active tool id (e.g. "brush", "rectselect"). */
@@ -130,13 +132,15 @@ export class GnumarusActionRegistry {
 export function actionBlockedMessage(
   actionName: string,
   reasons: string[],
-  locale: "en" | "pt-BR" = "en",
+  locale: GnumarusLocale = "en",
 ): string {
-  const joiner = locale === "pt-BR" ? " e " : " and ";
   if (locale === "pt-BR") {
-    return `Não é possível executar "${actionName}": requer ${reasons.join(joiner)}.`;
+    return `Não é possível executar "${actionName}": requer ${reasons.join(" e ")}.`;
   }
-  return `Cannot run "${actionName}": requires ${reasons.join(joiner)}.`;
+  if (locale === "es") {
+    return `No se puede ejecutar "${actionName}": requiere ${reasons.join(" y ")}.`;
+  }
+  return `Cannot run "${actionName}": requires ${reasons.join(" and ")}.`;
 }
 
 function isWordStart(name: string, index: number): boolean {

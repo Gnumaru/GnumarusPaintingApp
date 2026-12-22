@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   EN_STRINGS,
+  ES_STRINGS,
   PT_BR_STRINGS,
   resolveLocale,
   setActiveLocale,
@@ -17,44 +18,61 @@ describe("GnumarusI18n", () => {
   it("resolves system to the browser language with English fallback", () => {
     expect(resolveLocale("en", "pt-BR")).toBe("en");
     expect(resolveLocale("pt-BR", "en-US")).toBe("pt-BR");
+    expect(resolveLocale("es", "pt-BR")).toBe("es");
     expect(resolveLocale("system", "pt-BR")).toBe("pt-BR");
     expect(resolveLocale("system", "pt-PT")).toBe("pt-BR");
     expect(resolveLocale("system", "pt")).toBe("pt-BR");
     expect(resolveLocale("system", "en-US")).toBe("en");
     expect(resolveLocale("system", "en")).toBe("en");
-    expect(resolveLocale("system", "es-ES")).toBe("en");
+    expect(resolveLocale("system", "es-ES")).toBe("es");
+    expect(resolveLocale("system", "es-MX")).toBe("es");
+    expect(resolveLocale("system", "es-419")).toBe("es");
+    expect(resolveLocale("system", "es")).toBe("es");
+    expect(resolveLocale("system", "fr-FR")).toBe("en");
     expect(resolveLocale("system", "")).toBe("en");
   });
 
-  it("keeps key parity between English and Brazilian Portuguese", () => {
+  it("keeps key parity between English, Brazilian Portuguese and Spanish", () => {
     const enKeys = Object.keys(EN_STRINGS).sort();
     const ptKeys = Object.keys(PT_BR_STRINGS).sort();
+    const esKeys = Object.keys(ES_STRINGS).sort();
     expect(ptKeys).toEqual(enKeys);
+    expect(esKeys).toEqual(enKeys);
     expect(enKeys.length).toBeGreaterThan(0);
     for (const key of enKeys as GnumarusMessageKey[]) {
       expect(PT_BR_STRINGS[key].trim().length).toBeGreaterThan(0);
+      expect(ES_STRINGS[key].trim().length).toBeGreaterThan(0);
     }
   });
 
-  it("keeps interpolation placeholders identical in both locales", () => {
+  it("keeps interpolation placeholders identical in every locale", () => {
     const placeholders = (text: string): string[] =>
       [...text.matchAll(/\{(\w+)\}/g)].map((match) => match[1]).sort();
     for (const key of Object.keys(EN_STRINGS) as GnumarusMessageKey[]) {
       expect(placeholders(PT_BR_STRINGS[key])).toEqual(placeholders(EN_STRINGS[key]));
+      expect(placeholders(ES_STRINGS[key])).toEqual(placeholders(EN_STRINGS[key]));
     }
   });
 
   it("translates the active locale with interpolation", () => {
     setActiveLocale("en");
     expect(tr("locale.language")).toBe("Language");
+    expect(tr("locale.spanish")).toBe("Español (Latinoamérica)");
     expect(tr("status.language", { value: "English" })).toBe("Language: English");
     setActiveLocale("pt-BR");
     expect(tr("locale.language")).toBe("Idioma");
+    expect(tr("locale.spanish")).toBe("Español (Latinoamérica)");
     expect(tr("status.language", { value: "Português (Brasil)" })).toBe("Idioma: Português (Brasil)");
+    setActiveLocale("es");
+    expect(tr("locale.language")).toBe("Idioma");
+    expect(tr("locale.system")).toBe("Sistema (navegador)");
+    expect(tr("status.language", { value: "Español (Latinoamérica)" })).toBe(
+      "Idioma: Español (Latinoamérica)",
+    );
     setActiveLocale("en");
   });
 
-  it("localizes named-animation validation errors in both locales", () => {
+  it("localizes named-animation validation errors in every locale", () => {
     const messageOf = (run: () => void): string => {
       try {
         run();
@@ -79,6 +97,19 @@ describe("GnumarusI18n", () => {
     expect(messageOf(() => parseFrameList("3-1", 4))).toBe(
       "Intervalo inválido \"3-1\": o fim do intervalo vem antes do início.",
     );
+    setActiveLocale("es");
+    expect(messageOf(() => parseNamedAnimationFrames("1,9", 2))).toBe(
+      "El fotograma 9 no existe: este proyecto tiene 2 fotogramas.",
+    );
+    expect(messageOf(() => parseNamedAnimationFrames("2", 1))).toBe(
+      "El fotograma 2 no existe: este proyecto tiene 1 fotograma.",
+    );
+    expect(messageOf(() => parseFrameList("", 2))).toBe(
+      "La lista de fotogramas está vacía: usa 1,3-5,7.",
+    );
+    expect(messageOf(() => parseFrameList("3-1", 4))).toBe(
+      "Rango no válido \"3-1\": el fin del rango está antes que el inicio.",
+    );
     setActiveLocale("en");
   });
 
@@ -86,6 +117,7 @@ describe("GnumarusI18n", () => {
     const covered = (key: string): void => {
       expect(key in EN_STRINGS).toBe(true);
       expect(key in PT_BR_STRINGS).toBe(true);
+      expect(key in ES_STRINGS).toBe(true);
     };
     for (const def of GNUMARUS_FILTERS) {
       covered(`filter.${def.id}`);

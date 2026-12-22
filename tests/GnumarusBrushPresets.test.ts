@@ -84,8 +84,10 @@ describe("GnumarusBrushPresets", () => {
     expect(preset.brushSizeMin).toBe(1);
     expect(preset.pressureResponse).toBe("size");
     expect(preset.labelPt).toBe("Pixel duro (pressão = tamanho)");
-    expect({ ...preset, name: hard.name, labelPt: hard.labelPt, pressureResponse: hard.pressureResponse, brushSize: hard.brushSize, brushSizeMin: hard.brushSizeMin }).toEqual(hard);
+    expect(preset.labelEs).toBe("Píxel duro (presión = tamaño)");
+    expect({ ...preset, name: hard.name, labelPt: hard.labelPt, labelEs: hard.labelEs, pressureResponse: hard.pressureResponse, brushSize: hard.brushSize, brushSizeMin: hard.brushSizeMin }).toEqual(hard);
     expect(displayBrushPresetName(preset, "pt-BR")).toBe("Pixel duro (pressão = tamanho)");
+    expect(displayBrushPresetName(preset, "es")).toBe("Píxel duro (presión = tamaño)");
     expect(parseBrushPreset(serializeBrushPreset(preset))).toEqual(preset);
   });
 
@@ -102,30 +104,40 @@ describe("GnumarusBrushPresets", () => {
     expect(preset.brushSizeMin).toBe(1);
     expect(preset.pressureResponse).toBe("size");
     expect(preset.labelPt).toBe("Spray de pixels (pressão = tamanho)");
-    expect({ ...preset, name: spray.name, labelPt: spray.labelPt, pressureResponse: spray.pressureResponse, brushSizeMin: spray.brushSizeMin }).toEqual(spray);
+    expect(preset.labelEs).toBe("Rociado de píxeles (presión = tamaño)");
+    expect({ ...preset, name: spray.name, labelPt: spray.labelPt, labelEs: spray.labelEs, pressureResponse: spray.pressureResponse, brushSizeMin: spray.brushSizeMin }).toEqual(spray);
     expect(displayBrushPresetName(preset, "pt-BR")).toBe("Spray de pixels (pressão = tamanho)");
+    expect(displayBrushPresetName(preset, "es")).toBe("Rociado de píxeles (presión = tamaño)");
     expect(parseBrushPreset(serializeBrushPreset(preset))).toEqual(preset);
   });
 
-  it("round-trips the Brazilian Portuguese label", () => {
+  it("round-trips the localized labels", () => {
     const preset = BUILT_IN_BRUSH_PRESETS[0];
     if (preset === undefined) {
       throw new Error("missing built-in preset");
     }
     const parsed = parseBrushPreset(serializeBrushPreset(preset));
     expect(parsed.labelPt).toBe(preset.labelPt);
+    expect(parsed.labelEs).toBe(preset.labelEs);
     const without = JSON.parse(serializeBrushPreset(preset)) as Record<string, unknown>;
     delete without["labelPt"];
+    delete without["labelEs"];
     expect(parseBrushPreset(JSON.stringify(without)).labelPt).toBeUndefined();
+    expect(parseBrushPreset(JSON.stringify(without)).labelEs).toBeUndefined();
     expect(() => parseBrushPreset(JSON.stringify({ ...without, labelPt: "" }))).toThrow(
+      GnumarusBrushPresetError,
+    );
+    expect(() => parseBrushPreset(JSON.stringify({ ...without, labelEs: "" }))).toThrow(
       GnumarusBrushPresetError,
     );
   });
 
-  it("shows the Portuguese label only in pt-BR with fallback to the name", () => {
+  it("shows localized labels only in their locale with fallback to the name", () => {
     for (const preset of BUILT_IN_BRUSH_PRESETS) {
       expect(preset.labelPt).toBeTruthy();
+      expect(preset.labelEs).toBeTruthy();
       expect(displayBrushPresetName(preset, "pt-BR")).toBe(preset.labelPt);
+      expect(displayBrushPresetName(preset, "es")).toBe(preset.labelEs);
       expect(displayBrushPresetName(preset, "en")).toBe(preset.name);
     }
     const first = BUILT_IN_BRUSH_PRESETS[0];
@@ -134,7 +146,9 @@ describe("GnumarusBrushPresets", () => {
     }
     const custom = { ...first };
     delete custom.labelPt;
+    delete custom.labelEs;
     expect(displayBrushPresetName(custom, "pt-BR")).toBe(custom.name);
+    expect(displayBrushPresetName(custom, "es")).toBe(custom.name);
     expect(displayBrushPresetName(custom, "en")).toBe(custom.name);
   });
 

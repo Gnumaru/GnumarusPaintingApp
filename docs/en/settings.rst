@@ -53,8 +53,10 @@ the mobile settings sheet):
 * Allow changes while playing (default off), wide spritesheet packs
   (default on).
 * Color picker "switch out of black" (default on).
-* Language (system/English/Português) — the manual link in Help
-  follows this setting.
+* Language (system/English/Português/Español) — the interface is
+  translated to English, Brazilian Portuguese or Latin American
+  Spanish; the manual link in Help opens the Brazilian Portuguese
+  manual for pt-BR and the English manual otherwise.
 
 Any storage row's reset arrow resets the **whole storage section**
 (format, lossless/quality, PNG compression, JXL effort, AVIF speed, WebP

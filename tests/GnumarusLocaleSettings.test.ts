@@ -17,14 +17,16 @@ describe("GnumarusLocaleSettings", () => {
   it("parses concrete locales with a system fallback", () => {
     expect(parseLocaleSetting("en")).toBe("en");
     expect(parseLocaleSetting("pt-BR")).toBe("pt-BR");
+    expect(parseLocaleSetting("es")).toBe("es");
     expect(parseLocaleSetting("system")).toBe("system");
-    expect(parseLocaleSetting("es")).toBe("system");
+    expect(parseLocaleSetting("fr")).toBe("system");
     expect(parseLocaleSetting(undefined)).toBe("system");
     expect(parseLocaleSetting(42)).toBe("system");
   });
 
   it("round-trips settings and rejects invalid payloads", () => {
     expect(parseLocaleSettings(serializeLocaleSettings({ locale: "pt-BR" }))).toEqual({ locale: "pt-BR" });
+    expect(parseLocaleSettings(serializeLocaleSettings({ locale: "es" }))).toEqual({ locale: "es" });
     expect(parseLocaleSettings(serializeLocaleSettings(DEFAULT_LOCALE_SETTINGS))).toEqual(
       DEFAULT_LOCALE_SETTINGS,
     );

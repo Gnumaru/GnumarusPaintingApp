@@ -6313,6 +6313,7 @@ export class GnumarusShell extends LitElement {
               <option value="system">${tr("locale.system")}</option>
               <option value="en">${tr("locale.english")}</option>
               <option value="pt-BR">${tr("locale.portuguese")}</option>
+              <option value="es">${tr("locale.spanish")}</option>
             </select>
           </label>
           ${this.locale !== DEFAULT_LOCALE_SETTINGS.locale
@@ -14520,7 +14521,13 @@ export class GnumarusShell extends LitElement {
   }
 
   private localeDisplayName(locale: GnumarusLocale): string {
-    return tr(locale === "pt-BR" ? "locale.portuguese" : "locale.english");
+    if (locale === "pt-BR") {
+      return tr("locale.portuguese");
+    }
+    if (locale === "es") {
+      return tr("locale.spanish");
+    }
+    return tr("locale.english");
   }
 
   private applyLocaleFromDialog(): void {
@@ -14537,7 +14544,7 @@ export class GnumarusShell extends LitElement {
     this.statusMessage = tr("status.languageReset");
   }
 
-  /** Test hook: set the UI language (`system`, `en` or `pt-BR`). */
+  /** Test hook: set the UI language (`system`, `en`, `pt-BR` or `es`). */
   setLocale(value: GnumarusLocaleSetting): void {
     this.locale = parseLocaleSetting(value);
     this.persistLocale();

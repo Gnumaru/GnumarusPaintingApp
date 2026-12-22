@@ -24,6 +24,8 @@ export interface GnumarusBrushPreset {
   name: string;
   /** Brazilian Portuguese display label; absent means showing `name`. */
   labelPt?: string;
+  /** Latin American Spanish display label; absent means showing `name`. */
+  labelEs?: string;
   brushSize: number;
   /** Minimum pressure size; absent in older files means a fixed brushSize. */
   brushSizeMin?: number;
@@ -157,6 +159,11 @@ export function parseBrushPreset(jsonText: string): GnumarusBrushPreset {
     throw new GnumarusBrushPresetError("preset has an invalid labelPt");
   }
   const labelPt = labelPtRaw === undefined ? undefined : (labelPtRaw as string);
+  const labelEsRaw = parsed["labelEs"];
+  if (labelEsRaw !== undefined && (typeof labelEsRaw !== "string" || labelEsRaw.length === 0 || labelEsRaw.length > 64)) {
+    throw new GnumarusBrushPresetError("preset has an invalid labelEs");
+  }
+  const labelEs = labelEsRaw === undefined ? undefined : (labelEsRaw as string);
   const numbers: Array<[string, number, number]> = [
     ["brushSize", 0.1, GNUMARUS_MAX_MAX_BRUSH_SIZE],
     ["brushSizeMin", 0.1, GNUMARUS_MAX_MAX_BRUSH_SIZE],
@@ -227,6 +234,7 @@ export function parseBrushPreset(jsonText: string): GnumarusBrushPreset {
     version: 1,
     name,
     ...(labelPt === undefined ? {} : { labelPt }),
+    ...(labelEs === undefined ? {} : { labelEs }),
     brushSize: numeric["brushSize"] ?? 1,
     brushSizeMin: numeric["brushSizeMin"] ?? numeric["brushSize"] ?? 1,
     brushShape: checkString(parsed["brushShape"], "brushShape", ["square", "circle", "line"]) as GnumarusBrushShape,
@@ -298,13 +306,16 @@ export function serializeBrushPreset(preset: GnumarusBrushPreset): string {
 }
 
 /**
- * Display name of a preset for a locale: the Brazilian Portuguese label
- * when asked and present, otherwise the stable English identity name.
- * Custom (user-named) presets have no label and always show their name.
+ * Display name of a preset for a locale: the localized label when asked
+ * and present, otherwise the stable English identity name. Custom
+ * (user-named) presets have no label and always show their name.
  */
 export function displayBrushPresetName(preset: GnumarusBrushPreset, locale: GnumarusLocale): string {
   if (locale === "pt-BR" && preset.labelPt !== undefined && preset.labelPt.length > 0) {
     return preset.labelPt;
+  }
+  if (locale === "es" && preset.labelEs !== undefined && preset.labelEs.length > 0) {
+    return preset.labelEs;
   }
   return preset.name;
 }
@@ -332,6 +343,7 @@ export const BUILT_IN_BRUSH_PRESETS: GnumarusBrushPreset[] = [  {
     version: 1,
     name: "Pixel Hard",
     labelPt: "Pixel duro",
+    labelEs: "Píxel duro",
     brushSize: 1,
     brushSizeMin: 1,
     brushShape: "circle",
@@ -380,6 +392,7 @@ export const BUILT_IN_BRUSH_PRESETS: GnumarusBrushPreset[] = [  {
     version: 1,
     name: "Pixel Hard (Pressure = Size)",
     labelPt: "Pixel duro (pressão = tamanho)",
+    labelEs: "Píxel duro (presión = tamaño)",
     brushSize: 8,
     brushSizeMin: 1,
     brushShape: "circle",
@@ -428,6 +441,7 @@ export const BUILT_IN_BRUSH_PRESETS: GnumarusBrushPreset[] = [  {
     version: 1,
     name: "Pixel Spray",
     labelPt: "Spray de pixels",
+    labelEs: "Rociado de píxeles",
     brushSize: 8,
     brushSizeMin: 8,
     brushShape: "circle",
@@ -476,6 +490,7 @@ export const BUILT_IN_BRUSH_PRESETS: GnumarusBrushPreset[] = [  {
     version: 1,
     name: "Pixel Spray (Pressure = Size)",
     labelPt: "Spray de pixels (pressão = tamanho)",
+    labelEs: "Rociado de píxeles (presión = tamaño)",
     brushSize: 8,
     brushSizeMin: 1,
     brushShape: "circle",
@@ -524,6 +539,7 @@ export const BUILT_IN_BRUSH_PRESETS: GnumarusBrushPreset[] = [  {
     version: 1,
     name: "Pixel Dither",
     labelPt: "Dithering de pixels",
+    labelEs: "Tramado de píxeles",
     brushSize: 8,
     brushSizeMin: 8,
     brushShape: "circle",
@@ -572,6 +588,7 @@ export const BUILT_IN_BRUSH_PRESETS: GnumarusBrushPreset[] = [  {
     version: 1,
     name: "Palette Shade",
     labelPt: "Sombreamento de paleta",
+    labelEs: "Sombreado de paleta",
     brushSize: 4,
     brushSizeMin: 4,
     brushShape: "circle",
@@ -620,6 +637,7 @@ export const BUILT_IN_BRUSH_PRESETS: GnumarusBrushPreset[] = [  {
     version: 1,
     name: "Soft Round",
     labelPt: "Redonda suave",
+    labelEs: "Redondo suave",
     brushSize: 16,
     brushSizeMin: 4,
     brushShape: "circle",
@@ -668,6 +686,7 @@ export const BUILT_IN_BRUSH_PRESETS: GnumarusBrushPreset[] = [  {
     version: 1,
     name: "Chalk",
     labelPt: "Giz",
+    labelEs: "Tiza",
     brushSize: 20,
     brushSizeMin: 6,
     brushShape: "circle",
@@ -716,6 +735,7 @@ export const BUILT_IN_BRUSH_PRESETS: GnumarusBrushPreset[] = [  {
     version: 1,
     name: "Ink",
     labelPt: "Nanquim",
+    labelEs: "Tinta",
     brushSize: 8,
     brushSizeMin: 2,
     brushShape: "circle",
@@ -764,6 +784,7 @@ export const BUILT_IN_BRUSH_PRESETS: GnumarusBrushPreset[] = [  {
     version: 1,
     name: "Airbrush",
     labelPt: "Aerógrafo",
+    labelEs: "Aerógrafo",
     brushSize: 32,
     brushSizeMin: 8,
     brushShape: "circle",
@@ -812,6 +833,7 @@ export const BUILT_IN_BRUSH_PRESETS: GnumarusBrushPreset[] = [  {
     version: 1,
     name: "Smudge",
     labelPt: "Esfuminho",
+    labelEs: "Difumino",
     brushSize: 24,
     brushSizeMin: 8,
     brushShape: "circle",
@@ -860,6 +882,7 @@ export const BUILT_IN_BRUSH_PRESETS: GnumarusBrushPreset[] = [  {
     version: 1,
     name: "Eraser Hard",
     labelPt: "Borracha dura",
+    labelEs: "Borrador duro",
     brushSize: 32,
     brushSizeMin: 8,
     brushShape: "circle",
@@ -908,6 +931,7 @@ export const BUILT_IN_BRUSH_PRESETS: GnumarusBrushPreset[] = [  {
     version: 1,
     name: "Eraser Soft",
     labelPt: "Borracha suave",
+    labelEs: "Borrador suave",
     brushSize: 48,
     brushSizeMin: 12,
     brushShape: "circle",
@@ -956,6 +980,7 @@ export const BUILT_IN_BRUSH_PRESETS: GnumarusBrushPreset[] = [  {
     version: 1,
     name: "Glaze",
     labelPt: "Veladura",
+    labelEs: "Veladura",
     brushSize: 64,
     brushSizeMin: 16,
     brushShape: "circle",
@@ -1004,6 +1029,7 @@ export const BUILT_IN_BRUSH_PRESETS: GnumarusBrushPreset[] = [  {
     version: 1,
     name: "Dry Brush",
     labelPt: "Pincel seco",
+    labelEs: "Pincel seco",
     brushSize: 32,
     brushSizeMin: 8,
     brushShape: "circle",
@@ -1052,6 +1078,7 @@ export const BUILT_IN_BRUSH_PRESETS: GnumarusBrushPreset[] = [  {
     version: 1,
     name: "Charcoal",
     labelPt: "Carvão",
+    labelEs: "Carbón",
     brushSize: 24,
     brushSizeMin: 6,
     brushShape: "circle",
@@ -1100,6 +1127,7 @@ export const BUILT_IN_BRUSH_PRESETS: GnumarusBrushPreset[] = [  {
     version: 1,
     name: "Blender",
     labelPt: "Misturador",
+    labelEs: "Mezclador",
     brushSize: 24,
     brushSizeMin: 8,
     brushShape: "circle",
@@ -1148,6 +1176,7 @@ export const BUILT_IN_BRUSH_PRESETS: GnumarusBrushPreset[] = [  {
     version: 1,
     name: "Spray",
     labelPt: "Spray",
+    labelEs: "Pulverizador",
     brushSize: 16,
     brushSizeMin: 16,
     brushShape: "circle",
@@ -1196,6 +1225,7 @@ export const BUILT_IN_BRUSH_PRESETS: GnumarusBrushPreset[] = [  {
     version: 1,
     name: "Chisel Marker",
     labelPt: "Marcador chanfrado",
+    labelEs: "Marcador biselado",
     brushSize: 16,
     brushSizeMin: 4,
     brushShape: "square",
@@ -1244,6 +1274,7 @@ export const BUILT_IN_BRUSH_PRESETS: GnumarusBrushPreset[] = [  {
     version: 1,
     name: "Velocity Ink",
     labelPt: "Nanquim por velocidade",
+    labelEs: "Tinta por velocidad",
     brushSize: 12,
     brushSizeMin: 2,
     brushShape: "circle",
@@ -1292,6 +1323,7 @@ export const BUILT_IN_BRUSH_PRESETS: GnumarusBrushPreset[] = [  {
     version: 1,
     name: "Tilt Brush",
     labelPt: "Pincel de inclinação",
+    labelEs: "Pincel de inclinación",
     brushSize: 16,
     brushSizeMin: 4,
     brushShape: "circle",

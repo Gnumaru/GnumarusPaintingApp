@@ -141,4 +141,27 @@ describe("GnumarusAtlasExport", () => {
       setActiveLocale("en");
     }
   });
+
+  it("localizes the exported viewer in Latin American Spanish", () => {
+    try {
+      setActiveLocale("es");
+      const html = buildAtlasExportHtml({
+        name: "Mi Atlas",
+        tileSize: 512,
+        tiles: [{ tx: 0, ty: 0, fileName: "tile_0_0.png" }],
+      });
+      expect(html).toContain('<html lang="es">');
+      expect(html).toContain("Opciones del visor");
+      expect(html).toContain("Color fuera de los mosaicos");
+      expect(html).toContain("Modo de fondo del mosaico");
+      expect(html).toContain("Color sólido");
+      expect(html).toContain("Cuadros");
+      expect(html).toContain("Color de fondo del mosaico");
+      expect(html).toContain("Filtrado de textura");
+      expect(html).toContain("filtrado bilineal");
+      expect(html).not.toContain("Out of tile color");
+    } finally {
+      setActiveLocale("en");
+    }
+  });
 });
