@@ -21,7 +21,10 @@ Pressure response modes: ``none``, ``size``, ``opacity``,
 ``size+opacity`` (mice always read full pressure). Size and alpha curves
 (``linear``/``soft``/``firm``) reshape the tablet signal; tilt
 broadening and speed fade (fast strokes lose flow) modulate the dab on
-top. The stabilizer (``none``/``rope`` with leash length/``follow``
+top. On non-accumulating soft/image strokes, pressure-to-opacity is
+baked into each dab's union-mask coverage, so revisiting painted pixels
+or the light pen-up tail never overwrites earlier coverage with a
+rectangular tone block. The stabilizer (``none``/``rope`` with leash length/``follow``
 with chase strength) smooths the stroke with a paint-focus dot.
 
 Pixel dynamics

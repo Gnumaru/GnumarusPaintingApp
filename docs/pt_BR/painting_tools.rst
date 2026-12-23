@@ -22,7 +22,11 @@ Modos de resposta: ``nenhuma``, ``tamanho``, ``opacidade``,
 ``tamanho+opacidade`` (o mouse sempre lê pressão máxima). Curvas de
 tamanho e alfa (``linear``/``suave``/``firme``) remodelam o sinal da
 caneta; alargamento por inclinação e esmaecimento por velocidade
-(traços rápidos perdem fluxo) modulam o ponto. O estabilizador
+(traços rápidos perdem fluxo) modulam o ponto. Em traços sem acúmulo
+com pontas suaves/imagem, a pressão->opacidade é gravada na cobertura
+da máscara de união de cada dab, então repassar por pixels já pintados
+ou o toque final leve de pen-up nunca sobrescreve a cobertura anterior
+com um bloco retangular de tom. O estabilizador
 (``nenhum``/``corda`` com comprimento/``perseguição`` com força)
 suaviza o traço com um ponto de foco.
 

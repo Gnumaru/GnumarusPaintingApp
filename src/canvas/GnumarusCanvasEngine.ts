@@ -9979,6 +9979,7 @@ export class GnumarusCanvasEngine {
     const tileSize = atlas.tileSize;
     const size = this.pressureBrushSize();
     const strokeColor = this.pressureBrushColor();
+    const pressureGain = this.pressureAlphaGain();
     const flowGain = paintSpeedFlowGain(this.strokeVelocity, this.speedFadeAmount);
     const directForColor = this.tipColorVaries();
     const dabCount = resolveTipDabCount(
@@ -10073,7 +10074,7 @@ export class GnumarusCanvasEngine {
         if (!directForColor && !this.accumulate && base !== undefined && mask !== undefined) {
           stampPaintDabCoverage(
             mask, ensured.tex.width, ensured.tex.height, lx, ly, dabSize,
-            this.brushTipKind, this.brushHardness, this.paintTipImage, dabAlpha, jitter, dual, tipAngle,
+            this.brushTipKind, this.brushHardness, this.paintTipImage, dabAlpha * pressureGain, jitter, dual, tipAngle,
             "off", tileGate, tipRoundness,
           );
           const prev = batch.get(ensured.key) ?? null;
@@ -10695,7 +10696,7 @@ export class GnumarusCanvasEngine {
       }
     }
     if (batching) {
-      const color = this.pressureBrushColor();
+      const color = this.maskRepaintColor();
       for (const [key, dirty] of batch) {
         if (dirty === null) {
           continue;
@@ -20037,7 +20038,7 @@ export class GnumarusCanvasEngine {
               this.stampAtlasPaintDabAt(atlasId, layer.lockedChannels, mirrored.x, mirrored.y, Math.PI + airbrushAngle, batch, airbrushGate);
             }
           }
-          const color = this.pressureBrushColor();
+          const color = this.maskRepaintColor();
           const atlas = this.atlases.get(atlasId);
           if (atlas !== undefined && !this.accumulate) {
             for (const [key, dirty] of batch) {
@@ -20227,7 +20228,7 @@ export class GnumarusCanvasEngine {
         this.strokeBase,
         this.strokeMask,
         layer.lockedChannels,
-        this.pressureBrushColor(),
+        this.maskRepaintColor(),
         paintBatch.dirty,
       );
     }
@@ -20337,14 +20338,28 @@ export class GnumarusCanvasEngine {
     );
   }
 
+  /** Pressure gain for alpha-capable responses (1 when pressure does not drive opacity). */
+  private pressureAlphaGain(): number {
+    const active = this.pressureResponse === "opacity" || this.pressureResponse === "size+opacity";
+    return active ? evalPressureCurve(this.pressureAlphaCurve, this.strokePressure) : 1;
+  }
+
   /** Brush color with alpha scaled by the current stroke pressure when enabled. */
   private pressureBrushColor(): GnumarusRgba {
-    const active = this.pressureResponse === "opacity" || this.pressureResponse === "size+opacity";
-    const gain = active ? evalPressureCurve(this.pressureAlphaCurve, this.strokePressure) : 1;
+    const gain = this.pressureAlphaGain();
     return {
       ...this.color,
       a: Math.round(this.color.a * gain),
     };
+  }
+
+  /**
+   * Color used to repaint non-accumulating union masks: pressure opacity is
+   * already baked into each pixel's coverage mask, so the repaint must not
+   * apply the current event's pressure again across the whole dirty rect.
+   */
+  private maskRepaintColor(): GnumarusRgba {
+    return { ...this.color };
   }
 
   /**
@@ -21246,6 +21261,7 @@ export class GnumarusCanvasEngine {
   ): void {
     const size = this.pressureBrushSize();
     const strokeColor = this.pressureBrushColor();
+    const pressureGain = this.pressureAlphaGain();
     const flowGain = paintSpeedFlowGain(this.strokeVelocity, this.speedFadeAmount);
     // Union-mask strokes repaint once with a single color, so per-dab hue
     // variation forces dab-wise direct painting for that stroke. Identity
@@ -21328,14 +21344,14 @@ export class GnumarusCanvasEngine {
       if (!directForColor && !this.accumulate && this.strokeBase !== null && this.strokeMask !== null) {
         stampPaintDabCoverage(
           this.strokeMask, tex.width, tex.height, centerX, centerY, dabSize,
-          this.brushTipKind, this.brushHardness, this.paintTipImage, dabAlpha, jitter, dual, tipAngle,
+          this.brushTipKind, this.brushHardness, this.paintTipImage, dabAlpha * pressureGain, jitter, dual, tipAngle,
           this.wrapMode, gate, tipRoundness,
         );
         if (batch !== undefined) {
           batch.dirty = this.unionDabDirty(batch.dirty, centerX, centerY, dabSize / 2);
         } else {
           const dirty = this.unionDabDirty(null, centerX, centerY, dabSize / 2);
-          this.repaintFromMask(tex, this.strokeBase, this.strokeMask, locked, strokeColor, dirty);
+          this.repaintFromMask(tex, this.strokeBase, this.strokeMask, locked, this.maskRepaintColor(), dirty);
         }
       } else {
         paintSoftDab(
@@ -21411,7 +21427,7 @@ export class GnumarusCanvasEngine {
       }
     }
     if (batching && batch.dirty !== null && this.strokeBase !== null && this.strokeMask !== null) {
-      this.repaintFromMask(tex, this.strokeBase, this.strokeMask, locked, this.pressureBrushColor(), batch.dirty);
+      this.repaintFromMask(tex, this.strokeBase, this.strokeMask, locked, this.maskRepaintColor(), batch.dirty);
     }
   }
 
