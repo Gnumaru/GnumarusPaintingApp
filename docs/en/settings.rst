@@ -17,6 +17,11 @@ the mobile settings sheet):
 * Pixel grid (shown from 200% zoom up regardless; minimum zoom
   default ``1000%``, opacity default ``100%``), rotation step
   (default ``15°``), minimum zoom (default ``1%``).
+  Background, checkerboard and pixel-grid settings are also stored in
+  each saved project (``background``, ``checker`` and ``grid`` sections
+  of ``project.json``): opening a project restores them on any machine
+  instead of using that machine's local settings. Legacy projects
+  without these sections keep the current settings.
 * Project texture format (WebP/JXL/AVIF/JPEG/PNG; lossless/lossy mode
   for WebP/JXL/AVIF with lossless WebP by default, JPEG always lossy,
   PNG always lossless) sharing one lossy quality (default 95; the

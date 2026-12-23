@@ -30,6 +30,9 @@ import {
   parseSvgFilePath,
   sniffTextureStorageFormat,
   parseProjectTextureStorage,
+  parseProjectBackgroundSettings,
+  parseProjectCheckerSettings,
+  parseProjectGridSettings,
   textureFileStorageFormat,
   svgArchivePath,
   svgFilePath,
@@ -1736,6 +1739,82 @@ describe("GnumarusHistoryManifest", () => {
       webpMethod: 4,
       webpEffortLevel: 6,
       webpNearLossless: 100,
+    });
+  });
+
+  it("round-trips project background, checkerboard and grid settings", () => {
+    const project = createDefaultProject(64, 64);
+    expect(project.background).toBeUndefined();
+    expect(project.checker).toBeUndefined();
+    expect(project.grid).toBeUndefined();
+    const legacy = parseProject(serializeProject(project));
+    expect(legacy.background).toBeUndefined();
+    expect(legacy.checker).toBeUndefined();
+    expect(legacy.grid).toBeUndefined();
+    project.background = { mode: "solid", color: "#ffffff", outOfCanvasColor: "#112233" };
+    project.checker = { mode: "screen", sizeX: 8, sizeY: 24, colorA: "#000000", colorB: "#ffffff" };
+    project.grid = { minZoom: 4, opacityPercent: 55 };
+    const parsed = parseProject(serializeProject(project));
+    expect(parsed.background).toEqual(project.background);
+    expect(parsed.checker).toEqual(project.checker);
+    expect(parsed.grid).toEqual(project.grid);
+  });
+
+  it("parses background, checkerboard and grid sections leniently", () => {
+    expect(parseProjectBackgroundSettings(undefined)).toBeUndefined();
+    expect(parseProjectBackgroundSettings(null)).toBeUndefined();
+    expect(parseProjectBackgroundSettings("nope")).toBeUndefined();
+    expect(parseProjectBackgroundSettings({ mode: "gradient", color: "white", outOfCanvasColor: 7 })).toEqual({
+      mode: "checkerboard",
+      color: "#808080",
+      outOfCanvasColor: "#333333",
+    });
+    expect(parseProjectBackgroundSettings({ mode: "solid", color: "#ABCDEF", outOfCanvasColor: "#010203" })).toEqual({
+      mode: "solid",
+      color: "#ABCDEF",
+      outOfCanvasColor: "#010203",
+    });
+
+    expect(parseProjectCheckerSettings(undefined)).toBeUndefined();
+    expect(parseProjectCheckerSettings(42)).toBeUndefined();
+    expect(parseProjectCheckerSettings({})).toEqual({
+      mode: "image",
+      sizeX: 16,
+      sizeY: 16,
+      colorA: "#c7c7c7",
+      colorB: "#949494",
+    });
+    expect(parseProjectCheckerSettings({ mode: "screen", size: 32 })).toEqual({
+      mode: "screen",
+      sizeX: 32,
+      sizeY: 32,
+      colorA: "#c7c7c7",
+      colorB: "#949494",
+    });
+    expect(
+      parseProjectCheckerSettings({ mode: "bogus", sizeX: 999, sizeY: -5, colorA: "red", colorB: "#00ff00" }),
+    ).toEqual({
+      mode: "image",
+      sizeX: 128,
+      sizeY: 1,
+      colorA: "#c7c7c7",
+      colorB: "#00ff00",
+    });
+
+    expect(parseProjectGridSettings(undefined)).toBeUndefined();
+    expect(parseProjectGridSettings([])).toBeUndefined();
+    expect(parseProjectGridSettings({})).toEqual({ minZoom: 10, opacityPercent: 100 });
+    expect(parseProjectGridSettings({ minZoom: 1, opacityPercent: 250 })).toEqual({
+      minZoom: 2,
+      opacityPercent: 100,
+    });
+    expect(parseProjectGridSettings({ minZoomPercent: 400, opacityPercent: 55 })).toEqual({
+      minZoom: 4,
+      opacityPercent: 55,
+    });
+    expect(parseProjectGridSettings({ minZoom: "bad", opacityPercent: "loud" })).toEqual({
+      minZoom: 10,
+      opacityPercent: 100,
     });
   });
 

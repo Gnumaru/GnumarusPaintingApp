@@ -18,6 +18,11 @@ de configurações móvel):
 * Grade de pixels (aparece a partir de 200% de zoom de qualquer
   jeito; zoom mínimo padrão ``1000%``, opacidade padrão ``100%``),
   passo de rotação (padrão ``15°``), zoom mínimo (padrão ``1%``).
+  As configurações de fundo, quadriculado e grade de pixels também são
+  gravadas em cada projeto salvo (seções ``background``, ``checker`` e
+  ``grid`` de ``project.json``): abrir um projeto restaura esses valores
+  em qualquer máquina em vez de usar as configurações locais dela.
+  Projetos legados sem essas seções mantêm as configurações atuais.
 * Formato de textura do projeto (WebP/JXL/AVIF/JPEG/PNG; modo sem
   perdas/com perdas para WebP/JXL/AVIF com WebP sem perdas por padrão,
   JPEG sempre com perdas, PNG sempre sem perdas) com uma única qualidade

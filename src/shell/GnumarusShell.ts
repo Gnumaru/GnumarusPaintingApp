@@ -16984,6 +16984,41 @@ export class GnumarusShell extends LitElement {
     });
   }
 
+  /**
+   * Adopt the canvas background, checkerboard and pixel-grid settings saved
+   * in an opened project. Absent sections (legacy projects) keep the current
+   * settings, matching the tool-options and export-dialog snapshots.
+   */
+  private applyProjectCanvasSettings(project: GnumarusProjectMeta): void {
+    if (project.background !== undefined) {
+      const background = project.background;
+      this.backgroundMode = background.mode;
+      this.backgroundColor = background.color;
+      this.outOfCanvasColor = background.outOfCanvasColor;
+      this.engine?.applyBackgroundSettings(background);
+      this.persistBackground();
+    }
+    if (project.checker !== undefined) {
+      const checker = project.checker;
+      this.checkerMode = checker.mode;
+      this.checkerSizeX = checker.sizeX;
+      this.checkerSizeY = checker.sizeY;
+      this.checkerColorA = checker.colorA;
+      this.checkerColorB = checker.colorB;
+      this.engine?.applyCheckerSettings(checker);
+      this.persistChecker();
+    }
+    if (project.grid !== undefined) {
+      const grid = project.grid;
+      this.gridMinZoom = grid.minZoom;
+      this.gridOpacity = grid.opacityPercent;
+      this.engine?.setGridMinZoom(grid.minZoom);
+      this.engine?.setGridOpacityPercent(grid.opacityPercent);
+      this.persistGrid();
+    }
+    void this.refreshPreview();
+  }
+
   /** Restore tool options saved in the project (validated on load). */
   private applyToolOptionsSnapshot(tools: GnumarusToolOptions): void {
     // Session-only: loading a project must not rewrite the global maximum.
@@ -27723,6 +27758,7 @@ export class GnumarusShell extends LitElement {
           options: { ...(entry.options ?? {}) },
         })),
       });
+      this.applyProjectCanvasSettings(project);
       if (project.toolOptions !== undefined) {
         this.applyToolOptionsSnapshot(project.toolOptions);
       }
@@ -29091,6 +29127,22 @@ export class GnumarusShell extends LitElement {
       },
       toolOptions: this.collectToolOptions(),
       exportDialog: this.collectExportDialogOptions(),
+      background: {
+        mode: this.backgroundMode,
+        color: this.backgroundColor,
+        outOfCanvasColor: this.outOfCanvasColor,
+      },
+      checker: {
+        mode: this.checkerMode,
+        sizeX: this.checkerSizeX,
+        sizeY: this.checkerSizeY,
+        colorA: this.checkerColorA,
+        colorB: this.checkerColorB,
+      },
+      grid: {
+        minZoom: this.gridMinZoom,
+        opacityPercent: this.gridOpacity,
+      },
       storage: {
         format: this.storageFormat,
         lossless: this.storageLossless,

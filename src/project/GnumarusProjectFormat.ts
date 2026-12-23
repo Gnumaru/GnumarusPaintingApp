@@ -35,6 +35,21 @@ import {
   type GnumarusModelLighting,
   type GnumarusStorageFormat,
 } from "../settings/GnumarusStorageSettings";
+import {
+  DEFAULT_BACKGROUND_SETTINGS,
+  type GnumarusBackgroundSettings,
+} from "../settings/GnumarusBackgroundSettings";
+import {
+  DEFAULT_CHECKER_SETTINGS,
+  clampCheckerSize,
+  type GnumarusCheckerSettings,
+} from "../settings/GnumarusCheckerSettings";
+import {
+  DEFAULT_GRID_SETTINGS,
+  clampGridMinZoom,
+  clampGridOpacityPercent,
+  type GnumarusGridSettings,
+} from "../settings/GnumarusGridSettings";
 import type { GnumarusLayerTransform } from "../canvas/GnumarusViewportMath";
 import { IDENTITY_LAYER_TRANSFORM } from "../canvas/GnumarusViewportMath";
 import { parseChannelLock, parseLayerBlendMode, type GnumarusChannelLock, type GnumarusLayerBlendMode } from "../canvas/GnumarusPixelBuffer";
@@ -281,6 +296,12 @@ export interface GnumarusProjectMeta {
   toolOptions?: GnumarusToolOptions;
   /** Snapshot of the export dialog at save time; absent means keep current settings. */
   exportDialog?: GnumarusExportDialogOptions;
+  /** Canvas background settings at save time; absent in legacy files means keep current settings. */
+  background?: GnumarusBackgroundSettings;
+  /** Checkerboard pattern settings at save time; absent in legacy files means keep current settings. */
+  checker?: GnumarusCheckerSettings;
+  /** Pixel grid settings at save time; absent in legacy files means keep current settings. */
+  grid?: GnumarusGridSettings;
   /** Painting assistants (frame-independent guides); absent in legacy files means none. */
   assistants?: GnumarusAssistantMeta[];
   /** Persisted undo/redo stacks (inline manifest + `history/*.jxl` files); absent means none. */
@@ -847,6 +868,85 @@ export function parseProjectTextureStorage(value: unknown): GnumarusProjectTextu
       clampWebpEffortLevel(typeof value.webpEffortLevel === "number" ? value.webpEffortLevel : 6),
     webpNearLossless:
       clampWebpNearLossless(typeof value.webpNearLossless === "number" ? value.webpNearLossless : 100),
+  };
+}
+
+/**
+ * Parse the optional canvas background section. Absent/malformed containers
+ * mean keep-current-settings; invalid fields fall back to defaults so a
+ * stale preference can never block opening a project.
+ */
+export function parseProjectBackgroundSettings(
+  value: unknown,
+): GnumarusBackgroundSettings | undefined {
+  if (!isRecord(value)) {
+    return undefined;
+  }
+  return {
+    mode: value.mode === "solid" ? "solid" : "checkerboard",
+    color: exportHexColor(value.color, DEFAULT_BACKGROUND_SETTINGS.color),
+    outOfCanvasColor: exportHexColor(
+      value.outOfCanvasColor,
+      DEFAULT_BACKGROUND_SETTINGS.outOfCanvasColor,
+    ),
+  };
+}
+
+/**
+ * Parse the optional checkerboard section. Absent/malformed containers mean
+ * keep-current-settings; invalid fields are clamped or fall back to default,
+ * including the legacy single `size` field.
+ */
+export function parseProjectCheckerSettings(
+  value: unknown,
+): GnumarusCheckerSettings | undefined {
+  if (!isRecord(value)) {
+    return undefined;
+  }
+  const defaults = DEFAULT_CHECKER_SETTINGS;
+  const rawSizeX =
+    typeof value.sizeX === "number"
+      ? value.sizeX
+      : typeof value.size === "number"
+        ? value.size
+        : defaults.sizeX;
+  const rawSizeY =
+    typeof value.sizeY === "number"
+      ? value.sizeY
+      : typeof value.size === "number"
+        ? value.size
+        : defaults.sizeY;
+  return {
+    mode: value.mode === "screen" ? "screen" : "image",
+    sizeX: clampCheckerSize(rawSizeX),
+    sizeY: clampCheckerSize(rawSizeY),
+    colorA: exportHexColor(value.colorA, defaults.colorA),
+    colorB: exportHexColor(value.colorB, defaults.colorB),
+  };
+}
+
+/**
+ * Parse the optional pixel-grid section. Absent/malformed containers mean
+ * keep-current-settings; invalid fields are clamped or fall back to default,
+ * including the v1 `minZoomPercent` spelling.
+ */
+export function parseProjectGridSettings(value: unknown): GnumarusGridSettings | undefined {
+  if (!isRecord(value)) {
+    return undefined;
+  }
+  const defaults = DEFAULT_GRID_SETTINGS;
+  const rawMinZoom =
+    typeof value.minZoom === "number"
+      ? value.minZoom
+      : typeof value.minZoomPercent === "number"
+        ? value.minZoomPercent / 100
+        : defaults.minZoom;
+  return {
+    minZoom: clampGridMinZoom(rawMinZoom),
+    opacityPercent:
+      typeof value.opacityPercent === "number"
+        ? clampGridOpacityPercent(value.opacityPercent)
+        : defaults.opacityPercent,
   };
 }
 
@@ -2183,7 +2283,22 @@ export function parseProject(jsonText: string): GnumarusProjectMeta {
   if (!isRecord(parsed)) {
     throw new GnumarusProjectError("project.json root must be an object");
   }
-  const { app, version, width, height, layers, animation, storage, toolOptions, exportDialog, assistants, history } = parsed;
+  const {
+    app,
+    version,
+    width,
+    height,
+    layers,
+    animation,
+    storage,
+    toolOptions,
+    exportDialog,
+    background,
+    checker,
+    grid,
+    assistants,
+    history,
+  } = parsed;
   if (app !== GNUMARUS_APP_ID) {
     throw new GnumarusProjectError("project.json app id mismatch");
   }
@@ -2317,6 +2432,9 @@ export function parseProject(jsonText: string): GnumarusProjectMeta {
     storage: parseProjectTextureStorage(storage),
     toolOptions: parseToolOptions(toolOptions),
     exportDialog: parseExportDialogOptions(exportDialog),
+    background: parseProjectBackgroundSettings(background),
+    checker: parseProjectCheckerSettings(checker),
+    grid: parseProjectGridSettings(grid),
     // Absent (or emptied) in the file means none; keeps legacy round-trips stable.
     assistants: checkedAssistants.length > 0 ? checkedAssistants : undefined,
     ...(checkedHistory === null ? {} : { history: checkedHistory }),

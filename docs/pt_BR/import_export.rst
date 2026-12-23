@@ -15,7 +15,10 @@ usadas ao salvar (incluindo o esforço de codificação JXL 1..10, padrão
 compressão WebP 0..6 padrão 4, nível de esforço 0..9 padrão 6, quase
 sem perdas 0..100 padrão 100 = desligado), um instantâneo
 ``toolOptions`` com o preset do pincel e todas as configurações de
-ferramenta, um instantâneo do diálogo de exportação, assistentes e
+ferramenta, um instantâneo do diálogo de exportação, instantâneos de
+``background`` (modo de fundo do canvas, cor sólida e cor fora do
+canvas), ``checker`` (modo/largura/altura/cores do quadriculado) e
+``grid`` (zoom mínimo e opacidade da grade de pixels), assistentes e
 (quando ativo) o histórico de desfazer, mais uma textura por entrada do
 acervo compartilhado de texturas em ``textures/`` (conteúdos de célula
 referenciam essas texturas, então várias células podem compartilhar
@@ -37,8 +40,10 @@ majoritário farejado) marca o projeto como alterado para que o
 próximo save as recodifique. Um pacote ``.gpp`` é outra coisa: um
 zip com exatamente uma pasta dessas para enviar o projeto inteiro ao
 armazenamento do navegador (fluxo Firefox/Safari). Reabrir um projeto
-salvo restaura as opções de ferramenta salvas e adota sua seção
-``storage`` para os próximos saves. Importações de projetos
+salvo restaura as configurações salvas de fundo, quadriculado e grade
+de pixels, além das opções de ferramenta, e adota sua seção
+``storage`` para os próximos saves; projetos legados sem essas seções
+de configurações mantêm as configurações atuais. Importações de projetos
 inteiros rodam a configuração de **limpeza de textura** (nenhuma,
 ajustar bordas transparentes, cortar no canvas, ou cortar+ajustar,
 padrão cortar+ajustar) com aviso por resultado; aberturas nativas
