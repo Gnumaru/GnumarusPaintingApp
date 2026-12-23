@@ -335,6 +335,46 @@ describe("GnumarusBrushPresets", () => {
     expect(displayBrushPresetName(custom, "en")).toBe(custom.name);
   });
 
+  it("round-trips brush-bar parameters and keeps them optional for legacy presets", () => {
+    const first = BUILT_IN_BRUSH_PRESETS[0];
+    if (first === undefined) {
+      throw new Error("missing built-in preset");
+    }
+    expect(parseBrushPreset(serializeBrushPreset(first))).toEqual(first);
+    const loaded = parseBrushPreset(serializeBrushPreset(first));
+    expect(loaded.brushAngle).toBeUndefined();
+    expect(loaded.brushAntialias).toBeUndefined();
+    expect(loaded.brushPixelPerfect).toBeUndefined();
+    expect(loaded.brushSource).toBeUndefined();
+    expect(loaded.selectionBrushMode).toBeUndefined();
+    expect(loaded.stabilizerMode).toBeUndefined();
+    expect(loaded.ropeLength).toBeUndefined();
+    expect(loaded.followStrength).toBeUndefined();
+
+    const extended = {
+      ...first,
+      brushAngle: 42,
+      brushAntialias: true,
+      brushPixelPerfect: true,
+      brushSource: "selection" as const,
+      selectionBrushMode: "origin" as const,
+      stabilizerMode: "follow" as const,
+      ropeLength: 33,
+      followStrength: 77,
+    };
+    expect(parseBrushPreset(serializeBrushPreset(extended))).toEqual(extended);
+    const withBadAngle = JSON.stringify({ ...extended, brushAngle: 181 });
+    expect(() => parseBrushPreset(withBadAngle)).toThrow(GnumarusBrushPresetError);
+    const withBadBoolean = JSON.stringify({ ...extended, brushAntialias: "yes" });
+    expect(() => parseBrushPreset(withBadBoolean)).toThrow(GnumarusBrushPresetError);
+    const withBadSource = JSON.stringify({ ...extended, brushSource: "bogus" });
+    expect(() => parseBrushPreset(withBadSource)).toThrow(GnumarusBrushPresetError);
+    const withBadStabilizer = JSON.stringify({ ...extended, stabilizerMode: "magic" });
+    expect(() => parseBrushPreset(withBadStabilizer)).toThrow(GnumarusBrushPresetError);
+    const withBadRope = JSON.stringify({ ...extended, ropeLength: 0 });
+    expect(() => parseBrushPreset(withBadRope)).toThrow(GnumarusBrushPresetError);
+  });
+
   it("fills pixel-art defaults for older preset files", () => {
     const legacy = JSON.stringify({
       version: 1,

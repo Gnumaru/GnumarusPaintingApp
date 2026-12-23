@@ -3512,6 +3512,8 @@ export class GnumarusShell extends LitElement {
   private shortcutSpaceDown = false;
   /** Previously selected brush preset for the toggle-last-preset action. */
   private previousBrushPresetName: string | null = null;
+  /** Remembered brush parameters for each preset used in this project. */
+  private brushPresetStates = new Map<string, GnumarusBrushPreset>();
   /** Currently held main keys (lowercased key or code) for drag-gesture matching. */
   private shortcutHeldKeys = new Set<string>();
   /** Last non-none grayscale mode (restored by the toggle shortcut/action). */
@@ -10960,7 +10962,7 @@ export class GnumarusShell extends LitElement {
       this.engine.setAssistantType(this.assistantType);
       this.engine.setMagnetEnabled(this.magnetEnabled);
       // Fresh sessions start on the default brush (soft round).
-      this.applyBrushPreset(defaultBrushPreset());
+      this.resetBrushPresetMemory();
       this.statusMessage = tr("status.ready");
       this.refreshLayers();
       this.syncShortcutsToEngine();
@@ -16652,7 +16654,8 @@ export class GnumarusShell extends LitElement {
   private currentBrushPreset(name: string): GnumarusBrushPreset {
     return {
       version: 1,
-      name,      brushSize: this.brushSize,
+      name,
+      brushSize: this.brushSize,
       brushSizeMin: this.brushSizeMin,
       brushShape: this.brushShape,
       brushTipKind: this.brushTipKind,
@@ -16687,10 +16690,22 @@ export class GnumarusShell extends LitElement {
       smudgeWet: this.smudgeWet,
       paintDualScale: this.paintDualScale,
       paintDualStrength: this.paintDualStrength,
+      pixelSprayDensity: this.pixelSprayDensity,
+      brushDither: this.brushDither,
+      brushColorMode: this.brushColorMode,
+      shadeDirection: this.shadeDirection,
       blendMode: this.blendMode,
       accumulate: this.accumulate,
       symmetryMode: this.symmetryMode,
       wrapMode: this.wrapMode,
+      brushAngle: this.brushAngle,
+      brushAntialias: this.brushAntialias,
+      brushPixelPerfect: this.brushPixelPerfect,
+      brushSource: this.brushSource,
+      selectionBrushMode: this.selectionBrushMode,
+      stabilizerMode: this.stabilizerMode,
+      ropeLength: this.ropeLength,
+      followStrength: this.followStrength,
     };
   }
 
@@ -16790,9 +16805,77 @@ export class GnumarusShell extends LitElement {
     this.engine?.setSymmetryMode(this.symmetryMode);
     this.wrapMode = preset.wrapMode ?? "off";
     this.engine?.setWrapMode(this.wrapMode);
+    this.brushAngle = preset.brushAngle ?? 0;
+    this.engine?.setBrushAngle(this.brushAngle);
+    this.brushAntialias = preset.brushAntialias ?? false;
+    this.engine?.setBrushAntialias(this.brushAntialias);
+    this.brushPixelPerfect = preset.brushPixelPerfect ?? false;
+    this.engine?.setBrushPixelPerfect(this.brushPixelPerfect);
+    if (this.brushPixelPerfect) {
+      this.brushSize = 1;
+      this.brushSizeMin = 1;
+      this.engine?.setBrushSize(1);
+      this.engine?.setBrushSizeMin(1);
+    }
+    const source = preset.brushSource ?? "tip";
+    this.brushSource = source === "selection" && !this.hasSelectionBrush() ? "tip" : source;
+    this.engine?.setBrushSource(this.brushSource);
+    this.selectionBrushMode = preset.selectionBrushMode ?? "stamp";
+    this.engine?.setSelectionBrushMode(this.selectionBrushMode);
+    this.stabilizerMode = parseStabilizerMode(preset.stabilizerMode ?? GNUMARUS_DEFAULT_STABILIZER_MODE);
+    this.ropeLength = clampRopeLength(preset.ropeLength ?? GNUMARUS_DEFAULT_ROPE_LENGTH);
+    this.followStrength = clampFollowStrength(preset.followStrength ?? GNUMARUS_DEFAULT_FOLLOW_STRENGTH);
+    this.engine?.setStabilizerMode(this.stabilizerMode);
+    this.engine?.setRopeLength(this.ropeLength);
+    this.engine?.setFollowStrength(this.followStrength);
     this.brushPresetName = preset.name;
     this.syncBrushPresetSelects();
-    this.statusMessage = tr("status.preset", { value: displayBrushPresetName(preset, getActiveLocale()) });
+    const definition = this.allBrushPresets().find((entry) => entry.name === preset.name) ?? preset;
+    this.statusMessage = tr("status.preset", { value: displayBrushPresetName(definition, getActiveLocale()) });
+  }
+
+  /** Remember the active preset's live parameters before leaving it. */
+  private rememberCurrentBrushPresetState(): void {
+    if (this.brushPresetName === "") {
+      return;
+    }
+    this.brushPresetStates.set(this.brushPresetName, this.currentBrushPreset(this.brushPresetName));
+  }
+
+  /** Switch to a preset, restoring its remembered parameters when present. */
+  private switchBrushPreset(preset: GnumarusBrushPreset): void {
+    if (preset.name === this.brushPresetName) {
+      const definition = this.allBrushPresets().find((entry) => entry.name === preset.name) ?? preset;
+      this.statusMessage = tr("status.preset", { value: displayBrushPresetName(definition, getActiveLocale()) });
+      return;
+    }
+    this.rememberCurrentBrushPresetState();
+    const currentName = this.brushPresetName;
+    const currentExists = this.allBrushPresets().some((entry) => entry.name === currentName);
+    const remembered = this.brushPresetStates.get(preset.name);
+    this.applyBrushPreset(remembered ?? preset, false);
+    this.previousBrushPresetName = currentExists ? currentName : null;
+  }
+
+  /** Discard one preset's remembered tweaks and re-apply its definition. */
+  private resetBrushPresetToDefinition(preset: GnumarusBrushPreset): void {
+    this.brushPresetStates.delete(preset.name);
+    if (preset.name === this.brushPresetName) {
+      this.applyBrushPreset(preset, false);
+      return;
+    }
+    this.rememberCurrentBrushPresetState();
+    const currentName = this.brushPresetName;
+    const currentExists = this.allBrushPresets().some((entry) => entry.name === currentName);
+    this.applyBrushPreset(preset, false);
+    this.previousBrushPresetName = currentExists ? currentName : null;
+  }
+
+  /** Fresh projects clear every remembered preset and select a default one. */
+  private resetBrushPresetMemory(preset: GnumarusBrushPreset = defaultBrushPreset()): void {
+    this.previousBrushPresetName = null;
+    this.brushPresetStates.clear();
+    this.applyBrushPreset(preset, false);
   }
 
   /**
@@ -16809,10 +16892,7 @@ export class GnumarusShell extends LitElement {
       this.previousBrushPresetName = null;
       return;
     }
-    const currentName = this.brushPresetName;
-    const currentExists = this.allBrushPresets().some((entry) => entry.name === currentName);
-    this.previousBrushPresetName = currentExists ? currentName : null;
-    this.applyBrushPreset(previous, false);
+    this.switchBrushPreset(previous);
   }
 
   /** Keep the bar/panel/dialog preset dropdowns on the last applied preset. */
@@ -16833,7 +16913,7 @@ export class GnumarusShell extends LitElement {
     const select = this.shadowRoot?.getElementById("brushPreset" + scope) as HTMLSelectElement | null;
     const preset = this.allBrushPresets().find((entry) => entry.name === (select?.value ?? ""));
     if (preset !== undefined) {
-      this.applyBrushPreset(preset);
+      this.switchBrushPreset(preset);
       // Release focus from the preset dropdown after choosing a preset so
       // single-key painting shortcuts work immediately without Tab/blur.
       select?.blur();
@@ -16850,7 +16930,7 @@ export class GnumarusShell extends LitElement {
       this.statusMessage = tr("status.presetNone");
       return;
     }
-    this.applyBrushPreset(preset);
+    this.resetBrushPresetToDefinition(preset);
   }
 
   /** Test hook: reset brush settings to the selected preset defaults. */
@@ -16859,61 +16939,20 @@ export class GnumarusShell extends LitElement {
     if (preset === undefined) {
       return false;
     }
-    this.applyBrushPreset(preset);
+    this.resetBrushPresetToDefinition(preset);
     return true;
   }
 
   /** Snapshot every tool option for project save. */
   private collectToolOptions(): GnumarusToolOptions {
+    this.rememberCurrentBrushPresetState();
+    const presetStates = [...this.brushPresetStates.values()]
+      .map((state) => ({ ...state }))
+      .sort((a, b) => a.name.localeCompare(b.name));
     return {
       brushPresetName: this.brushPresetName,
-      brush: {
-        version: 1,
-        name: this.brushPresetName,
-        brushSize: this.brushSize,
-        brushSizeMin: this.brushSizeMin,
-        brushShape: this.brushShape,
-        brushTipKind: this.brushTipKind,
-        brushHardness: this.brushHardness,
-        brushSpacing: this.brushSpacing,
-        brushFlow: this.brushFlow,
-        pressureResponse: this.pressureResponse,
-        pressureSizeCurve: this.pressureSizeCurve,
-        pressureAlphaCurve: this.pressureAlphaCurve,
-        paintFuzzy: this.paintFuzzy,
-        paintGrainStrength: this.paintGrainStrength,
-        paintGrainScale: this.paintGrainScale,
-        tiltSizeAmount: this.tiltSizeAmount,
-        speedFadeAmount: this.speedFadeAmount,
-        tipAngleMode: this.tipAngleMode,
-        paintScatter: this.paintScatter,
-        paintScatterBothAxes: this.paintScatterBothAxes,
-        paintCount: this.paintCount,
-        paintCountJitter: this.paintCountJitter,
-        tipFixedAngle: this.tipFixedAngle,
-        paintAngleJitter: this.paintAngleJitter,
-        paintRoundness: this.paintRoundness,
-        paintRoundnessJitter: this.paintRoundnessJitter,
-        paintRoundnessMin: this.paintRoundnessMin,
-        paintSizeJitter: this.paintSizeJitter,
-        paintSizeMin: this.paintSizeMin,
-        paintHueJitter: this.paintHueJitter,
-        paintSatJitter: this.paintSatJitter,
-        paintBrightJitter: this.paintBrightJitter,
-        airbrushRate: this.airbrushRate,
-        smudgeRate: this.smudgeRate,
-        smudgeWet: this.smudgeWet,
-        paintDualScale: this.paintDualScale,
-        paintDualStrength: this.paintDualStrength,
-        pixelSprayDensity: this.pixelSprayDensity,
-        brushDither: this.brushDither,
-        brushColorMode: this.brushColorMode,
-        shadeDirection: this.shadeDirection,
-        blendMode: this.blendMode,
-        accumulate: this.accumulate,
-        symmetryMode: this.symmetryMode,
-        wrapMode: this.wrapMode,
-      },
+      brush: this.currentBrushPreset(this.brushPresetName),
+      brushPresetStates: presetStates,
       brushAngle: this.brushAngle,
       brushSource: this.brushSource,
       selectionBrushMode: this.selectionBrushMode,
@@ -17025,6 +17064,11 @@ export class GnumarusShell extends LitElement {
     this.maxBrushSize = clampMaxBrushSize(tools.maxBrushSize);
     this.engine?.setMaxBrushSize(this.maxBrushSize);
     this.previousBrushPresetName = null;
+    this.brushPresetStates.clear();
+    for (const state of tools.brushPresetStates ?? []) {
+      this.brushPresetStates.set(state.name, { ...state });
+    }
+    this.brushPresetStates.set(tools.brush.name, { ...tools.brush });
     this.applyBrushPreset(tools.brush, false);
     this.brushPresetName = tools.brush.name;
     this.syncBrushPresetSelects();
@@ -17233,6 +17277,7 @@ export class GnumarusShell extends LitElement {
     if (trimmed.length === 0) {
       return false;
     }
+    this.rememberCurrentBrushPresetState();
     const preset = this.currentBrushPreset(trimmed);
     const existing = this.brushPresets.findIndex((entry) => entry.name === trimmed);
     if (existing >= 0) {
@@ -17241,6 +17286,7 @@ export class GnumarusShell extends LitElement {
       this.brushPresets = [...this.brushPresets, preset];
     }
     this.persistBrushPresets();
+    this.brushPresetStates.set(trimmed, { ...preset });
     const priorName = this.brushPresetName;
     this.brushPresetName = trimmed;
     if (trimmed !== priorName) {
@@ -17259,11 +17305,14 @@ export class GnumarusShell extends LitElement {
     }
     this.brushPresets = this.brushPresets.filter((entry) => entry.name !== name);
     this.persistBrushPresets();
+    this.brushPresetStates.delete(name);
     if (this.previousBrushPresetName === name) {
       this.previousBrushPresetName = null;
     }
     if (this.brushPresetName === name) {
-      this.applyBrushPreset(defaultBrushPreset(), false);
+      const fallback = defaultBrushPreset();
+      const remembered = this.brushPresetStates.get(fallback.name);
+      this.applyBrushPreset(remembered ?? fallback, false);
       this.brushPresetName = DEFAULT_BRUSH_PRESET_NAME;
       this.syncBrushPresetSelects();
     }
@@ -17282,7 +17331,16 @@ export class GnumarusShell extends LitElement {
         this.brushPresets = [...this.brushPresets, preset];
       }
       this.persistBrushPresets();
-      this.applyBrushPreset(preset);
+      this.brushPresetStates.delete(preset.name);
+      if (preset.name === this.brushPresetName) {
+        this.applyBrushPreset(preset, false);
+      } else {
+        this.rememberCurrentBrushPresetState();
+        const currentName = this.brushPresetName;
+        const currentExists = this.allBrushPresets().some((entry) => entry.name === currentName);
+        this.applyBrushPreset(preset, false);
+        this.previousBrushPresetName = currentExists ? currentName : null;
+      }
       return true;
     } catch {
       return false;
@@ -27259,8 +27317,7 @@ export class GnumarusShell extends LitElement {
     // Fresh projects start with the tag lane visible, whatever the stored toggle says.
     this.setTagPanelOpen(true);
     // Fresh projects start on the default brush (soft round).
-    this.previousBrushPresetName = null;
-    this.applyBrushPreset(defaultBrushPreset(), false);
+    this.resetBrushPresetMemory();
     this.refreshLayers();
     this.selectSingleFrame(0);
     this.collapseLayerSelectionToActive();
@@ -28238,8 +28295,7 @@ export class GnumarusShell extends LitElement {
     this.defaultFrameDuration = frametimeSec;
     this.engine.setDefaultFrameDuration(frametimeSec);
     this.setTagPanelOpen(true);
-    this.previousBrushPresetName = null;
-    this.applyBrushPreset(defaultBrushPreset(), false);
+    this.resetBrushPresetMemory();
     const created = this.engine.replaceCellWithImageContent(
       "layer0",
       0,
@@ -28533,8 +28589,7 @@ export class GnumarusShell extends LitElement {
         (entry) => entry.name === "Pixel Hard (Pressure = Size)",
       );
       if (aseBrushPreset !== undefined) {
-        this.previousBrushPresetName = null;
-        this.applyBrushPreset(aseBrushPreset, false);
+        this.resetBrushPresetMemory(aseBrushPreset);
       }
       const animationSuffix =
         imported.namedAnimations.length === 1

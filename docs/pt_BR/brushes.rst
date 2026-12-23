@@ -10,6 +10,22 @@ Shade, Soft Round, Chalk, Ink, Airbrush, Smudge, borrachas dura/suave,
 Glaze, Dry Brush, Charcoal, Blender, Spray, Chisel Marker, Velocity
 Ink, Tilt Brush). Depois ajuste à vontade.
 
+Cada predefinição lembra os próprios parâmetros: todo ajuste da barra
+de pincel (tamanho/mínimo, forma/ângulo, ponta/dureza/espaçamento/
+fluxo, resposta à pressão e curvas, modos de spray/dither/cor/sombra,
+dinâmicas, ajuste duplo, mesclagem, acumular, simetria, repetição,
+anti-serrilhado, pixel perfect, origem do pincel e modo de seleção,
+estabilizador e comprimento da corda/força da perseguição) é guardado
+por predefinição. Trocar de predefinição (dropdown, ``Z`` ou troca de
+ferramenta) salva os valores atuais da predefinição que sai e restaura
+os valores lembrados da predefinição de destino; uma predefinição nunca
+ajustada usa sua definição embutida/personalizada. Esses instantâneos
+por predefinição são salvos em ``project.json`` em
+``toolOptions.brushPresetStates``, então reabrir o projeto restaura os
+parâmetros ajustados de cada predefinição; projetos novos começam com os
+padrões limpos. Bitmaps de ponta/segunda ponta continuam globais à
+sessão.
+
 O preset **Airbrush** é ajustado para uma faixa macia e uniforme de
 lavagem (wash), em vez de dabs visíveis: ponta totalmente suave (dureza
 0), espaçamento denso de 10% do diâmetro, fluxo de 25% como teto por
@@ -49,8 +65,9 @@ Botão Redefinir
 
 O botão **Redefinir** fica logo à esquerda do seletor, tanto na barra
 de opções quanto no painel lateral do seletor de cor. Ele reaplica os
-padrões da predefinição selecionada, descartando ajustes posteriores —
-o caminho de volta depois de experimentar.
+padrões da predefinição selecionada, descarta os ajustes lembrados
+dessa predefinição (trocar e voltar mantém os padrões), descartando
+ajustes posteriores — o caminho de volta depois de experimentar.
 
 Gerenciador
 -----------

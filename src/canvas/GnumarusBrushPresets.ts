@@ -9,7 +9,12 @@ import type { GnumarusBlendMode } from "./GnumarusPixelBuffer";
 import type { GnumarusBrushTipKind } from "./GnumarusPaintBrush";
 import type { GnumarusPressureCurve } from "./GnumarusPaintBrush";
 import { GNUMARUS_MAX_AIRBRUSH_RATE } from "./GnumarusPaintBrush";
-import type { GnumarusPressureResponse } from "./GnumarusPixelBuffer";
+import type {
+  GnumarusBrushSource,
+  GnumarusPressureResponse,
+  GnumarusSelectionBrushMode,
+} from "./GnumarusPixelBuffer";
+import type { GnumarusStabilizerMode } from "./GnumarusStabilizer";
 import type { GnumarusSymmetryMode } from "./GnumarusPaintBrush";
 import type { GnumarusTipAngleMode } from "./GnumarusPaintBrush";
 import type { GnumarusWrapMode } from "./GnumarusViewportMath";
@@ -111,6 +116,22 @@ export interface GnumarusBrushPreset {
   symmetryMode?: GnumarusSymmetryMode;
   /** Wrap-around mode; absent in older files means off. */
   wrapMode?: GnumarusWrapMode;
+  /** Fixed dab rotation in degrees (-180..180); absent in older files means 0. */
+  brushAngle?: number;
+  /** Anti-aliasing toggle; absent in older files means false. */
+  brushAntialias?: boolean;
+  /** Pixel-perfect 1px thinning toggle; absent in older files means false. */
+  brushPixelPerfect?: boolean;
+  /** Pixel tip vs captured selection brush; absent in older files means "tip". */
+  brushSource?: GnumarusBrushSource;
+  /** Captured selection brush stamping mode; absent means "stamp". */
+  selectionBrushMode?: GnumarusSelectionBrushMode;
+  /** Stroke stabilizer mode; absent in older files means "none". */
+  stabilizerMode?: GnumarusStabilizerMode;
+  /** Rope stabilizer leash length in pixels (1..200); absent means 20. */
+  ropeLength?: number;
+  /** Follow stabilizer strength (1..100); absent means 20. */
+  followStrength?: number;
 }
 
 export const BRUSH_PRESET_STORAGE_KEY = "gnumarus.brushPresets.v1";
@@ -155,6 +176,45 @@ function checkWrapMode(value: unknown): GnumarusWrapMode {
     return value;
   }
   throw new GnumarusBrushPresetError("preset has an invalid wrapMode");
+}
+
+function optionalEnum<T extends string>(
+  value: unknown,
+  field: string,
+  allowed: readonly T[],
+): T | undefined {
+  if (value === undefined) {
+    return undefined;
+  }
+  if (typeof value !== "string" || !(allowed as readonly string[]).includes(value)) {
+    throw new GnumarusBrushPresetError(`preset has an invalid ${field}`);
+  }
+  return value as T;
+}
+
+function optionalBoolean(value: unknown, field: string): boolean | undefined {
+  if (value === undefined) {
+    return undefined;
+  }
+  if (typeof value !== "boolean") {
+    throw new GnumarusBrushPresetError(`preset has an invalid ${field}`);
+  }
+  return value;
+}
+
+function optionalNumber(
+  value: unknown,
+  field: string,
+  min: number,
+  max: number,
+): number | undefined {
+  if (value === undefined) {
+    return undefined;
+  }
+  if (!isFiniteNumber(value) || value < min || value > max) {
+    throw new GnumarusBrushPresetError(`preset has an invalid ${field}`);
+  }
+  return value;
 }
 
 /** Validate unknown JSON into a brush preset (v1 only). */
@@ -301,6 +361,22 @@ export function parseBrushPreset(jsonText: string): GnumarusBrushPreset {
   if (typeof accumulate !== "boolean") {
     throw new GnumarusBrushPresetError("preset has an invalid accumulate flag");
   }
+  const brushAngle = optionalNumber(parsed["brushAngle"], "brushAngle", -180, 180);
+  const brushAntialias = optionalBoolean(parsed["brushAntialias"], "brushAntialias");
+  const brushPixelPerfect = optionalBoolean(parsed["brushPixelPerfect"], "brushPixelPerfect");
+  const brushSource = optionalEnum(parsed["brushSource"], "brushSource", ["tip", "selection"] as const);
+  const selectionBrushMode = optionalEnum(parsed["selectionBrushMode"], "selectionBrushMode", [
+    "stamp",
+    "origin",
+    "destination",
+  ] as const);
+  const stabilizerMode = optionalEnum(parsed["stabilizerMode"], "stabilizerMode", [
+    "none",
+    "rope",
+    "follow",
+  ] as const);
+  const ropeLength = optionalNumber(parsed["ropeLength"], "ropeLength", 1, 200);
+  const followStrength = optionalNumber(parsed["followStrength"], "followStrength", 1, 100);
   const preset: GnumarusBrushPreset = {
     version: 1,
     name,
@@ -378,6 +454,14 @@ export function parseBrushPreset(jsonText: string): GnumarusBrushPreset {
     accumulate,
     symmetryMode: checkSymmetry(parsed["symmetryMode"]),
     wrapMode: checkWrapMode(parsed["wrapMode"]),
+    ...(brushAngle === undefined ? {} : { brushAngle }),
+    ...(brushAntialias === undefined ? {} : { brushAntialias }),
+    ...(brushPixelPerfect === undefined ? {} : { brushPixelPerfect }),
+    ...(brushSource === undefined ? {} : { brushSource }),
+    ...(selectionBrushMode === undefined ? {} : { selectionBrushMode }),
+    ...(stabilizerMode === undefined ? {} : { stabilizerMode }),
+    ...(ropeLength === undefined ? {} : { ropeLength }),
+    ...(followStrength === undefined ? {} : { followStrength }),
   };
   return preset;
 }

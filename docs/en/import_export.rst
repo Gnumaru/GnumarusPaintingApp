@@ -13,8 +13,9 @@ texture atlases, comic panels, texts, vectors and 3D models), a
 (including the JXL encoding effort 1..10, default 7, AVIF encoding
 speed 0..10, default 6, and WebP compression method 0..6 default 4,
 effort level 0..9 default 6, near lossless 0..100 default 100 = off), a
-``toolOptions`` snapshot with the brush preset and every tool setting,
-an export dialog snapshot, ``background`` (canvas background mode,
+``toolOptions`` snapshot with the brush preset, every remembered
+per-preset brush parameter set (``brushPresetStates``) and every tool
+setting, an export dialog snapshot, ``background`` (canvas background mode,
 solid color and out-of-canvas color), ``checker`` (checkerboard
 mode/width/height/colors) and ``grid`` (pixel grid minimum zoom and
 opacity) snapshots, assistants and (when enabled) the undo
@@ -39,7 +40,8 @@ the project dirty so the next save re-encodes them. A ``.gpp``
 package is a different thing: a zip holding exactly one such folder
 for uploading the whole project into browser storage (Firefox/Safari
 flow). Reopening a saved project restores the saved background, checkerboard
-and pixel-grid settings plus the tool options and adopts its
+and pixel-grid settings plus the tool options (including every
+preset's remembered brush parameters) and adopts its
 ``storage`` section for future saves; legacy projects without those
 settings sections keep the current settings.
 Full-project imports run the **texture cleanup** setting (none, fit

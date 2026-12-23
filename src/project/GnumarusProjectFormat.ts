@@ -325,6 +325,11 @@ export interface GnumarusAssistantMeta {
 export interface GnumarusToolOptions {
   brushPresetName: string;
   brush: GnumarusBrushPreset;
+  /**
+   * Remembered brush parameters for each preset used in the project; absent
+   * in legacy files (the current `brush` still restores the active preset).
+   */
+  brushPresetStates?: GnumarusBrushPreset[];
   brushAngle: number;
   brushSource: "tip" | "selection";
   selectionBrushMode: GnumarusSelectionBrushMode;
@@ -1042,6 +1047,36 @@ function parseEnum<T extends string>(value: unknown, what: string, allowed: read
   return value as T;
 }
 
+/** Parse optional per-preset brush memories (absent means legacy file). */
+function parseBrushPresetStates(value: unknown): GnumarusBrushPreset[] | undefined {
+  if (value === undefined || value === null) {
+    return undefined;
+  }
+  if (!Array.isArray(value)) {
+    throw new GnumarusProjectError("project.json has invalid tool options (brushPresetStates)");
+  }
+  const states: GnumarusBrushPreset[] = [];
+  const seen = new Set<string>();
+  for (const entry of value) {
+    let state: GnumarusBrushPreset;
+    try {
+      state = parseBrushPreset(JSON.stringify(entry));
+    } catch (error) {
+      throw new GnumarusProjectError(
+        `project.json has invalid tool options (brushPresetStates): ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+    if (seen.has(state.name)) {
+      throw new GnumarusProjectError(
+        "project.json has invalid tool options (brushPresetStates): duplicate preset name",
+      );
+    }
+    seen.add(state.name);
+    states.push(state);
+  }
+  return states;
+}
+
 /** Strict tool-options snapshot (absent section means keep current settings). */
 export function parseToolOptions(value: unknown): GnumarusToolOptions | undefined {
   if (value === undefined || value === null) {
@@ -1058,9 +1093,11 @@ export function parseToolOptions(value: unknown): GnumarusToolOptions | undefine
       `project.json has invalid tool options (brush): ${error instanceof Error ? error.message : String(error)}`,
     );
   }
+  const brushPresetStates = parseBrushPresetStates(value.brushPresetStates);
   return {
     brushPresetName: parseNonEmptyString(value.brushPresetName, "brushPresetName"),
     brush,
+    ...(brushPresetStates === undefined ? {} : { brushPresetStates }),
     brushAngle: Math.round(parseFinite(value.brushAngle, "brushAngle", -180, 180)),
     brushSource: parseEnum(value.brushSource, "brushSource", ["tip", "selection"] as const),
     selectionBrushMode: parseSelectionBrushMode(value.selectionBrushMode),

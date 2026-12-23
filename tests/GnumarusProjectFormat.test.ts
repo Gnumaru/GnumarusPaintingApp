@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { unzipSync, zipSync } from "fflate";
 import type { GnumarusFlyPose } from "../src/canvas/GnumarusFlyCamera";
 import type { GnumarusModelLighting } from "../src/settings/GnumarusStorageSettings";
+import type { GnumarusBrushPreset } from "../src/canvas/GnumarusBrushPresets";
 import {
   cellFilePath,
   collectProjectFileReferences,
@@ -1288,6 +1289,46 @@ describe("GnumarusToolOptions", () => {
     expect(() => parseToolOptions({ ...validToolOptions(), bucketGapSize: 99 })).toThrow(GnumarusProjectError);
     expect(() => parseToolOptions({ ...validToolOptions(), bucketGapSize: -1 })).toThrow(GnumarusProjectError);
     expect(() => parseToolOptions({ ...validToolOptions(), featherRadius: 99 })).toThrow(GnumarusProjectError);
+  });
+
+  it("round-trips remembered brush parameters for every preset", () => {
+    const options = validToolOptions();
+    const chalk: GnumarusBrushPreset = {
+      ...options.brush,
+      name: "Chalk",
+      brushSize: 3,
+      brushSizeMin: 1,
+      brushAngle: 42,
+      brushAntialias: true,
+      brushPixelPerfect: true,
+      brushSource: "selection",
+      selectionBrushMode: "origin",
+      stabilizerMode: "follow",
+      ropeLength: 33,
+      followStrength: 77,
+      pixelSprayDensity: 0.4,
+      brushDither: true,
+      brushColorMode: "palette",
+      shadeDirection: "backward",
+    };
+    options.brushPresetStates = [options.brush, chalk];
+    const parsed = parseToolOptions(JSON.parse(JSON.stringify(options)));
+    expect(parsed).toEqual(options);
+    expect(parsed?.brushPresetStates?.map((state) => state.name)).toEqual(["Soft Round", "Chalk"]);
+  });
+
+  it("keeps legacy tool options without preset memories and rejects malformed memories", () => {
+    const options = validToolOptions();
+    options.brushPresetStates = [options.brush];
+    const { brushPresetStates: _dropped, ...legacy } = options;
+    const parsedLegacy = parseToolOptions(JSON.parse(JSON.stringify(legacy)));
+    expect(parsedLegacy?.brushPresetStates).toBeUndefined();
+    expect(parsedLegacy?.brush).toEqual(options.brush);
+    expect(() => parseToolOptions({ ...options, brushPresetStates: "bogus" })).toThrow(GnumarusProjectError);
+    expect(() => parseToolOptions({ ...options, brushPresetStates: [{ version: 1 }] })).toThrow(GnumarusProjectError);
+    expect(() =>
+      parseToolOptions({ ...options, brushPresetStates: [options.brush, { ...options.brush }] }),
+    ).toThrow(GnumarusProjectError);
   });
 
   it("defaults a missing gap size so older snapshots still open", () => {

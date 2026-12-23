@@ -76,7 +76,8 @@ Every preset also stores per-dab dynamics, all defaulting to off so
 older presets paint exactly like before. The brush, line, curve and
 shape bars edit them — same rows in the picker side panel and the
 floating tool-options window (values in % unless noted; Reset
-re-applies the preset):
+re-applies the preset definition and clears that preset's remembered
+tweaks):
 
 * **Scatter** (0..4 diameters) offsets each dab from the trajectory —
   perpendicular to the stroke by default, filling a uniform disk with

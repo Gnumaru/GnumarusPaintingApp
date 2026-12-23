@@ -10,6 +10,20 @@ Shade, Soft Round, Chalk, Ink, Airbrush, Smudge, hard/soft Erasers,
 Glaze, Dry Brush, Charcoal, Blender, Spray, Chisel Marker, Velocity
 Ink, Tilt Brush). Tweak anything afterwards freely.
 
+Each preset remembers its own parameters: every brush-bar setting
+(size/min, shape/angle, tip/hardness/spacing/flow, pressure response and
+curves, spray/dither/color/shade modes, dynamics, dual tuning, blend,
+accumulate, symmetry, wrap, anti-aliasing, pixel perfect, brush source
+and selection mode, stabilizer mode/rope length/follow strength) is
+stored per preset. Switching presets (dropdown, ``Z`` toggle, or
+changing tools) saves the outgoing preset's live values and restores the
+target preset's remembered values; a preset that was never adjusted uses
+its built-in/custom definition. The per-preset snapshots are saved in
+``project.json`` under ``toolOptions.brushPresetStates``, so reopening
+the project restores every preset's tweaked parameters; new projects
+start with clean preset defaults. Image/dual tip bitmaps remain
+session-global resources.
+
 The **Airbrush** preset is tuned for a smooth soft wash band rather
 than visible dabs: full-soft tip (hardness 0), dense 10% dab spacing,
 25% flow as a per-stroke ceiling (Accumulate off, so overlapping dabs
@@ -46,7 +60,8 @@ Reset button
 
 The **Reset** button sits immediately left of the preset select, both
 in the options bar and in the color-picker side panel. It re-applies
-the selected preset defaults, discarding later tweaks — the way back
+the selected preset defaults and discards that preset's remembered
+tweaks (switching away and back keeps the defaults) — the way back
 after experimenting.
 
 Preset manager
