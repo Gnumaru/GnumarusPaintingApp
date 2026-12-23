@@ -100,3 +100,98 @@ test("size-200 Soft Round pressure stroke is a homogeneous wash without visible 
   expect(maxAlpha).toBeLessThan(62);
   expect(maxAlpha - minAlpha).toBeLessThan(18);
 });
+
+test("pen-up zero pressure tail does not stamp an opaque dab @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 256);
+  await stubPenPointerCapture(page);
+  await setBrushColor(page, "#000000");
+  await page.evaluate(() => {
+    const root = window as unknown as { __gnumarus?: { shell?: { setBrushSize(size: number): void } } };
+    root.__gnumarus?.shell?.setBrushSize(64);
+  });
+  const start = await layerScreenTarget(page, 60, 128);
+  const mid = await layerScreenTarget(page, 100, 128);
+  const release = await layerScreenTarget(page, 104, 128);
+  await page.evaluate(
+    ([startPoint, midPoint, releasePoint]: Array<{ x: number; y: number }>) => {
+      const root = document.querySelector("gnumarus-shell")?.shadowRoot ?? null;
+      const target = root?.querySelector("canvas") as HTMLCanvasElement | null;
+      if (target === null) {
+        throw new Error("canvas is missing");
+      }
+      const send = (type: string, point: { x: number; y: number }, pressure: number): void => {
+        target.dispatchEvent(
+          new PointerEvent(type, {
+            pointerId: 12,
+            pointerType: "pen",
+            isPrimary: true,
+            button: 0,
+            buttons: type === "pointerup" ? 0 : 1,
+            clientX: point.x,
+            clientY: point.y,
+            pressure,
+            bubbles: true,
+            cancelable: true,
+            composed: true,
+          }),
+        );
+      };
+      send("pointerdown", startPoint!, 0.15);
+      send("pointermove", midPoint!, 0.15);
+      // Rare tablet tail: a pointermove reporting zero pressure before up.
+      send("pointermove", releasePoint!, 0);
+      send("pointerup", releasePoint!, 0);
+    },
+    [start, mid, release] as Array<{ x: number; y: number }>,
+  );
+  const releaseCenter = (await readPixel(page, 104, 128))?.a ?? 0;
+  expect(releaseCenter).toBeGreaterThan(20);
+  expect(releaseCenter).toBeLessThan(90);
+  for (const [x, y] of [[104, 128], [104, 108], [124, 128], [84, 128]] as Array<[number, number]>) {
+    const alpha = (await readPixel(page, x, y))?.a ?? 0;
+    expect(alpha).toBeLessThan(100);
+  }
+});
+
+test("pen stroke that always reports zero pressure still paints at full pressure @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  await stubPenPointerCapture(page);
+  await setBrushColor(page, "#000000");
+  const start = await layerScreenTarget(page, 32, 32);
+  const end = await layerScreenTarget(page, 36, 32);
+  await page.evaluate(
+    ([startPoint, endPoint]: Array<{ x: number; y: number }>) => {
+      const root = document.querySelector("gnumarus-shell")?.shadowRoot ?? null;
+      const target = root?.querySelector("canvas") as HTMLCanvasElement | null;
+      if (target === null) {
+        throw new Error("canvas is missing");
+      }
+      const send = (type: string, point: { x: number; y: number }, pressure: number): void => {
+        target.dispatchEvent(
+          new PointerEvent(type, {
+            pointerId: 13,
+            pointerType: "pen",
+            isPrimary: true,
+            button: 0,
+            buttons: type === "pointerup" ? 0 : 1,
+            clientX: point.x,
+            clientY: point.y,
+            pressure,
+            bubbles: true,
+            cancelable: true,
+            composed: true,
+          }),
+        );
+      };
+      send("pointerdown", startPoint!, 0);
+      send("pointermove", endPoint!, 0);
+      send("pointerup", endPoint!, 0);
+    },
+    [start, end] as Array<{ x: number; y: number }>,
+  );
+  expect((await readPixel(page, 32, 32))?.a).toBe(255);
+});

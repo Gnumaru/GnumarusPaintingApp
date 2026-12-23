@@ -1771,6 +1771,12 @@ export class GnumarusCanvasEngine {
   private strokePaintStart = true;
   private pressureResponse: GnumarusPressureResponse = "none";
   private strokePressure = 1;
+  /**
+   * True once the active pen stroke has reported a positive pressure.
+   * Later zero/garbage pen readings during the same stroke are pen-up or
+   * out-of-range tails and must not be normalized to full pressure.
+   */
+  private strokePenHasPressure = false;
   /** Master switch for pen pressure (editor bar checkbox, on by default). */
   private pressureSensitivity = true;
   private brushAntialias = false;
@@ -20316,13 +20322,39 @@ export class GnumarusCanvasEngine {
 
   /**
    * Stroke pressure for one pointer event: the real pen pressure when the
-   * sensitivity switch is on, always full (mouse behavior) when off.
+   * sensitivity switch is on, always full (mouse behavior) when off, and a
+   * pen that has already reported real pressure never maps a later
+   * zero/out-of-range reading to full (that is a pen-up tail, skipped by the
+   * pointermove loops). `resetTracking` starts a fresh stroke/click so a
+   * no-sensor pen that always reports zero still paints at full pressure.
    */
-  private pointerStrokePressure(event: PointerEvent): number {
+  private pointerStrokePressure(event: PointerEvent, resetTracking = false): number {
+    if (resetTracking) {
+      this.strokePenHasPressure = false;
+    }
     if (!this.pressureSensitivity) {
       return 1;
     }
+    if (event.pointerType === "pen") {
+      const pressure = event.pressure;
+      if (Number.isFinite(pressure) && pressure > 0) {
+        this.strokePenHasPressure = true;
+        return Math.min(1, pressure);
+      }
+      if (this.strokePenHasPressure) {
+        return 0;
+      }
+    }
     return normalizePointerPressure(event.pointerType, event.pressure);
+  }
+
+  /** A pen that already read real pressure reporting zero at lift/hover. */
+  private isPenPressureReleaseEvent(event: PointerEvent): boolean {
+    return (
+      event.pointerType === "pen" &&
+      this.strokePenHasPressure &&
+      (!Number.isFinite(event.pressure) || event.pressure <= 0)
+    );
   }
 
   /** Brush size scaled by the current stroke pressure and tilt when enabled. */
@@ -35657,7 +35689,7 @@ export class GnumarusCanvasEngine {
           endX = Math.round(snapped.x);
           endY = Math.round(snapped.y);
         }
-        this.commitLineTo(endX, endY, this.pointerStrokePressure(event), event.clientX, event.clientY);
+        this.commitLineTo(endX, endY, this.pointerStrokePressure(event, true), event.clientX, event.clientY);
         return;
       }
       if (this.tool === "curve") {
@@ -35677,7 +35709,7 @@ export class GnumarusCanvasEngine {
           }
           this.syncLayerRender(layer);
           this.refreshLayerStacking();
-          this.commitCurveTo(control.x, control.y, this.pointerStrokePressure(event));
+          this.commitCurveTo(control.x, control.y, this.pointerStrokePressure(event, true));
           return;
         }
         if (this.curvePhase === "awaitC1") {
@@ -35823,7 +35855,7 @@ export class GnumarusCanvasEngine {
           this.strokeStartProject = null;
           this.assistantRayLock.clear();
           this.assistantTwoPointLock.clear();
-          this.strokePressure = this.pointerStrokePressure(event);
+          this.strokePressure = this.pointerStrokePressure(event, true);
           this.trackStrokeMotion(event, { x: this.stabilizerPos.x, y: this.stabilizerPos.y });
           this.airbrushAt = { x: this.stabilizerPos.x, y: this.stabilizerPos.y };
           this.startAirbrush();
@@ -35850,7 +35882,7 @@ export class GnumarusCanvasEngine {
         this.strokeStartProject = null;
         this.assistantRayLock.clear();
         this.assistantTwoPointLock.clear();
-        this.strokePressure = this.pointerStrokePressure(event);
+        this.strokePressure = this.pointerStrokePressure(event, true);
         this.trackStrokeMotion(event, { x: pixel.x, y: pixel.y });
         this.airbrushAt = { x: pixel.x, y: pixel.y };
         this.startAirbrush();
@@ -35894,7 +35926,7 @@ export class GnumarusCanvasEngine {
         }
         this.resetBrushPixelPerfect();
         this.resetPaintStroke();
-        this.strokePressure = this.pointerStrokePressure(event);
+        this.strokePressure = this.pointerStrokePressure(event, true);
         this.trackStrokeMotion(event, { x: this.stabilizerPos.x, y: this.stabilizerPos.y });
         this.airbrushAt = { x: this.stabilizerPos.x, y: this.stabilizerPos.y };
         this.startAirbrush();
@@ -35927,7 +35959,7 @@ export class GnumarusCanvasEngine {
       }
       this.resetBrushPixelPerfect();
       this.resetPaintStroke();
-      this.strokePressure = this.pointerStrokePressure(event);
+      this.strokePressure = this.pointerStrokePressure(event, true);
       this.trackStrokeMotion(event, { x: pixel.x, y: pixel.y });
       this.airbrushAt = { x: pixel.x, y: pixel.y };
       this.startAirbrush();
@@ -36387,6 +36419,9 @@ export class GnumarusCanvasEngine {
         const subEvents = this.brushCoalescedEvents(event);
         let painted = false;
         for (const sub of subEvents) {
+          if (this.isPenPressureReleaseEvent(sub)) {
+            continue;
+          }
           const floatTarget = this.clientToLayerImageFloat(sub.clientX, sub.clientY);
           if (floatTarget === null) {
             continue;
@@ -36451,6 +36486,9 @@ export class GnumarusCanvasEngine {
         if (this.strokeAtlasId !== null) {
           let painted = false;
           for (const sub of this.brushCoalescedEvents(event)) {
+            if (this.isPenPressureReleaseEvent(sub)) {
+              continue;
+            }
             const floatPos = this.clientToLayerImageFloat(sub.clientX, sub.clientY);
             if (floatPos === null) {
               continue;
@@ -36483,6 +36521,9 @@ export class GnumarusCanvasEngine {
         }
         let painted = false;
         for (const sub of this.brushCoalescedEvents(event)) {
+          if (this.isPenPressureReleaseEvent(sub)) {
+            continue;
+          }
           // Wrap modes pre-wrap into range; with wrap off the float path
           // below keeps continuity through outside positions (writers clip
           // per dab), so fast sweeps paint boundary to boundary instead of
@@ -36597,6 +36638,7 @@ export class GnumarusCanvasEngine {
       this.retouchStart = null;
       this.clearTransformDrags();
       this.resetBrushPixelPerfect();
+      this.strokePenHasPressure = false;
       this.stopAirbrush();
       this.flushStrokeRender();
       // Keep the stabilizer focus for hover preview; let follow/string converge.
