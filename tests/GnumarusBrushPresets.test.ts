@@ -71,6 +71,19 @@ describe("GnumarusBrushPresets", () => {
     ]);
   });
 
+  it("ships Soft Round as a dense wash preset with pressure opacity", () => {
+    const preset = BUILT_IN_BRUSH_PRESETS.find((entry) => entry.name === "Soft Round");
+    if (preset === undefined) {
+      throw new Error("missing Soft Round preset");
+    }
+    expect(preset.brushTipKind).toBe("soft");
+    expect(preset.brushHardness).toBe(0.5);
+    expect(preset.brushSpacing).toBe(0.1);
+    expect(preset.brushFlow).toBe(1);
+    expect(preset.pressureResponse).toBe("opacity");
+    expect(preset.accumulate).toBe(false);
+  });
+
   it("ships Airbrush as a dense, full-soft wash preset with pressure opacity", () => {
     const preset = BUILT_IN_BRUSH_PRESETS.find((entry) => entry.name === "Airbrush");
     if (preset === undefined) {

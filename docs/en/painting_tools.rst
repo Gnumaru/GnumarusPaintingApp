@@ -48,7 +48,11 @@ across the whole radius at any size, while medium/high hardnesses keep
 the capped halo calibration for big brushes (a narrow edge at size 200)
 and sizes up to 48 stay exactly as before; **image** tips stamp an
 imported grayscale mask as a tintable alpha (auto-trimmed, archived as
-lossy JXL under OPFS ``brushes/``). On top of any tip: dab spacing with
+lossy JXL under OPFS ``brushes/``). The default **Soft Round** preset
+uses 10% spacing, 100% flow, pressure-to-opacity and Accumulate off
+(wash), so large pressure-sensitive strokes stay homogeneous instead of
+building visible dabs; enable Accumulate for deliberate buildup. On top
+of any tip: dab spacing with
 fractional carry, per-dab flow, anchored paper grain (scale/strength),
 deterministic fuzzy jitter, tip rotation (none, following the stroke,
 or a fixed angle), timed airbrush, and pickup smudge/mixer (rate +

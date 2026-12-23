@@ -17,6 +17,12 @@ inside one stroke do not darken), pen pressure mapped to opacity, and
 120 timed dabs/s (the rate field accepts up to 240 dabs/s). Turn
 Accumulate back on for deliberate buildup while scrubbing or holding.
 
+The default **Soft Round** preset is also a dense wash brush: 50%
+hardness (narrow halo at big sizes), 10% dab spacing, 100% flow, pen
+pressure mapped to opacity, and Accumulate off so overlapping dabs
+inside one stroke stay at the pressure tone instead of building dark
+blobs. Enable Accumulate for deliberate buildup.
+
 Reset button
 ------------
 

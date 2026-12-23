@@ -502,6 +502,9 @@ test("dry smudge drags paint instead of laying color", async ({ page }) => {
   expect(await readPixel(page, 32, 32)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
   await setBrushColor(page, "#0000ff");
   await setPaintTip(page, "soft", 16, 100, 15);
+  // Smudge pickup reads the live pixels, so it runs on the accumulating
+  // path; the default Soft Round preset is a wash, opt in explicitly.
+  await page.locator("gnumarus-shell input#accumulate").check();
   await page.evaluate(() => {
     const root = window as unknown as {
       __gnumarus?: { shell?: { setSmudge(ratePercent: number, wetPercent: number): void } };

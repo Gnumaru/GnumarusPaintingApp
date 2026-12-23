@@ -18,6 +18,13 @@ escurecem), pressão da caneta mapeada para opacidade e 120 dabs
 temporizados/s (o campo aceita até 240 dabs/s). Ligue Acumular de volta
 para construir tinta de propósito ao esfregar ou segurar o ponteiro.
 
+O preset padrão **Soft Round** também é um pincel denso de lavagem
+(wash): dureza 50% (halo estreito em tamanhos grandes), espaçamento de
+10% do diâmetro, fluxo 100%, pressão da caneta mapeada para opacidade e
+Acumular desligado, então sobreposições dentro do mesmo traço mantêm o
+tom da pressão em vez de formar manchas escuras. Ligue Acumular para
+construir tinta de propósito.
+
 Botão Redefinir
 ---------------
 

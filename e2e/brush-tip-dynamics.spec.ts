@@ -110,6 +110,9 @@ test("count builds up translucent dabs on the same spot @recent", async ({ page 
   await setBrushColor(page, "#ff0000");
   await setPaintTip(page, "soft", 16, 100, 15);
   await setPaintDynamics(page, 20, 0, 0, 8);
+  // Stacking counted dabs is deliberate buildup: opt into Accumulate because
+  // the default Soft Round is a wash preset.
+  await page.locator("gnumarus-shell input#accumulate").check();
   await paintCenter(page);
   const single = await readPixel(page, 32, 32);
   expect(single).not.toBeNull();
@@ -117,6 +120,7 @@ test("count builds up translucent dabs on the same spot @recent", async ({ page 
   await setBrushColor(page, "#ff0000");
   await setPaintTip(page, "soft", 16, 100, 15);
   await setPaintDynamics(page, 20, 0, 0, 8);
+  await page.locator("gnumarus-shell input#accumulate").check();
   await setTipDynamics(page, { ...ACTIVE, scatter: 0, count: 6, countJitter: 0, hueJitter: 0 });
   await paintCenter(page);
   const stacked = await readPixel(page, 32, 32);

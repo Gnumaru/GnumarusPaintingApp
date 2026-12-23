@@ -321,6 +321,9 @@ test("airbrush builds paint up while held", async ({ page }) => {
   expect(single!.a).toBeLessThan(150);
   await blurActiveElement(page);
   await page.keyboard.press("Control+z");
+  // Soft Round is a wash preset by default; this test exercises deliberate
+  // buildup while held, so opt into accumulation explicitly.
+  await page.locator("gnumarus-shell input#accumulate").check();
   await page.evaluate(() => {
     const root = window as unknown as {
       __gnumarus?: { shell?: { setAirbrushRate(rate: number): void } };
