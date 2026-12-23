@@ -10,6 +10,14 @@ Shade, Soft Round, Chalk, Ink, Airbrush, Smudge, borrachas dura/suave,
 Glaze, Dry Brush, Charcoal, Blender, Spray, Chisel Marker, Velocity
 Ink, Tilt Brush). Depois ajuste à vontade.
 
+O preset **Airbrush** é ajustado para uma faixa macia e uniforme de
+lavagem (wash), em vez de dabs visíveis: ponta totalmente suave (dureza
+0), espaçamento denso de 10% do diâmetro, fluxo de 25% como teto por
+traço (Acumular desligado, então sobreposições dentro do mesmo traço não
+escurecem), pressão da caneta mapeada para opacidade e 120 dabs
+temporizados/s (o campo aceita até 240 dabs/s). Ligue Acumular de volta
+para construir tinta de propósito ao esfregar ou segurar o ponteiro.
+
 Botão Redefinir
 ---------------
 

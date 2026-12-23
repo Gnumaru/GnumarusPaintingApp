@@ -8,6 +8,7 @@
 import type { GnumarusBlendMode } from "./GnumarusPixelBuffer";
 import type { GnumarusBrushTipKind } from "./GnumarusPaintBrush";
 import type { GnumarusPressureCurve } from "./GnumarusPaintBrush";
+import { GNUMARUS_MAX_AIRBRUSH_RATE } from "./GnumarusPaintBrush";
 import type { GnumarusPressureResponse } from "./GnumarusPixelBuffer";
 import type { GnumarusSymmetryMode } from "./GnumarusPaintBrush";
 import type { GnumarusTipAngleMode } from "./GnumarusPaintBrush";
@@ -245,7 +246,7 @@ export function parseBrushPreset(jsonText: string): GnumarusBrushPreset {
     ["paintGrainScale", 2, 64],
     ["tiltSizeAmount", 0, 1],
     ["speedFadeAmount", 0, 1],
-    ["airbrushRate", 0, 20],
+    ["airbrushRate", 0, GNUMARUS_MAX_AIRBRUSH_RATE],
     ["smudgeRate", 0, 1],
     ["smudgeWet", 0, 1],
     ["paintDualScale", 0.25, 4],
@@ -1000,9 +1001,9 @@ export const BUILT_IN_BRUSH_PRESETS: GnumarusBrushPreset[] = [  {
     brushShape: "circle",
     brushTipKind: "soft",
     brushHardness: 0,
-    brushSpacing: 0.5,
+    brushSpacing: 0.1,
     brushFlow: 0.25,
-    pressureResponse: "none",
+    pressureResponse: "opacity",
     pressureSizeCurve: "linear",
     pressureAlphaCurve: "linear",
     paintFuzzy: 0,
@@ -1025,7 +1026,7 @@ export const BUILT_IN_BRUSH_PRESETS: GnumarusBrushPreset[] = [  {
     paintHueJitter: 0,
     paintSatJitter: 0,
     paintBrightJitter: 0,
-    airbrushRate: 12,
+    airbrushRate: 120,
     smudgeRate: 0,
     smudgeWet: 0,
     paintDualScale: 1,
@@ -1035,7 +1036,7 @@ export const BUILT_IN_BRUSH_PRESETS: GnumarusBrushPreset[] = [  {
     brushColorMode: "solid",
     shadeDirection: "forward",
     blendMode: "normal",
-    accumulate: true,
+    accumulate: false,
     symmetryMode: "off",
     wrapMode: "off",
   },

@@ -24,6 +24,8 @@ import {
   DEFAULT_BRUSH_HARDNESS,
   DEFAULT_BRUSH_SPACING,
   DEFAULT_AIRBRUSH_RATE,
+  GNUMARUS_AIRBRUSH_TICK_MS,
+  GNUMARUS_MAX_AIRBRUSH_RATE,
   DEFAULT_PAINT_COUNT,
   DEFAULT_PAINT_DUAL_SCALE,
   DEFAULT_PAINT_DUAL_STRENGTH,
@@ -104,7 +106,7 @@ describe("GnumarusPaintBrush", () => {
     expect(clampBrushSpacing(Number.NaN)).toBe(DEFAULT_BRUSH_SPACING);
   });
 
-  it("effectiveSoftHardness caps the halo only for big dabs", () => {
+  it("effectiveSoftHardness preserves the capped halo and lets hardness 0 fade across the radius", () => {
     // Small dabs keep the authored hardness exactly (1..10px and presets).
     for (const diameter of [1, 8, 10, 16, 32, 48]) {
       expect(effectiveSoftHardness(0.5, diameter)).toBe(0.5);
@@ -113,11 +115,30 @@ describe("GnumarusPaintBrush", () => {
     }
     // Size 200 with hardness 0.5 matches the ~12px reference halo (hardness 0.88).
     expect(effectiveSoftHardness(0.5, 200)).toBeCloseTo(0.88, 10);
-    // The cap scales with softness: full-soft keeps a 24px halo at size 200.
-    expect(effectiveSoftHardness(0, 200)).toBeCloseTo(0.76, 10);
+    // Full-soft (0%) is never re-hardened: it fades across the whole radius.
+    expect(effectiveSoftHardness(0, 200)).toBe(0);
+    // Low hardnesses blend smoothly toward the capped profile instead of jumping.
+    const low = effectiveSoftHardness(0.1, 200);
+    expect(low).toBeGreaterThan(0.1);
+    expect(low).toBeLessThan(0.5);
     // Hard disks and degenerate diameters pass through.
     expect(effectiveSoftHardness(1, 200)).toBe(1);
     expect(effectiveSoftHardness(0.5, 0)).toBe(0.5);
+  });
+
+  it("a big full-soft dab fades across its whole radius instead of forming a flat core", () => {
+    const red = { r: 255, g: 0, b: 0, a: 255 };
+    const buffer = new Uint8ClampedArray(256 * 256 * 4);
+    paintSoftDab(buffer, 256, 256, 128, 128, 200, "soft", 0, null, red, 1);
+    const alphaAt = (x: number, y: number): number => buffer[(y * 256 + x) * 4 + 3] ?? 0;
+    const center = alphaAt(128, 128);
+    const halfRadius = alphaAt(178, 128);
+    const nearRim = alphaAt(203, 128);
+    expect(center).toBe(255);
+    expect(halfRadius).toBeGreaterThan(90);
+    expect(halfRadius).toBeLessThan(170);
+    expect(nearRim).toBeGreaterThan(0);
+    expect(nearRim).toBeLessThan(90);
   });
 
   it("paintSoftDab narrows the halo for big dabs, not small ones", () => {
@@ -434,7 +455,10 @@ describe("GnumarusPaintBrush", () => {
 
   it("airbrush scheduling emits timed dabs with carry", () => {    expect(clampAirbrushRate(10)).toBe(10);
     expect(clampAirbrushRate(0)).toBe(0);
-    expect(clampAirbrushRate(99)).toBe(20);
+    expect(clampAirbrushRate(99)).toBe(99);
+    expect(clampAirbrushRate(999)).toBe(GNUMARUS_MAX_AIRBRUSH_RATE);
+    expect(GNUMARUS_MAX_AIRBRUSH_RATE).toBe(240);
+    expect(GNUMARUS_AIRBRUSH_TICK_MS).toBe(16);
     expect(clampAirbrushRate(-1)).toBe(0);
     expect(clampAirbrushRate(Number.NaN)).toBe(DEFAULT_AIRBRUSH_RATE);
     expect(airbrushDabsDue(1000, 10, 0)).toEqual({ count: 10, carryOut: 0 });

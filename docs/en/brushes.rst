@@ -10,6 +10,13 @@ Shade, Soft Round, Chalk, Ink, Airbrush, Smudge, hard/soft Erasers,
 Glaze, Dry Brush, Charcoal, Blender, Spray, Chisel Marker, Velocity
 Ink, Tilt Brush). Tweak anything afterwards freely.
 
+The **Airbrush** preset is tuned for a smooth soft wash band rather
+than visible dabs: full-soft tip (hardness 0), dense 10% dab spacing,
+25% flow as a per-stroke ceiling (Accumulate off, so overlapping dabs
+inside one stroke do not darken), pen pressure mapped to opacity, and
+120 timed dabs/s (the rate field accepts up to 240 dabs/s). Turn
+Accumulate back on for deliberate buildup while scrubbing or holding.
+
 Reset button
 ------------
 

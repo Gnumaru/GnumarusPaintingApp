@@ -143,6 +143,7 @@ import {
 import {
   airbrushDabsDue,
   applyTipColorDynamics,
+  GNUMARUS_AIRBRUSH_TICK_MS,
   clampAirbrushRate,
   clampBrushFlow,
   clampBrushHardness,
@@ -19904,7 +19905,7 @@ export class GnumarusCanvasEngine {
     this.airbrushLastT = performance.now();
     this.airbrushTimer = window.setInterval(() => {
       this.airbrushTick();
-    }, 50);
+    }, GNUMARUS_AIRBRUSH_TICK_MS);
   }
 
   private stopAirbrush(): void {
@@ -20085,6 +20086,19 @@ export class GnumarusCanvasEngine {
     this.airbrushCarry = carryOut;
     const airbrushAngle = this.tipAngleMode === "direction" ? this.strokeDabAngle : 0;
     const airbrushGate = this.selectionPaintGate(tex);
+    const paintBatch =
+      !this.accumulate &&
+      this.brushTipKind !== "pixel" &&
+      !this.isRetouchShade() &&
+      !this.isRetouchBlur() &&
+      !this.isRetouchClone() &&
+      !this.isRetouchRecolor() &&
+      !this.isRetouchJumble() &&
+      !(this.tool === "brush" && this.brushSource === "selection" && this.selectionBrush !== null) &&
+      this.strokeBase !== null &&
+      this.strokeMask !== null
+        ? { dirty: null as GnumarusDabDirtyRect | null }
+        : undefined;
     for (let i = 0; i < count; i += 1) {
       if (this.brushTipKind === "pixel") {
         if (this.isRetouchShade()) {
@@ -20148,7 +20162,7 @@ export class GnumarusCanvasEngine {
         } else if (this.isRetouchJumble()) {
           this.stampJumbleDabAt(tex, layer.lockedChannels, at.x, at.y, airbrushAngle, undefined, airbrushGate);
         } else {
-          this.stampPaintDabAt(tex, layer.lockedChannels, at.x, at.y, airbrushAngle, undefined, airbrushGate);
+          this.stampPaintDabAt(tex, layer.lockedChannels, at.x, at.y, airbrushAngle, paintBatch, airbrushGate);
         }
         if (this.symmetryMode !== "off") {
           if (this.symmetryMode === "mirror-x" || this.symmetryMode === "both") {
@@ -20164,7 +20178,7 @@ export class GnumarusCanvasEngine {
             } else if (this.isRetouchJumble()) {
               this.stampJumbleDabAt(tex, layer.lockedChannels, mirrored.x, mirrored.y, Math.PI - airbrushAngle, undefined, airbrushGate);
             } else {
-              this.stampPaintDabAt(tex, layer.lockedChannels, mirrored.x, mirrored.y, Math.PI - airbrushAngle, undefined, airbrushGate);
+              this.stampPaintDabAt(tex, layer.lockedChannels, mirrored.x, mirrored.y, Math.PI - airbrushAngle, paintBatch, airbrushGate);
             }
           }
           if (this.symmetryMode === "mirror-y" || this.symmetryMode === "both") {
@@ -20180,7 +20194,7 @@ export class GnumarusCanvasEngine {
             } else if (this.isRetouchJumble()) {
               this.stampJumbleDabAt(tex, layer.lockedChannels, mirrored.x, mirrored.y, -airbrushAngle, undefined, airbrushGate);
             } else {
-              this.stampPaintDabAt(tex, layer.lockedChannels, mirrored.x, mirrored.y, -airbrushAngle, undefined, airbrushGate);
+              this.stampPaintDabAt(tex, layer.lockedChannels, mirrored.x, mirrored.y, -airbrushAngle, paintBatch, airbrushGate);
             }
           }
           if (this.symmetryMode === "both") {
@@ -20196,11 +20210,26 @@ export class GnumarusCanvasEngine {
             } else if (this.isRetouchJumble()) {
               this.stampJumbleDabAt(tex, layer.lockedChannels, mirrored.x, mirrored.y, Math.PI + airbrushAngle, undefined, airbrushGate);
             } else {
-              this.stampPaintDabAt(tex, layer.lockedChannels, mirrored.x, mirrored.y, Math.PI + airbrushAngle, undefined, airbrushGate);
+              this.stampPaintDabAt(tex, layer.lockedChannels, mirrored.x, mirrored.y, Math.PI + airbrushAngle, paintBatch, airbrushGate);
             }
           }
         }
       }
+    }
+    if (
+      paintBatch !== undefined &&
+      paintBatch.dirty !== null &&
+      this.strokeBase !== null &&
+      this.strokeMask !== null
+    ) {
+      this.repaintFromMask(
+        tex,
+        this.strokeBase,
+        this.strokeMask,
+        layer.lockedChannels,
+        this.pressureBrushColor(),
+        paintBatch.dirty,
+      );
     }
     if (count > 0) {
       this.scheduleStrokeRender(tex.id);

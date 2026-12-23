@@ -40,15 +40,19 @@ Pixel dynamics
 Soft and image tips
 -------------------
 
-**Soft round** adds hardness falloff (the halo is capped for big
-brushes — Krita-like narrow edge at size 200 — while sizes up to 48
-stay exactly as before); **image** tips stamp an imported
-grayscale mask as a tintable alpha (auto-trimmed, archived as lossy JXL
-under OPFS ``brushes/``). On top of any tip: dab spacing with
+**Soft round** adds hardness falloff: hardness 0 (full soft) fades
+across the whole radius at any size, while medium/high hardnesses keep
+the capped halo calibration for big brushes (a narrow edge at size 200)
+and sizes up to 48 stay exactly as before; **image** tips stamp an
+imported grayscale mask as a tintable alpha (auto-trimmed, archived as
+lossy JXL under OPFS ``brushes/``). On top of any tip: dab spacing with
 fractional carry, per-dab flow, anchored paper grain (scale/strength),
 deterministic fuzzy jitter, tip rotation (none, following the stroke,
 or a fixed angle), timed airbrush, and pickup smudge/mixer (rate +
-wetness).
+wetness). The **Airbrush** preset is a full-soft wash brush: 10% dab
+spacing, 25% flow as a per-stroke ceiling without same-stroke overlap
+accumulation, pen pressure mapped to opacity, and 120 timed dabs/s
+(the rate field accepts up to 240 dabs/s; the timer ticks every 16 ms).
 
 Tip dynamics
 ------------

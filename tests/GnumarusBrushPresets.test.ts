@@ -71,6 +71,20 @@ describe("GnumarusBrushPresets", () => {
     ]);
   });
 
+  it("ships Airbrush as a dense, full-soft wash preset with pressure opacity", () => {
+    const preset = BUILT_IN_BRUSH_PRESETS.find((entry) => entry.name === "Airbrush");
+    if (preset === undefined) {
+      throw new Error("missing Airbrush preset");
+    }
+    expect(preset.brushTipKind).toBe("soft");
+    expect(preset.brushHardness).toBe(0);
+    expect(preset.brushSpacing).toBe(0.1);
+    expect(preset.brushFlow).toBe(0.25);
+    expect(preset.pressureResponse).toBe("opacity");
+    expect(preset.airbrushRate).toBe(120);
+    expect(preset.accumulate).toBe(false);
+  });
+
   it("ships Pixel Hard (Pressure = Size) as a size-response Pixel Hard", () => {
     const preset = BUILT_IN_BRUSH_PRESETS.find((entry) => entry.name === "Pixel Hard (Pressure = Size)");
     if (preset === undefined) {

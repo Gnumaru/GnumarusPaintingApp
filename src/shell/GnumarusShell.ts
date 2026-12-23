@@ -469,6 +469,7 @@ import {
   DEFAULT_AIRBRUSH_RATE,
   DEFAULT_BRUSH_FLOW,  DEFAULT_BRUSH_HARDNESS,
   DEFAULT_BRUSH_SPACING,
+  GNUMARUS_MAX_AIRBRUSH_RATE,
   DEFAULT_PAINT_COUNT,
   DEFAULT_PAINT_DUAL_SCALE,
   DEFAULT_PAINT_DUAL_STRENGTH,
@@ -9477,7 +9478,7 @@ export class GnumarusShell extends LitElement {
                       type="number"
                       id="airbrushRate${sfx}"
                       min="0"
-                      max="20"
+                      max=${String(GNUMARUS_MAX_AIRBRUSH_RATE)}
                       step="1"
                       .value=${String(this.airbrushRate)}
                       @input=${(): void => this.applyAirbrushRateFromDialog(sfx)}
@@ -16500,7 +16501,7 @@ export class GnumarusShell extends LitElement {
     this.statusMessage = tr("status.strokeVelocity", { value: value ?? tr("status.strokeMeasured") });
   }
 
-  /** Test hook: set the airbrush rate in dabs per second (0..20, 0 is off). */
+  /** Test hook: set the airbrush rate in dabs per second (0..240, 0 is off). */
   setAirbrushRate(rate: number): void {
     const clamped = clampAirbrushRate(Number.isFinite(rate) ? rate : DEFAULT_AIRBRUSH_RATE);
     this.airbrushRate = clamped;

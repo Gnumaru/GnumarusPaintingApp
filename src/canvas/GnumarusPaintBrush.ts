@@ -188,10 +188,20 @@ export function softLutCoverage(lut: Float32Array, r: number): number {
 export const GNUMARUS_SOFT_HALO_CAP_PX = 24;
 
 /**
+ * Hardness at and above which big dabs keep the capped halo calibration.
+ * Below it the capped profile blends smoothly into the authored
+ * proportional falloff, so hardness 0 really fades across the whole radius
+ * instead of collapsing into an opaque 76%-radius core at size 200.
+ */
+const GNUMARUS_SOFT_HALO_BLEND_START = 0.25;
+
+/**
  * Effective soft-tip hardness for a dab diameter: the authored hardness for
  * small dabs, raised just enough for big dabs that the halo never exceeds
  * the cap. Returns the input (clamped) whenever the proportional halo
- * already fits, so small brushes are untouched.
+ * already fits. Hardness 0 is special-cased through the blend so full-soft
+ * tips stay soft across their entire diameter at any size; from hardness
+ * 0.25 upward the previous capped calibration is preserved exactly.
  */
 export function effectiveSoftHardness(hardness: number, diameter: number): number {
   const hard = clampBrushHardness(hardness);
@@ -199,15 +209,21 @@ export function effectiveSoftHardness(hardness: number, diameter: number): numbe
     return hard;
   }
   const radius = diameter / 2;
+  if (!(radius > 1e-9)) {
+    return hard;
+  }
   const span = (1 - hard) * radius;
   const cap = GNUMARUS_SOFT_HALO_CAP_PX * (1 - hard);
   if (!(span > cap)) {
     return hard;
   }
-  if (!(radius > 1e-9)) {
-    return hard;
+  const cappedHard = 1 - cap / radius;
+  if (hard >= GNUMARUS_SOFT_HALO_BLEND_START) {
+    return cappedHard;
   }
-  return 1 - cap / radius;
+  const t = hard / GNUMARUS_SOFT_HALO_BLEND_START;
+  const smooth = t * t * (3 - 2 * t);
+  return hard + (cappedHard - hard) * smooth;
 }
 
 /**
@@ -999,9 +1015,11 @@ export function mirrorSegmentEnds(
   return mirrorSegmentEndsOnAxis(x0, y0, x1, y1, (width - 1) / 2, (height - 1) / 2, mode);
 }
 
-/** Airbrush rate in dabs per second (0..20). Default 0 (off). */
+/** Airbrush rate in dabs per second (0..240). Default 0 (off). */
 export const DEFAULT_AIRBRUSH_RATE = 0;
-export const GNUMARUS_MAX_AIRBRUSH_RATE = 20;
+export const GNUMARUS_MAX_AIRBRUSH_RATE = 240;
+/** Engine timer period used to distribute owed airbrush dabs. */
+export const GNUMARUS_AIRBRUSH_TICK_MS = 16;
 
 export function clampAirbrushRate(value: number): number {
   if (!Number.isFinite(value)) {
