@@ -1043,7 +1043,8 @@ const LAYER_FRAGMENT_SHADER = [
   "uniform sampler2D uMaskMap;",
   "uniform vec2 uMapSize;",
   "uniform vec2 uMaskSize;",
-  "uniform float uLinearDisplay;",
+  "uniform float uDisplayFilter;",
+  "uniform float uDisplayScale;",
   "uniform float uOpacity;",
   "uniform float uUseMask;",
   "uniform float uGrayscale;",
@@ -1092,15 +1093,77 @@ const LAYER_FRAGMENT_SHADER = [
   "  float m11 = texture2D(tex, base + inv).r;",
   "  return mix(mix(m00, m10, f.x), mix(m01, m11, f.x), f.y);",
   "}",
+  "vec2 r2Offset(float k) {",
+  "  return vec2(fract(0.5 + k * 0.754877666), fract(0.5 + k * 0.569840291));",
+  "}",
+  "vec4 sampleArea4Premultiplied(sampler2D tex, vec2 uv, vec2 size) {",
+  "  vec2 footprint = vec2(1.0) / (uDisplayScale * size);",
+  "  vec4 sum = vec4(0.0);",
+  "  for (int j = 0; j < 4; j++) {",
+  "    for (int i = 0; i < 4; i++) {",
+  "      vec2 offset = (r2Offset(float(j * 4 + i)) - 0.5) * footprint;",
+  "      sum += premultipliedSample(texture2D(tex, uv + offset));",
+  "    }",
+  "  }",
+  "  sum *= 0.0625;",
+  "  return sum.a > 0.0001 ? vec4(sum.rgb / sum.a, sum.a) : vec4(0.0);",
+  "}",
+  "float sampleArea4Mask(sampler2D tex, vec2 uv, vec2 size) {",
+  "  vec2 footprint = vec2(1.0) / (uDisplayScale * size);",
+  "  float sum = 0.0;",
+  "  for (int j = 0; j < 4; j++) {",
+  "    for (int i = 0; i < 4; i++) {",
+  "      vec2 offset = (r2Offset(float(j * 4 + i)) - 0.5) * footprint;",
+  "      sum += texture2D(tex, uv + offset).r;",
+  "    }",
+  "  }",
+  "  return sum * 0.0625;",
+  "}",
+  "vec4 sampleArea8Premultiplied(sampler2D tex, vec2 uv, vec2 size) {",
+  "  vec2 footprint = vec2(1.0) / (uDisplayScale * size);",
+  "  vec4 sum = vec4(0.0);",
+  "  for (int j = 0; j < 8; j++) {",
+  "    for (int i = 0; i < 8; i++) {",
+  "      vec2 offset = (r2Offset(float(j * 8 + i)) - 0.5) * footprint;",
+  "      sum += premultipliedSample(texture2D(tex, uv + offset));",
+  "    }",
+  "  }",
+  "  sum *= 0.015625;",
+  "  return sum.a > 0.0001 ? vec4(sum.rgb / sum.a, sum.a) : vec4(0.0);",
+  "}",
+  "float sampleArea8Mask(sampler2D tex, vec2 uv, vec2 size) {",
+  "  vec2 footprint = vec2(1.0) / (uDisplayScale * size);",
+  "  float sum = 0.0;",
+  "  for (int j = 0; j < 8; j++) {",
+  "    for (int i = 0; i < 8; i++) {",
+  "      vec2 offset = (r2Offset(float(j * 8 + i)) - 0.5) * footprint;",
+  "      sum += texture2D(tex, uv + offset).r;",
+  "    }",
+  "  }",
+  "  return sum * 0.015625;",
+  "}",
   "void main() {",
-  "  vec4 tex = uLinearDisplay > 0.5",
-  "    ? sampleLinearPremultiplied(uMap, vUv, uMapSize)",
-  "    : texture2D(uMap, vUv);",
+  "  vec4 tex;",
+  "  if (uDisplayFilter < 0.5) {",
+  "    tex = texture2D(uMap, vUv);",
+  "  } else if (uDisplayFilter < 1.5) {",
+  "    tex = sampleLinearPremultiplied(uMap, vUv, uMapSize);",
+  "  } else if (uDisplayFilter < 2.5) {",
+  "    tex = sampleArea4Premultiplied(uMap, vUv, uMapSize);",
+  "  } else {",
+  "    tex = sampleArea8Premultiplied(uMap, vUv, uMapSize);",
+  "  }",
   "  float mask = 1.0;",
   "  if (uUseMask > 0.5) {",
-  "    mask = uLinearDisplay > 0.5",
-  "      ? sampleLinearMask(uMaskMap, vUv, uMaskSize)",
-  "      : texture2D(uMaskMap, vUv).r;",
+  "    if (uDisplayFilter < 0.5) {",
+  "      mask = texture2D(uMaskMap, vUv).r;",
+  "    } else if (uDisplayFilter < 1.5) {",
+  "      mask = sampleLinearMask(uMaskMap, vUv, uMaskSize);",
+  "    } else if (uDisplayFilter < 2.5) {",
+  "      mask = sampleArea4Mask(uMaskMap, vUv, uMaskSize);",
+  "    } else {",
+  "      mask = sampleArea8Mask(uMaskMap, vUv, uMaskSize);",
+  "    }",
   "  }",
   "  float alpha = tex.a * uOpacity * mask;",
   // Fully transparent fragments must not touch the framebuffer: blend-mode
@@ -1548,34 +1611,48 @@ export class GnumarusCanvasEngine {
   private grayscaleMode: GnumarusGrayscaleMode = "none";
 
   /**
-   * Shared uniform for zoomed-out display filtering (0 = exact nearest
-   * sampling, 1 = premultiplied bilinear in the layer shader). All
-   * LAYER_FRAGMENT_SHADER materials share this object, so changing its
-   * value updates every layer/atlas/floating/onion/preview at once.
+   * Shared uniforms for zoomed-out display filtering:
+   * 0 = exact nearest (>=100%), 1 = premultiplied bilinear (50..100%),
+   * 2 = 16-tap footprint area filter (25..50%), 3 = 64-tap footprint area
+   * filter (<25%). Area taps use a low-discrepancy R2 lattice so fine
+   * patterns average over the whole screen-pixel footprint without grid
+   * Moire. All LAYER_FRAGMENT_SHADER materials share these objects, so
+   * changing their values updates every layer/atlas/floating/onion/preview
+   * at once.
    */
-  private readonly linearDisplayUniform = { value: 0 };
+  private readonly displayFilterUniform = { value: 0 };
+  private readonly displayScaleUniform = { value: 1 };
 
-  /** Per-material texture-size uniforms for the manual display bilinear taps. */
+  /** Per-material texture-size uniforms for the manual display filter taps. */
   private layerSamplingUniforms(
     mapWidth: number,
     mapHeight: number,
     maskWidth = 1,
     maskHeight = 1,
   ): {
-    uLinearDisplay: { value: number };
+    uDisplayFilter: { value: number };
+    uDisplayScale: { value: number };
     uMapSize: { value: THREE.Vector3 };
     uMaskSize: { value: THREE.Vector3 };
   } {
     return {
-      uLinearDisplay: this.linearDisplayUniform,
+      uDisplayFilter: this.displayFilterUniform,
+      uDisplayScale: this.displayScaleUniform,
       uMapSize: { value: new THREE.Vector3(Math.max(1, mapWidth), Math.max(1, mapHeight), 0) },
       uMaskSize: { value: new THREE.Vector3(Math.max(1, maskWidth), Math.max(1, maskHeight), 0) },
     };
   }
 
-  /** Zoomed-out views get bilinear display sampling; >=100% stays pixel-exact nearest. */
+  /** Choose footprint-aware display sampling; >=100% stays pixel-exact nearest. */
   private syncDisplaySampling(): void {
-    this.linearDisplayUniform.value = this.zoom < 1 - 1e-6 ? 1 : 0;
+    // zoom is CSS pixels per image texel; shader fragments are device pixels.
+    const scale = this.zoom * Math.max(0.5, this.viewDpr);
+    let filter = 0;
+    if (scale < 1 - 1e-6) {
+      filter = scale < 0.25 - 1e-6 ? 3 : scale < 0.5 - 1e-6 ? 2 : 1;
+    }
+    this.displayFilterUniform.value = filter;
+    this.displayScaleUniform.value = scale;
   }
 
   /** Lock or unlock project edits (the shell mirrors playback state here). */

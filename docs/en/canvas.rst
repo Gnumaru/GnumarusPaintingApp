@@ -17,11 +17,14 @@ follow zoom, pan, rotation and flips, so transforms stay readable.
 Zoomed-out display filtering
 ----------------------------
 
-Above 100% every texel is drawn with exact nearest-neighbor sampling so
-pixel art stays crisp and aligned. Below 100%, the display shader samples
-layer and mask textures with premultiplied-alpha bilinear filtering,
-giving smooth antialiased edges without dark fringes and without touching
-the layer pixels, undo history or exports.
+At 100% and above every texel is drawn with exact nearest-neighbor
+sampling so pixel art stays crisp and aligned. Below 100%, the display
+shader filters layer and mask textures in premultiplied alpha over the
+whole screen-pixel footprint: 4-tap bilinear from 50–100%, a 16-tap
+low-discrepancy area filter from 25–50% and a 64-tap area filter below
+25%. Fine patterns average instead of breaking into moire, edges stay
+smooth without dark fringes, and no layer pixels, undo history, exports
+or textures (still nearest, no mipmaps) are modified.
 
 Project size
 ------------

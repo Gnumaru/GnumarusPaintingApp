@@ -17,12 +17,15 @@ rotação e espelhos, mantendo as transformações legíveis.
 Filtragem de exibição com zoom reduzido
 ---------------------------------------
 
-Acima de 100% cada texel é desenhado com amostragem nearest-neighbor exata,
-mantendo a arte de pixels nítida e alinhada. Abaixo de 100%, o shader de
-exibição amostra texturas de camada e máscara com filtragem bilinear
-pré-multiplicada por alfa, produzindo bordas suaves sem halos escuros e
-sem tocar nos pixels da camada, no histórico de desfazer ou nas
-exportações.
+Em 100% e acima cada texel é desenhado com amostragem nearest-neighbor
+exata, mantendo a arte de pixels nítida e alinhada. Abaixo de 100%, o
+shader de exibição filtra texturas de camada e máscara em alfa
+pré-multiplicado sobre toda a pegada do pixel de tela: bilinear de 4 taps
+entre 50–100%, filtro de área de 16 taps com baixa discrepância entre
+25–50% e filtro de área de 64 taps abaixo de 25%. Padrões finos são
+mediados em vez de virar moire, as bordas ficam suaves sem halos escuros,
+e nada nos pixels da camada, histórico de desfazer, exportações ou
+texturas (ainda nearest, sem mipmaps) é alterado.
 
 Tamanho do projeto
 ------------------
