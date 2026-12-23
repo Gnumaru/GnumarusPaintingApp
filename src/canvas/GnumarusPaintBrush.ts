@@ -567,10 +567,14 @@ export function paintSoftDab(  buffer: Uint8ClampedArray,
 }
 
 /**
- * Rasterize one soft/image dab into a byte coverage mask with max (union)
- * semantics: overlapping dabs never accumulate, so the mask can be applied
- * once at the stroke opacity ceiling (flow builds toward it dab by dab).
- * The mask holds 0..255 per pixel; `alpha` scales the dab contribution.
+ * Rasterize one soft/image dab into a byte coverage mask. By default
+ * overlapping dabs keep the max value (union). With `saturating` (eraser
+ * wash strokes), overlapping dabs build toward the per-dab alpha ceiling
+ * (`old + coverage * (alpha - old)`) without ever exceeding it: gaps
+ * between spaced dabs fill in and self-crossing strokes stay flat at the
+ * ceiling, while a later lower-alpha dab never lowers earlier higher
+ * coverage (pressure changes and pen-up tails preserve it).
+ * The mask holds 0..255 per pixel.
  */
 export function stampPaintDabCoverage(
   mask: Uint8Array,
@@ -589,6 +593,7 @@ export function stampPaintDabCoverage(
   wrap: GnumarusWrapMode = "off",
   gate: GnumarusPixelWriteGate | undefined = undefined,
   tipRoundness = 1,
+  saturating = false,
 ): void {
   if (!(diameter > 0) || !(alpha > 0)) {
     return;
@@ -710,8 +715,26 @@ export function stampPaintDabCoverage(
         }
       }
       const at = gy * width + gx;
-      const stamped = Math.round(Math.min(1, coverage * alpha) * 255);
-      if (stamped > (mask[at] ?? 0) && (gate === undefined || gate.allow(gx, gy))) {
+      if (!saturating) {
+        const stamped = Math.round(Math.min(1, coverage * alpha) * 255);
+        if (stamped > (mask[at] ?? 0) && (gate === undefined || gate.allow(gx, gy))) {
+          mask[at] = stamped;
+        }
+        continue;
+      }
+      const cap = Math.min(1, Math.max(0, alpha));
+      const oldByte = mask[at] ?? 0;
+      const old = oldByte / 255;
+      if (!(cap > old)) {
+        continue;
+      }
+      if (gate !== undefined && !gate.allow(gx, gy)) {
+        continue;
+      }
+      const cov = Math.min(1, Math.max(0, coverage));
+      const next = Math.min(1, old + cov * (cap - old));
+      const stamped = Math.round(next * 255);
+      if (stamped > oldByte) {
         mask[at] = stamped;
       }
     }

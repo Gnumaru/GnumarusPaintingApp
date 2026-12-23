@@ -157,3 +157,90 @@ test("Eraser Soft low-pressure pen stroke erases partially without accumulating 
   expect(pathCenter).toBeGreaterThan(130);
   expect(pathCenter).toBeLessThan(180);
 });
+
+test("Eraser Soft single self-crossing stroke has no visible dabs or cross tunneling @recent", async ({ page }) => {
+  await paintBlackSurface(page, 512);
+  await stubPenPointerCapture(page);
+  const waypoints = await Promise.all(
+    [
+      [100, 300],
+      [420, 300],
+      [420, 120],
+      [260, 120],
+      [260, 380],
+    ].map(([x, y]) => layerScreenTarget(page, x!, y!)),
+  );
+  await page.evaluate((vertices: Array<{ x: number; y: number }>) => {
+    const root = document.querySelector("gnumarus-shell")?.shadowRoot ?? null;
+    const target = root?.querySelector("canvas") as HTMLCanvasElement | null;
+    if (target === null) {
+      throw new Error("canvas is missing");
+    }
+    const send = (type: string, point: { x: number; y: number }, pressure: number): void => {
+      target.dispatchEvent(
+        new PointerEvent(type, {
+          pointerId: 19,
+          pointerType: "pen",
+          isPrimary: true,
+          button: 0,
+          buttons: type === "pointerup" ? 0 : 1,
+          clientX: point.x,
+          clientY: point.y,
+          pressure,
+          bubbles: true,
+          cancelable: true,
+          composed: true,
+        }),
+      );
+    };
+    const dense: Array<{ x: number; y: number }> = [{ ...vertices[0]! }];
+    for (let index = 1; index < vertices.length; index += 1) {
+      const from = vertices[index - 1]!;
+      const to = vertices[index]!;
+      const steps = Math.max(1, Math.ceil(Math.hypot(to.x - from.x, to.y - from.y) / 3));
+      for (let step = 1; step <= steps; step += 1) {
+        const t = step / steps;
+        dense.push({ x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t });
+      }
+    }
+    send("pointerdown", dense[0]!, 0.75);
+    for (let index = 1; index < dense.length; index += 1) {
+      send("pointermove", dense[index]!, 0.75);
+    }
+    send("pointerup", dense[dense.length - 1]!, 0.75);
+  }, waypoints);
+
+  const horizontal: number[] = [];
+  for (let x = 120; x <= 400; x += 2) {
+    horizontal.push((await readPixel(page, x, 300))?.a ?? -1);
+  }
+  const vertical: number[] = [];
+  for (let y = 140; y <= 360; y += 2) {
+    vertical.push((await readPixel(page, 260, y))?.a ?? -1);
+  }
+  const crossing = (await readPixel(page, 260, 300))?.a ?? -1;
+  // 0.75 pressure caps the single-stroke wash at ~25% remaining layer alpha.
+  expect(crossing).toBeGreaterThan(55);
+  expect(crossing).toBeLessThan(75);
+  // Saturated wash accumulation fills the gaps between 10%-spaced soft dabs:
+  // the arm tone stays flat instead of scalloping, and the self-crossing
+  // stays at the same ceiling instead of forming a cross/Grille pattern.
+  const all = [...horizontal, ...vertical];
+  expect(Math.min(...all)).toBeGreaterThan(55);
+  expect(Math.max(...all)).toBeLessThan(75);
+  expect(Math.max(...all) - Math.min(...all)).toBeLessThanOrEqual(4);
+  expect(Math.max(...horizontal) - Math.min(...horizontal)).toBeLessThanOrEqual(4);
+  expect(Math.max(...vertical) - Math.min(...vertical)).toBeLessThanOrEqual(4);
+  expect(Math.abs(crossing - horizontal[Math.floor(horizontal.length / 2)]!)).toBeLessThanOrEqual(3);
+  // The whole interior around the crossing stays flat (no dab-grid / cross
+  // tunneling pattern from max-combining two periodic dab chains).
+  const overlap: number[] = [];
+  for (let y = 280; y <= 320; y += 10) {
+    for (let x = 240; x <= 280; x += 10) {
+      overlap.push((await readPixel(page, x, y))?.a ?? -1);
+    }
+  }
+  expect(Math.min(...overlap)).toBeGreaterThan(55);
+  expect(Math.max(...overlap)).toBeLessThan(75);
+  expect(Math.max(...overlap) - Math.min(...overlap)).toBeLessThanOrEqual(4);
+});

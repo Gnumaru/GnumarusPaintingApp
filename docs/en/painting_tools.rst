@@ -22,9 +22,11 @@ Pressure response modes: ``none``, ``size``, ``opacity``,
 (``linear``/``soft``/``firm``) reshape the tablet signal; tilt
 broadening and speed fade (fast strokes lose flow) modulate the dab on
 top. On non-accumulating soft/image strokes, pressure-to-opacity is
-baked into each dab's union-mask coverage, so revisiting painted pixels
-or the light pen-up tail never overwrites earlier coverage with a
-rectangular tone block. A pen that already reported real pressure
+baked into each dab's mask coverage, so revisiting painted pixels or the
+light pen-up tail never overwrites earlier coverage with a rectangular
+tone block. Eraser wash strokes use saturating mask accumulation: repeated
+dabs fill gaps up to the pressure ceiling without exceeding it, keeping
+strokes continuous and self-crossings flat without exceeding the ceiling. A pen that already reported real pressure
 ignores subsequent zero/out-of-range readings until the stroke ends
 (typically the pen-up tail), preventing a spurious opaque dab when
 lifting the pen; pens and touches that always report zero still paint at

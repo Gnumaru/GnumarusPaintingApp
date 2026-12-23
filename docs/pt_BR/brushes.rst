@@ -36,8 +36,11 @@ gaussiano, espaçamento de 10% do diâmetro, fluxo 100%, Acumular
 desligado e pressão da caneta mapeada para tamanho e opacidade (curva de
 tamanho soft, opacidade linear). Um dab a 100% de pressão (mouse) apaga
 por completo com queda radial suave, enquanto um único traço leve de
-caneta apaga proporcionalmente e sobreposições dentro do traço não
-acumulam além do tom da pressão.
+caneta apaga proporcionalmente. Dentro de um mesmo traço, sobreposições
+de dabs preenchem os vãos entre dabs espaçados até o teto de pressão do
+traço sem ultrapassá-lo, então o traço fica contínuo sem dabs visíveis e
+um cruzamento consigo mesmo mantém o mesmo tom, sem acumular nem formar
+trama/cruz.
 
 Botão Redefinir
 ---------------

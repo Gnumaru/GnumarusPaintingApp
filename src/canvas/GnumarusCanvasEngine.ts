@@ -10229,7 +10229,7 @@ export class GnumarusCanvasEngine {
           stampPaintDabCoverage(
             mask, ensured.tex.width, ensured.tex.height, lx, ly, dabSize,
             this.brushTipKind, this.brushHardness, this.paintTipImage, dabAlpha * pressureGain, jitter, dual, tipAngle,
-            "off", tileGate, tipRoundness,
+            "off", tileGate, tipRoundness, this.blendMode === "eraser",
           );
           const prev = batch.get(ensured.key) ?? null;
           batch.set(ensured.key, this.unionDabDirty(prev, lx, ly, dabSize / 2));
@@ -21313,8 +21313,9 @@ export class GnumarusCanvasEngine {
 
   /**
    * Repaint a texture from a base snapshot plus a coverage mask in one
-   * uniform pass (non-accumulating strokes). The mask holds union coverage,
-   * so overlapping dab regions are applied exactly once.
+   * uniform pass (non-accumulating strokes). The mask holds saturating
+   * wash coverage capped at the stroke's flow/pressure ceiling, so
+   * overlapping dab regions never exceed it.
    *
    * With `dirty`, only that bounding box is restored from the base and
    * repainted (fixed-size dab buffer plus a destination-dab rect): a
@@ -21532,7 +21533,7 @@ export class GnumarusCanvasEngine {
         stampPaintDabCoverage(
           this.strokeMask, tex.width, tex.height, centerX, centerY, dabSize,
           this.brushTipKind, this.brushHardness, this.paintTipImage, dabAlpha * pressureGain, jitter, dual, tipAngle,
-          this.wrapMode, gate, tipRoundness,
+          this.wrapMode, gate, tipRoundness, this.blendMode === "eraser",
         );
         if (batch !== undefined) {
           batch.dirty = this.unionDabDirty(batch.dirty, centerX, centerY, dabSize / 2);
@@ -21554,7 +21555,7 @@ export class GnumarusCanvasEngine {
   /**
    * Paint one paint-mode segment (`soft`/`image` tip kinds) with dab spacing.
    * Accumulating strokes stamp each dab onto the texture; non-accumulating
-   * strokes build fractional coverage with max-union semantics and repaint
+   * strokes build fractional coverage with saturating wash semantics and repaint
    * once at the stroke opacity ceiling (one repaint per segment over the
    * dirty union, not one full-layer repaint per dab). Pixel tips never reach here.
    */
@@ -28149,7 +28150,7 @@ export class GnumarusCanvasEngine {
    * shade blend per masked pixel (non-accumulating strokes). The mask holds
    * fractional coverage (tip falloff * flow * fuzzy * speed), so the shade
    * amount is scaled by mask/255 * pressure gain: single dabs match the
-   * accumulate path, overlaps apply once (max-union).
+   * accumulate path, overlaps saturate at the wash ceiling.
    */
   private repaintRetouchShadeFromMask(
     tex: GnumarusPaintTarget,

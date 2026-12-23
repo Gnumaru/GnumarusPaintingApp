@@ -604,6 +604,33 @@ describe("selection-clipped soft dabs", () => {
     }
   });
 
+  it("stampPaintDabCoverage fills overlapping dabs up to the alpha ceiling and keeps higher pressure", () => {
+    const tip: GnumarusPaintTipImage = { width: 1, height: 1, alpha: Uint8Array.from([128]) };
+    const mask = new Uint8Array(16 * 16);
+    // One partial dab lands at coverage * alpha.
+    stampPaintDabCoverage(mask, 16, 16, 8.5, 8.5, 10, "image", 1, tip, 0.8, undefined, null, 0, "off", undefined, 1, true);
+    const first = mask[8 * 16 + 8] ?? 0;
+    expect(first).toBe(Math.round((128 / 255) * 0.8 * 255));
+    // A second identical dab fills toward the ceiling without exceeding it.
+    stampPaintDabCoverage(mask, 16, 16, 8.5, 8.5, 10, "image", 1, tip, 0.8, undefined, null, 0, "off", undefined, 1, true);
+    const second = mask[8 * 16 + 8] ?? 0;
+    expect(second).toBeGreaterThan(first);
+    expect(second).toBeLessThan(Math.round(0.8 * 255));
+    // A later lower-pressure dab never lowers earlier coverage.
+    stampPaintDabCoverage(mask, 16, 16, 8.5, 8.5, 10, "image", 1, tip, 0.3, undefined, null, 0, "off", undefined, 1, true);
+    expect(mask[8 * 16 + 8]).toBe(second);
+    // A later higher-pressure dab raises coverage toward the new ceiling.
+    stampPaintDabCoverage(mask, 16, 16, 8.5, 8.5, 10, "image", 1, tip, 1, undefined, null, 0, "off", undefined, 1, true);
+    const raised = mask[8 * 16 + 8] ?? 0;
+    expect(raised).toBeGreaterThan(second);
+    expect(raised).toBeLessThanOrEqual(255);
+    // Default (paint wash) keeps the legacy max-union behavior.
+    const union = new Uint8Array(16 * 16);
+    stampPaintDabCoverage(union, 16, 16, 8.5, 8.5, 10, "image", 1, tip, 0.8);
+    stampPaintDabCoverage(union, 16, 16, 8.5, 8.5, 10, "image", 1, tip, 0.8);
+    expect(union[8 * 16 + 8]).toBe(first);
+  });
+
   it("stampPaintDabCoverage stamps only inside the gate", () => {
     const mask = new Uint8Array(16 * 16);
     stampPaintDabCoverage(mask, 16, 16, 8, 8, 10, "soft", 1, null, 1, undefined, undefined, 0, "off", leftHalf);
