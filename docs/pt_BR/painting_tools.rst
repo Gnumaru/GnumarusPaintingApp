@@ -6,7 +6,8 @@ Pincel (B)
 
 O pincel de pixel. O tamanho é uma faixa mín–máx: a pressão da caneta
 interpola entre eles pela curva de tamanho; sem resposta à pressão, o
-máximo sempre pinta. Pontas: ``quadrada``, ``circular`` (teste de
+máximo sempre pinta. Os campos Tamanho e Tamanho mínimo exibem valores
+com uma casa decimal. Pontas: ``quadrada``, ``circular`` (teste de
 disco) ou ``linha`` (traço reto estilo Aseprite girado pelo ângulo do
 pincel, sempre serrilhado — feito para quem usa mouse). Círculos
 ignoram o ângulo (``-180..180``). Duas caixas afinam a ponta:

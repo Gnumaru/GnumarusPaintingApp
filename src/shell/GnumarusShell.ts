@@ -4293,7 +4293,7 @@ export class GnumarusShell extends LitElement {
                     min="0.1"
                     max=${String(this.maxBrushSize)}
                     step="0.1"
-                    .value=${String(this.brushSize)}
+                    .value=${this.formatBrushSizeField(this.brushSize)}
                     @input=${(event: Event): void => {
                       const target = event.target as HTMLInputElement | null;
                       if (target !== null) {
@@ -6472,7 +6472,7 @@ export class GnumarusShell extends LitElement {
                 class="reset-btn"
                 aria-label=${tr("a11y.resetTextureFormat")}
                 title=${tr("a11y.resetToDefault")}
-                @click=${(): void => this.resetStorageToDefault()}
+                @click=${(): void => this.resetStorageFormatToDefault()}
               >
                 ↻
               </button>`}
@@ -6513,7 +6513,7 @@ export class GnumarusShell extends LitElement {
                     class="reset-btn"
                     aria-label=${tr("a11y.resetTextureQuality")}
                     title=${tr("a11y.resetToDefault")}
-                    @click=${(): void => this.resetStorageToDefault()}
+                    @click=${(): void => this.resetStorageQualityToDefault()}
                   >
                     ↻
                   </button>`
@@ -6539,7 +6539,7 @@ export class GnumarusShell extends LitElement {
                     class="reset-btn"
                     aria-label=${tr("a11y.resetPngLevel")}
                     title=${tr("a11y.resetToDefault")}
-                    @click=${(): void => this.resetStorageToDefault()}
+                    @click=${(): void => this.resetStoragePngLevelToDefault()}
                   >
                     ↻
                   </button>`
@@ -6565,7 +6565,7 @@ export class GnumarusShell extends LitElement {
                     class="reset-btn"
                     aria-label=${tr("a11y.resetJxlEffort")}
                     title=${tr("a11y.resetToDefault")}
-                    @click=${(): void => this.resetStorageToDefault()}
+                    @click=${(): void => this.resetStorageJxlEffortToDefault()}
                   >
                     ↻
                   </button>`
@@ -6591,7 +6591,7 @@ export class GnumarusShell extends LitElement {
                     class="reset-btn"
                     aria-label=${tr("a11y.resetAvifSpeed")}
                     title=${tr("a11y.resetToDefault")}
-                    @click=${(): void => this.resetStorageToDefault()}
+                    @click=${(): void => this.resetStorageAvifSpeedToDefault()}
                   >
                     ↻
                   </button>`
@@ -6617,7 +6617,7 @@ export class GnumarusShell extends LitElement {
                       class="reset-btn"
                       aria-label=${tr("a11y.resetWebpMethod")}
                       title=${tr("a11y.resetToDefault")}
-                      @click=${(): void => this.resetStorageToDefault()}
+                      @click=${(): void => this.resetStorageWebpMethodToDefault()}
                     >
                       ↻
                     </button>`
@@ -6641,7 +6641,7 @@ export class GnumarusShell extends LitElement {
                       class="reset-btn"
                       aria-label=${tr("a11y.resetWebpEffortLevel")}
                       title=${tr("a11y.resetToDefault")}
-                      @click=${(): void => this.resetStorageToDefault()}
+                      @click=${(): void => this.resetStorageWebpEffortLevelToDefault()}
                     >
                       ↻
                     </button>`
@@ -6665,7 +6665,7 @@ export class GnumarusShell extends LitElement {
                       class="reset-btn"
                       aria-label=${tr("a11y.resetWebpNearLossless")}
                       title=${tr("a11y.resetToDefault")}
-                      @click=${(): void => this.resetStorageToDefault()}
+                      @click=${(): void => this.resetStorageWebpNearLosslessToDefault()}
                     >
                       ↻
                     </button>`
@@ -6690,7 +6690,7 @@ export class GnumarusShell extends LitElement {
                 class="reset-btn"
                 aria-label=${tr("a11y.resetBrushQuality")}
                 title=${tr("a11y.resetToDefault")}
-                @click=${(): void => this.resetStorageToDefault()}
+                @click=${(): void => this.resetBrushQualityToDefault()}
               >
                 ↻
               </button>`
@@ -9071,7 +9071,7 @@ export class GnumarusShell extends LitElement {
                   min="0.1"
                   max=${String(this.maxBrushSize)}
                   step="0.1"
-                  .value=${String(this.brushSize)}
+                  .value=${this.formatBrushSizeField(this.brushSize)}
                   @input=${(): void => this.applyBrushSizeFromDialog(sfx)}
                 />
               </label>
@@ -9083,7 +9083,7 @@ export class GnumarusShell extends LitElement {
                   min="0.1"
                   max=${String(this.maxBrushSize)}
                   step="0.1"
-                  .value=${String(this.brushSizeMin)}
+                  .value=${this.formatBrushSizeField(this.brushSizeMin)}
                   @input=${(): void => this.applyBrushSizeMinFromDialog(sfx)}
                 />
               </label>
@@ -15061,24 +15061,55 @@ export class GnumarusShell extends LitElement {
     this.statusMessage = this.storageStatusMessage();
   }
 
-  private resetStorageToDefault(): void {
-    this.storageLossless = DEFAULT_STORAGE_SETTINGS.lossless;
-    this.storageQuality = DEFAULT_STORAGE_SETTINGS.quality;
+  private persistStorageFieldReset(): void {
+    this.persistStorage();
+    this.statusMessage = this.storageStatusMessage();
+  }
+
+  private resetStorageFormatToDefault(): void {
     this.storageFormat = DEFAULT_STORAGE_SETTINGS.format;
+    this.persistStorageFieldReset();
+  }
+
+  private resetStorageQualityToDefault(): void {
+    this.storageQuality = DEFAULT_STORAGE_SETTINGS.quality;
+    this.persistStorageFieldReset();
+  }
+
+  private resetStoragePngLevelToDefault(): void {
     this.storagePngLevel = DEFAULT_STORAGE_SETTINGS.pngLevel;
+    this.persistStorageFieldReset();
+  }
+
+  private resetStorageJxlEffortToDefault(): void {
     this.jxlEffort = DEFAULT_STORAGE_SETTINGS.jxlEffort;
+    this.persistStorageFieldReset();
+  }
+
+  private resetStorageAvifSpeedToDefault(): void {
     this.avifSpeed = DEFAULT_STORAGE_SETTINGS.avifSpeed;
+    this.persistStorageFieldReset();
+  }
+
+  private resetStorageWebpMethodToDefault(): void {
     this.webpMethod = DEFAULT_STORAGE_SETTINGS.webpMethod;
+    this.persistStorageFieldReset();
+  }
+
+  private resetStorageWebpEffortLevelToDefault(): void {
     this.webpEffortLevel = DEFAULT_STORAGE_SETTINGS.webpEffortLevel;
+    this.persistStorageFieldReset();
+  }
+
+  private resetStorageWebpNearLosslessToDefault(): void {
     this.webpNearLossless = DEFAULT_STORAGE_SETTINGS.webpNearLossless;
-    this.storageProjectFile = DEFAULT_STORAGE_SETTINGS.projectFile;
-    this.storageTextStorage = DEFAULT_STORAGE_SETTINGS.textStorage;
-    this.storageSvgStorage = DEFAULT_STORAGE_SETTINGS.svgStorage;
-    this.storageModelLighting = DEFAULT_STORAGE_SETTINGS.modelLighting;
-    this.engine?.setModelLighting(this.storageModelLighting);
+    this.persistStorageFieldReset();
+  }
+
+  private resetBrushQualityToDefault(): void {
     this.brushQuality = DEFAULT_STORAGE_SETTINGS.brushQuality;
     this.persistStorage();
-    this.statusMessage = tr("status.storageReset");
+    this.statusMessage = tr("status.brushQuality", { value: this.brushQuality });
   }
 
   /** Test hook: set the vector graphic storage mode (raw/compressed/embedded). */
@@ -15828,6 +15859,12 @@ export class GnumarusShell extends LitElement {
     } catch {
       // Best effort: tips work from memory even when the archive fails.
     }
+  }
+
+  /** Format a brush-size field to one decimal place (integers stay bare). */
+  private formatBrushSizeField(value: number): string {
+    const rounded = Math.round(value * 10) / 10;
+    return String(Object.is(rounded, -0) ? 0 : rounded);
   }
 
   private currentDialogBrushSize(scope = ""): number {

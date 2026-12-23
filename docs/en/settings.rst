@@ -64,10 +64,10 @@ the mobile settings sheet):
   in every language: Arabic labels and texts use right-to-left text
   direction only, without mirroring the interface.
 
-Any storage row's reset arrow resets the **whole storage section**
-(format, lossless/quality, PNG compression, JXL effort, AVIF speed, WebP
-method/effort/near-lossless, brush-tip quality, project file, text/vector
-storage and 3D lighting), not just that row.
+Each storage row's reset arrow resets **only that row's value** back to
+its default (texture format, lossy quality, PNG compression, JXL effort,
+AVIF speed, each WebP setting, or brush-tip JXL quality independently);
+the other storage rows keep their values.
 
 **Reset defaults** restores the checkerboard, canvas background, pixel
 grid, rotation step, minimum zoom, toast time, onion skin, language,

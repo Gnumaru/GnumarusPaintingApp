@@ -253,10 +253,9 @@ test("JXL encoding effort defaults to 7, saves in the project storage and reopen
   const reopened = await storageDialog(page);
   await expect(reopened.locator("select#storageFormat")).toHaveValue("jxl");
   await expect(reopened.locator("input#storageJxlEffort")).toHaveValue("10");
-  // Reset restores the default 7 (and WebP, so select JXL again to see it).
+  // Resetting the JXL effort only resets that field; JXL stays selected.
   await reopened.locator('[aria-label="Reset JXL encoding effort to default"]').click();
-  await expect(reopened.locator("select#storageFormat")).toHaveValue("webp");
-  await reopened.locator("select#storageFormat").selectOption("jxl");
+  await expect(reopened.locator("select#storageFormat")).toHaveValue("jxl");
   await expect(reopened.locator("input#storageJxlEffort")).toHaveValue("7");
 });
 
@@ -353,10 +352,9 @@ test("AVIF encoding speed defaults to 6, saves in the project storage and reopen
   const reopened = await storageDialog(page);
   await expect(reopened.locator("select#storageFormat")).toHaveValue("avif");
   await expect(reopened.locator("input#storageAvifSpeed")).toHaveValue("3");
-  // Reset restores the default 6 (and WebP, so select AVIF again to see it).
+  // Resetting the AVIF speed only resets that field; AVIF stays selected.
   await reopened.locator('[aria-label="Reset AVIF encoding speed to default"]').click();
-  await expect(reopened.locator("select#storageFormat")).toHaveValue("webp");
-  await reopened.locator("select#storageFormat").selectOption("avif");
+  await expect(reopened.locator("select#storageFormat")).toHaveValue("avif");
   await expect(reopened.locator("input#storageAvifSpeed")).toHaveValue("6");
 });
 
@@ -473,9 +471,14 @@ test("WebP compression method, effort level and near lossless default and save i
   await expect(reopened.locator("input#storageWebpMethod")).toHaveValue("6");
   await expect(reopened.locator("input#storageWebpEffortLevel")).toHaveValue("9");
   await expect(reopened.locator("input#storageWebpNearLossless")).toHaveValue("50");
-  // Reset restores the defaults 4 / 6 / 100.
+  // Each WebP reset arrow resets only its own setting.
   await reopened.locator('[aria-label="Reset WebP compression method to default"]').click();
   await expect(reopened.locator("input#storageWebpMethod")).toHaveValue("4");
+  await expect(reopened.locator("input#storageWebpEffortLevel")).toHaveValue("9");
+  await expect(reopened.locator("input#storageWebpNearLossless")).toHaveValue("50");
+  await reopened.locator('[aria-label="Reset WebP effort level to default"]').click();
   await expect(reopened.locator("input#storageWebpEffortLevel")).toHaveValue("6");
+  await expect(reopened.locator("input#storageWebpNearLossless")).toHaveValue("50");
+  await reopened.locator('[aria-label="Reset WebP near lossless to default"]').click();
   await expect(reopened.locator("input#storageWebpNearLossless")).toHaveValue("100");
 });

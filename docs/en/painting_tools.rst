@@ -6,7 +6,8 @@ Brush (B)
 
 The pixel brush. Size is a min–max range: pen pressure interpolates
 between them through the size curve; without pressure response the
-maximum always paints. Tips: ``square``, ``circle`` (disk test) or
+maximum always paints. The Size and Min size fields display values with
+one decimal place. Tips: ``square``, ``circle`` (disk test) or
 ``line`` (an Aseprite-style straight dab rotated by the brush angle,
 always aliased — aimed at mouse users). Circles ignore the brush angle
 (``-180..180``). Two checkboxes tune the tip: **anti-aliasing** (off

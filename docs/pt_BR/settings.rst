@@ -68,11 +68,11 @@ de configurações móvel):
   estritamente left-to-right em todos os idiomas: labels e textos em
   árabe usam direção de texto RTL apenas, sem espelhar a interface.
 
-A seta de redefinição de qualquer linha de armazenamento redefine a
-**seção de armazenamento inteira** (formato, sem perdas/qualidade,
-compressão PNG, esforço JXL, velocidade AVIF, método/esforço/quase sem
-perdas WebP, qualidade JXL da ponta, arquivo de projeto, armazenamento
-de texto/vetor e iluminação 3D), não só aquela linha.
+A seta de redefinição de cada linha de armazenamento redefine **apenas
+o valor daquela linha** para o padrão (formato da textura, qualidade com
+perdas, compressão PNG, esforço JXL, velocidade AVIF, cada ajuste WebP
+ou qualidade JXL da ponta, independentemente); as outras linhas de
+armazenamento mantêm seus valores.
 
 **Redefinir padrões** restaura o quadriculado, o fundo do canvas, a
 grade de pixels, o passo de rotação, o zoom mínimo, o tempo do aviso, o
