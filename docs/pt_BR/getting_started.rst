@@ -77,7 +77,13 @@ Sua primeira pintura
 2. Escolha o **Pincel** (``B``) e uma cor de frente nos potes de tinta.
 3. Arraste no canvas. ``Ctrl+Z`` desfaz, ``Ctrl+Y`` refaz.
 4. **Arquivo > Salvar projeto** (``Ctrl+S``) grava o projeto de volta
-   na pasta. O primeiro salvamento pede um diretório.
+   na pasta. O primeiro salvamento pede um diretório. Quando o projeto
+   está ligado a uma pasta, o título da aba do navegador fica
+   ``<nome da pasta> - Gnumaru's Painting and Animation App`` (apenas o
+   nome da pasta, nunca o caminho completo); abrir um projeto de uma
+   pasta e Salvar como também definem o prefixo com o nome da pasta,
+   enquanto um projeto novo/sem título ou um arquivo importado mantém o
+   título simples do aplicativo.
 
 Projetos
 --------

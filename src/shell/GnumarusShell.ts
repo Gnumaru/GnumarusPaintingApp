@@ -10741,6 +10741,7 @@ export class GnumarusShell extends LitElement {
     this.applyActiveLocale();
     // A fresh boot always starts from the default project.
     this.projectName = tr("project.untitled");
+    this.updateDocumentTitle();
     const storedFit = this.loadFitSettings();
     const storedEmptyCells = this.loadEmptyCellSettings();
     this.emptyCellMode = storedEmptyCells.mode;
@@ -27141,6 +27142,17 @@ export class GnumarusShell extends LitElement {
     this.refreshLayers();
   }
 
+  /**
+   * Keep the browser tab title synced with the project folder basename:
+   * "<folder> - Gnumaru's Painting and Animation App" for folder-backed
+   * projects, or the bare app title for untitled/imported projects.
+   */
+  private updateDocumentTitle(): void {
+    const base = "Gnumaru's Painting and Animation App";
+    const folder = this.directoryHandle !== null ? this.projectName.trim() : "";
+    document.title = folder.length > 0 ? `${folder} - ${base}` : base;
+  }
+
   private async createNew(): Promise<void> {
     if (this.denyEditWhileLocked()) {
       return;
@@ -27172,6 +27184,7 @@ export class GnumarusShell extends LitElement {
     this.directoryHandle = null;
     this.embeddedProjectName = null;
     this.projectName = tr("project.untitled");
+    this.updateDocumentTitle();
     this.dirty = true;
     this.statusMessage = tr("status.newCanvas", { width: this.newWidth, height: this.newHeight });
     this.closeNewDialog();
@@ -27696,6 +27709,7 @@ export class GnumarusShell extends LitElement {
       this.directoryHandle = dir;
       this.embeddedProjectName = embeddedName;
       this.projectName = displayName;
+      this.updateDocumentTitle();
       this.dirty = false;
       // Texture files stored in another format load normally and stay exact,
       // but the adopted format re-encodes them on the next save.
@@ -28160,6 +28174,7 @@ export class GnumarusShell extends LitElement {
     this.directoryHandle = null;
     this.embeddedProjectName = null;
     this.projectName = tr("project.untitled");
+    this.updateDocumentTitle();
     this.dirty = true;
     this.statusMessage = tr("status.imageOpenedAsProject", { name });
     this.showToast(this.statusMessage);
@@ -28428,6 +28443,7 @@ export class GnumarusShell extends LitElement {
       this.directoryHandle = null;
     this.embeddedProjectName = null;
       this.projectName = dot > 0 ? fileName.slice(0, dot) : fileName;
+      this.updateDocumentTitle();
       this.dirty = true;
       const aseBrushPreset = BUILT_IN_BRUSH_PRESETS.find(
         (entry) => entry.name === "Pixel Hard (Pressure = Size)",
@@ -28495,6 +28511,7 @@ export class GnumarusShell extends LitElement {
     this.directoryHandle = null;
     this.embeddedProjectName = null;
     this.projectName = dot > 0 ? fileName.slice(0, dot) : fileName;
+    this.updateDocumentTitle();
     this.dirty = true;
     const summary =
       (psd.layers.length === 1
@@ -28545,6 +28562,7 @@ export class GnumarusShell extends LitElement {
     this.directoryHandle = null;
     this.embeddedProjectName = null;
     this.projectName = dot > 0 ? fileName.slice(0, dot) : fileName;
+    this.updateDocumentTitle();
     this.dirty = true;
     const summary =
       (xcf.layers.length === 1
@@ -28596,6 +28614,7 @@ export class GnumarusShell extends LitElement {
     this.directoryHandle = null;
     this.embeddedProjectName = null;
     this.projectName = dot > 0 ? fileName.slice(0, dot) : fileName;
+    this.updateDocumentTitle();
     this.dirty = true;
     const summary =
       tr("import.kraSummary", {
@@ -28628,6 +28647,7 @@ export class GnumarusShell extends LitElement {
       this.directoryHandle = dir;
       this.embeddedProjectName = null;
       this.projectName = dir.name;
+      this.updateDocumentTitle();
       this.dirty = false;
       this.statusMessage = tr("status.saved", { dir: dir.name });
     } catch (error) {
@@ -29286,6 +29306,7 @@ export class GnumarusShell extends LitElement {
         this.statusMessage = tr("status.saving");
         await this.writeProjectToDirectory(this.directoryHandle, { reuseUnchangedTextures: true });
         this.dirty = false;
+        this.updateDocumentTitle();
         this.statusMessage = tr("status.saved", { dir: this.embeddedProjectName });
       } catch (error) {
         const reason = error instanceof Error ? error.message : String(error);
@@ -29353,6 +29374,7 @@ export class GnumarusShell extends LitElement {
       this.directoryHandle = store.root;
       this.embeddedProjectName = store.name;
       this.projectName = store.name;
+      this.updateDocumentTitle();
       this.dirty = false;
       this.statusMessage = tr("status.saved", { dir: store.name });
     } catch (error) {

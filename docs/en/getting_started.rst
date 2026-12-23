@@ -73,7 +73,12 @@ Your first painting
 2. Pick the **Brush** (``B``) and a foreground color in the paint wells.
 3. Drag on the canvas. ``Ctrl+Z`` undoes, ``Ctrl+Y`` redoes.
 4. **File > Save Project** (``Ctrl+S``) writes the project back to its
-   folder. The first save asks for a directory.
+   folder. The first save asks for a directory. Once the project is tied
+   to a folder, the browser tab title is
+   ``<folder name> - Gnumaru's Painting and Animation App`` (only the
+   folder's basename, never the full path); opening a project from a
+   folder and Save As set the prefix to that folder's name too, while a
+   fresh/untitled project or an imported file keeps the plain app title.
 
 Projects
 --------
