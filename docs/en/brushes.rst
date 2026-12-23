@@ -27,7 +27,9 @@ Pressing ``Z`` toggles between the current brush preset and the previous
 one: every preset switch stores the outgoing preset as the previous, and
 each toggle swaps them. The same command is available in the Run action
 dialog as **Toggle last brush preset**. Fresh projects start without a
-previous preset.
+previous preset; choosing a preset releases focus from the preset dropdown
+so shortcuts work immediately, and ``Z`` also works while a dropdown or
+other non-text control is focused.
 
 The **Eraser Soft** preset is a full-soft Gaussian-like eraser with 10%
 dab spacing, 100% flow, Accumulate off and pen pressure mapped to both

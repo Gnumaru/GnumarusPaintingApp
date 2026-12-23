@@ -28,14 +28,22 @@ test("toggle last brush preset alternates current and previous presets via Z and
   expect(await currentPreset(page)).toBe("Soft Round");
   expect(await currentTool(page)).toBe("brush");
 
-  // Each preset switch stores the outgoing preset as the previous one.
+  // Choosing a preset releases focus from the dropdown so shortcuts work
+  // immediately without Tab/Shift+Tab or a canvas dab.
+  await presetSelect.focus();
+  const activeElementId = (): Promise<string> =>
+    page.evaluate(() => document.querySelector("gnumarus-shell")?.shadowRoot?.activeElement?.id ?? "");
+  expect(await activeElementId()).toBe("brushPreset");
   await presetSelect.selectOption("Airbrush");
   expect(await currentPreset(page)).toBe("Airbrush");
+  expect(await activeElementId()).not.toBe("brushPreset");
+  await presetSelect.focus();
   await presetSelect.selectOption("Eraser Soft");
   expect(await currentPreset(page)).toBe("Eraser Soft");
+  expect(await activeElementId()).not.toBe("brushPreset");
   await expect(bar.locator("select#pressureResponse")).toHaveValue("size+opacity");
 
-  // Z swaps current <-> previous, restoring each preset's full settings.
+  // Z swaps current <-> previous immediately after the selection.
   await page.keyboard.press("z");
   expect(await currentPreset(page)).toBe("Airbrush");
   await expect(presetSelect).toHaveValue("Airbrush");
@@ -49,6 +57,25 @@ test("toggle last brush preset alternates current and previous presets via Z and
   await expect(bar.locator("input#brushFlow")).toHaveValue("100");
   await expect(bar.locator("select#pressureResponse")).toHaveValue("size+opacity");
   expect(await currentTool(page)).toBe("brush");
+
+  // Even if the dropdown is focused explicitly (e.g. via Tab), plain Z
+  // still toggles the preset instead of being swallowed by the field gate.
+  await presetSelect.focus();
+  await page.keyboard.press("z");
+  expect(await currentPreset(page)).toBe("Airbrush");
+  await page.keyboard.press("z");
+  expect(await currentPreset(page)).toBe("Eraser Soft");
+
+  // Real text/number inputs keep their native keys (Z does not toggle there).
+  await bar.locator("input#brushSize").focus();
+  await page.keyboard.press("z");
+  expect(await currentPreset(page)).toBe("Eraser Soft");
+  await page.evaluate(() => {
+    const active = document.querySelector("gnumarus-shell")?.shadowRoot?.activeElement;
+    if (active instanceof HTMLElement) {
+      active.blur();
+    }
+  });
 
   // The same toggle is available from the Run action dialog.
   await page.keyboard.press("Control+K");

@@ -317,6 +317,7 @@ import {
   serializeExpandSettings,
 } from "../settings/GnumarusExpandSettings";
 import { installNumberInputHelpers } from "../settings/GnumarusNumberSlider";
+import { eventInTextField } from "../focus/GnumarusFocus";
 import {
   BRUSH_SETTINGS_STORAGE_KEY,
   clampMaxBrushSize,
@@ -11748,7 +11749,10 @@ export class GnumarusShell extends LitElement {
       return;
     }
     if (!event.repeat && this.matchesShortcut("action-toggle-last-brush-preset", event)) {
-      if (inField || inPicker || dialogOpen || adjustOpen) {
+      // Non-text controls such as the brush-preset <select> keep focus after
+      // choosing a preset; Z must still toggle the preset without requiring
+      // Tab/blur (only genuine text fields keep their native keys).
+      if (eventInTextField(event) || inPicker || dialogOpen || adjustOpen) {
         return;
       }
       event.preventDefault();
@@ -16778,6 +16782,9 @@ export class GnumarusShell extends LitElement {
     const preset = this.allBrushPresets().find((entry) => entry.name === (select?.value ?? ""));
     if (preset !== undefined) {
       this.applyBrushPreset(preset);
+      // Release focus from the preset dropdown after choosing a preset so
+      // single-key painting shortcuts work immediately without Tab/blur.
+      select?.blur();
     }
   }
 

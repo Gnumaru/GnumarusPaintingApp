@@ -29,7 +29,9 @@ Pressionar ``Z`` alterna entre a predefinição de pincel atual e a
 anterior: cada troca de predefinição guarda a que saiu como anterior, e
 cada alternância troca as duas. O mesmo comando está no diálogo Run
 action como **Alternar última predefinição de pincel**. Projetos novos
-começam sem predefinição anterior.
+começam sem predefinição anterior; escolher uma predefinição tira o foco
+do dropdown de predefinições para os atalhos funcionarem na hora, e ``Z``
+também funciona com um dropdown ou outro controle não-textual focado.
 
 O preset **Eraser Soft** é uma borracha totalmente suave com perfil
 gaussiano, espaçamento de 10% do diâmetro, fluxo 100%, Acumular
