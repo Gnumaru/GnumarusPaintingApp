@@ -19,6 +19,9 @@ Pintura
   espelhar, a vista do modelo responde ``R`` redefinir e a câmera
   livre responde ``WASD`` mover, ``QE`` descer/subir, ``ZC`` orbitar,
   ``JL`` virar, ``IK`` inclinar, ``R`` redefinir)
+* ``Z`` alternar última predefinição de pincel (troca a predefinição
+  atual pela anterior, guardando a atual como nova anterior),
+  ``Shift+Z`` lupa
 * ``X`` trocar cores, ``E`` borracha, segurar ``Ctrl`` conta-gotas
   temporário (exceto ferramentas de seleção, transformação,
   transformação destrutiva, pincel de tiles, câmera de voo, pan e girar
@@ -97,7 +100,7 @@ Ações
   projeto, ``Ctrl+G`` tons de cinza, ``Ctrl+Enter`` tocar/parar a
   animação atual, ``Ctrl+K`` paleta de ações (desktop), ``Tab`` ocultar
   interface (janelas flutuantes, modais e o seletor de cores continuam
-  visíveis), ``Z`` lupa
+  visíveis), ``Z`` alternar última predefinição de pincel, ``Shift+Z`` lupa
 
 Todas as combinações acima são o padrão de fábrica, e cada ação tem
 exatamente um atalho de teclado: abra **Editar > Editar atalhos** (ou

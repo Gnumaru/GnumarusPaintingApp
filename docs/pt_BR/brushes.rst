@@ -25,6 +25,12 @@ Acumular desligado, então sobreposições dentro do mesmo traço mantêm o
 tom da pressão em vez de formar manchas escuras. Ligue Acumular para
 construir tinta de propósito.
 
+Pressionar ``Z`` alterna entre a predefinição de pincel atual e a
+anterior: cada troca de predefinição guarda a que saiu como anterior, e
+cada alternância troca as duas. O mesmo comando está no diálogo Run
+action como **Alternar última predefinição de pincel**. Projetos novos
+começam sem predefinição anterior.
+
 O preset **Eraser Soft** é uma borracha totalmente suave com perfil
 gaussiano, espaçamento de 10% do diâmetro, fluxo 100%, Acumular
 desligado e pressão da caneta mapeada para tamanho e opacidade (curva de

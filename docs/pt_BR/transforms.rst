@@ -52,10 +52,10 @@ arraste para olhar, ``WASD`` move, ``QE`` desce/sobe, ``ZC`` orbita,
 ``JL`` gira, ``IK`` inclina, ``R`` redefine, ``Esc`` sai, e teclas
 seguradas continuam movendo até soltar.
 
-Lupa (Z), pan, girar canvas, conta-gotas, pincel de tiles
-----------------------------------------------------------
+Lupa (Shift+Z), pan, girar canvas, conta-gotas, pincel de tiles
+---------------------------------------------------------------
 
-A **lupa** (``Z``) dá zoom com arrasto de qualquer botão do mouse e com
+A **lupa** (``Shift+Z``) dá zoom com arrasto de qualquer botão do mouse e com
 a roda; ``Espaço`` +arrasto faz pan. **Pan** só desloca: arrastar com
 qualquer botão move o canvas mesmo com ``Ctrl``, ``Alt``, ``Shift`` ou
 espaço pressionados (segurar ``Ctrl`` nunca invoca o conta-gotas

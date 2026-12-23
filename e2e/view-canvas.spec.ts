@@ -303,11 +303,11 @@ test("loupe middle-drag zooms without flipping", async ({ page }) => {
   expect(await getViewState(page)).toMatchObject({ flipX: false, flipY: false });
 });
 
-test("B and Z switch between brush and loupe", async ({ page }) => {
+test("B and Shift+Z switch between brush and loupe", async ({ page }) => {
   await page.goto("/");
   await page.waitForSelector("gnumarus-shell canvas");
   await expect(page.locator("gnumarus-shell")).toContainText("brush");
-  await page.keyboard.press("z");
+  await page.keyboard.press("Shift+z");
   await expect(page.locator("gnumarus-shell")).toContainText("loupe");
   await page.keyboard.press("b");
   await expect(page.locator("gnumarus-shell")).toContainText("brush");

@@ -3509,6 +3509,8 @@ export class GnumarusShell extends LitElement {
   private shortcutConflicts = new Set<string>();
   /** Tracked Space-bar state for shortcut matching (mirrors the engine). */
   private shortcutSpaceDown = false;
+  /** Previously selected brush preset for the toggle-last-preset action. */
+  private previousBrushPresetName: string | null = null;
   /** Currently held main keys (lowercased key or code) for drag-gesture matching. */
   private shortcutHeldKeys = new Set<string>();
   /** Last non-none grayscale mode (restored by the toggle shortcut/action). */
@@ -11745,6 +11747,14 @@ export class GnumarusShell extends LitElement {
       event.stopImmediatePropagation();
       return;
     }
+    if (!event.repeat && this.matchesShortcut("action-toggle-last-brush-preset", event)) {
+      if (inField || inPicker || dialogOpen || adjustOpen) {
+        return;
+      }
+      event.preventDefault();
+      this.runAction("toggle-last-brush-preset");
+      return;
+    }
     if (this.matchesShortcut("edit-swap-colors", event)) {
       // X swaps the foreground/background paint colors everywhere except
       // while flying (suppressed like every other editor shortcut), in
@@ -12822,6 +12832,14 @@ export class GnumarusShell extends LitElement {
       },
     });
     this.actionRegistry.register({
+      id: "toggle-last-brush-preset",
+      name: tr("action.toggleLastBrushPreset"),
+      requirements: [],
+      run: (): void => {
+        this.toggleLastBrushPreset();
+      },
+    });
+    this.actionRegistry.register({
       id: "undo-history",
       name: tr("menu.undoHistory"),
       requirements: [],
@@ -13283,6 +13301,7 @@ export class GnumarusShell extends LitElement {
       "action-make-root": "make-root-layer",
       "action-toggle-mask": "toggle-layer-mask",
       "action-toggle-layer-visibility": "toggle-layer-visibility",
+      "action-toggle-last-brush-preset": "toggle-last-brush-preset",
       "action-reload-contents": "reload-all-contents",
       "action-reload-textures": "reload-all-textures",
     };
@@ -16620,7 +16639,10 @@ export class GnumarusShell extends LitElement {
   }
 
   /** Apply a preset to the shell fields and the engine. */
-  private applyBrushPreset(preset: GnumarusBrushPreset): void {
+  private applyBrushPreset(preset: GnumarusBrushPreset, rememberPrevious = true): void {
+    if (rememberPrevious && preset.name !== this.brushPresetName) {
+      this.previousBrushPresetName = this.brushPresetName === "" ? null : this.brushPresetName;
+    }
     // Select the preset's blend category first so its sizes are stored in
     // that category's memory instead of being overwritten by a restore.
     this.blendMode = preset.blendMode;
@@ -16715,6 +16737,26 @@ export class GnumarusShell extends LitElement {
     this.brushPresetName = preset.name;
     this.syncBrushPresetSelects();
     this.statusMessage = tr("status.preset", { value: displayBrushPresetName(preset, getActiveLocale()) });
+  }
+
+  /**
+   * Swap between the current brush preset and the previously selected one,
+   * storing the outgoing preset as the new previous on every toggle.
+   */
+  private toggleLastBrushPreset(): void {
+    const previousName = this.previousBrushPresetName;
+    if (previousName === null) {
+      return;
+    }
+    const previous = this.allBrushPresets().find((entry) => entry.name === previousName);
+    if (previous === undefined) {
+      this.previousBrushPresetName = null;
+      return;
+    }
+    const currentName = this.brushPresetName;
+    const currentExists = this.allBrushPresets().some((entry) => entry.name === currentName);
+    this.previousBrushPresetName = currentExists ? currentName : null;
+    this.applyBrushPreset(previous, false);
   }
 
   /** Keep the bar/panel/dialog preset dropdowns on the last applied preset. */
@@ -16888,7 +16930,8 @@ export class GnumarusShell extends LitElement {
     // Session-only: loading a project must not rewrite the global maximum.
     this.maxBrushSize = clampMaxBrushSize(tools.maxBrushSize);
     this.engine?.setMaxBrushSize(this.maxBrushSize);
-    this.applyBrushPreset(tools.brush);
+    this.previousBrushPresetName = null;
+    this.applyBrushPreset(tools.brush, false);
     this.brushPresetName = tools.brush.name;
     this.syncBrushPresetSelects();
     this.setBrushAngle(tools.brushAngle);
@@ -17104,7 +17147,11 @@ export class GnumarusShell extends LitElement {
       this.brushPresets = [...this.brushPresets, preset];
     }
     this.persistBrushPresets();
+    const priorName = this.brushPresetName;
     this.brushPresetName = trimmed;
+    if (trimmed !== priorName) {
+      this.previousBrushPresetName = priorName === "" ? null : priorName;
+    }
     this.syncBrushPresetSelects();
     this.statusMessage = tr("status.presetSaved", { value: trimmed });
     return true;
@@ -17118,8 +17165,11 @@ export class GnumarusShell extends LitElement {
     }
     this.brushPresets = this.brushPresets.filter((entry) => entry.name !== name);
     this.persistBrushPresets();
+    if (this.previousBrushPresetName === name) {
+      this.previousBrushPresetName = null;
+    }
     if (this.brushPresetName === name) {
-      this.applyBrushPreset(defaultBrushPreset());
+      this.applyBrushPreset(defaultBrushPreset(), false);
       this.brushPresetName = DEFAULT_BRUSH_PRESET_NAME;
       this.syncBrushPresetSelects();
     }
@@ -27107,7 +27157,8 @@ export class GnumarusShell extends LitElement {
     // Fresh projects start with the tag lane visible, whatever the stored toggle says.
     this.setTagPanelOpen(true);
     // Fresh projects start on the default brush (soft round).
-    this.applyBrushPreset(defaultBrushPreset());
+    this.previousBrushPresetName = null;
+    this.applyBrushPreset(defaultBrushPreset(), false);
     this.refreshLayers();
     this.selectSingleFrame(0);
     this.collapseLayerSelectionToActive();
@@ -28082,7 +28133,8 @@ export class GnumarusShell extends LitElement {
     this.defaultFrameDuration = frametimeSec;
     this.engine.setDefaultFrameDuration(frametimeSec);
     this.setTagPanelOpen(true);
-    this.applyBrushPreset(defaultBrushPreset());
+    this.previousBrushPresetName = null;
+    this.applyBrushPreset(defaultBrushPreset(), false);
     const created = this.engine.replaceCellWithImageContent(
       "layer0",
       0,
@@ -28374,7 +28426,8 @@ export class GnumarusShell extends LitElement {
         (entry) => entry.name === "Pixel Hard (Pressure = Size)",
       );
       if (aseBrushPreset !== undefined) {
-        this.applyBrushPreset(aseBrushPreset);
+        this.previousBrushPresetName = null;
+        this.applyBrushPreset(aseBrushPreset, false);
       }
       const animationSuffix =
         imported.namedAnimations.length === 1

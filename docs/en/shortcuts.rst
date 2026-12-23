@@ -19,6 +19,9 @@ Painting
   camera answers ``WASD`` move, ``QE`` down/up, ``ZC`` orbit,
   ``JL`` turn, ``IK`` pitch, ``R`` reset while those tools are
   active)
+* ``Z`` toggle last brush preset (swaps the current preset with the
+  previous one, storing the current as the new previous), ``Shift+Z``
+  loupe
 * ``X`` swap colors, ``E`` toggle eraser, hold ``Ctrl`` temporary
   eyedropper (except selection tools, transform, destructive transform,
   tile brush, fly camera, pan and rotate canvas), hold
@@ -90,7 +93,7 @@ Actions
   ``Ctrl+G`` toggle grayscale preview, ``Ctrl+Enter`` play/stop the
   current animation, ``Ctrl+K`` desktop action palette, ``Tab`` hide
   interface (floating windows, modals and the color picker stay visible),
-  ``Z`` loupe
+  ``Z`` toggle last brush preset, ``Shift+Z`` loupe
 
 Every binding above is a factory default, and each action has exactly
 one keyboard binding: open **Edit > Edit shortcuts** (or run the

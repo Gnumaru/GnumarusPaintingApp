@@ -51,10 +51,10 @@ around, ``WASD`` to move, ``QE`` down and up, ``ZC`` orbit, ``JL``
 turn, ``IK`` pitch, ``R`` resets, ``Esc`` exits, and held keys keep
 moving until released.
 
-Loupe (Z), pan, rotate canvas, eyedropper, tile brush
------------------------------------------------------
+Loupe (Shift+Z), pan, rotate canvas, eyedropper, tile brush
+-----------------------------------------------------------
 
-The **loupe** (``Z``) zooms with any mouse-button drag and the wheel;
+The **loupe** (``Shift+Z``) zooms with any mouse-button drag and the wheel;
 ``Space`` +drag pans instead. **Pan** only pans: dragging with any mouse
 button moves the canvas even with ``Ctrl``, ``Alt``, ``Shift`` or the
 space bar held (holding ``Ctrl`` never summons the temporary

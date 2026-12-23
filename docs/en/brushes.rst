@@ -23,6 +23,12 @@ pressure mapped to opacity, and Accumulate off so overlapping dabs
 inside one stroke stay at the pressure tone instead of building dark
 blobs. Enable Accumulate for deliberate buildup.
 
+Pressing ``Z`` toggles between the current brush preset and the previous
+one: every preset switch stores the outgoing preset as the previous, and
+each toggle swaps them. The same command is available in the Run action
+dialog as **Toggle last brush preset**. Fresh projects start without a
+previous preset.
+
 The **Eraser Soft** preset is a full-soft Gaussian-like eraser with 10%
 dab spacing, 100% flow, Accumulate off and pen pressure mapped to both
 size and opacity (soft size curve, linear opacity). A full-pressure

@@ -159,7 +159,7 @@ export const GNUMARUS_DEFAULT_SHORTCUTS: GnumarusShortcutDef[] = [
   { id: "tool-blur", keyboard: k("i"), mouse: "" },
   { id: "tool-clone", keyboard: k("a"), mouse: "" },
   { id: "tool-recolor", keyboard: k("q"), mouse: "" },
-  { id: "tool-loupe", keyboard: k("z"), mouse: "" },
+  { id: "tool-loupe", keyboard: k("z", { shift: true }), mouse: "" },
   { id: "tool-pan", keyboard: NONE, mouse: "" },
   { id: "tool-rotatecanvas", keyboard: NONE, mouse: "" },
   { id: "tool-transform", keyboard: k("t"), mouse: "" },
@@ -236,6 +236,7 @@ export const GNUMARUS_DEFAULT_SHORTCUTS: GnumarusShortcutDef[] = [
   { id: "action-make-root", keyboard: NONE, mouse: "" },
   { id: "action-toggle-mask", keyboard: NONE, mouse: "" },
   { id: "action-toggle-layer-visibility", keyboard: k("l", { ctrl: true, shift: true }), mouse: "" },
+  { id: "action-toggle-last-brush-preset", keyboard: k("z"), mouse: "" },
   { id: "action-crop-all", keyboard: NONE, mouse: "" },
   // Transport shares the Return key family with the commit actions (plain
   // Enter merges floating selections and confirms polylasso paths), so it

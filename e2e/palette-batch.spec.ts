@@ -54,6 +54,7 @@ test("quick action palette filters and runs actions", async ({ page }) => {
     "Edit shortcuts",
     "Source code",
     "Toggle current layer visibility",
+    "Toggle last brush preset",
     "Toggle layer mask",
     "Undo",
     "Unlink cell content",
@@ -82,6 +83,7 @@ test("quick action palette filters and runs actions", async ({ page }) => {
   await expect(dialog.locator('[data-testid="action-palette-item"]')).toHaveText([
     "Reset Canvas Transform",
     "Reset transform",
+    "Toggle last brush preset",
     "Remove selected frames from current animation",
     "Rectangular selection",
     "Reload All Contents Except Textures",

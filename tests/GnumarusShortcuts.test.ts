@@ -212,6 +212,23 @@ describe("GnumarusShortcuts", () => {
     expect([...conflicts]).not.toContain("action-play-stop-animation");
   });
 
+  test("toggle last brush preset defaults to Z and loupe moves to Shift+Z", () => {
+    const byId = new Map(GNUMARUS_DEFAULT_SHORTCUTS.map((entry) => [entry.id, entry]));
+    const toggle = byId.get("action-toggle-last-brush-preset");
+    expect(toggle).toBeDefined();
+    expect(toggle?.keyboard).toEqual(kb({ key: "z" }));
+    const loupe = byId.get("tool-loupe");
+    expect(loupe).toBeDefined();
+    expect(loupe?.keyboard).toEqual(kb({ key: "z", shift: true }));
+    const conflicts = findShortcutConflicts(resolveEffectiveShortcuts({}));
+    expect([...conflicts]).toEqual([]);
+    // Plain Z fires the preset toggle; Shift+Z fires the loupe, not both.
+    expect(shortcutMatchesEvent(keyEvent({ key: "z" }), false, kb({ key: "z" }))).toBe(true);
+    expect(shortcutMatchesEvent(keyEvent({ key: "z", shiftKey: true, code: "KeyZ" }), false, kb({ key: "z" }))).toBe(false);
+    expect(shortcutMatchesEvent(keyEvent({ key: "Z", shiftKey: true, code: "KeyZ" }), false, kb({ key: "z", shift: true }))).toBe(true);
+    expect(shortcutMatchesEvent(keyEvent({ key: "z" }), false, kb({ key: "z", shift: true }))).toBe(false);
+  });
+
   test("toggle layer visibility defaults to Ctrl+Shift+L", () => {
     const byId = new Map(GNUMARUS_DEFAULT_SHORTCUTS.map((entry) => [entry.id, entry]));
     const def = byId.get("action-toggle-layer-visibility");
