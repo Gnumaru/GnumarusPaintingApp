@@ -2031,6 +2031,15 @@ export class GnumarusCanvasEngine {
   private readonly previewSelectEllipse: SVGEllipseElement;
   /** Freehand path preview for the lasso selection tool. */
   private readonly previewLasso: SVGPathElement;
+  /** Translucent area fill for the in-progress lasso/polygonal lasso. */
+  private readonly previewLassoFill: SVGPathElement;
+  /** High-contrast dark halo underneath the lasso preview outline. */
+  private readonly previewLassoHalo: SVGPathElement;
+  /** Closing edge from the last lasso point back to the first. */
+  private readonly previewLassoClose: SVGLineElement;
+  /** Vertex dots for the polygonal lasso and the freehand start point. */
+  private readonly previewLassoVertices: SVGGElement;
+  private readonly previewLassoVertexMarkers: SVGCircleElement[] = [];
   private readonly previewHandleA: SVGLineElement;
   private readonly previewHandleB: SVGLineElement;
   private readonly previewStabilizerLine: SVGLineElement;
@@ -2518,15 +2527,53 @@ export class GnumarusCanvasEngine {
     this.previewSelectEllipse.setAttribute("opacity", "0.9");
     this.previewSelectEllipse.style.display = "none";
     this.previewSvg.appendChild(this.previewSelectEllipse);
+    this.previewLassoFill = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    this.previewLassoFill.setAttribute("data-testid", "lasso-preview-fill");
+    this.previewLassoFill.setAttribute("fill", "#38bdf8");
+    this.previewLassoFill.setAttribute("fill-opacity", "0.22");
+    this.previewLassoFill.setAttribute("fill-rule", "evenodd");
+    this.previewLassoFill.setAttribute("stroke", "none");
+    this.previewLassoFill.style.display = "none";
+    this.previewLassoFill.style.pointerEvents = "none";
+    this.previewSvg.appendChild(this.previewLassoFill);
+    this.previewLassoHalo = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    this.previewLassoHalo.setAttribute("data-testid", "lasso-preview-halo");
+    this.previewLassoHalo.setAttribute("fill", "none");
+    this.previewLassoHalo.setAttribute("stroke", "#000000");
+    this.previewLassoHalo.setAttribute("stroke-width", "3.5");
+    this.previewLassoHalo.setAttribute("stroke-linejoin", "round");
+    this.previewLassoHalo.setAttribute("stroke-linecap", "round");
+    this.previewLassoHalo.setAttribute("opacity", "0.7");
+    this.previewLassoHalo.style.display = "none";
+    this.previewLassoHalo.style.pointerEvents = "none";
+    this.previewSvg.appendChild(this.previewLassoHalo);
     this.previewLasso = document.createElementNS("http://www.w3.org/2000/svg", "path");
     this.previewLasso.setAttribute("data-testid", "lasso-preview");
     this.previewLasso.setAttribute("fill", "none");
     this.previewLasso.setAttribute("stroke", "#ffffff");
     this.previewLasso.setAttribute("stroke-width", "1.5");
     this.previewLasso.setAttribute("stroke-dasharray", "6 4");
-    this.previewLasso.setAttribute("opacity", "0.9");
+    this.previewLasso.setAttribute("stroke-linejoin", "round");
+    this.previewLasso.setAttribute("stroke-linecap", "round");
+    this.previewLasso.setAttribute("opacity", "0.95");
     this.previewLasso.style.display = "none";
+    this.previewLasso.style.pointerEvents = "none";
     this.previewSvg.appendChild(this.previewLasso);
+    this.previewLassoClose = document.createElementNS("http://www.w3.org/2000/svg", "line");
+    this.previewLassoClose.setAttribute("data-testid", "lasso-preview-close");
+    this.previewLassoClose.setAttribute("stroke", "#ffffff");
+    this.previewLassoClose.setAttribute("stroke-width", "1.5");
+    this.previewLassoClose.setAttribute("stroke-dasharray", "3 3");
+    this.previewLassoClose.setAttribute("stroke-linecap", "round");
+    this.previewLassoClose.setAttribute("opacity", "0.9");
+    this.previewLassoClose.style.display = "none";
+    this.previewLassoClose.style.pointerEvents = "none";
+    this.previewSvg.appendChild(this.previewLassoClose);
+    this.previewLassoVertices = document.createElementNS("http://www.w3.org/2000/svg", "g");
+    this.previewLassoVertices.setAttribute("data-testid", "lasso-preview-vertices");
+    this.previewLassoVertices.style.display = "none";
+    this.previewLassoVertices.style.pointerEvents = "none";
+    this.previewSvg.appendChild(this.previewLassoVertices);
     const makeHandle = (testId: string): SVGLineElement => {
       const handle = document.createElementNS("http://www.w3.org/2000/svg", "line");
       handle.setAttribute("data-testid", testId);
@@ -32250,6 +32297,51 @@ export class GnumarusCanvasEngine {
     ]);
   }
 
+  /** Hide every lasso/polygonal-lasso preview layer. */
+  private hideLassoPreview(): void {
+    this.previewLasso.style.display = "none";
+    this.previewLassoFill.style.display = "none";
+    this.previewLassoHalo.style.display = "none";
+    this.previewLassoClose.style.display = "none";
+    this.syncLassoVertexMarkers(null);
+  }
+
+  /** Place numbered-style white dots on the active lasso vertices. */
+  private syncLassoVertexMarkers(
+    points: ReadonlyArray<{ x: number; y: number }> | null,
+  ): void {
+    if (points === null || points.length === 0) {
+      this.previewLassoVertices.style.display = "none";
+      return;
+    }
+    while (this.previewLassoVertexMarkers.length < points.length) {
+      const marker = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+      marker.setAttribute("data-testid", "lasso-preview-vertex");
+      marker.setAttribute("r", "4");
+      marker.setAttribute("fill", "#ffffff");
+      marker.setAttribute("stroke", "#000000");
+      marker.setAttribute("stroke-width", "1.5");
+      marker.setAttribute("opacity", "0.95");
+      this.previewLassoVertices.appendChild(marker);
+      this.previewLassoVertexMarkers.push(marker);
+    }
+    for (let index = 0; index < this.previewLassoVertexMarkers.length; index += 1) {
+      const marker = this.previewLassoVertexMarkers[index];
+      if (marker === undefined) {
+        continue;
+      }
+      const point = points[index];
+      if (point === undefined) {
+        marker.style.display = "none";
+        continue;
+      }
+      marker.setAttribute("cx", String(point.x));
+      marker.setAttribute("cy", String(point.y));
+      marker.style.display = "block";
+    }
+    this.previewLassoVertices.style.display = "block";
+  }
+
   private updatePreviews(): void {
     if (this.disposed) {
       return;
@@ -32311,7 +32403,7 @@ export class GnumarusCanvasEngine {
     this.previewShapeRect.style.display = "none";
     this.cloneTip.style.display = "none";
     this.previewSelectEllipse.style.display = "none";
-    this.previewLasso.style.display = "none";
+    this.hideLassoPreview();
     this.previewHandleA.style.display = "none";
     this.previewHandleB.style.display = "none";
     this.previewStabilizerLine.style.display = "none";
@@ -32671,10 +32763,10 @@ export class GnumarusCanvasEngine {
         }
       }
     }
-    if (this.tool === "lasso" && this.lassoPath !== null && this.lassoPath.length > 1) {
+    if (this.tool === "lasso" && this.lassoPath !== null && this.lassoPath.length > 0) {
       const layer = this.activeLayer();
       if (layer !== null) {
-        const toClient = (imageX: number, imageY: number): string => {
+        const toClient = (imageX: number, imageY: number): { x: number; y: number } => {
           const project = layerImageToProject(imageX, imageY, layer.width, layer.height, layer.transform);
           const client = projectToScreen(
             project.x,
@@ -32682,21 +32774,48 @@ export class GnumarusCanvasEngine {
             { left: rect.left, top: rect.top, width: rect.width, height: rect.height },
             this.viewTransform(),
           );
-          return `${client.x - rect.left},${client.y - rect.top}`;
+          return { x: client.x - rect.left, y: client.y - rect.top };
         };
-        const d =
-          "M" +
-          this.lassoPath.map((point) => toClient(point.x, point.y)).join("L");
-        this.previewSvg.style.display = "block";
-        this.previewLasso.style.display = "block";
-        this.previewLasso.setAttribute("d", d);
+        const pathPoints = [...this.lassoPath];
+        const cursorPoint = this.clientToLayerImageFloat(mouse.x, mouse.y);
+        if (cursorPoint !== null) {
+          const last = pathPoints[pathPoints.length - 1];
+          if (
+            last === undefined ||
+            Math.abs(cursorPoint.x - last.x) + Math.abs(cursorPoint.y - last.y) > 1e-6
+          ) {
+            pathPoints.push(cursorPoint);
+          }
+        }
+        const mapped = pathPoints.map((point) => toClient(point.x, point.y));
+        const first = mapped[0];
+        if (first !== undefined) {
+          const last = mapped[mapped.length - 1] ?? first;
+          const d = `M${mapped.map((point) => `${point.x},${point.y}`).join("L")}`;
+          const closed = `${d}Z`;
+          this.previewSvg.style.display = "block";
+          this.previewLasso.style.display = "block";
+          this.previewLasso.setAttribute("d", d);
+          this.previewLassoHalo.style.display = "block";
+          this.previewLassoHalo.setAttribute("d", closed);
+          this.previewLassoFill.style.display = "block";
+          this.previewLassoFill.setAttribute("d", closed);
+          if (mapped.length > 1) {
+            this.previewLassoClose.style.display = "block";
+            this.previewLassoClose.setAttribute("x1", String(last.x));
+            this.previewLassoClose.setAttribute("y1", String(last.y));
+            this.previewLassoClose.setAttribute("x2", String(first.x));
+            this.previewLassoClose.setAttribute("y2", String(first.y));
+          }
+          this.syncLassoVertexMarkers([first]);
+        }
         return;
       }
     }
     if (this.tool === "polylasso" && this.polyLassoPath !== null && this.polyLassoPath.length > 0) {
       const layer = this.activeLayer();
       if (layer !== null) {
-        const toClient = (imageX: number, imageY: number): string => {
+        const toClient = (imageX: number, imageY: number): { x: number; y: number } => {
           const project = layerImageToProject(imageX, imageY, layer.width, layer.height, layer.transform);
           const client = projectToScreen(
             project.x,
@@ -32704,9 +32823,10 @@ export class GnumarusCanvasEngine {
             { left: rect.left, top: rect.top, width: rect.width, height: rect.height },
             this.viewTransform(),
           );
-          return `${client.x - rect.left},${client.y - rect.top}`;
+          return { x: client.x - rect.left, y: client.y - rect.top };
         };
-        const vertices = this.polyLassoPath.map((point) => toClient(point.x, point.y));
+        const clickedVertices = this.polyLassoPath.map((point) => toClient(point.x, point.y));
+        const vertices = [...clickedVertices];
         if (mouse !== null && this.polyLassoPath.length > 0) {
           let cursor = rel(mouse.x, mouse.y);
           if (this.shortcutHeldKeys.has("Shift")) {
@@ -32731,11 +32851,29 @@ export class GnumarusCanvasEngine {
               cursor = { x: screen.x - rect.left, y: screen.y - rect.top };
             }
           }
-          vertices.push(`${cursor.x},${cursor.y}`);
+          vertices.push(cursor);
         }
-        this.previewSvg.style.display = "block";
-        this.previewLasso.style.display = "block";
-        this.previewLasso.setAttribute("d", `M${vertices.join("L")}`);
+        const first = vertices[0];
+        if (first !== undefined) {
+          const last = vertices[vertices.length - 1] ?? first;
+          const d = `M${vertices.map((point) => `${point.x},${point.y}`).join("L")}`;
+          const closed = `${d}Z`;
+          this.previewSvg.style.display = "block";
+          this.previewLasso.style.display = "block";
+          this.previewLasso.setAttribute("d", d);
+          this.previewLassoHalo.style.display = "block";
+          this.previewLassoHalo.setAttribute("d", closed);
+          this.previewLassoFill.style.display = "block";
+          this.previewLassoFill.setAttribute("d", closed);
+          if (vertices.length > 1) {
+            this.previewLassoClose.style.display = "block";
+            this.previewLassoClose.setAttribute("x1", String(last.x));
+            this.previewLassoClose.setAttribute("y1", String(last.y));
+            this.previewLassoClose.setAttribute("x2", String(first.x));
+            this.previewLassoClose.setAttribute("y2", String(first.y));
+          }
+          this.syncLassoVertexMarkers(clickedVertices);
+        }
         return;
       }
     }
@@ -32803,7 +32941,7 @@ export class GnumarusCanvasEngine {
     this.hideShapePreview();
     this.previewSvg.style.display = "none";
     this.previewSelectEllipse.style.display = "none";
-    this.previewLasso.style.display = "none";
+    this.hideLassoPreview();
     this.previewHandleA.style.display = "none";
     this.previewHandleB.style.display = "none";
     this.previewStabilizerLine.style.display = "none";
@@ -33328,6 +33466,8 @@ export class GnumarusCanvasEngine {
   private commitPolyLasso(event: { shiftKey: boolean; ctrlKey: boolean; metaKey: boolean; altKey: boolean }): boolean {
     const path = this.polyLassoPath;
     this.polyLassoPath = null;
+    this.hideLassoPreview();
+    this.hidePreviewSvgIfIdle();
     this.emitStats();
     if (path === null || path.length < 2) {
       this.updatePreviews();
@@ -37116,6 +37256,7 @@ export class GnumarusCanvasEngine {
       if (this.lassoPath !== null && event.button === 0) {
         const path = this.lassoPath;
         this.lassoPath = null;
+        this.hideLassoPreview();
         this.hidePreviewSvgIfIdle();
         this.emitStats();
         const layer = this.activeLayer();

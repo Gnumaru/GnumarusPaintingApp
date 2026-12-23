@@ -9,7 +9,12 @@ Five tools share the selection drawer: **rectangular** (``R``) and
 ``Alt+Shift`` subtracts, pending shapes show resize handles),
 **lasso** (``L``), **polygonal lasso** (``P``; holding ``Shift`` snaps
 each edge to 15-degree steps) and **color select** (``W``; threshold plus
-contiguous toggle).
+contiguous toggle). While tracing, both lasso tools preview the future
+selection area with a translucent cyan fill, a high-contrast dark halo
+plus white dashed outline and closing edge, and white vertex dots (the
+freehand start point follows the live cursor; the polygonal lasso marks
+every clicked vertex and closes the rubber band back to the first point
+until ``Enter`` or right-click commits).
 
 While a selection exists — pending or floating — the **status bar**
 shows the tight bounding box of the selection mask in texture pixels

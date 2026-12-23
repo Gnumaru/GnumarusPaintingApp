@@ -9,7 +9,13 @@ Cinco ferramentas dividem a gaveta: **retangular** (``R``) e
 intersecta, ``Alt+Shift`` subtrai, formas pendentes mostram alças),
 **laço** (``L``), **laço poligonal** (``P``; segurar ``Shift`` fixa
 cada aresta em passos de 15 graus)
-e **seleção por cor** (``W``; limiar mais contíguo).
+e **seleção por cor** (``W``; limiar mais contíguo). Ao traçar, as duas
+ferramentas de laço mostram a área futura da seleção com preenchimento
+ciano translúcido, contorno e aresta de fechamento tracejados em branco
+com halo escuro de alto contraste, e pontos brancos nos vértices (o
+ponto inicial do laço livre acompanha o cursor; o laço poligonal marca
+cada vértice clicado e fecha a borracha de volta ao primeiro ponto até
+``Enter`` ou clique direito confirmar).
 
 Enquanto uma seleção existe — pendente ou flutuante — a **barra de
 status** mostra o bounding box justo da máscara de seleção em pixels da
