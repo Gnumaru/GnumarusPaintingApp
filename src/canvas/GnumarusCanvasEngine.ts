@@ -31631,6 +31631,9 @@ export class GnumarusCanvasEngine {
     // Non-rectangular floatings trace their true masked boundary; plain
     // rects keep the quad polygon. While dragging, the quad always shows
     // the rubber band (the drag block below adds the floating boundary).
+    // Do not return here: destructive/cell transform handles must still be
+    // placed for non-rectangular masked selections.
+    let maskedBoundaryShown = false;
     if (this.rectDrag === null) {
       const boundary = this.selectionOverlayBoundaryRuns();
       if (boundary !== null) {
@@ -31641,15 +31644,17 @@ export class GnumarusCanvasEngine {
         this.previewSelectMaskBlack.style.display = "block";
         this.previewSelectWhite.style.display = "none";
         this.previewSelectBlack.style.display = "none";
-        return;
+        maskedBoundaryShown = true;
       }
     }
-    this.previewSelectMaskWhite.style.display = "none";
-    this.previewSelectMaskBlack.style.display = "none";
-    this.previewSelectWhite.setAttribute("points", points);
-    this.previewSelectWhite.style.display = "block";
-    this.previewSelectBlack.setAttribute("points", points);
-    this.previewSelectBlack.style.display = "block";
+    if (!maskedBoundaryShown) {
+      this.previewSelectMaskWhite.style.display = "none";
+      this.previewSelectMaskBlack.style.display = "none";
+      this.previewSelectWhite.setAttribute("points", points);
+      this.previewSelectWhite.style.display = "block";
+      this.previewSelectBlack.setAttribute("points", points);
+      this.previewSelectBlack.style.display = "block";
+    }
     // During a rubber-band drag over an eligible floating selection, keep
     // showing the floating boundary too (mask paths even for plain rects,
     // since the quad polygons are busy with the rubber band).

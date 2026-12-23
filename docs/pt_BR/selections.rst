@@ -131,7 +131,11 @@ Transformando seleções
 -----------------------
 
 Com conteúdo flutuante, arraste âncoras para mover, redimensionar,
-girar, inclinar e espelhar; a alça central redefine. Segurar ``Ctrl``
+girar, inclinar e espelhar; a alça central redefine. O conjunto
+completo de alças aparece ao redor do bounding box da máscara flutuante
+para qualquer formato — retangular, elíptico, laço livre, laço
+poligonal ou seleção por cor — enquanto máscaras não retangulares
+mantêm as formigas marchantes no contorno real da máscara. Segurar ``Ctrl``
 ao arrastar a alça de giro do canto trava a rotação em passos de 15
 graus. A ferramenta destrutiva 3D de seleção (``U``) transforma com
 trackball em vez de alças planas. Agarrar os pixels

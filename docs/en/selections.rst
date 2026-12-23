@@ -125,7 +125,11 @@ Transforming selections
 -----------------------
 
 With content floating, drag anchors to move, resize, rotate, skew and
-flip; the center handle resets the transform. Holding ``Ctrl`` while
+flip; the center handle resets the transform. The full anchor set is
+placed around the floating mask's bounding box for every mask shape —
+rectangular, elliptical, freehand lasso, polygonal lasso or color
+selection — while non-rectangular masks keep their true masked-boundary
+marching ants. Holding ``Ctrl`` while
 dragging a corner rotate handle snaps the rotation to 15-degree
 steps. The destructive selection 3D tool (``U``) transforms with a
 trackball instead of flat handles. Grabbing the pixels cuts
