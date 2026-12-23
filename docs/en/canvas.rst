@@ -14,6 +14,15 @@ cell is empty). A permanent outline marks the canvas limits instead:
 neutral gray with the top/left edges in blue marking the origin. Both
 follow zoom, pan, rotation and flips, so transforms stay readable.
 
+Zoomed-out display filtering
+----------------------------
+
+Above 100% every texel is drawn with exact nearest-neighbor sampling so
+pixel art stays crisp and aligned. Below 100%, the display shader samples
+layer and mask textures with premultiplied-alpha bilinear filtering,
+giving smooth antialiased edges without dark fringes and without touching
+the layer pixels, undo history or exports.
+
 Project size
 ------------
 

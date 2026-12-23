@@ -1037,10 +1037,13 @@ const CHECKER_FRAGMENT_SHADER = [
 ].join("\n");
 
 const LAYER_FRAGMENT_SHADER = [
-  "precision mediump float;",
+  "precision highp float;",
   "varying vec2 vUv;",
   "uniform sampler2D uMap;",
   "uniform sampler2D uMaskMap;",
+  "uniform vec2 uMapSize;",
+  "uniform vec2 uMaskSize;",
+  "uniform float uLinearDisplay;",
   "uniform float uOpacity;",
   "uniform float uUseMask;",
   "uniform float uGrayscale;",
@@ -1063,9 +1066,42 @@ const LAYER_FRAGMENT_SHADER = [
   "  float f = y > 0.008856 ? pow(y, 1.0 / 3.0) : 7.787 * y + 16.0 / 116.0;",
   "  return clamp((116.0 * f - 16.0) / 100.0, 0.0, 1.0);",
   "}",
+  "vec4 premultipliedSample(vec4 c) {",
+  "  return vec4(c.rgb * c.a, c.a);",
+  "}",
+  "vec4 sampleLinearPremultiplied(sampler2D tex, vec2 uv, vec2 size) {",
+  "  vec2 p = uv * size - 0.5;",
+  "  vec2 f = fract(p);",
+  "  vec2 base = (floor(p) + 0.5) / size;",
+  "  vec2 inv = 1.0 / size;",
+  "  vec4 c00 = premultipliedSample(texture2D(tex, base));",
+  "  vec4 c10 = premultipliedSample(texture2D(tex, base + vec2(inv.x, 0.0)));",
+  "  vec4 c01 = premultipliedSample(texture2D(tex, base + vec2(0.0, inv.y)));",
+  "  vec4 c11 = premultipliedSample(texture2D(tex, base + inv));",
+  "  vec4 c = mix(mix(c00, c10, f.x), mix(c01, c11, f.x), f.y);",
+  "  return c.a > 0.0001 ? vec4(c.rgb / c.a, c.a) : vec4(0.0);",
+  "}",
+  "float sampleLinearMask(sampler2D tex, vec2 uv, vec2 size) {",
+  "  vec2 p = uv * size - 0.5;",
+  "  vec2 f = fract(p);",
+  "  vec2 base = (floor(p) + 0.5) / size;",
+  "  vec2 inv = 1.0 / size;",
+  "  float m00 = texture2D(tex, base).r;",
+  "  float m10 = texture2D(tex, base + vec2(inv.x, 0.0)).r;",
+  "  float m01 = texture2D(tex, base + vec2(0.0, inv.y)).r;",
+  "  float m11 = texture2D(tex, base + inv).r;",
+  "  return mix(mix(m00, m10, f.x), mix(m01, m11, f.x), f.y);",
+  "}",
   "void main() {",
-  "  vec4 tex = texture2D(uMap, vUv);",
-  "  float mask = mix(1.0, texture2D(uMaskMap, vUv).r, uUseMask);",
+  "  vec4 tex = uLinearDisplay > 0.5",
+  "    ? sampleLinearPremultiplied(uMap, vUv, uMapSize)",
+  "    : texture2D(uMap, vUv);",
+  "  float mask = 1.0;",
+  "  if (uUseMask > 0.5) {",
+  "    mask = uLinearDisplay > 0.5",
+  "      ? sampleLinearMask(uMaskMap, vUv, uMaskSize)",
+  "      : texture2D(uMaskMap, vUv).r;",
+  "  }",
   "  float alpha = tex.a * uOpacity * mask;",
   // Fully transparent fragments must not touch the framebuffer: blend-mode
   // equations (multiply factors, min/max) cannot see alpha, so without this
@@ -1510,6 +1546,37 @@ export class GnumarusCanvasEngine {
 
   /** Grayscale preview mode: pure view filter, never baked into textures. */
   private grayscaleMode: GnumarusGrayscaleMode = "none";
+
+  /**
+   * Shared uniform for zoomed-out display filtering (0 = exact nearest
+   * sampling, 1 = premultiplied bilinear in the layer shader). All
+   * LAYER_FRAGMENT_SHADER materials share this object, so changing its
+   * value updates every layer/atlas/floating/onion/preview at once.
+   */
+  private readonly linearDisplayUniform = { value: 0 };
+
+  /** Per-material texture-size uniforms for the manual display bilinear taps. */
+  private layerSamplingUniforms(
+    mapWidth: number,
+    mapHeight: number,
+    maskWidth = 1,
+    maskHeight = 1,
+  ): {
+    uLinearDisplay: { value: number };
+    uMapSize: { value: THREE.Vector3 };
+    uMaskSize: { value: THREE.Vector3 };
+  } {
+    return {
+      uLinearDisplay: this.linearDisplayUniform,
+      uMapSize: { value: new THREE.Vector3(Math.max(1, mapWidth), Math.max(1, mapHeight), 0) },
+      uMaskSize: { value: new THREE.Vector3(Math.max(1, maskWidth), Math.max(1, maskHeight), 0) },
+    };
+  }
+
+  /** Zoomed-out views get bilinear display sampling; >=100% stays pixel-exact nearest. */
+  private syncDisplaySampling(): void {
+    this.linearDisplayUniform.value = this.zoom < 1 - 1e-6 ? 1 : 0;
+  }
 
   /** Lock or unlock project edits (the shell mirrors playback state here). */
   setEditsLocked(locked: boolean): void {
@@ -2700,6 +2767,7 @@ export class GnumarusCanvasEngine {
       const material = new THREE.ShaderMaterial({
         uniforms: {
           uMap: { value: blank },
+          ...this.layerSamplingUniforms(1, 1),
           uOpacity: { value: 1 },
           uGrayscale: { value: this.grayscaleUniformValue() },
         },
@@ -2866,6 +2934,7 @@ export class GnumarusCanvasEngine {
     const material = new THREE.ShaderMaterial({
       uniforms: {
         uMap: { value: texture },
+        ...this.layerSamplingUniforms(width, height),
         uMaskMap: { value: this.sharedWhiteMaskTexture() },
         uOpacity: { value: clampedOpacity },
         uUseMask: { value: 0 },
@@ -3206,6 +3275,8 @@ export class GnumarusCanvasEngine {
       texture.needsUpdate = true;
       layer.texture = texture;
       layer.material.uniforms["uMap"]!.value = texture;
+      const mapSize = layer.material.uniforms["uMapSize"] as { value: THREE.Vector3 } | undefined;
+      mapSize?.value.set(Math.max(1, resolved.width), Math.max(1, resolved.height), 0);
     }
     layer.buffer = resolved.buffer;
     layer.width = resolved.width;
@@ -12706,6 +12777,7 @@ export class GnumarusCanvasEngine {
           const material = new THREE.ShaderMaterial({
             uniforms: {
               uMap: { value: texture },
+              ...this.layerSamplingUniforms(tileEntry.width, tileEntry.height),
               uMaskMap: { value: this.sharedWhiteMaskTexture() },
               uOpacity: { value: layer.opacity },
               uUseMask: { value: 0 },
@@ -13596,12 +13668,14 @@ export class GnumarusCanvasEngine {
     const uniforms = parent.material.uniforms;
     const useMask = uniforms["uUseMask"] as { value: number } | undefined;
     const maskMap = uniforms["uMaskMap"] as { value: THREE.DataTexture } | undefined;
+    const maskSize = uniforms["uMaskSize"] as { value: THREE.Vector3 } | undefined;
     if (contributions.length === 0 || resolved === undefined) {
       if (useMask !== undefined) {
         useMask.value = 0;
       }
       if (maskMap !== undefined) {
         maskMap.value = this.sharedWhiteMaskTexture();
+        maskSize?.value.set(1, 1, 0);
       }
       return;
     }
@@ -13612,6 +13686,7 @@ export class GnumarusCanvasEngine {
       }
       if (maskMap !== undefined) {
         maskMap.value = this.sharedWhiteMaskTexture();
+        maskSize?.value.set(1, 1, 0);
       }
       return;
     }
@@ -13638,6 +13713,7 @@ export class GnumarusCanvasEngine {
     if (maskMap !== undefined && parent.maskTexture !== null) {
       maskMap.value = parent.maskTexture;
     }
+    maskSize?.value.set(Math.max(1, parent.width), Math.max(1, parent.height), 0);
     if (useMask !== undefined) {
       useMask.value = 1;
     }
@@ -21033,6 +21109,8 @@ export class GnumarusCanvasEngine {
         slot.texture = texture;
         const material = slot.mesh.material as THREE.ShaderMaterial;
         material.uniforms["uMap"]!.value = texture;
+        const mapSize = material.uniforms["uMapSize"] as { value: THREE.Vector3 } | undefined;
+        mapSize?.value.set(Math.max(1, cacheWidth), Math.max(1, cacheHeight), 0);
       } else if (current.image.data !== ghost) {
         // Backing array replaced out from under the texture: copy instead.
         (current.image.data as Uint8ClampedArray).set(ghost);
@@ -26918,6 +26996,7 @@ export class GnumarusCanvasEngine {
       const material = new THREE.ShaderMaterial({
         uniforms: {
           uMap: { value: texture },
+          ...this.layerSamplingUniforms(floating.width, floating.height),
           uOpacity: { value: 1 },
           uGrayscale: { value: this.grayscaleUniformValue() },
         },
@@ -31756,6 +31835,7 @@ export class GnumarusCanvasEngine {
     const material = new THREE.ShaderMaterial({
       uniforms: {
         uMap: { value: texture },
+        ...this.layerSamplingUniforms(width, height),
         uOpacity: { value: 1 },
         uGrayscale: { value: this.grayscaleUniformValue() },
       },
@@ -37732,6 +37812,7 @@ export class GnumarusCanvasEngine {
     this.viewRectWidth = width;
     this.viewRectHeight = height;
     this.viewDpr = Math.min(2, window.devicePixelRatio || 1);
+    this.syncDisplaySampling();
     this.camera.left = -width / 2;
     this.camera.right = width / 2;
     this.camera.top = height / 2;

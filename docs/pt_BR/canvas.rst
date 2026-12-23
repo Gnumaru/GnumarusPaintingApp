@@ -14,6 +14,16 @@ marca os limites do canvas: cinza neutro com as bordas
 superior/esquerda em azul marcando a origem. Ambos seguem zoom, pan,
 rotação e espelhos, mantendo as transformações legíveis.
 
+Filtragem de exibição com zoom reduzido
+---------------------------------------
+
+Acima de 100% cada texel é desenhado com amostragem nearest-neighbor exata,
+mantendo a arte de pixels nítida e alinhada. Abaixo de 100%, o shader de
+exibição amostra texturas de camada e máscara com filtragem bilinear
+pré-multiplicada por alfa, produzindo bordas suaves sem halos escuros e
+sem tocar nos pixels da camada, no histórico de desfazer ou nas
+exportações.
+
 Tamanho do projeto
 ------------------
 
