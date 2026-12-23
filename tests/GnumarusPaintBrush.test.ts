@@ -68,6 +68,9 @@ import {
   smoothStrokeVelocity,
   smudgeDabAlpha,
   smudgeMixColor,
+  softCoverageLut,
+  softFullCoverage,
+  softLutCoverage,
   softTipCoverage,
   softDabGain,
   softRimCoverage,
@@ -126,7 +129,7 @@ describe("GnumarusPaintBrush", () => {
     expect(effectiveSoftHardness(0.5, 0)).toBe(0.5);
   });
 
-  it("a big full-soft dab fades across its whole radius instead of forming a flat core", () => {
+  it("a big full-soft dab fades across its whole radius with a Gaussian-like falloff", () => {
     const red = { r: 255, g: 0, b: 0, a: 255 };
     const buffer = new Uint8ClampedArray(256 * 256 * 4);
     paintSoftDab(buffer, 256, 256, 128, 128, 200, "soft", 0, null, red, 1);
@@ -135,10 +138,29 @@ describe("GnumarusPaintBrush", () => {
     const halfRadius = alphaAt(178, 128);
     const nearRim = alphaAt(203, 128);
     expect(center).toBe(255);
-    expect(halfRadius).toBeGreaterThan(90);
-    expect(halfRadius).toBeLessThan(170);
+    // Mid-radius is ~27% (soft eraser reference), not a half-faded cosine.
+    expect(halfRadius).toBeGreaterThan(55);
+    expect(halfRadius).toBeLessThan(90);
     expect(nearRim).toBeGreaterThan(0);
-    expect(nearRim).toBeLessThan(90);
+    expect(nearRim).toBeLessThan(35);
+  });
+
+  it("full-soft hardness 0 uses the normalized Gaussian falloff and matching LUT", () => {
+    expect(softTipCoverage(0, 0, 0)).toBe(1);
+    expect(softTipCoverage(1, 0, 0)).toBe(0);
+    expect(softFullCoverage(0)).toBe(1);
+    expect(softFullCoverage(1)).toBe(0);
+    expect(softFullCoverage(1.2)).toBe(0);
+    const mid = softTipCoverage(0.5, 0, 0);
+    expect(mid).toBeGreaterThan(0.24);
+    expect(mid).toBeLessThan(0.3);
+    const rim = softTipCoverage(0.75, 0, 0);
+    expect(rim).toBeGreaterThan(0.02);
+    expect(rim).toBeLessThan(0.08);
+    const lut = softCoverageLut(0);
+    for (const r of [0, 0.2, 0.4, 0.5, 0.75, 0.95]) {
+      expect(softLutCoverage(lut, r)).toBeCloseTo(softFullCoverage(r), 2);
+    }
   });
 
   it("paintSoftDab narrows the halo for big dabs, not small ones", () => {

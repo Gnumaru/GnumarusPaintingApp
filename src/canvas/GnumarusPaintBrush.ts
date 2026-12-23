@@ -94,15 +94,34 @@ export function samplePaintTipAlpha(tip: GnumarusPaintTipImage, u: number, v: nu
 }
 
 /**
+ * Full-soft falloff (hardness 0): normalized Gaussian-like bell matching
+ * soft eraser/airbrush reference dabs instead of a wide cosine plateau.
+ * Returns 1 at the center and reaches exactly 0 at the rim (r = 1).
+ */
+export const GNUMARUS_SOFT_FULL_GAUSS_K = 5.2;
+
+export function softFullCoverage(r: number): number {
+  if (!(r >= 0 && r < 1)) {
+    return 0;
+  }
+  const edge = Math.exp(-GNUMARUS_SOFT_FULL_GAUSS_K);
+  return (Math.exp(-GNUMARUS_SOFT_FULL_GAUSS_K * r * r) - edge) / (1 - edge);
+}
+
+/**
  * Soft-round tip coverage for a normalized offset (u,v in -1..1).
- * Solid core out to `hardness`, then a cosine falloff to the rim,
- * so hardness 1 matches the hard disk and hardness 0 is fully soft.
+ * Hardness 0 is a full Gaussian-like falloff over the radius; higher
+ * hardnesses keep a solid core out to `hardness` and a cosine falloff to
+ * the rim, so hardness 1 matches the hard disk.
  */
 export function softTipCoverage(u: number, v: number, hardness: number): number {
   const hard = clampBrushHardness(hardness);
   const r = Math.sqrt(u * u + v * v);
   if (!(r < 1)) {
     return 0;
+  }
+  if (hard <= 0) {
+    return softFullCoverage(r);
   }
   const core = hard;
   if (r <= core) {
@@ -139,6 +158,8 @@ export function softCoverageLut(hardness: number): Float32Array {
     const r = i / (GNUMARUS_SOFT_LUT_SIZE - 1);
     if (!(r < 1)) {
       lut[i] = 0;
+    } else if (hard <= 0) {
+      lut[i] = softFullCoverage(r);
     } else if (r <= hard) {
       lut[i] = 1;
     } else {

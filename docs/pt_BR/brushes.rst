@@ -25,6 +25,14 @@ Acumular desligado, então sobreposições dentro do mesmo traço mantêm o
 tom da pressão em vez de formar manchas escuras. Ligue Acumular para
 construir tinta de propósito.
 
+O preset **Eraser Soft** é uma borracha totalmente suave com perfil
+gaussiano, espaçamento de 10% do diâmetro, fluxo 100%, Acumular
+desligado e pressão da caneta mapeada para tamanho e opacidade (curva de
+tamanho soft, opacidade linear). Um dab a 100% de pressão (mouse) apaga
+por completo com queda radial suave, enquanto um único traço leve de
+caneta apaga proporcionalmente e sobreposições dentro do traço não
+acumulam além do tom da pressão.
+
 Botão Redefinir
 ---------------
 

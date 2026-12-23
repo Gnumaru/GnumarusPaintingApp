@@ -98,6 +98,22 @@ describe("GnumarusBrushPresets", () => {
     expect(preset.accumulate).toBe(false);
   });
 
+  it("ships Eraser Soft as a full-soft wash eraser with pressure size+opacity", () => {
+    const preset = BUILT_IN_BRUSH_PRESETS.find((entry) => entry.name === "Eraser Soft");
+    if (preset === undefined) {
+      throw new Error("missing Eraser Soft preset");
+    }
+    expect(preset.blendMode).toBe("eraser");
+    expect(preset.brushTipKind).toBe("soft");
+    expect(preset.brushHardness).toBe(0);
+    expect(preset.brushSpacing).toBe(0.1);
+    expect(preset.brushFlow).toBe(1);
+    expect(preset.pressureResponse).toBe("size+opacity");
+    expect(preset.pressureSizeCurve).toBe("soft");
+    expect(preset.pressureAlphaCurve).toBe("linear");
+    expect(preset.accumulate).toBe(false);
+  });
+
   it("ships Pixel Hard (Pressure = Size) as a size-response Pixel Hard", () => {
     const preset = BUILT_IN_BRUSH_PRESETS.find((entry) => entry.name === "Pixel Hard (Pressure = Size)");
     if (preset === undefined) {

@@ -23,6 +23,13 @@ pressure mapped to opacity, and Accumulate off so overlapping dabs
 inside one stroke stay at the pressure tone instead of building dark
 blobs. Enable Accumulate for deliberate buildup.
 
+The **Eraser Soft** preset is a full-soft Gaussian-like eraser with 10%
+dab spacing, 100% flow, Accumulate off and pen pressure mapped to both
+size and opacity (soft size curve, linear opacity). A full-pressure
+(mouse) dab erases completely with a smooth radial falloff, while a
+single low-pressure pen stroke erases proportionally and overlapping
+dabs within the stroke do not accumulate past the pressure tone.
+
 Reset button
 ------------
 

@@ -49,14 +49,14 @@ test("Airbrush at size 200 paints a smooth soft band without dab seams or overla
   expect(maxAlpha).toBeLessThan(85);
   expect(maxAlpha - minAlpha).toBeLessThan(16);
 
-  // Across the stroke the full-soft tip falls off smoothly instead of holding
-  // a flat 76%-radius solid core.
+  // Across the stroke the full-soft Gaussian-like tip falls off smoothly
+  // instead of holding a flat 76%-radius solid core.
   const center = (await readPixel(page, 128, 128))?.a ?? 0;
   const halfRadius = (await readPixel(page, 128, 178))?.a ?? 0;
   const nearRim = (await readPixel(page, 128, 203))?.a ?? 0;
   expect(center).toBeGreaterThan(50);
-  expect(halfRadius).toBeGreaterThan(center * 0.3);
-  expect(halfRadius).toBeLessThan(center * 0.75);
+  expect(halfRadius).toBeGreaterThan(center * 0.2);
+  expect(halfRadius).toBeLessThan(center * 0.65);
   expect(nearRim).toBeLessThan(center * 0.35);
 });
 
