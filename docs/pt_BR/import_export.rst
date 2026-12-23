@@ -47,6 +47,10 @@ nunca limpam.
 Diálogo de exportação
 ---------------------
 
+Exportações bem-sucedidas mostram um toast com o tempo decorrido entre
+parênteses, p.ex. ``drawing-frame-1.png exportado (0.3 s)`` ou
+``4 arquivos exportados para pack (0.8 s)``.
+
 **Arquivo > Exportar projeto** (ou ``Ctrl+Shift+E``) abre um diálogo
 com cinco abas:
 

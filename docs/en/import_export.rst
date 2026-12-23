@@ -44,6 +44,10 @@ with a per-outcome toast; native opens never clean.
 Export dialog
 -------------
 
+Successful exports show a toast with the elapsed time in parentheses, e.g.
+``Exported drawing-frame-1.png (0.3 secs)`` or
+``Exported 4 files to pack (0.8 secs)``.
+
 **File > Export project** (or ``Ctrl+Shift+E``) opens a tabbed dialog
 with five tabs:
 

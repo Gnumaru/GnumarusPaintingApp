@@ -11971,6 +11971,20 @@ export class GnumarusShell extends LitElement {
     );
   }
 
+  private elapsedSeconds(startedAtMs: number): string {
+    return Math.max(0, (performance.now() - startedAtMs) / 1000).toFixed(1);
+  }
+
+  private showProjectSavedToast(startedAtMs: number): void {
+    this.showToast(tr("status.projectSaved", { secs: this.elapsedSeconds(startedAtMs) }));
+  }
+
+  private showTimedExportSuccess(message: string, startedAtMs: number): void {
+    const timed = `${message} ${tr("status.elapsedSecs", { secs: this.elapsedSeconds(startedAtMs) })}`;
+    this.statusMessage = timed;
+    this.showToast(timed);
+  }
+
   private showToast(message: string): void {
     this.toastMessage = message;
     if (this.toastTimer !== null) {
@@ -23056,6 +23070,7 @@ export class GnumarusShell extends LitElement {
       return false;
     }
     const override = optionsOverride ?? null;
+    const startedAt = performance.now();
     try {
       const { blobs } = await this.buildProjectFileBlobs();
       const rootName = sanitizeEmbeddedProjectName(this.projectName) ?? "project";
@@ -23071,8 +23086,7 @@ export class GnumarusShell extends LitElement {
       }
       if (await this.saveExportBlob(blob, fileName, tr("export.pickProject"))) {
         this.recordLastExport("full", override ?? this.collectExportDialogOptions());
-        this.statusMessage = tr("status.exported", { file: fileName });
-        this.showToast(tr("status.exported", { file: fileName }));
+        this.showTimedExportSuccess(tr("status.exported", { file: fileName }), startedAt);
         return true;
       }
       return false;
@@ -23464,6 +23478,7 @@ export class GnumarusShell extends LitElement {
     }
     const override = optionsOverride ?? null;
     const live = override === null;
+    const startedAt = performance.now();
     const frameCount = this.engine.getFrameCount();
     let frame: number;
     if (override === null) {
@@ -23529,8 +23544,7 @@ export class GnumarusShell extends LitElement {
       if (await this.saveExportBlob(blob, fileName, tr("export.pickStill", { label: format.label }))) {
         const snapshot = override ?? { ...this.collectExportDialogOptions(), frame };
         this.recordLastExport("frame", snapshot);
-        this.statusMessage = tr("status.exported", { file: fileName });
-        this.showToast(tr("status.exported", { file: fileName }));
+        this.showTimedExportSuccess(tr("status.exported", { file: fileName }), startedAt);
         return true;
       }
       return false;
@@ -23647,6 +23661,7 @@ export class GnumarusShell extends LitElement {
       return;
     }
     const override = optionsOverride ?? null;
+    const startedAt = performance.now();
     const formatSelect = this.shadowRoot?.getElementById("exportAnimatedFormat") as HTMLSelectElement | null;
     const formatValue = override?.animatedFormat ?? (formatSelect?.value ?? this.exportAnimatedFormat);
     if (override === null) {
@@ -23680,8 +23695,7 @@ export class GnumarusShell extends LitElement {
         this.closeExportDialog();
         if (await this.saveExportBlob(blob, fileName, tr("dialog.animGif"))) {
           this.recordLastExport("animation", override ?? this.collectExportDialogOptions());
-          this.statusMessage = tr("status.exported", { file: fileName });
-          this.showToast(tr("status.exported", { file: fileName }));
+          this.showTimedExportSuccess(tr("status.exported", { file: fileName }), startedAt);
         }
         return;
       }
@@ -23704,8 +23718,7 @@ export class GnumarusShell extends LitElement {
           this.closeExportDialog();
           if (await this.saveExportBlob(blob, fileName, tr("dialog.animApng"))) {
             this.recordLastExport("animation", override ?? this.collectExportDialogOptions());
-            this.statusMessage = tr("status.exported", { file: fileName });
-            this.showToast(tr("status.exported", { file: fileName }));
+            this.showTimedExportSuccess(tr("status.exported", { file: fileName }), startedAt);
           }
         } catch (error) {
           const reason = error instanceof Error ? error.message : String(error);
@@ -23777,8 +23790,7 @@ export class GnumarusShell extends LitElement {
           this.closeExportDialog();
           if (await this.saveExportBlob(videoBlob, fileName, videoLabel)) {
             this.recordLastExport("animation", override ?? this.collectExportDialogOptions());
-            this.statusMessage = tr("status.exported", { file: fileName });
-            this.showToast(tr("status.exported", { file: fileName }));
+            this.showTimedExportSuccess(tr("status.exported", { file: fileName }), startedAt);
           }
         } catch (error) {
           const reason = error instanceof Error ? error.message : String(error);
@@ -23811,8 +23823,7 @@ export class GnumarusShell extends LitElement {
           this.closeExportDialog();
           if (await this.saveExportBlob(blob, fileName, tr("dialog.animJxl"))) {
             this.recordLastExport("animation", override ?? this.collectExportDialogOptions());
-            this.statusMessage = tr("status.exported", { file: fileName });
-            this.showToast(tr("status.exported", { file: fileName }));
+            this.showTimedExportSuccess(tr("status.exported", { file: fileName }), startedAt);
           }
         } catch (error) {
           const reason = error instanceof Error ? error.message : String(error);
@@ -23845,8 +23856,7 @@ export class GnumarusShell extends LitElement {
           this.closeExportDialog();
           if (await this.saveExportBlob(blob, fileName, tr("dialog.animWebp"))) {
             this.recordLastExport("animation", override ?? this.collectExportDialogOptions());
-            this.statusMessage = tr("status.exported", { file: fileName });
-            this.showToast(tr("status.exported", { file: fileName }));
+            this.showTimedExportSuccess(tr("status.exported", { file: fileName }), startedAt);
           }
         } catch (error) {
           const reason = error instanceof Error ? error.message : String(error);
@@ -23879,8 +23889,7 @@ export class GnumarusShell extends LitElement {
           this.closeExportDialog();
           if (await this.saveExportBlob(blob, fileName, tr("dialog.animAvif"))) {
             this.recordLastExport("animation", override ?? this.collectExportDialogOptions());
-            this.statusMessage = tr("status.exported", { file: fileName });
-            this.showToast(tr("status.exported", { file: fileName }));
+            this.showTimedExportSuccess(tr("status.exported", { file: fileName }), startedAt);
           }
         } catch (error) {
           const reason = error instanceof Error ? error.message : String(error);
@@ -23923,7 +23932,7 @@ export class GnumarusShell extends LitElement {
       if (override === null) {
         this.closeExportDialog();
       }
-      if (await this.saveStillSequence(blobs, stem, format)) {
+      if (await this.saveStillSequence(blobs, stem, format, startedAt)) {
         this.recordLastExport("animation", override ?? this.collectExportDialogOptions());
       }
     } catch (error) {
@@ -23941,6 +23950,7 @@ export class GnumarusShell extends LitElement {
     blobs: Blob[],
     stem: string,
     format: GnumarusStillFormat,
+    startedAtMs: number,
   ): Promise<boolean> {
     if (isFileSystemAccessSupported()) {
       try {
@@ -23952,8 +23962,7 @@ export class GnumarusShell extends LitElement {
           }
           await writeBlobToDirectory(dir, `${frameFileStem(stem, index)}.${format.ext}`, blob);
         }
-        this.statusMessage = tr("status.exportedMany", { count: blobs.length, dir: dir.name });
-        this.showToast(tr("status.exportedMany", { count: blobs.length, dir: dir.name }));
+        this.showTimedExportSuccess(tr("status.exportedMany", { count: blobs.length, dir: dir.name }), startedAtMs);
         return true;
       } catch (error) {
         if (!(error instanceof DOMException && error.name === "AbortError")) {
@@ -23969,8 +23978,7 @@ export class GnumarusShell extends LitElement {
       }
       downloadBlob(blob, `${frameFileStem(stem, index)}.${format.ext}`);
     }
-    this.statusMessage = tr("status.exportedManyNoDir", { count: blobs.length });
-    this.showToast(tr("status.exportedManyNoDir", { count: blobs.length }));
+    this.showTimedExportSuccess(tr("status.exportedManyNoDir", { count: blobs.length }), startedAtMs);
     return true;
   }
 
@@ -24137,6 +24145,7 @@ export class GnumarusShell extends LitElement {
       return;
     }
     const override = optionsOverride ?? null;
+    const startedAt = performance.now();
     const options = override ?? this.readExportSheetOptionsFromControls();
     const layoutValue: GnumarusSheetLayout | "individual" = options.sheetLayout;
     const trimValue: GnumarusSheetTrim = options.sheetTrim;
@@ -24240,7 +24249,7 @@ export class GnumarusShell extends LitElement {
         if (override === null) {
           this.closeExportDialog();
         }
-        if (await this.saveStillSequence(blobs, `${base}-sheet`, format)) {
+        if (await this.saveStillSequence(blobs, `${base}-sheet`, format, startedAt)) {
           this.recordLastExport("sheet", options);
         }
         return;
@@ -24427,6 +24436,7 @@ export class GnumarusShell extends LitElement {
             cellHeight,
             undefined,
             options,
+            startedAt,
           );
           return;
         }
@@ -24435,8 +24445,7 @@ export class GnumarusShell extends LitElement {
         }
         if (await this.saveExportBlob(blob, fileName, tr("export.pickStill", { label: format.label }))) {
           this.recordLastExport("sheet", options);
-          this.statusMessage = tr("status.exported", { file: fileName });
-          this.showToast(tr("status.exported", { file: fileName }));
+          this.showTimedExportSuccess(tr("status.exported", { file: fileName }), startedAt);
         }
         return;
       }
@@ -24554,6 +24563,7 @@ export class GnumarusShell extends LitElement {
           cellHeight,
           contentPitch,
           options,
+          startedAt,
         );
         return;
       }
@@ -24562,8 +24572,7 @@ export class GnumarusShell extends LitElement {
       }
       if (await this.saveExportBlob(blob, fileName, tr("export.pickStill", { label: format.label }))) {
         this.recordLastExport("sheet", options);
-        this.statusMessage = tr("status.exported", { file: fileName });
-        this.showToast(tr("status.exported", { file: fileName }));
+        this.showTimedExportSuccess(tr("status.exported", { file: fileName }), startedAt);
       }
     } catch (error) {
       fail(error instanceof Error ? error.message : tr("status.exportBadSheet"));
@@ -24595,6 +24604,7 @@ export class GnumarusShell extends LitElement {
     fullHeight?: number,
     contentPitch?: { x: number; y: number; inset: number },
     options?: GnumarusExportDialogOptions,
+    startedAtMs: number = performance.now(),
   ): void {
     if (this.engine === null) {
       this.closeExportDialog();
@@ -24605,6 +24615,7 @@ export class GnumarusShell extends LitElement {
       blob, ext, cells, frameWidth, frameHeight, sheetWidth, sheetHeight,
       packed, offsets, resolve, skipAnimations, fullWidth, fullHeight, base, contentPitch,
       options: snapshot,
+      startedAtMs,
     };
     this.sheetNameStem = snapshot.sheetNameStem !== "" ? snapshot.sheetNameStem : base;
     this.sheetNameOpenedStem = this.sheetNameStem;
@@ -24628,6 +24639,7 @@ export class GnumarusShell extends LitElement {
   private async confirmSheetNameDialog(): Promise<void> {
     const engine = this.engine;
     const pending = this.sheetNamePending;
+    const startedAt = pending?.startedAtMs ?? performance.now();
     const asked = this.sheetNameStem;
     this.closeSheetNameDialog();
     if (engine === null || pending === null) {
@@ -24717,8 +24729,7 @@ export class GnumarusShell extends LitElement {
         await writeBlobToDirectory(dir, textureName, blob);
         await writeBlobToDirectory(dir, jsonName, jsonBlob);
         this.recordLastExport("sheet", finalOptions);
-        this.statusMessage = tr("status.exportedMany", { count: 2, dir: dir.name });
-        this.showToast(tr("status.exportedMany", { count: 2, dir: dir.name }));
+        this.showTimedExportSuccess(tr("status.exportedMany", { count: 2, dir: dir.name }), startedAt);
         return;
       }
     } catch (error) {
@@ -24730,8 +24741,7 @@ export class GnumarusShell extends LitElement {
     downloadBlob(blob, textureName);
     downloadBlob(jsonBlob, jsonName);
     this.recordLastExport("sheet", finalOptions);
-    this.statusMessage = tr("status.exportedManyNoDir", { count: 2 });
-    this.showToast(tr("status.exportedManyNoDir", { count: 2 }));
+    this.showTimedExportSuccess(tr("status.exportedManyNoDir", { count: 2 }), startedAt);
   }
 
   private failAtlasExport(message: string): void {
@@ -24832,6 +24842,7 @@ export class GnumarusShell extends LitElement {
   private async confirmAtlasExportName(): Promise<void> {
     const engine = this.engine;
     const pending = this.atlasNamePending;
+    const startedAt = performance.now();
     const input = this.shadowRoot?.getElementById("atlasExportNameInput") as HTMLInputElement | null;
     const typed = input?.value ?? this.atlasFolderName;
     this.closeAtlasExportNameDialog();
@@ -24929,8 +24940,7 @@ export class GnumarusShell extends LitElement {
         atlasQuality: pending.quality,
         atlasFolderName: folderName,
       });
-      this.statusMessage = tr("status.exportedMany", { count, dir: dir.name });
-      this.showToast(this.statusMessage);
+      this.showTimedExportSuccess(tr("status.exportedMany", { count, dir: dir.name }), startedAt);
     } catch (error) {
       if (error instanceof DOMException && error.name === "AbortError") {
         return;
@@ -25119,6 +25129,7 @@ export class GnumarusShell extends LitElement {
     base: string;
     contentPitch?: { x: number; y: number; inset: number };
     options: GnumarusExportDialogOptions;
+    startedAtMs: number;
   } | null = null;
 
   /** Persisted stem shown when the sheet name dialog opens (cancel restores it). */
@@ -28643,6 +28654,7 @@ export class GnumarusShell extends LitElement {
       this.statusMessage = tr("status.saving");
       const currentDirectory = pickNewDirectory ? null : this.directoryHandle;
       const dir = currentDirectory ?? (await pickProjectDirectory());
+      const saveStartedAt = performance.now();
       await this.writeProjectToDirectory(dir, { reuseUnchangedTextures: currentDirectory !== null });
       this.directoryHandle = dir;
       this.embeddedProjectName = null;
@@ -28650,6 +28662,7 @@ export class GnumarusShell extends LitElement {
       this.updateDocumentTitle();
       this.dirty = false;
       this.statusMessage = tr("status.saved", { dir: dir.name });
+      this.showProjectSavedToast(saveStartedAt);
     } catch (error) {
       if (error instanceof DOMException && error.name === "AbortError") {
         this.statusMessage = tr("status.ready");
@@ -29304,10 +29317,12 @@ export class GnumarusShell extends LitElement {
     if (this.directoryHandle !== null && this.embeddedProjectName !== null) {
       try {
         this.statusMessage = tr("status.saving");
+        const saveStartedAt = performance.now();
         await this.writeProjectToDirectory(this.directoryHandle, { reuseUnchangedTextures: true });
         this.dirty = false;
         this.updateDocumentTitle();
         this.statusMessage = tr("status.saved", { dir: this.embeddedProjectName });
+        this.showProjectSavedToast(saveStartedAt);
       } catch (error) {
         const reason = error instanceof Error ? error.message : String(error);
         this.statusMessage = tr("status.saveFailed", { reason });
@@ -29369,6 +29384,7 @@ export class GnumarusShell extends LitElement {
     }
     try {
       this.statusMessage = tr("status.saving");
+      const saveStartedAt = performance.now();
       await this.writeProjectToDirectory(store.root);
       this.closeSaveEmbeddedAsDialog();
       this.directoryHandle = store.root;
@@ -29377,6 +29393,7 @@ export class GnumarusShell extends LitElement {
       this.updateDocumentTitle();
       this.dirty = false;
       this.statusMessage = tr("status.saved", { dir: store.name });
+      this.showProjectSavedToast(saveStartedAt);
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);
       this.statusMessage = tr("status.saveFailed", { reason });
