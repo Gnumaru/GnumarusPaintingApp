@@ -7,8 +7,8 @@ test("custom picker edits brush color through models and inputs", async ({ page 
   await loadBlankProject(page, 64);
   const picker = await openPicker(page, "brushColor");
   const modelSelect = picker.locator("select#modelSelect");
-  await expect(modelSelect.locator("option")).toHaveCount(7);
-  for (const id of ["rgb", "cmyk", "hsv", "hsl", "okhsl", "okhsv", "ard"]) {
+  await expect(modelSelect.locator("option")).toHaveCount(8);
+  for (const id of ["rgb", "cmyk", "hsv", "hsl", "okhsl", "okhsv", "ard", "lab"]) {
     await expect(modelSelect.locator(`option[value="${id}"]`)).toHaveCount(1);
   }
   await modelSelect.selectOption("rgb");
@@ -104,7 +104,7 @@ test("custom picker defaults to hsl and exposes alpha in every model", async ({ 
   await page.waitForSelector("gnumarus-shell canvas");
   const picker = await openPicker(page, "brushColor");
   await expect(picker.locator("select#modelSelect")).toHaveValue("hsl");
-  for (const id of ["rgb", "cmyk", "hsv", "hsl", "okhsl", "okhsv", "ard"]) {
+  for (const id of ["rgb", "cmyk", "hsv", "hsl", "okhsl", "okhsv", "ard", "lab"]) {
     await picker.locator("select#modelSelect").selectOption(id);
     await expect(picker.getByLabel("Alpha", { exact: true })).toBeVisible();
   }
@@ -331,11 +331,11 @@ test("black switches out to vivid colors when changing color models @recent", as
   const picker = await openPicker(page, "brushColor");
   const modelSelect = picker.locator("select#modelSelect");
   const hexInput = picker.locator("#hexInput");
-  await expect(modelSelect.locator("option")).toHaveCount(7);
+  await expect(modelSelect.locator("option")).toHaveCount(8);
   const optionValues = await modelSelect.locator("option").evaluateAll((options) =>
     options.map((option) => (option as HTMLOptionElement).value),
   );
-  expect(optionValues).toEqual(["hsl", "okhsl", "hsv", "okhsv", "ard", "rgb", "cmyk"]);
+  expect(optionValues).toEqual(["hsl", "okhsl", "hsv", "okhsv", "ard", "rgb", "cmyk", "lab"]);
 
   await hexInput.fill("#000000");
   await modelSelect.selectOption("rgb");
@@ -368,6 +368,13 @@ test("black switches out to vivid colors when changing color models @recent", as
   await expect(picker.getByLabel("Ratio", { exact: true })).toHaveValue("255");
   await expect(picker.getByLabel("Diagonal", { exact: true })).toHaveValue("120.0");
 
+  await hexInput.fill("#000000");
+  await modelSelect.selectOption("lab");
+  await expect(picker.getByLabel("L*", { exact: true })).toHaveValue("53.2");
+  await expect(picker.getByLabel("a*", { exact: true })).toHaveValue("80.1");
+  await expect(picker.getByLabel("b*", { exact: true })).toHaveValue("67.2");
+  await expect(hexInput).toHaveValue("#ff0000");
+
   // rgb and cmyk keep the legacy behavior (no switch).
   await hexInput.fill("#000000");
   await modelSelect.selectOption("rgb");
@@ -375,6 +382,33 @@ test("black switches out to vivid colors when changing color models @recent", as
   await modelSelect.selectOption("cmyk");
   await expect(picker.getByLabel("Black", { exact: true })).toHaveValue("100.0");
   await expect(hexInput).toHaveValue("#000000");
+});
+
+test("custom picker lab edits CIELab axes and alpha @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  const picker = await openPicker(page, "brushColor");
+  const modelSelect = picker.locator("select#modelSelect");
+  await modelSelect.selectOption("lab");
+  const l = picker.locator("input.axis-input[data-axis='l']");
+  const a = picker.locator("input.axis-input[data-axis='a']");
+  const b = picker.locator("input.axis-input[data-axis='b']");
+  const alpha = picker.locator("input.axis-input[data-axis='alpha']");
+  await expect(l).toHaveAttribute("min", "0");
+  await expect(l).toHaveAttribute("max", "100");
+  await expect(a).toHaveAttribute("min", "-128");
+  await expect(a).toHaveAttribute("max", "128");
+  await expect(b).toHaveAttribute("min", "-128");
+  await expect(b).toHaveAttribute("max", "128");
+  await expect(picker.getByLabel("Alpha", { exact: true })).toHaveValue("255");
+
+  await l.fill("53.24");
+  await a.fill("80.09");
+  await b.fill("67.2");
+  await expect(page.locator("gnumarus-shell")).toContainText("#ff0000");
+  await alpha.fill("128");
+  await expect(page.locator("gnumarus-shell")).toContainText("#ff000080");
+  await page.keyboard.press("Escape");
 });
 
 test("black switch can be disabled in settings @recent", async ({ page }) => {

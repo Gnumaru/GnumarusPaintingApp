@@ -3,8 +3,10 @@ import { parseHexColor } from "../src/canvas/GnumarusPixelBuffer";
 import {
   ardToRgb01,
   blackSwitchModelValues,
+  cielabToLinearSrgb,
   cmykToRgb01,
   defaultHslPalette,
+  formatAxisValue,
   grayscaleCielab,
   grayscaleLinear709,
   grayscaleLuma601,
@@ -16,6 +18,7 @@ import {
   hsvWheelHue,
   imagePixelsToPaletteEntries,
   isColorModelId,
+  linearSrgbToCielab,
   linearSrgbToOkhsl,
   linearSrgbToOkhsv,
   modelAlphaFromValues,
@@ -66,13 +69,18 @@ describe("GnumarusColorModels hex", () => {
 });
 
 describe("GnumarusColorModels axes", () => {
-  it("exposes all seven models with axes", () => {
+  it("exposes all eight models with axes", () => {
     expect(isColorModelId("rgb")).toBe(true);
     expect(isColorModelId("ard")).toBe(true);
+    expect(isColorModelId("lab")).toBe(true);
     expect(isColorModelId("xyz")).toBe(false);
     expect(getColorModelDef("hsv").axes.map((axis) => axis.key)).toEqual(["h", "s", "v", "a"]);
     expect(getColorModelDef("rgb").axes).toHaveLength(4);
-    for (const def of [getColorModelDef("cmyk"), getColorModelDef("hsv"), getColorModelDef("hsl"), getColorModelDef("okhsl"), getColorModelDef("okhsv"), getColorModelDef("ard")]) {
+    expect(getColorModelDef("lab").axes.map((axis) => axis.key)).toEqual(["l", "a", "b", "alpha"]);
+    expect(getColorModelDef("lab").axes[0]).toMatchObject({ label: "L*", min: 0, max: 100 });
+    expect(getColorModelDef("lab").axes[1]).toMatchObject({ label: "a*", min: -128, max: 128 });
+    expect(getColorModelDef("lab").axes[2]).toMatchObject({ label: "b*", min: -128, max: 128 });
+    for (const def of [getColorModelDef("cmyk"), getColorModelDef("hsv"), getColorModelDef("hsl"), getColorModelDef("okhsl"), getColorModelDef("okhsv"), getColorModelDef("ard"), getColorModelDef("lab")]) {
       expect(def.axes.length).toBeGreaterThanOrEqual(3);
     }
   });
@@ -87,6 +95,10 @@ describe("GnumarusColorModels axes", () => {
     const byte = getColorModelDef("rgb").axes[0]!;
     expect(parseAxisInput("300", byte)).toBe(255);
     expect(parseAxisInput("12.7", byte)).toBe(13);
+    const labA = getColorModelDef("lab").axes[1]!;
+    expect(parseAxisInput("-12.34", labA)).toBeCloseTo(-12.3, 5);
+    expect(parseAxisInput("-999", labA)).toBe(-128);
+    expect(formatAxisValue(-0.00001, labA)).toBe("0.0");
   });
 });
 
@@ -185,6 +197,73 @@ describe("GnumarusColorModels okhsl/okhsv", () => {
   });
 });
 
+describe("GnumarusColorModels lab", () => {
+  it("maps black and white to CIELab anchors", () => {
+    expect(linearSrgbToCielab(0, 0, 0)).toEqual({ l: 0, a: 0, b: 0 });
+    const white = linearSrgbToCielab(1, 1, 1);
+    expect(white.l).toBeCloseTo(100, 5);
+    expect(white.a).toBeCloseTo(0, 3);
+    expect(white.b).toBeCloseTo(0, 3);
+    expect(cielabToLinearSrgb(0, 0, 0)).toMatchObject({ r: 0, g: 0, b: 0 });
+    const back = cielabToLinearSrgb(100, 0, 0);
+    expect(back.r).toBeCloseTo(1, 4);
+    expect(back.g).toBeCloseTo(1, 4);
+    expect(back.b).toBeCloseTo(1, 4);
+  });
+
+  it("matches sRGB primaries under D65", () => {
+    const red = linearSrgbToCielab(1, 0, 0);
+    expect(red.l).toBeCloseTo(53.24, 1);
+    expect(red.a).toBeCloseTo(80.09, 1);
+    expect(red.b).toBeCloseTo(67.2, 1);
+    const green = linearSrgbToCielab(0, 1, 0);
+    expect(green.l).toBeCloseTo(87.73, 1);
+    expect(green.a).toBeCloseTo(-86.18, 1);
+    expect(green.b).toBeCloseTo(83.18, 1);
+    const blue = linearSrgbToCielab(0, 0, 1);
+    expect(blue.l).toBeCloseTo(32.3, 1);
+    expect(blue.a).toBeCloseTo(79.19, 1);
+    expect(blue.b).toBeCloseTo(-107.86, 1);
+  });
+
+  it("round-trips srgb bytes through lab axes", () => {
+    const bytes: Array<[number, number, number]> = [
+      [255, 0, 0],
+      [0, 255, 0],
+      [0, 0, 255],
+      [255, 255, 0],
+      [0, 255, 255],
+      [255, 0, 255],
+      [255, 255, 255],
+      [0, 0, 0],
+      [128, 128, 128],
+      [128, 64, 32],
+      [18, 52, 86],
+    ];
+    for (const [r, g, b] of bytes) {
+      const lin = { r: srgbByteToLinear(r), g: srgbByteToLinear(g), b: srgbByteToLinear(b) };
+      const lab = linearSrgbToCielab(lin.r, lin.g, lin.b);
+      const back = cielabToLinearSrgb(lab.l, lab.a, lab.b);
+      expect(back.r).toBeCloseTo(lin.r, 3);
+      expect(back.g).toBeCloseTo(lin.g, 3);
+      expect(back.b).toBeCloseTo(lin.b, 3);
+      const axes = rgbBytesToModelAxes({ r, g, b, a: 255 }, "lab");
+      expect(axes).toHaveLength(4);
+      const round = modelAxesToRgbBytes("lab", axes);
+      expectBytesClose(round, { r, g, b }, 1);
+    }
+  });
+
+  it("builds lab gradients", () => {
+    const css = modelAxisGradientCss("lab", 0, [50, 0, 0, 255]);
+    expect(css.startsWith("linear-gradient(to right, ")).toBe(true);
+    expect(css).toContain("rgb(");
+    const alpha = modelAxisGradientCss("lab", 3, [53.24, 80.09, 67.2, 255]);
+    expect(alpha).toContain("rgba(255, 0, 0, 0) 0%");
+    expect(alpha).toContain("rgba(255, 0, 0, 1) 100%");
+  });
+});
+
 describe("GnumarusColorModels ard", () => {
   it("maps grays to zero ratio with diagonal lightness", () => {
     expect(rgb01ToArd(0, 0, 0)).toMatchObject({ a: 0, r: 0, d: 0 });
@@ -256,13 +335,14 @@ describe("GnumarusColorModels alpha axes", () => {
       getColorModelDef("okhsl"),
       getColorModelDef("okhsv"),
       getColorModelDef("ard"),
+      getColorModelDef("lab"),
     ]) {
       expect(def.axes[def.axes.length - 1]).toMatchObject({ label: "Alpha", min: 0, max: 255 });
     }
   });
 
   it("round-trips alpha through every model", () => {
-    const models = ["rgb", "cmyk", "hsv", "hsl", "okhsl", "okhsv", "ard"] as const;
+    const models = ["rgb", "cmyk", "hsv", "hsl", "okhsl", "okhsv", "ard", "lab"] as const;
     for (const model of models) {
       const axes = rgbBytesToModelAxes({ r: 10, g: 20, b: 30, a: 128 }, model);
       expect(modelAlphaFromValues(model, axes, 255)).toBe(128);
@@ -466,6 +546,7 @@ describe("GnumarusColorModels black switch", () => {
       "ard",
       "rgb",
       "cmyk",
+      "lab",
     ]);
   });
 
@@ -475,6 +556,7 @@ describe("GnumarusColorModels black switch", () => {
     expect(blackSwitchModelValues("hsv", black, 0)).toEqual([0, 100, 100, 255]);
     expect(blackSwitchModelValues("okhsv", black, 0)).toEqual([29.2, 100, 100, 255]);
     expect(blackSwitchModelValues("ard", black, 0)).toEqual([30, 255, 120, 255]);
+    expect(blackSwitchModelValues("lab", black, 0)).toEqual([53.2, 80.1, 67.2, 255]);
   });
 
   it("preserves the tracked hue and the alpha channel", () => {
@@ -492,6 +574,7 @@ describe("GnumarusColorModels black switch", () => {
     expect(blackSwitchModelValues("okhsl", red, 0)).toBeNull();
     expect(blackSwitchModelValues("okhsv", red, 0)).toBeNull();
     expect(blackSwitchModelValues("ard", red, 0)).toBeNull();
+    expect(blackSwitchModelValues("lab", red, 0)).toBeNull();
   });
 
   it("treats sub-one channel values as black", () => {
@@ -502,7 +585,7 @@ describe("GnumarusColorModels black switch", () => {
   it("converts back to non-black vivid colors", async () => {
     const { modelAxesToRgbBytes } = await import("../src/color/GnumarusColorModels");
     const black = { r: 0, g: 0, b: 0, a: 255 };
-    for (const model of ["hsl", "okhsl", "hsv", "okhsv", "ard"] as const) {
+    for (const model of ["hsl", "okhsl", "hsv", "okhsv", "ard", "lab"] as const) {
       const values = blackSwitchModelValues(model, black, 0);
       expect(values).not.toBeNull();
       const rgb = modelAxesToRgbBytes(model, values ?? []);

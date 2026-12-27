@@ -52,6 +52,9 @@ export const COLOR_AXIS_KEYS: Record<string, GnumarusMessageKey> = {
   Angle: "color.angle",
   Ratio: "color.ratio",
   Diagonal: "color.diagonal",
+  "L*": "color.labL",
+  "a*": "color.labA",
+  "b*": "color.labB",
 };
 
 /** Translated axis label, falling back to the canonical English label. */
@@ -1399,7 +1402,7 @@ export class GnumarusColorPicker extends LitElement {
                       min=${axis.min}
                       max=${axis.max}
                       step=${axis.unit === "byte" ? 1 : 0.1}
-                      .value=${current.toFixed(axis.decimals)}
+                      .value=${formatAxisValue(current, axis)}
                       @input=${(event: Event): void => this.onAxisInput(index, event)}
                       @change=${(event: Event): void => this.onAxisChange(index, event)}
                     />
