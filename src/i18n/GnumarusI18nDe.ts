@@ -2286,6 +2286,8 @@ export const DE_STRINGS: Record<GnumarusMessageKey, string> = {
   "color.labL": "L*",
   "color.labA": "a*",
   "color.labB": "b*",
+  "color.lchC": "C*",
+  "color.lchH": "H°",
   "mobile.switchToDesktop": "Desktop-Version",
   "mobile.switchToMobile": "Mobile Version",
   "mobile.menu": "Menü",

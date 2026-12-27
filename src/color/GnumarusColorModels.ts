@@ -1,17 +1,18 @@
 /**
  * Gnumarus color models: conversions between sRGB and the picker models
- * (RGB, CMYK, HSV, HSL, OKHSL, OKHSV, ARD, LAB/CIELab) plus axis metadata
- * and gradient helpers for the custom color picker.
+ * (RGB, CMYK, HSV, HSL, OKHSL, OKHSV, ARD, LAB/CIELab, LCH/CIELCH) plus axis
+ * metadata and gradient helpers for the custom color picker.
  *
  * All code below is our own implementation. The Oklab mathematics follows the
- * published Oklab/Okhsl/Okhsv specifications and CIELab follows the published
- * CIE 1976 definition with the sRGB/D65 matrices (matrices and constants are
- * numerical facts); the ARD model is our own cylindrical interpretation of
- * the angle/ratio/diagonal concept (polar coordinates around the RGB cube
- * main diagonal).
+ * published Oklab/Okhsl/Okhsv specifications; CIELab follows the published
+ * CIE 1976 definition with sRGB/D65, and LCH matches the CSS lch() definition
+ * (CIELCH relative to D50 with Bradford adaptation from sRGB/D65). Matrices
+ * and constants are numerical facts. The ARD model is our own cylindrical
+ * interpretation of the angle/ratio/diagonal concept (polar coordinates around
+ * the RGB cube main diagonal).
  */
 
-export type GnumarusColorModelId = "rgb" | "cmyk" | "hsv" | "hsl" | "okhsl" | "okhsv" | "ard" | "lab";
+export type GnumarusColorModelId = "rgb" | "cmyk" | "hsv" | "hsl" | "okhsl" | "okhsv" | "ard" | "lab" | "lch";
 
 export type GnumarusAxisUnit = "percent" | "degrees" | "byte" | "scalar";
 
@@ -122,6 +123,16 @@ export const GNUMARUS_COLOR_MODELS: GnumarusColorModelDef[] = [
       BYTE_AXIS("alpha", "Alpha"),
     ],
   },
+  {
+    id: "lch",
+    label: "LCH",
+    axes: [
+      { key: "l", label: "L*", min: 0, max: 100, decimals: 1, unit: "scalar" },
+      { key: "c", label: "C*", min: 0, max: 150, decimals: 1, unit: "scalar" },
+      HUE_AXIS("h", "H°"),
+      BYTE_AXIS("alpha", "Alpha"),
+    ],
+  },
 ];
 
 export function getColorModelDef(id: GnumarusColorModelId): GnumarusColorModelDef {
@@ -138,7 +149,8 @@ export function isColorModelId(value: unknown): value is GnumarusColorModelId {
     value === "okhsl" ||
     value === "okhsv" ||
     value === "ard" ||
-    value === "lab"
+    value === "lab" ||
+    value === "lch"
   );
 }
 
@@ -617,6 +629,87 @@ export function cielabToLinearSrgb(l: number, a: number, b: number): { r: number
     g: -0.969266 * x + 1.8760108 * y + 0.041556 * z,
     b: 0.0556434 * x - 0.2040259 * y + 1.0572252 * z,
   };
+}
+
+/* ------------------------------------------------------------------ */
+/* CIELCH matching CSS lch(): CIELab relative to D50, W3C CSS Color 4  */
+/* sRGB/D65 -> Bradford D65/D50 matrices.                              */
+/* ------------------------------------------------------------------ */
+
+export interface GnumarusCielch {
+  l: number;
+  c: number;
+  h: number;
+}
+
+const CIELAB_D50_X = 0.3457 / 0.3585;
+const CIELAB_D50_Y = 1;
+const CIELAB_D50_Z = (1 - 0.3457 - 0.3585) / 0.3585;
+
+const SRGB_LINEAR_TO_XYZ_D65 = [
+  [0.41239079926595934, 0.357584339383878, 0.1804807884018343],
+  [0.21263900587151027, 0.715168678767756, 0.07219231536073371],
+  [0.01933081871559182, 0.11919477979462598, 0.9505321522496607],
+] as const;
+
+const XYZ_D65_TO_D50 = [
+  [1.0479298208405488, 0.022946793341019088, -0.05019222954313557],
+  [0.029627815688159344, 0.990434484573249, -0.01707382502938514],
+  [-0.009243058152591178, 0.015055144896577895, 0.7518742899580008],
+] as const;
+
+const XYZ_D50_TO_D65 = [
+  [0.9554734527042182, -0.023098536874261423, 0.0632593086610217],
+  [-0.028369706963208136, 1.0099954580058226, 0.021041398966943008],
+  [0.012314001688319899, -0.020507696433477912, 1.3303659366080753],
+] as const;
+
+const XYZ_D65_TO_LINEAR_SRGB = [
+  [3.2409699419045226, -1.537383177570094, -0.4986107602930034],
+  [-0.9692436362808796, 1.8759675015077202, 0.04155505740717559],
+  [0.05563007969699366, -0.20397695888897652, 1.0569715142428786],
+] as const;
+
+function multiplyMatrix3(matrix: readonly (readonly number[])[], x: number, y: number, z: number): [number, number, number] {
+  return [
+    (matrix[0]?.[0] ?? 0) * x + (matrix[0]?.[1] ?? 0) * y + (matrix[0]?.[2] ?? 0) * z,
+    (matrix[1]?.[0] ?? 0) * x + (matrix[1]?.[1] ?? 0) * y + (matrix[1]?.[2] ?? 0) * z,
+    (matrix[2]?.[0] ?? 0) * x + (matrix[2]?.[1] ?? 0) * y + (matrix[2]?.[2] ?? 0) * z,
+  ];
+}
+
+export function linearSrgbToCielch(r: number, g: number, b: number): GnumarusCielch {
+  const xyzD65 = multiplyMatrix3(SRGB_LINEAR_TO_XYZ_D65, r, g, b);
+  const xyzD50 = multiplyMatrix3(XYZ_D65_TO_D50, xyzD65[0], xyzD65[1], xyzD65[2]);
+  const fx = cielabF(xyzD50[0] / CIELAB_D50_X);
+  const fy = cielabF(xyzD50[1] / CIELAB_D50_Y);
+  const fz = cielabF(xyzD50[2] / CIELAB_D50_Z);
+  const l = 116 * fy - 16;
+  const a = 500 * (fx - fy);
+  const bStar = 200 * (fy - fz);
+  const c = Math.sqrt(a * a + bStar * bStar);
+  // The hue is powerless at zero chroma (neutral axis); pin it to 0.
+  let h = c < 1e-4 ? 0 : (Math.atan2(bStar, a) * 180) / Math.PI;
+  if (h < 0) {
+    h += 360;
+  }
+  return { l, c, h };
+}
+
+export function cielchToLinearSrgb(l: number, c: number, h: number): { r: number; g: number; b: number } {
+  const radius = Math.max(0, c);
+  const hueRadians = (clampHue(h) * Math.PI) / 180;
+  const a = radius * Math.cos(hueRadians);
+  const bStar = radius * Math.sin(hueRadians);
+  const fy = (l + 16) / 116;
+  const fx = fy + a / 500;
+  const fz = fy - bStar / 200;
+  const xD50 = CIELAB_D50_X * cielabFInverse(fx);
+  const yD50 = CIELAB_D50_Y * cielabFInverse(fy);
+  const zD50 = CIELAB_D50_Z * cielabFInverse(fz);
+  const xyzD65 = multiplyMatrix3(XYZ_D50_TO_D65, xD50, yD50, zD50);
+  const [r, g, b] = multiplyMatrix3(XYZ_D65_TO_LINEAR_SRGB, xyzD65[0], xyzD65[1], xyzD65[2]);
+  return { r, g, b };
 }
 
 /* ------------------------------------------------------------------ */
@@ -1129,6 +1222,11 @@ export function rgbBytesToModelAxes(color: GnumarusRgbaBytes, model: GnumarusCol
       const lab = linearSrgbToCielab(lin.r, lin.g, lin.b);
       return [clamp(lab.l, 0, 100), clamp(lab.a, -128, 128), clamp(lab.b, -128, 128), clampByte(color.a)];
     }
+    case "lch": {
+      const lin = { r: srgbByteToLinear(color.r), g: srgbByteToLinear(color.g), b: srgbByteToLinear(color.b) };
+      const lch = linearSrgbToCielch(lin.r, lin.g, lin.b);
+      return [clamp(lch.l, 0, 100), clamp(lch.c, 0, 150), clampHue(lch.h), clampByte(color.a)];
+    }
   }
 }
 
@@ -1186,6 +1284,14 @@ export function modelAxesToRgbBytes(model: GnumarusColorModelId, values: number[
     }
     case "lab": {
       const lin = cielabToLinearSrgb(v[0] ?? 0, v[1] ?? 0, v[2] ?? 0);
+      return {
+        r: linearToSrgbByte(lin.r),
+        g: linearToSrgbByte(lin.g),
+        b: linearToSrgbByte(lin.b),
+      };
+    }
+    case "lch": {
+      const lin = cielchToLinearSrgb(v[0] ?? 0, v[1] ?? 0, v[2] ?? 0);
       return {
         r: linearToSrgbByte(lin.r),
         g: linearToSrgbByte(lin.g),
@@ -1274,6 +1380,8 @@ export function blackSwitchModelValues(
       return [30, 255, 120, alpha];
     case "lab":
       return [53.2, 80.1, 67.2, alpha];
+    case "lch":
+      return [54.3, 106.8, 40.9, alpha];
     default:
       return null;
   }

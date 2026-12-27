@@ -2286,6 +2286,8 @@ export const JA_STRINGS: Record<GnumarusMessageKey, string> = {
   "color.labL": "L*",
   "color.labA": "a*",
   "color.labB": "b*",
+  "color.lchC": "C*",
+  "color.lchH": "H°",
   "mobile.switchToDesktop": "デスクトップ版",
   "mobile.switchToMobile": "モバイル版",
   "mobile.menu": "メニュー",

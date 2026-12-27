@@ -2288,6 +2288,8 @@ export const AR_STRINGS: Record<GnumarusMessageKey, string> = {
   "color.labL": "L*",
   "color.labA": "a*",
   "color.labB": "b*",
+  "color.lchC": "C*",
+  "color.lchH": "H°",
   "mobile.switchToDesktop": "نسخة سطح المكتب",
   "mobile.switchToMobile": "نسخة الجوال",
   "mobile.menu": "القائمة",

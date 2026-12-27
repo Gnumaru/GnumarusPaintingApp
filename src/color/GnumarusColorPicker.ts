@@ -55,6 +55,8 @@ export const COLOR_AXIS_KEYS: Record<string, GnumarusMessageKey> = {
   "L*": "color.labL",
   "a*": "color.labA",
   "b*": "color.labB",
+  "C*": "color.lchC",
+  "H°": "color.lchH",
 };
 
 /** Translated axis label, falling back to the canonical English label. */

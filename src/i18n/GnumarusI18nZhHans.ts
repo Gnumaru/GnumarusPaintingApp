@@ -2286,6 +2286,8 @@ export const ZH_HANS_STRINGS: Record<GnumarusMessageKey, string> = {
   "color.labL": "L*",
   "color.labA": "a*",
   "color.labB": "b*",
+  "color.lchC": "C*",
+  "color.lchH": "H°",
   "mobile.switchToDesktop": "桌面版",
   "mobile.switchToMobile": "移动版",
   "mobile.menu": "菜单",

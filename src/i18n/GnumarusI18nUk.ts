@@ -2286,6 +2286,8 @@ export const UK_STRINGS: Record<GnumarusMessageKey, string> = {
   "color.labL": "L*",
   "color.labA": "a*",
   "color.labB": "b*",
+  "color.lchC": "C*",
+  "color.lchH": "H°",
   "mobile.switchToDesktop": "Настільна версія",
   "mobile.switchToMobile": "Мобільна версія",
   "mobile.menu": "Меню",

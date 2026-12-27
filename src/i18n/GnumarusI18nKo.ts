@@ -2286,6 +2286,8 @@ export const KO_STRINGS: Record<GnumarusMessageKey, string> = {
   "color.labL": "L*",
   "color.labA": "a*",
   "color.labB": "b*",
+  "color.lchC": "C*",
+  "color.lchH": "H°",
   "mobile.switchToDesktop": "데스크톱 버전",
   "mobile.switchToMobile": "모바일 버전",
   "mobile.menu": "메뉴",
