@@ -57,6 +57,9 @@ export const COLOR_AXIS_KEYS: Record<string, GnumarusMessageKey> = {
   "b*": "color.labB",
   "C*": "color.lchC",
   "H°": "color.lchH",
+  L: "color.oklabL",
+  a: "color.oklabA",
+  b: "color.oklabB",
 };
 
 /** Translated axis label, falling back to the canonical English label. */
@@ -859,7 +862,8 @@ export class GnumarusColorPicker extends LitElement {
     if (axis.unit === "byte") {
       return Math.round(raw);
     }
-    return Math.round(raw * 10) / 10;
+    const factor = 10 ** axis.decimals;
+    return Math.round(raw * factor) / factor;
   }
 
   private onBarPointerDown(axisIndex: number, event: PointerEvent): void {
@@ -898,7 +902,7 @@ export class GnumarusColorPicker extends LitElement {
     if (axis === undefined) {
       return;
     }
-    const step = axis.unit === "byte" ? 1 : axis.unit === "degrees" ? 1 : axis.decimals > 0 ? 0.1 : 1;
+    const step = axis.unit === "byte" || axis.unit === "degrees" ? 1 : 10 ** -axis.decimals;
     const big = event.shiftKey ? step * 10 : step;
     let delta = 0;
     if (event.key === "ArrowLeft" || event.key === "ArrowDown") {
@@ -1375,6 +1379,7 @@ export class GnumarusColorPicker extends LitElement {
               </div>
               ${def.axes.map((axis, index) => {
                 const current = this.modelValues[index] ?? axis.min;
+                const precision = 10 ** axis.decimals;
                 const percent = axis.max > axis.min ? ((current - axis.min) / (axis.max - axis.min)) * 100 : 0;
                 const gradient = modelAxisGradientCss(this.model, index, this.modelValues);
                 const unit = axis.unit === "percent" ? "%" : axis.unit === "degrees" ? "°" : "";
@@ -1389,7 +1394,7 @@ export class GnumarusColorPicker extends LitElement {
                       aria-label=${`${colorAxisLabel(axis.label)} (${axis.min}-${axis.max}${axis.unit === "percent" ? ` ${tr("color.unitPercent")}` : axis.unit === "degrees" ? ` ${tr("color.unitDegrees")}` : ""})`}
                       aria-valuemin=${axis.min}
                       aria-valuemax=${axis.max}
-                      aria-valuenow=${Math.round(current * 10) / 10}
+                      aria-valuenow=${Math.round(current * precision) / precision}
                       style="background: ${gradient};"
                       @pointerdown=${(event: PointerEvent): void => this.onBarPointerDown(index, event)}
                       @keydown=${(event: KeyboardEvent): void => this.onBarKeyDown(index, event)}
@@ -1403,7 +1408,7 @@ export class GnumarusColorPicker extends LitElement {
                       type="number"
                       min=${axis.min}
                       max=${axis.max}
-                      step=${axis.unit === "byte" ? 1 : 0.1}
+                      step=${axis.unit === "byte" ? 1 : 10 ** -axis.decimals}
                       .value=${formatAxisValue(current, axis)}
                       @input=${(event: Event): void => this.onAxisInput(index, event)}
                       @change=${(event: Event): void => this.onAxisChange(index, event)}

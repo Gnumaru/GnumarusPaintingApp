@@ -7,8 +7,8 @@ test("custom picker edits brush color through models and inputs", async ({ page 
   await loadBlankProject(page, 64);
   const picker = await openPicker(page, "brushColor");
   const modelSelect = picker.locator("select#modelSelect");
-  await expect(modelSelect.locator("option")).toHaveCount(9);
-  for (const id of ["rgb", "cmyk", "hsv", "hsl", "okhsl", "okhsv", "ard", "lab", "lch"]) {
+  await expect(modelSelect.locator("option")).toHaveCount(10);
+  for (const id of ["rgb", "cmyk", "hsv", "hsl", "okhsl", "okhsv", "ard", "lab", "lch", "oklab"]) {
     await expect(modelSelect.locator(`option[value="${id}"]`)).toHaveCount(1);
   }
   await modelSelect.selectOption("rgb");
@@ -104,7 +104,7 @@ test("custom picker defaults to hsl and exposes alpha in every model", async ({ 
   await page.waitForSelector("gnumarus-shell canvas");
   const picker = await openPicker(page, "brushColor");
   await expect(picker.locator("select#modelSelect")).toHaveValue("hsl");
-  for (const id of ["rgb", "cmyk", "hsv", "hsl", "okhsl", "okhsv", "ard", "lab", "lch"]) {
+  for (const id of ["rgb", "cmyk", "hsv", "hsl", "okhsl", "okhsv", "ard", "lab", "lch", "oklab"]) {
     await picker.locator("select#modelSelect").selectOption(id);
     await expect(picker.getByLabel("Alpha", { exact: true })).toBeVisible();
   }
@@ -331,11 +331,11 @@ test("black switches out to vivid colors when changing color models @recent", as
   const picker = await openPicker(page, "brushColor");
   const modelSelect = picker.locator("select#modelSelect");
   const hexInput = picker.locator("#hexInput");
-  await expect(modelSelect.locator("option")).toHaveCount(9);
+  await expect(modelSelect.locator("option")).toHaveCount(10);
   const optionValues = await modelSelect.locator("option").evaluateAll((options) =>
     options.map((option) => (option as HTMLOptionElement).value),
   );
-  expect(optionValues).toEqual(["hsl", "okhsl", "hsv", "okhsv", "ard", "rgb", "cmyk", "lab", "lch"]);
+  expect(optionValues).toEqual(["hsl", "okhsl", "hsv", "okhsv", "ard", "rgb", "cmyk", "lab", "lch", "oklab"]);
 
   await hexInput.fill("#000000");
   await modelSelect.selectOption("rgb");
@@ -380,6 +380,13 @@ test("black switches out to vivid colors when changing color models @recent", as
   await expect(picker.getByLabel("L*", { exact: true })).toHaveValue("53.2");
   await expect(picker.getByLabel("C*", { exact: true })).toHaveValue("104.6");
   await expect(picker.getByLabel("H°", { exact: true })).toHaveValue("40.0");
+  await expect(hexInput).toHaveValue("#ff0000");
+
+  await hexInput.fill("#000000");
+  await modelSelect.selectOption("oklab");
+  await expect(picker.getByLabel("L", { exact: true })).toHaveValue("0.628");
+  await expect(picker.getByLabel("a", { exact: true })).toHaveValue("0.225");
+  await expect(picker.getByLabel("b", { exact: true })).toHaveValue("0.126");
   await expect(hexInput).toHaveValue("#ff0000");
 
   // rgb and cmyk keep the legacy behavior (no switch).
@@ -451,6 +458,45 @@ test("custom picker lch edits D65 LCH axes and alpha @recent", async ({ page }) 
   await l.fill("53.2");
   await c.fill("104.6");
   await h.fill("40");
+  await alpha.fill("255");
+  await expect(page.locator("gnumarus-shell")).toContainText("#ff0000");
+  await page.keyboard.press("Escape");
+});
+
+test("custom picker oklab edits OKLab axes and alpha @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  const picker = await openPicker(page, "brushColor");
+  const modelSelect = picker.locator("select#modelSelect");
+  await modelSelect.selectOption("oklab");
+  const l = picker.locator("input.axis-input[data-axis='l']");
+  const a = picker.locator("input.axis-input[data-axis='a']");
+  const b = picker.locator("input.axis-input[data-axis='b']");
+  const alpha = picker.locator("input.axis-input[data-axis='alpha']");
+  const lLabel = picker.getByLabel("L", { exact: true });
+  const aLabel = picker.getByLabel("a", { exact: true });
+  const bLabel = picker.getByLabel("b", { exact: true });
+  await expect(lLabel).toHaveAttribute("min", "0");
+  await expect(lLabel).toHaveAttribute("max", "1");
+  await expect(lLabel).toHaveAttribute("step", "0.001");
+  await expect(aLabel).toHaveAttribute("min", "-0.4");
+  await expect(aLabel).toHaveAttribute("max", "0.4");
+  await expect(bLabel).toHaveAttribute("min", "-0.4");
+  await expect(bLabel).toHaveAttribute("max", "0.4");
+  await expect(lLabel).toHaveValue("0.628");
+  await expect(aLabel).toHaveValue("0.225");
+  await expect(bLabel).toHaveValue("0.126");
+  await expect(picker.getByLabel("Alpha", { exact: true })).toHaveValue("255");
+
+  await l.fill("1");
+  await a.fill("0");
+  await b.fill("0");
+  await alpha.fill("128");
+  await expect(page.locator("gnumarus-shell")).toContainText("#ffffff80");
+
+  await l.fill("0.628");
+  await a.fill("0.225");
+  await b.fill("0.126");
   await alpha.fill("255");
   await expect(page.locator("gnumarus-shell")).toContainText("#ff0000");
   await page.keyboard.press("Escape");
