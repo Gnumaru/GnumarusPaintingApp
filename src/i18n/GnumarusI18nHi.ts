@@ -2291,6 +2291,7 @@ export const HI_STRINGS: Record<GnumarusMessageKey, string> = {
   "color.oklabL": "L",
   "color.oklabA": "a",
   "color.oklabB": "b",
+  "color.oklchC": "C",
   "mobile.switchToDesktop": "डेस्कटॉप संस्करण",
   "mobile.switchToMobile": "मोबाइल संस्करण",
   "mobile.menu": "मेन्यू",

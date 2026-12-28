@@ -2293,6 +2293,7 @@ export const AR_STRINGS: Record<GnumarusMessageKey, string> = {
   "color.oklabL": "L",
   "color.oklabA": "a",
   "color.oklabB": "b",
+  "color.oklchC": "C",
   "mobile.switchToDesktop": "نسخة سطح المكتب",
   "mobile.switchToMobile": "نسخة الجوال",
   "mobile.menu": "القائمة",

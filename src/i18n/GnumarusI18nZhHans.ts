@@ -2291,6 +2291,7 @@ export const ZH_HANS_STRINGS: Record<GnumarusMessageKey, string> = {
   "color.oklabL": "L",
   "color.oklabA": "a",
   "color.oklabB": "b",
+  "color.oklchC": "C",
   "mobile.switchToDesktop": "桌面版",
   "mobile.switchToMobile": "移动版",
   "mobile.menu": "菜单",

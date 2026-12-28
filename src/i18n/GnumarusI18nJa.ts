@@ -2291,6 +2291,7 @@ export const JA_STRINGS: Record<GnumarusMessageKey, string> = {
   "color.oklabL": "L",
   "color.oklabA": "a",
   "color.oklabB": "b",
+  "color.oklchC": "C",
   "mobile.switchToDesktop": "デスクトップ版",
   "mobile.switchToMobile": "モバイル版",
   "mobile.menu": "メニュー",

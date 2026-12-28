@@ -2291,6 +2291,7 @@ export const UK_STRINGS: Record<GnumarusMessageKey, string> = {
   "color.oklabL": "L",
   "color.oklabA": "a",
   "color.oklabB": "b",
+  "color.oklchC": "C",
   "mobile.switchToDesktop": "Настільна версія",
   "mobile.switchToMobile": "Мобільна версія",
   "mobile.menu": "Меню",

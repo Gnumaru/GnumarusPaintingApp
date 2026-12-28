@@ -60,6 +60,7 @@ export const COLOR_AXIS_KEYS: Record<string, GnumarusMessageKey> = {
   L: "color.oklabL",
   a: "color.oklabA",
   b: "color.oklabB",
+  C: "color.oklchC",
 };
 
 /** Translated axis label, falling back to the canonical English label. */

@@ -1,18 +1,19 @@
 /**
  * Gnumarus color models: conversions between sRGB and the picker models
- * (RGB, CMYK, HSV, HSL, OKHSL, OKHSV, ARD, LAB/CIELab, LCH/CIELCH, OKLAB)
+ * (RGB, CMYK, HSV, HSL, OKHSL, OKHSV, ARD, LAB/CIELab, LCH/CIELCH, OKLAB, OKLCH)
  * plus axis metadata and gradient helpers for the custom color picker.
  *
  * All code below is our own implementation. The Oklab mathematics follows the
  * published Oklab/Okhsl/Okhsv specifications and CIELab follows the published
  * CIE 1976 definition with sRGB/D65 matrices; LCH is the polar form of that
- * same D65 LAB (L*, C* = hypot(a*, b*), H° = atan2(b*, a*)). Matrices and
+ * same D65 LAB (L*, C* = hypot(a*, b*), H° = atan2(b*, a*)); OKLCH is the
+ * same polar form of our OKLAB (L, C = hypot(a, b), H° = atan2(b, a)). Matrices and
  * constants are numerical facts. The ARD model is our own cylindrical
  * interpretation of the angle/ratio/diagonal concept (polar coordinates around
  * the RGB cube main diagonal).
  */
 
-export type GnumarusColorModelId = "rgb" | "cmyk" | "hsv" | "hsl" | "okhsl" | "okhsv" | "ard" | "lab" | "lch" | "oklab";
+export type GnumarusColorModelId = "rgb" | "cmyk" | "hsv" | "hsl" | "okhsl" | "okhsv" | "ard" | "lab" | "lch" | "oklab" | "oklch";
 
 export type GnumarusAxisUnit = "percent" | "degrees" | "byte" | "scalar";
 
@@ -143,6 +144,16 @@ export const GNUMARUS_COLOR_MODELS: GnumarusColorModelDef[] = [
       BYTE_AXIS("alpha", "Alpha"),
     ],
   },
+  {
+    id: "oklch",
+    label: "OKLCH",
+    axes: [
+      { key: "l", label: "L", min: 0, max: 1, decimals: 3, unit: "scalar" },
+      { key: "c", label: "C", min: 0, max: 0.566, decimals: 3, unit: "scalar" },
+      HUE_AXIS("h", "H°"),
+      BYTE_AXIS("alpha", "Alpha"),
+    ],
+  },
 ];
 
 export function getColorModelDef(id: GnumarusColorModelId): GnumarusColorModelDef {
@@ -161,7 +172,8 @@ export function isColorModelId(value: unknown): value is GnumarusColorModelId {
     value === "ard" ||
     value === "lab" ||
     value === "lch" ||
-    value === "oklab"
+    value === "oklab" ||
+    value === "oklch"
   );
 }
 
@@ -708,6 +720,33 @@ export function oklabToLinearSrgb(lab: GnumarusOklab): { r: number; g: number; b
   };
 }
 
+/* ------------------------------------------------------------------ */
+/* OKLCH: polar form of Oklab (same L, C = hypot(a, b), H° = atan2).  */
+/* ------------------------------------------------------------------ */
+
+export interface GnumarusOklch {
+  l: number;
+  c: number;
+  h: number;
+}
+
+export function linearSrgbToOklch(r: number, g: number, b: number): GnumarusOklch {
+  const lab = linearSrgbToOklab(r, g, b);
+  const c = Math.sqrt(lab.a * lab.a + lab.b * lab.b);
+  // The hue is powerless at zero chroma (neutral axis); pin it to 0.
+  let h = c < 1e-4 ? 0 : (Math.atan2(lab.b, lab.a) * 180) / Math.PI;
+  if (h < 0) {
+    h += 360;
+  }
+  return { l: lab.l, c, h };
+}
+
+export function oklchToLinearSrgb(l: number, c: number, h: number): { r: number; g: number; b: number } {
+  const radius = Math.max(0, c);
+  const hueRadians = (clampHue(h) * Math.PI) / 180;
+  return oklabToLinearSrgb({ l, a: radius * Math.cos(hueRadians), b: radius * Math.sin(hueRadians) });
+}
+
 const OKLAB_TOE_K1 = 0.206;
 const OKLAB_TOE_K2 = 0.03;
 const OKLAB_TOE_K3 = (1 + OKLAB_TOE_K1) / (1 + OKLAB_TOE_K2);
@@ -1190,6 +1229,11 @@ export function rgbBytesToModelAxes(color: GnumarusRgbaBytes, model: GnumarusCol
       const ok = linearSrgbToOklab(lin.r, lin.g, lin.b);
       return [clamp(ok.l, 0, 1), clamp(ok.a, -0.4, 0.4), clamp(ok.b, -0.4, 0.4), clampByte(color.a)];
     }
+    case "oklch": {
+      const lin = { r: srgbByteToLinear(color.r), g: srgbByteToLinear(color.g), b: srgbByteToLinear(color.b) };
+      const ok = linearSrgbToOklch(lin.r, lin.g, lin.b);
+      return [clamp(ok.l, 0, 1), clamp(ok.c, 0, 0.566), clampHue(ok.h), clampByte(color.a)];
+    }
   }
 }
 
@@ -1263,6 +1307,14 @@ export function modelAxesToRgbBytes(model: GnumarusColorModelId, values: number[
     }
     case "oklab": {
       const lin = oklabToLinearSrgb({ l: v[0] ?? 0, a: v[1] ?? 0, b: v[2] ?? 0 });
+      return {
+        r: linearToSrgbByte(lin.r),
+        g: linearToSrgbByte(lin.g),
+        b: linearToSrgbByte(lin.b),
+      };
+    }
+    case "oklch": {
+      const lin = oklchToLinearSrgb(v[0] ?? 0, v[1] ?? 0, v[2] ?? 0);
       return {
         r: linearToSrgbByte(lin.r),
         g: linearToSrgbByte(lin.g),
@@ -1355,6 +1407,8 @@ export function blackSwitchModelValues(
       return [53.2, 104.6, 40, alpha];
     case "oklab":
       return [0.628, 0.225, 0.126, alpha];
+    case "oklch":
+      return [0.628, 0.258, 29.2, alpha];
     default:
       return null;
   }
