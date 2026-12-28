@@ -106,9 +106,9 @@ Color picker and palettes
 
 The custom picker edits the foreground color (the background well
 opens the same picker for the second color; ``X`` swaps). Models:
-HSL (default), OKHSL, HSV, OKHSV, ARD, RGB, CMYK, LAB, LCH, OKLAB
-and OKLCH (LCH and OKLCH are the polar forms of our LAB and OKLAB) —
-every axis
+HSL (default), OKHSL, HSV, OKHSV, ARD, RGB, CMYK, LAB, LCH, OKLAB,
+OKLCH and YPbPr (LCH and OKLCH are the polar forms of our LAB and
+OKLAB; YPbPr is full-range BT.601) — every axis
 shows its own gradient bar plus an editable numeric input, with an
 alpha axis on every model and a Hex field. The always-visible top
 section pairs a hue ring with an equilateral saturation/value

@@ -112,8 +112,9 @@ Seletor de cores e paletas
 
 O seletor próprio edita a cor de frente (o poço de fundo abre o mesmo
 seletor para a segunda cor; ``X`` troca). Modelos: HSL (padrão),
-OKHSL, HSV, OKHSV, ARD, RGB, CMYK, LAB, LCH, OKLAB e OKLCH (LCH e
-OKLCH são as formas polares dos nossos LAB e OKLAB) — cada
+OKHSL, HSV, OKHSV, ARD, RGB, CMYK, LAB, LCH, OKLAB, OKLCH e YPbPr
+(LCH e OKLCH são as formas polares dos nossos LAB e OKLAB; YPbPr é
+BT.601 faixa completa) — cada
 eixo mostra a própria barra
 de gradiente mais um numérico editável, com eixo de alfa em todo
 modelo e campo Hex. A seção superior sempre visível combina um anel

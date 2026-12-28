@@ -1,19 +1,20 @@
 /**
  * Gnumarus color models: conversions between sRGB and the picker models
- * (RGB, CMYK, HSV, HSL, OKHSL, OKHSV, ARD, LAB/CIELab, LCH/CIELCH, OKLAB, OKLCH)
+ * (RGB, CMYK, HSV, HSL, OKHSL, OKHSV, ARD, LAB/CIELab, LCH/CIELCH, OKLAB, OKLCH, YPbPr)
  * plus axis metadata and gradient helpers for the custom color picker.
  *
  * All code below is our own implementation. The Oklab mathematics follows the
  * published Oklab/Okhsl/Okhsv specifications and CIELab follows the published
  * CIE 1976 definition with sRGB/D65 matrices; LCH is the polar form of that
  * same D65 LAB (L*, C* = hypot(a*, b*), H° = atan2(b*, a*)); OKLCH is the
- * same polar form of our OKLAB (L, C = hypot(a, b), H° = atan2(b, a)). Matrices and
+ * same polar form of our OKLAB (L, C = hypot(a, b), H° = atan2(b, a)); YPbPr is
+ * full-range BT.601 component video on gamma-encoded sRGB. Matrices and
  * constants are numerical facts. The ARD model is our own cylindrical
  * interpretation of the angle/ratio/diagonal concept (polar coordinates around
  * the RGB cube main diagonal).
  */
 
-export type GnumarusColorModelId = "rgb" | "cmyk" | "hsv" | "hsl" | "okhsl" | "okhsv" | "ard" | "lab" | "lch" | "oklab" | "oklch";
+export type GnumarusColorModelId = "rgb" | "cmyk" | "hsv" | "hsl" | "okhsl" | "okhsv" | "ard" | "lab" | "lch" | "oklab" | "oklch" | "ypbpr";
 
 export type GnumarusAxisUnit = "percent" | "degrees" | "byte" | "scalar";
 
@@ -154,6 +155,16 @@ export const GNUMARUS_COLOR_MODELS: GnumarusColorModelDef[] = [
       BYTE_AXIS("alpha", "Alpha"),
     ],
   },
+  {
+    id: "ypbpr",
+    label: "YPbPr",
+    axes: [
+      { key: "y", label: "Y", min: 0, max: 1, decimals: 3, unit: "scalar" },
+      { key: "pb", label: "Pb", min: -0.5, max: 0.5, decimals: 3, unit: "scalar" },
+      { key: "pr", label: "Pr", min: -0.5, max: 0.5, decimals: 3, unit: "scalar" },
+      BYTE_AXIS("alpha", "Alpha"),
+    ],
+  },
 ];
 
 export function getColorModelDef(id: GnumarusColorModelId): GnumarusColorModelDef {
@@ -173,7 +184,8 @@ export function isColorModelId(value: unknown): value is GnumarusColorModelId {
     value === "lab" ||
     value === "lch" ||
     value === "oklab" ||
-    value === "oklch"
+    value === "oklch" ||
+    value === "ypbpr"
   );
 }
 
@@ -1177,6 +1189,28 @@ export function ardToRgb01(a: number, r: number, d: number): { r: number; g: num
 }
 
 /* ------------------------------------------------------------------ */
+/* YPbPr: full-range BT.601 component video on gamma-encoded sRGB.    */
+/* ------------------------------------------------------------------ */
+
+export interface GnumarusYpbpr {
+  y: number;
+  pb: number;
+  pr: number;
+}
+
+export function rgbToYpbpr(r: number, g: number, b: number): GnumarusYpbpr {
+  const y = 0.299 * r + 0.587 * g + 0.114 * b;
+  return { y, pb: (b - y) / 1.772, pr: (r - y) / 1.402 };
+}
+
+export function ypbprToRgb(y: number, pb: number, pr: number): { r: number; g: number; b: number } {
+  const r = y + 1.402 * pr;
+  const b = y + 1.772 * pb;
+  const g = (y - 0.299 * r - 0.114 * b) / 0.587;
+  return { r, g, b };
+}
+
+/* ------------------------------------------------------------------ */
 /* Model <-> sRGB bytes in display units.                              */
 /* ------------------------------------------------------------------ */
 
@@ -1233,6 +1267,10 @@ export function rgbBytesToModelAxes(color: GnumarusRgbaBytes, model: GnumarusCol
       const lin = { r: srgbByteToLinear(color.r), g: srgbByteToLinear(color.g), b: srgbByteToLinear(color.b) };
       const ok = linearSrgbToOklch(lin.r, lin.g, lin.b);
       return [clamp(ok.l, 0, 1), clamp(ok.c, 0, 0.566), clampHue(ok.h), clampByte(color.a)];
+    }
+    case "ypbpr": {
+      const ypbpr = rgbToYpbpr(clamp(color.r, 0, 255) / 255, clamp(color.g, 0, 255) / 255, clamp(color.b, 0, 255) / 255);
+      return [clamp(ypbpr.y, 0, 1), clamp(ypbpr.pb, -0.5, 0.5), clamp(ypbpr.pr, -0.5, 0.5), clampByte(color.a)];
     }
   }
 }
@@ -1320,6 +1358,11 @@ export function modelAxesToRgbBytes(model: GnumarusColorModelId, values: number[
         g: linearToSrgbByte(lin.g),
         b: linearToSrgbByte(lin.b),
       };
+    }
+    case "ypbpr": {
+      const rgb = ypbprToRgb(v[0] ?? 0, v[1] ?? 0, v[2] ?? 0);
+      const byte = (channel: number): number => clampByte(clamp(channel, 0, 1) * 255);
+      return { r: byte(rgb.r), g: byte(rgb.g), b: byte(rgb.b) };
     }
   }
 }
@@ -1409,6 +1452,8 @@ export function blackSwitchModelValues(
       return [0.628, 0.225, 0.126, alpha];
     case "oklch":
       return [0.628, 0.258, 29.2, alpha];
+    case "ypbpr":
+      return [0.299, -0.169, 0.5, alpha];
     default:
       return null;
   }
