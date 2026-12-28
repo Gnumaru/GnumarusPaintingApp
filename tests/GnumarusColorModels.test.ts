@@ -85,7 +85,7 @@ describe("GnumarusColorModels axes", () => {
     expect(getColorModelDef("lab").axes[2]).toMatchObject({ label: "b*", min: -128, max: 128 });
     expect(getColorModelDef("lch").axes.map((axis) => axis.key)).toEqual(["l", "c", "h", "alpha"]);
     expect(getColorModelDef("lch").axes[0]).toMatchObject({ label: "L*", min: 0, max: 100 });
-    expect(getColorModelDef("lch").axes[1]).toMatchObject({ label: "C*", min: 0, max: 150 });
+    expect(getColorModelDef("lch").axes[1]).toMatchObject({ label: "C*", min: 0, max: 181 });
     expect(getColorModelDef("lch").axes[2]).toMatchObject({ label: "H°", min: 0, max: 360, unit: "degrees" });
     for (const def of [getColorModelDef("cmyk"), getColorModelDef("hsv"), getColorModelDef("hsl"), getColorModelDef("okhsl"), getColorModelDef("okhsv"), getColorModelDef("ard"), getColorModelDef("lab"), getColorModelDef("lch")]) {
       expect(def.axes.length).toBeGreaterThanOrEqual(3);
@@ -107,8 +107,8 @@ describe("GnumarusColorModels axes", () => {
     expect(parseAxisInput("-999", labA)).toBe(-128);
     expect(formatAxisValue(-0.00001, labA)).toBe("0.0");
     const lchC = getColorModelDef("lch").axes[1]!;
-    expect(parseAxisInput("106.84", lchC)).toBeCloseTo(106.8, 5);
-    expect(parseAxisInput("999", lchC)).toBe(150);
+    expect(parseAxisInput("104.55", lchC)).toBeCloseTo(104.6, 5);
+    expect(parseAxisInput("999", lchC)).toBe(181);
     const lchH = getColorModelDef("lch").axes[2]!;
     expect(parseAxisInput("370", lchH)).toBeCloseTo(10, 5);
     expect(parseAxisInput("-10", lchH)).toBeCloseTo(350, 5);
@@ -278,7 +278,7 @@ describe("GnumarusColorModels lab", () => {
 });
 
 describe("GnumarusColorModels lch", () => {
-  it("maps black and white to CSS lch anchors with zero hue at zero chroma", () => {
+  it("maps black and white to D65 lch anchors with zero hue at zero chroma", () => {
     expect(linearSrgbToCielch(0, 0, 0)).toEqual({ l: 0, c: 0, h: 0 });
     const white = linearSrgbToCielch(1, 1, 1);
     expect(white.l).toBeCloseTo(100, 5);
@@ -294,20 +294,52 @@ describe("GnumarusColorModels lch", () => {
     expect(back.b).toBeCloseTo(1, 4);
   });
 
-  it("matches sRGB primaries under the CSS lch() D50 definition", () => {
+  it("is the exact polar form of the D65 lab model", () => {
+    const samples: Array<[number, number, number]> = [
+      [1, 0, 0],
+      [0, 1, 0],
+      [0, 0, 1],
+      [1, 1, 0],
+      [0.25, 0.5, 0.75],
+      [0.4, 0.8, 0.2],
+    ];
+    for (const [r, g, b] of samples) {
+      const lab = linearSrgbToCielab(r, g, b);
+      const lch = linearSrgbToCielch(r, g, b);
+      expect(lch.l).toBe(lab.l);
+      expect(lch.c).toBe(Math.sqrt(lab.a * lab.a + lab.b * lab.b));
+      let expectedHue = (Math.atan2(lab.b, lab.a) * 180) / Math.PI;
+      if (expectedHue < 0) {
+        expectedHue += 360;
+      }
+      expect(lch.h).toBeCloseTo(expectedHue, 9);
+      const viaLch = cielchToLinearSrgb(lch.l, lch.c, lch.h);
+      const viaLab = cielabToLinearSrgb(lch.l, lch.c * Math.cos((lch.h * Math.PI) / 180), lch.c * Math.sin((lch.h * Math.PI) / 180));
+      expect(viaLch.r).toBeCloseTo(viaLab.r, 12);
+      expect(viaLch.g).toBeCloseTo(viaLab.g, 12);
+      expect(viaLch.b).toBeCloseTo(viaLab.b, 12);
+    }
+  });
+
+  it("matches sRGB primaries as the polar of D65 lab", () => {
     const red = linearSrgbToCielch(1, 0, 0);
-    expect(red.l).toBeCloseTo(54.29, 1);
-    expect(red.c).toBeCloseTo(106.84, 1);
-    expect(red.h).toBeCloseTo(40.86, 1);
+    expect(red.l).toBeCloseTo(53.24, 1);
+    expect(red.c).toBeCloseTo(104.55, 1);
+    expect(red.h).toBeCloseTo(40, 1);
     const green = linearSrgbToCielch(0, 1, 0);
-    expect(green.l).toBeCloseTo(87.82, 1);
-    expect(green.c).toBeCloseTo(113.33, 1);
-    expect(green.h).toBeCloseTo(134.38, 1);
+    expect(green.l).toBeCloseTo(87.73, 1);
+    expect(green.c).toBeCloseTo(119.78, 1);
+    expect(green.h).toBeCloseTo(136.02, 1);
     const blue = linearSrgbToCielch(0, 0, 1);
-    expect(blue.l).toBeCloseTo(29.57, 1);
-    expect(blue.c).toBeCloseTo(131.2, 1);
-    expect(blue.h).toBeCloseTo(301.36, 1);
-    expect(rgbBytesToModelAxes({ r: 255, g: 0, b: 0, a: 255 }, "lch")).toEqual([expect.closeTo(54.29, 1), expect.closeTo(106.84, 1), expect.closeTo(40.86, 1), 255]);
+    expect(blue.l).toBeCloseTo(32.3, 1);
+    expect(blue.c).toBeCloseTo(133.81, 1);
+    expect(blue.h).toBeCloseTo(306.28, 1);
+    expect(rgbBytesToModelAxes({ r: 255, g: 0, b: 0, a: 255 }, "lch")).toEqual([
+      expect.closeTo(53.24, 1),
+      expect.closeTo(104.55, 1),
+      expect.closeTo(40, 1),
+      255,
+    ]);
   });
 
   it("round-trips srgb bytes through lch axes", () => {
@@ -341,7 +373,7 @@ describe("GnumarusColorModels lch", () => {
   it("clamps lch display axes and handles out-of-gamut input", () => {
     expect(rgbBytesToModelAxes({ r: 255, g: 0, b: 0, a: 128 }, "lch")[3]).toBe(128);
     const clamped = modelAxesToRgbBytes("lch", [100, 999, 40, 255]);
-    expect(clamped).toEqual(modelAxesToRgbBytes("lch", [100, 150, 40, 255]));
+    expect(clamped).toEqual(modelAxesToRgbBytes("lch", [100, 181, 40, 255]));
     expect(clamped.r).toBeGreaterThanOrEqual(0);
     expect(clamped.r).toBeLessThanOrEqual(255);
     expect(clamped.g).toBeGreaterThanOrEqual(0);
@@ -354,9 +386,9 @@ describe("GnumarusColorModels lch", () => {
     const css = modelAxisGradientCss("lch", 0, [50, 40, 40, 255]);
     expect(css.startsWith("linear-gradient(to right, ")).toBe(true);
     expect(css).toContain("rgb(");
-    const hue = modelAxisGradientCss("lch", 2, [54.29, 106.84, 40.86, 255]);
+    const hue = modelAxisGradientCss("lch", 2, [53.24, 104.55, 40, 255]);
     expect(hue.startsWith("linear-gradient(to right, ")).toBe(true);
-    const alpha = modelAxisGradientCss("lch", 3, [54.3, 106.8, 40.9, 255]);
+    const alpha = modelAxisGradientCss("lch", 3, [53.2, 104.6, 40, 255]);
     expect(alpha).toContain("rgba(");
     expect(alpha).toContain(", 0) 0%");
     expect(alpha).toContain(", 1) 100%");
@@ -658,14 +690,14 @@ describe("GnumarusColorModels black switch", () => {
     expect(blackSwitchModelValues("okhsv", black, 0)).toEqual([29.2, 100, 100, 255]);
     expect(blackSwitchModelValues("ard", black, 0)).toEqual([30, 255, 120, 255]);
     expect(blackSwitchModelValues("lab", black, 0)).toEqual([53.2, 80.1, 67.2, 255]);
-    expect(blackSwitchModelValues("lch", black, 0)).toEqual([54.3, 106.8, 40.9, 255]);
+    expect(blackSwitchModelValues("lch", black, 0)).toEqual([53.2, 104.6, 40, 255]);
   });
 
   it("preserves the tracked hue and the alpha channel", () => {
     expect(blackSwitchModelValues("hsv", translucentBlack, 120)).toEqual([120, 100, 100, 128]);
     expect(blackSwitchModelValues("hsl", translucentBlack, 200)).toEqual([200, 100, 50, 128]);
     expect(blackSwitchModelValues("ard", translucentBlack, 0)).toEqual([30, 255, 120, 128]);
-    expect(blackSwitchModelValues("lch", translucentBlack, 123)).toEqual([54.3, 106.8, 40.9, 128]);
+    expect(blackSwitchModelValues("lch", translucentBlack, 123)).toEqual([53.2, 104.6, 40, 128]);
   });
 
   it("returns null for rgb/cmyk and non-black colors", () => {
