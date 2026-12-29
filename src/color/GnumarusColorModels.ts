@@ -1,6 +1,6 @@
 /**
  * Gnumarus color models: conversions between sRGB and the picker models
- * (RGB, CMYK, HSV, HSL, OKHSL, OKHSV, ARD, LAB/CIELab, LCH/CIELCH, OKLAB, OKLCH, YPbPr)
+ * (RGB, CMYK, HSV, HSL, OKHSL, OKHSV, ARD, LAB/CIELab, LCH/CIELCH, OKLAB, OKLCH, YPbPr, HWB)
  * plus axis metadata and gradient helpers for the custom color picker.
  *
  * All code below is our own implementation. The Oklab mathematics follows the
@@ -8,13 +8,14 @@
  * CIE 1976 definition with sRGB/D65 matrices; LCH is the polar form of that
  * same D65 LAB (L*, C* = hypot(a*, b*), H° = atan2(b*, a*)); OKLCH is the
  * same polar form of our OKLAB (L, C = hypot(a, b), H° = atan2(b, a)); YPbPr is
- * full-range BT.601 component video on gamma-encoded sRGB. Matrices and
+ * full-range BT.601 component video on gamma-encoded sRGB; HWB follows the
+ * CSS `hwb()` whiteness/blackness semantics. Matrices and
  * constants are numerical facts. The ARD model is our own cylindrical
  * interpretation of the angle/ratio/diagonal concept (polar coordinates around
  * the RGB cube main diagonal).
  */
 
-export type GnumarusColorModelId = "rgb" | "cmyk" | "hsv" | "hsl" | "okhsl" | "okhsv" | "ard" | "lab" | "lch" | "oklab" | "oklch" | "ypbpr";
+export type GnumarusColorModelId = "rgb" | "cmyk" | "hsv" | "hsl" | "okhsl" | "okhsv" | "ard" | "lab" | "lch" | "oklab" | "oklch" | "ypbpr" | "hwb";
 
 export type GnumarusAxisUnit = "percent" | "degrees" | "byte" | "scalar";
 
@@ -165,6 +166,11 @@ export const GNUMARUS_COLOR_MODELS: GnumarusColorModelDef[] = [
       BYTE_AXIS("alpha", "Alpha"),
     ],
   },
+  {
+    id: "hwb",
+    label: "HWB",
+    axes: [HUE_AXIS("h", "Hue"), PERCENT_AXIS("w", "Whiteness"), PERCENT_AXIS("b", "Blackness"), BYTE_AXIS("a", "Alpha")],
+  },
 ];
 
 export function getColorModelDef(id: GnumarusColorModelId): GnumarusColorModelDef {
@@ -185,7 +191,8 @@ export function isColorModelId(value: unknown): value is GnumarusColorModelId {
     value === "lch" ||
     value === "oklab" ||
     value === "oklch" ||
-    value === "ypbpr"
+    value === "ypbpr" ||
+    value === "hwb"
   );
 }
 
@@ -489,6 +496,40 @@ export function hslToRgb01(h: number, s: number, l: number): { r: number; g: num
     b = x;
   }
   return { r: r + m, g: g + m, b: b + m };
+}
+
+/* ------------------------------------------------------------------ */
+/* HWB: CSS hwb() hue + whiteness/blackness on gamma-encoded sRGB.    */
+/* ------------------------------------------------------------------ */
+
+export interface GnumarusHwb {
+  h: number;
+  w: number;
+  b: number;
+}
+
+export function rgb01ToHwb(r: number, g: number, b: number): GnumarusHwb {
+  const hsv = rgb01ToHsv(r, g, b);
+  const min = Math.min(r, g, b);
+  const max = Math.max(r, g, b);
+  return { h: hsv.h, w: clamp(min, 0, 1), b: clamp(1 - max, 0, 1) };
+}
+
+export function hwbToRgb01(h: number, w: number, b: number): { r: number; g: number; b: number } {
+  const ww = clamp(w, 0, 1);
+  const bb = clamp(b, 0, 1);
+  // CSS hwb(): when whiteness + blackness reaches 100%, normalize to a gray.
+  if (ww + bb >= 1) {
+    const gray = ww / (ww + bb);
+    return { r: gray, g: gray, b: gray };
+  }
+  const pure = hsvToRgb01(h, 1, 1);
+  const factor = 1 - ww - bb;
+  return {
+    r: pure.r * factor + ww,
+    g: pure.g * factor + ww,
+    b: pure.b * factor + ww,
+  };
 }
 
 /* ------------------------------------------------------------------ */
@@ -1272,6 +1313,10 @@ export function rgbBytesToModelAxes(color: GnumarusRgbaBytes, model: GnumarusCol
       const ypbpr = rgbToYpbpr(clamp(color.r, 0, 255) / 255, clamp(color.g, 0, 255) / 255, clamp(color.b, 0, 255) / 255);
       return [clamp(ypbpr.y, 0, 1), clamp(ypbpr.pb, -0.5, 0.5), clamp(ypbpr.pr, -0.5, 0.5), clampByte(color.a)];
     }
+    case "hwb": {
+      const hwb = rgb01ToHwb(r, g, b);
+      return [clampHue(hwb.h), clampPercent(hwb.w * 100), clampPercent(hwb.b * 100), clampByte(color.a)];
+    }
   }
 }
 
@@ -1364,6 +1409,10 @@ export function modelAxesToRgbBytes(model: GnumarusColorModelId, values: number[
       const byte = (channel: number): number => clampByte(clamp(channel, 0, 1) * 255);
       return { r: byte(rgb.r), g: byte(rgb.g), b: byte(rgb.b) };
     }
+    case "hwb": {
+      const rgb = hwbToRgb01(v[0] ?? 0, (v[1] ?? 0) / 100, (v[2] ?? 0) / 100);
+      return { r: clampByte(rgb.r * 255), g: clampByte(rgb.g * 255), b: clampByte(rgb.b * 255) };
+    }
   }
 }
 
@@ -1454,6 +1503,8 @@ export function blackSwitchModelValues(
       return [0.628, 0.258, 29.2, alpha];
     case "ypbpr":
       return [0.299, -0.169, 0.5, alpha];
+    case "hwb":
+      return [0, 0, 0, alpha];
     default:
       return null;
   }

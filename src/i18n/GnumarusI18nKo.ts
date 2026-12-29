@@ -2280,6 +2280,8 @@ export const KO_STRINGS: Record<GnumarusMessageKey, string> = {
   "color.saturation": "채도",
   "color.value": "명도",
   "color.lightness": "명도",
+  "color.whiteness": "백색도",
+  "color.blackness": "흑색도",
   "color.angle": "각도",
   "color.ratio": "비율",
   "color.diagonal": "대각선",

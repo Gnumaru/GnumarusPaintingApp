@@ -2280,6 +2280,8 @@ export const HI_STRINGS: Record<GnumarusMessageKey, string> = {
   "color.saturation": "संतृप्ति",
   "color.value": "मान",
   "color.lightness": "लाइटनेस",
+  "color.whiteness": "सफ़ेदी",
+  "color.blackness": "कालापन",
   "color.angle": "कोण",
   "color.ratio": "अनुपात",
   "color.diagonal": "विकर्ण",

@@ -2282,6 +2282,8 @@ export const ES_STRINGS: Record<GnumarusMessageKey, string> = {
   "color.saturation": "Saturación",
   "color.value": "Valor",
   "color.lightness": "Luminosidad",
+  "color.whiteness": "Blancura",
+  "color.blackness": "Negrura",
   "color.angle": "Ángulo",
   "color.ratio": "Proporción",
   "color.diagonal": "Diagonal",

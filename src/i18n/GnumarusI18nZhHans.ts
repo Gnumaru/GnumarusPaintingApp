@@ -2280,6 +2280,8 @@ export const ZH_HANS_STRINGS: Record<GnumarusMessageKey, string> = {
   "color.saturation": "饱和度",
   "color.value": "明度",
   "color.lightness": "亮度",
+  "color.whiteness": "白度",
+  "color.blackness": "黑度",
   "color.angle": "角度",
   "color.ratio": "比例",
   "color.diagonal": "对角线",

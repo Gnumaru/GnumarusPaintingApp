@@ -2280,6 +2280,8 @@ export const JA_STRINGS: Record<GnumarusMessageKey, string> = {
   "color.saturation": "彩度",
   "color.value": "明度",
   "color.lightness": "輝度",
+  "color.whiteness": "白さ",
+  "color.blackness": "黒さ",
   "color.angle": "角度",
   "color.ratio": "比率",
   "color.diagonal": "対角",

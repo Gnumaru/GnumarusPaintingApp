@@ -2280,6 +2280,8 @@ export const RU_STRINGS: Record<GnumarusMessageKey, string> = {
   "color.saturation": "Насыщенность",
   "color.value": "Значение",
   "color.lightness": "Светлота",
+  "color.whiteness": "Белота",
+  "color.blackness": "Чернота",
   "color.angle": "Угол",
   "color.ratio": "Соотношение",
   "color.diagonal": "Диагональ",

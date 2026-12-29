@@ -2282,6 +2282,8 @@ export const AR_STRINGS: Record<GnumarusMessageKey, string> = {
   "color.saturation": "التشبع",
   "color.value": "القيمة",
   "color.lightness": "الإضاءة",
+  "color.whiteness": "البياض",
+  "color.blackness": "السواد",
   "color.angle": "الزاوية",
   "color.ratio": "النسبة",
   "color.diagonal": "قطري",
