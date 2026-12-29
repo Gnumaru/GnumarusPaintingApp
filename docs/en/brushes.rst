@@ -132,7 +132,12 @@ Analogous, Triadic, Split complementary, Tetradic, Square and
 Monochromatic. Schemes other than Off show a row of color squares
 directly above the Sampler dropdown containing the current color and
 the derived harmony colors; clicking a square applies it, the row
-follows the current color live and alpha is preserved.
+follows the current color live and alpha is preserved. On the RGB
+circle, RYB circle, HSL rectangle and HSV rectangle samplers, the
+derived harmony colors are also shown as small non-interactive diamond
+markers over the sampler, distinct from the circular current-color
+marker and ignored by pointer input; the triangle and HSV square
+samplers show no harmony markers.
 When "Switch out of black" is on, switching models on
 black jumps to a vivid color instead of staying black.
 

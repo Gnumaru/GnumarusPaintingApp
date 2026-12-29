@@ -142,7 +142,12 @@ Quadrada e Monocromática. Esquemas diferentes de Desligada mostram uma
 fileira de quadrados de cor logo acima do dropdown Amostrador contendo
 a cor atual e as cores derivadas da harmonia; clicar em um quadrado
 aplica a cor, a fileira acompanha a cor atual ao vivo e o alfa é
-preservado. Com "Sair do preto" ligado, trocar
+preservado. Nos amostradores Círculo RGB, Círculo RYB, Retângulo HSL e
+Retângulo HSV, as cores derivadas da harmonia também aparecem como
+pequenos marcadores em losango não interativos sobre o amostrador,
+diferentes do marcador circular da cor atual e ignorados pela entrada
+de ponteiro; os amostradores Triângulo HSV e Quadrado HSV não mostram
+marcadores de harmonia. Com "Sair do preto" ligado, trocar
 de modelo no preto
 salta para uma cor viva em vez de ficar no preto.
 

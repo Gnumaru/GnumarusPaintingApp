@@ -598,6 +598,18 @@ export class GnumarusColorPicker extends LitElement {
       box-shadow: 0 0 0 1px #000000;
       pointer-events: none;
     }
+    .harmony-marker {
+      position: absolute;
+      width: 8px;
+      height: 8px;
+      box-sizing: border-box;
+      margin-left: -4px;
+      margin-top: -4px;
+      border: 1px solid #ffffff;
+      box-shadow: 0 0 0 1px #000000;
+      transform: rotate(45deg);
+      pointer-events: none;
+    }
   `;
 
   static properties = {
@@ -1906,8 +1918,45 @@ export class GnumarusColorPicker extends LitElement {
     const def = this.def;
     const hex = rgbaBytesToHex(this.rgba);
     const swatchStyle = `background-color: ${hex};`;
-    const harmonyColors =
-      this.harmony === "off" ? [] : colorHarmonyColors(this.rgba, this.harmony).map((entry) => rgbaBytesToHex(entry));
+    const harmonyEntries = this.harmony === "off" ? [] : colorHarmonyColors(this.rgba, this.harmony);
+    const harmonyColors = harmonyEntries.map((entry) => rgbaBytesToHex(entry));
+    const harmonyMarkerSampler =
+      this.sampler === "circle" ||
+      this.sampler === "rybCircle" ||
+      this.sampler === "rectangle" ||
+      this.sampler === "hsvRect";
+    const harmonyMarkers = harmonyMarkerSampler
+      ? harmonyEntries.slice(1).map((entry) => {
+          let left = 0;
+          let top = 0;
+          if (this.sampler === "circle" || this.sampler === "rybCircle") {
+            const colorHsv = rgbBytesToHsv(entry);
+            const wheel = this.sampler === "rybCircle" ? hsvHueToRybWheelAngle(colorHsv.h) : colorHsv.h;
+            const angle = (wheel * Math.PI) / 180;
+            left = 50 + Math.sin(angle) * colorHsv.s * 50;
+            top = 50 - Math.cos(angle) * colorHsv.s * 50;
+          } else if (this.sampler === "rectangle") {
+            const colorHsl = rgbBytesToHsl(entry);
+            left = (colorHsl.h / 360) * 100;
+            top = (1 - colorHsl.l) * 100;
+          } else {
+            const colorHsv = rgbBytesToHsv(entry);
+            left = (colorHsv.h / 360) * 100;
+            top = (1 - colorHsv.s) * 100;
+          }
+          return { hex: rgbaBytesToHex(entry), left, top };
+        })
+      : [];
+    const harmonyMarkerNodes = () =>
+      harmonyMarkers.map(
+        (marker) => html`<div
+          class="harmony-marker"
+          data-testid="harmony-marker"
+          data-hex=${marker.hex}
+          aria-hidden="true"
+          style="left: ${marker.left}%; top: ${marker.top}%; background-color: ${marker.hex};"
+        ></div>`,
+      );
     const hsv = this.sampler === "triangle" ? this.currentHsv() : this.currentTrackedHsv();
     const hsl = this.currentHsl();
     const hslSatZeroHex = rgbaBytesToHex(hslToRgbBytes(hsl.h, 0, hsl.l));
@@ -2003,6 +2052,7 @@ export class GnumarusColorPicker extends LitElement {
                         @keydown=${(event: KeyboardEvent): void => this.onHsvDiscKeyDown(event)}
                       >
                         <div class="hsv-disc-shade" style="opacity: ${1 - hsv.v};"></div>
+                        ${harmonyMarkerNodes()}
                         <div
                           class="hsv-thumb"
                           data-testid="ryb-disc-thumb"
@@ -2048,6 +2098,7 @@ export class GnumarusColorPicker extends LitElement {
                         @keydown=${(event: KeyboardEvent): void => this.onHsvDiscKeyDown(event)}
                       >
                         <div class="hsv-disc-shade" style="opacity: ${1 - hsv.v};"></div>
+                        ${harmonyMarkerNodes()}
                         <div
                           class="hsv-thumb"
                           data-testid="hsv-disc-thumb"
@@ -2137,6 +2188,7 @@ export class GnumarusColorPicker extends LitElement {
                             @pointerdown=${(event: PointerEvent): void => this.onHslRectPointerDown(event)}
                             @keydown=${(event: KeyboardEvent): void => this.onHslRectKeyDown(event)}
                           >
+                            ${harmonyMarkerNodes()}
                             <div
                               class="hsv-thumb"
                               data-testid="hsl-rect-thumb"
@@ -2182,6 +2234,7 @@ export class GnumarusColorPicker extends LitElement {
                               @pointerdown=${(event: PointerEvent): void => this.onHsvRectPointerDown(event)}
                               @keydown=${(event: KeyboardEvent): void => this.onHsvRectKeyDown(event)}
                             >
+                              ${harmonyMarkerNodes()}
                               <div
                                 class="hsv-thumb"
                                 data-testid="hsv-rect-thumb"

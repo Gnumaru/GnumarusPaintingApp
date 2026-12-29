@@ -1676,3 +1676,126 @@ test("harmony dropdown lists harmony colors above the sampler and applies them @
   await expect(hexInput).toHaveValue("#ff00ff80");
   await page.keyboard.press("Escape");
 });
+
+
+test("harmony markers show on multi-hue samplers and stay display-only @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  const picker = await openPicker(page, "brushColor");
+  const samplerSelect = picker.locator("select#samplerSelect");
+  const harmonySelect = picker.locator("select#harmonySelect");
+  const hexInput = picker.locator("#hexInput");
+  const markers = picker.getByTestId("harmony-marker");
+  type MarkerInfo = { hex: string; left: number; top: number };
+  const markerData = (): Promise<MarkerInfo[]> =>
+    markers.evaluateAll((nodes) =>
+      nodes.map((node) => {
+        const element = node as HTMLElement;
+        return {
+          hex: node.getAttribute("data-hex") ?? "",
+          left: Number.parseFloat(element.style.left),
+          top: Number.parseFloat(element.style.top),
+        };
+      }),
+    );
+  const expectMarker = (data: MarkerInfo[], index: number, hex: string, left: number, top: number): void => {
+    const marker = data[index];
+    expect(marker, `marker ${index}`).toBeDefined();
+    if (marker === undefined) {
+      return;
+    }
+    expect(marker.hex).toBe(hex);
+    expect(marker.left).toBeCloseTo(left, 1);
+    expect(marker.top).toBeCloseTo(top, 1);
+  };
+
+  await hexInput.fill("#ff0000");
+  await harmonySelect.selectOption("complementary");
+  // Unsupported samplers show no markers.
+  await expect(markers).toHaveCount(0);
+  await samplerSelect.selectOption("square");
+  await expect(markers).toHaveCount(0);
+
+  // RGB circle: derived harmony colors get display-only diamonds at their HSV positions.
+  await samplerSelect.selectOption("circle");
+  await expect(markers).toHaveCount(1);
+  expectMarker(await markerData(), 0, "#00ffff", 50, 100);
+  const marker = markers.first();
+  await expect(marker).toHaveClass("harmony-marker");
+  await expect(marker).toHaveAttribute("aria-hidden", "true");
+  await expect(marker).not.toHaveAttribute("tabindex");
+  await expect(marker).toHaveCSS("pointer-events", "none");
+  const markerTransform = await marker.evaluate((element) => getComputedStyle(element).transform);
+  expect(markerTransform).not.toBe("none");
+  const markerRadius = await marker.evaluate((element) => getComputedStyle(element).borderRadius);
+  const thumb = picker.getByTestId("hsv-disc-thumb");
+  const thumbTransform = await thumb.evaluate((element) => getComputedStyle(element).transform);
+  const thumbRadius = await thumb.evaluate((element) => getComputedStyle(element).borderRadius);
+  expect(thumbTransform).toBe("none");
+  expect(thumbRadius).toBe("50%");
+  expect(markerRadius).not.toBe(thumbRadius);
+
+  await harmonySelect.selectOption("triadic");
+  await expect(markers).toHaveCount(2);
+  let data = await markerData();
+  expectMarker(data, 0, "#00ff00", 93.3, 75);
+  expectMarker(data, 1, "#0000ff", 6.7, 75);
+
+  // RYB circle uses the RYB wheel remap: standard green (HSV 120) sits at the bottom.
+  await samplerSelect.selectOption("rybCircle");
+  await expect(markers).toHaveCount(2);
+  data = await markerData();
+  expectMarker(data, 0, "#00ff00", 50, 100);
+  expectMarker(data, 1, "#0000ff", 6.7, 75);
+
+  // HSL rectangle places markers at hue/lightness; monochromatic tones stack vertically.
+  await samplerSelect.selectOption("rectangle");
+  await expect(markers).toHaveCount(2);
+  data = await markerData();
+  expectMarker(data, 0, "#00ff00", 33.3, 50);
+  expectMarker(data, 1, "#0000ff", 66.7, 50);
+  await harmonySelect.selectOption("monochromatic");
+  await expect(markers).toHaveCount(3);
+  data = await markerData();
+  expectMarker(data, 0, "#ff8080", 0, 24.9);
+  expectMarker(data, 1, "#800000", 0, 74.9);
+  expectMarker(data, 2, "#ff4040", 0, 37.5);
+
+  // HSV rectangle places markers at hue/saturation.
+  await harmonySelect.selectOption("triadic");
+  await samplerSelect.selectOption("hsvRect");
+  await expect(markers).toHaveCount(2);
+  data = await markerData();
+  expectMarker(data, 0, "#00ff00", 33.3, 0);
+  expectMarker(data, 1, "#0000ff", 66.7, 0);
+
+  // Triangle and square samplers stay marker-free; turning harmony off hides them everywhere.
+  await samplerSelect.selectOption("triangle");
+  await expect(markers).toHaveCount(0);
+  await samplerSelect.selectOption("circle");
+  await expect(markers).toHaveCount(2);
+  await harmonySelect.selectOption("off");
+  await expect(markers).toHaveCount(0);
+  await expect(picker.getByTestId("harmony-swatches")).toHaveCount(0);
+
+  // Markers do not block the sampler: clicking one drags/picks the disc underneath.
+  await picker.locator("select#modelSelect").selectOption("hsv");
+  const hueInput = picker.locator("input.axis-input[data-axis='h']");
+  const satInput = picker.locator("input.axis-input[data-axis='s']");
+  const valInput = picker.locator("input.axis-input[data-axis='v']");
+  await harmonySelect.selectOption("complementary");
+  await hexInput.fill("#cc3333");
+  await expect(markers).toHaveCount(1);
+  data = await markerData();
+  expectMarker(data, 0, "#33cccc", 50, 87.5);
+  const markerBox = await markers.first().boundingBox();
+  if (markerBox === null) {
+    throw new Error("harmony marker has no bounding box");
+  }
+  await page.mouse.click(markerBox.x + markerBox.width / 2, markerBox.y + markerBox.height / 2);
+  await expect(hueInput).toHaveValue("180.0");
+  expect(Number(await satInput.inputValue())).toBeGreaterThan(73);
+  expect(Number(await satInput.inputValue())).toBeLessThan(77);
+  await expect(valInput).toHaveValue("80.0");
+  await page.keyboard.press("Escape");
+});
