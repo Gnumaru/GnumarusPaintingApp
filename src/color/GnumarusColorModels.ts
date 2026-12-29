@@ -630,6 +630,14 @@ export function hsvWheelHue(dx: number, dy: number): number {
   return (((Math.atan2(dx, -dy) * 180) / Math.PI) % 360 + 360) % 360;
 }
 
+/** Map a point offset from the HSV disc center to hue and saturation (radius normalized). */
+export function hsvDiscHueSat(dx: number, dy: number, radius = 1): { h: number; s: number } {
+  if (!Number.isFinite(dx) || !Number.isFinite(dy) || !Number.isFinite(radius) || radius <= 0) {
+    return { h: 0, s: 0 };
+  }
+  return { h: hsvWheelHue(dx, dy), s: clamp(Math.hypot(dx, dy) / radius, 0, 1) };
+}
+
 export interface GnumarusCmyk {
   c: number;
   m: number;

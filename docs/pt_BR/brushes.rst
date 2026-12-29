@@ -112,17 +112,19 @@ Seletor de cores e paletas
 
 O seletor próprio edita a cor de frente (o poço de fundo abre o mesmo
 seletor para a segunda cor; ``X`` troca). Modelos: HSL (padrão),
-OKHSL, HSV, OKHSV, ARD, RGB, CMYK, LAB, LCH, OKLAB, OKLCH, YPbPr e
-HWB (LCH e OKLCH são as formas polares dos nossos LAB e OKLAB; YPbPr
-é BT.601 faixa completa; HWB segue a semântica CSS ``hwb()``,
+OKHSL, HSV, OKHSV, ARD, HWB, YPbPr, LAB, OKLAB, LCH, OKLCH, RGB e CMYK
+(LCH e OKLCH são as formas polares dos nossos LAB e OKLAB; YPbPr é
+BT.601 faixa completa; HWB segue a semântica CSS ``hwb()``,
 normalizando para cinza quando brancura + negrura chegam a 100%) —
 cada
 eixo mostra a própria barra
 de gradiente mais um numérico editável, com eixo de alfa em todo
-modelo e campo Hex. A seção superior sempre visível combina um anel
-de matiz com um triângulo equilátero de saturação/valor. Com "Sair do
-preto" ligado, trocar de modelo no preto salta para uma cor viva em
-vez de ficar no preto.
+modelo e campo Hex. Acima do dropdown Modelo, o dropdown Amostrador
+troca o amostrador do topo entre ``Triângulo HSV + roda de matiz``
+(padrão) e ``Círculo RGB + barra de valor`` (matiz como ângulo,
+saturação como raio e barra vertical de valor à direita). Com "Sair
+do preto" ligado, trocar de modelo no preto salta para uma cor viva
+em vez de ficar no preto.
 
 Amostras salvas (até 64: `` +`` adiciona a cor atual, ``×`` remove) e
 cores recentes (até 10, uma por gesto concluído) persistem no

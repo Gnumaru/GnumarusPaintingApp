@@ -106,15 +106,17 @@ Color picker and palettes
 
 The custom picker edits the foreground color (the background well
 opens the same picker for the second color; ``X`` swaps). Models:
-HSL (default), OKHSL, HSV, OKHSV, ARD, RGB, CMYK, LAB, LCH, OKLAB,
-OKLCH, YPbPr and HWB (LCH and OKLCH are the polar forms of our LAB and
+HSL (default), OKHSL, HSV, OKHSV, ARD, HWB, YPbPr, LAB, OKLAB, LCH,
+OKLCH, RGB and CMYK (LCH and OKLCH are the polar forms of our LAB and
 OKLAB; YPbPr is full-range BT.601; HWB follows the CSS ``hwb()``
 semantics, normalizing to gray when whiteness + blackness reach 100%)
 — every axis
 shows its own gradient bar plus an editable numeric input, with an
-alpha axis on every model and a Hex field. The always-visible top
-section pairs a hue ring with an equilateral saturation/value
-triangle. When "Switch out of black" is on, switching models on
+alpha axis on every model and a Hex field. Above the Model dropdown,
+the Sampler dropdown switches the top sampler between ``HSV triangle +
+hue wheel`` (default) and ``RGB circle + value bar`` (hue as angle,
+saturation as radius, vertical value bar on the right). When "Switch
+out of black" is on, switching models on
 black jumps to a vivid color instead of staying black.
 
 Saved swatches (up to 64: `` +`` adds the current color, ``×``

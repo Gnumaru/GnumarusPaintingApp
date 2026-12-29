@@ -684,3 +684,138 @@ test("black switch can be disabled in settings @recent", async ({ page }) => {
   await expect(picker.getByLabel("Saturation", { exact: true })).toHaveValue("100.0");
   await expect(picker.getByLabel("Value", { exact: true })).toHaveValue("100.0");
 });
+
+test("sampler dropdown switches between hsv wheel and rgb disc with value bar @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  const picker = await openPicker(page, "brushColor");
+  const samplerSelect = picker.locator("select#samplerSelect");
+  const modelSelect = picker.locator("select#modelSelect");
+  await expect(samplerSelect).toBeVisible();
+  await expect(samplerSelect.locator("option")).toHaveCount(2);
+  const samplerIds = await samplerSelect.locator("option").evaluateAll((options) =>
+    options.map((option) => ({ value: (option as HTMLOptionElement).value, text: option.textContent ?? "" })),
+  );
+  expect(samplerIds).toEqual([
+    { value: "triangle", text: "HSV triangle + hue wheel" },
+    { value: "circle", text: "RGB circle + value bar" },
+  ]);
+  await expect(samplerSelect).toHaveValue("triangle");
+  const samplerBox = await samplerSelect.boundingBox();
+  const modelBox = await modelSelect.boundingBox();
+  if (samplerBox === null || modelBox === null) {
+    throw new Error("selectors have no bounding box");
+  }
+  expect(samplerBox.y).toBeLessThan(modelBox.y);
+  await expect(picker.locator("label[for='samplerSelect']")).toHaveText("Sampler");
+  await expect(picker.getByLabel("Sampler", { exact: true })).toHaveCount(1);
+
+  const wheel = picker.locator('[data-testid="hsv-wheel"]');
+  const disc = picker.locator('[data-testid="hsv-disc"]');
+  const valueBar = picker.locator('[data-testid="hsv-value-bar"]');
+  await expect(wheel).toBeVisible();
+  await expect(disc).toHaveCount(0);
+  await samplerSelect.selectOption("circle");
+  await expect(wheel).toHaveCount(0);
+  await expect(disc).toBeVisible();
+  await expect(valueBar).toBeVisible();
+  await expect(picker.locator('[data-testid="hsv-disc-thumb"]')).toBeVisible();
+  await expect(picker.locator('[data-testid="hsv-value-thumb"]')).toBeVisible();
+  const discBox = await disc.boundingBox();
+  const barBox = await valueBar.boundingBox();
+  if (discBox === null || barBox === null) {
+    throw new Error("circle sampler has no bounding box");
+  }
+  expect(discBox.width).toBeCloseTo(discBox.height, 0);
+  expect(barBox.height).toBeGreaterThan(barBox.width);
+  expect(barBox.x).toBeGreaterThan(discBox.x + discBox.width - 1);
+
+  await modelSelect.selectOption("hsv");
+  const hexInput = picker.locator("#hexInput");
+  const hueInput = picker.locator("input.axis-input[data-axis='h']");
+  const satInput = picker.locator("input.axis-input[data-axis='s']");
+  const valInput = picker.locator("input.axis-input[data-axis='v']");
+  const alphaInput = picker.locator("input.axis-input[data-axis='a']");
+  await hexInput.fill("#ff000080");
+  await expect(hueInput).toHaveValue("0.0");
+  await expect(satInput).toHaveValue("100.0");
+  await expect(valInput).toHaveValue("100.0");
+  await expect(alphaInput).toHaveValue("128");
+
+  // Disc center is zero saturation, preserving hue and value.
+  await page.mouse.click(discBox.x + discBox.width / 2, discBox.y + discBox.height / 2);
+  await expect(satInput).toHaveValue("0.0");
+  await expect(valInput).toHaveValue("100.0");
+  await expect(hexInput).toHaveValue("#ffffff80");
+  await expect(alphaInput).toHaveValue("128");
+
+  // Disc bottom edge is hue 180 with near-full saturation.
+  await page.mouse.click(discBox.x + discBox.width / 2, discBox.y + discBox.height - 1);
+  expect(Number(await hueInput.inputValue())).toBeCloseTo(180, 0);
+  expect(Number(await satInput.inputValue())).toBeGreaterThan(98);
+  await expect(valInput).toHaveValue("100.0");
+  await expect(alphaInput).toHaveValue("128");
+
+  // Keyboard on the disc moves hue with Left/Right and saturation with Up/Down.
+  await hexInput.fill("#00ffff80");
+  await expect(hueInput).toHaveValue("180.0");
+  await disc.focus();
+  const hueBefore = Number(await hueInput.inputValue());
+  await page.keyboard.press("ArrowRight");
+  const hueAfter = Number(await hueInput.inputValue());
+  expect(hueAfter - hueBefore).toBeGreaterThan(0.5);
+  expect(hueAfter - hueBefore).toBeLessThan(1.5);
+  await expect(satInput).toHaveValue("100.0");
+  await page.keyboard.press("ArrowDown");
+  const loweredSat = Number(await satInput.inputValue());
+  expect(loweredSat).toBeLessThan(99.9);
+  expect(loweredSat).toBeGreaterThan(98);
+  await page.keyboard.press("ArrowUp");
+  expect(Number(await satInput.inputValue())).toBeGreaterThan(99.5);
+  await page.keyboard.press("ArrowLeft");
+  expect(Number(await hueInput.inputValue())).toBeCloseTo(180, 0);
+  await expect(alphaInput).toHaveValue("128");
+
+  // Value bar click changes only value and keeps hue, saturation and alpha.
+  const hueBeforeBar = Number(await hueInput.inputValue());
+  const satBeforeBar = Number(await satInput.inputValue());
+  await page.mouse.click(barBox.x + barBox.width / 2, barBox.y + barBox.height / 2);
+  const midValue = Number(await valInput.inputValue());
+  expect(midValue).toBeGreaterThan(45);
+  expect(midValue).toBeLessThan(55);
+  expect(Number(await hueInput.inputValue())).toBeCloseTo(hueBeforeBar, 0);
+  expect(Number(await satInput.inputValue())).toBeCloseTo(satBeforeBar, 0);
+  await expect(alphaInput).toHaveValue("128");
+
+  // Reaching black keeps the tracked hue/saturation so Home restores cyan.
+  await page.mouse.click(barBox.x + barBox.width / 2, barBox.y + barBox.height - 1);
+  expect(Number(await valInput.inputValue())).toBeLessThan(1);
+  await valueBar.focus();
+  await page.keyboard.press("End");
+  await expect(valInput).toHaveValue("0.0");
+  await expect(hexInput).toHaveValue("#00000080");
+  await page.keyboard.press("Home");
+  await expect(valInput).toHaveValue("100.0");
+  const restoredHex = await hexInput.inputValue();
+  expect(restoredHex).toBe("#00ffff80");
+  expect(Number(await hueInput.inputValue())).toBeCloseTo(180, 0);
+  expect(Number(await satInput.inputValue())).toBeGreaterThan(99.5);
+  await page.keyboard.press("End");
+  await expect(valInput).toHaveValue("0.0");
+  await page.keyboard.press("ArrowUp");
+  expect(Number(await valInput.inputValue())).toBeLessThan(2);
+  expect(Number(await valInput.inputValue())).toBeGreaterThan(0.5);
+  await page.keyboard.press("Home");
+  await expect(hexInput).toHaveValue("#00ffff80");
+  await expect(alphaInput).toHaveValue("128");
+
+  // Switching back to the triangle sampler keeps the color and hides the disc.
+  await samplerSelect.selectOption("triangle");
+  await expect(wheel).toBeVisible();
+  await expect(disc).toHaveCount(0);
+  await expect(hexInput).toHaveValue("#00ffff80");
+  await samplerSelect.selectOption("circle");
+  await expect(disc).toBeVisible();
+  await expect(hexInput).toHaveValue("#00ffff80");
+  await page.keyboard.press("Escape");
+});

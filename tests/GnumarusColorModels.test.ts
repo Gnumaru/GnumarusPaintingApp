@@ -15,6 +15,7 @@ import {
   getColorModelDef,
   hslToRgb01,
   hsvToRgb01,
+  hsvDiscHueSat,
   hsvToRgbBytes,
   hwbToRgb01,
   hsvWheelHue,
@@ -1002,6 +1003,20 @@ describe("GnumarusColorModels hsv triangle and wheel", () => {
     expect(hsvWheelHue(-1, 0)).toBeCloseTo(270, 5);
     expect(hsvWheelHue(0, 0)).toBe(0);
     expect(hsvWheelHue(Number.NaN, 0)).toBe(0);
+  });
+
+  it("maps disc offsets to hue and radius-clamped saturation", () => {
+    expect(hsvDiscHueSat(0, -0.5)).toEqual({ h: 0, s: 0.5 });
+    expect(hsvDiscHueSat(0.25, 0)).toEqual({ h: 90, s: 0.25 });
+    const bottomLeft = hsvDiscHueSat(-1, 1);
+    expect(bottomLeft.h).toBeCloseTo(225, 5);
+    expect(bottomLeft.s).toBeCloseTo(1, 5);
+    expect(hsvDiscHueSat(0, 0)).toEqual({ h: 0, s: 0 });
+    const clampedSaturation = hsvDiscHueSat(3, -4, 2);
+    expect(clampedSaturation.h).toBeCloseTo(36.86989764584402, 9);
+    expect(clampedSaturation.s).toBe(1);
+    expect(hsvDiscHueSat(1, 0, 0)).toEqual({ h: 0, s: 0 });
+    expect(hsvDiscHueSat(Number.NaN, 1)).toEqual({ h: 0, s: 0 });
   });
 });
 
