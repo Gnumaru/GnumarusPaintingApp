@@ -8,7 +8,7 @@ test("custom picker edits brush color through models and inputs", async ({ page 
   const picker = await openPicker(page, "brushColor");
   const modelSelect = picker.locator("select#modelSelect");
   await expect(modelSelect.locator("option")).toHaveCount(13);
-  for (const id of ["rgb", "cmyk", "hsv", "hsl", "okhsl", "okhsv", "ard", "lab", "lch", "oklab", "oklch", "ypbpr", "hwb"]) {
+  for (const id of ["hsl", "okhsl", "hsv", "okhsv", "ard", "hwb", "ypbpr", "lab", "oklab", "lch", "oklch", "rgb", "cmyk"]) {
     await expect(modelSelect.locator(`option[value="${id}"]`)).toHaveCount(1);
   }
   await modelSelect.selectOption("rgb");
@@ -104,7 +104,7 @@ test("custom picker defaults to hsl and exposes alpha in every model", async ({ 
   await page.waitForSelector("gnumarus-shell canvas");
   const picker = await openPicker(page, "brushColor");
   await expect(picker.locator("select#modelSelect")).toHaveValue("hsl");
-  for (const id of ["rgb", "cmyk", "hsv", "hsl", "okhsl", "okhsv", "ard", "lab", "lch", "oklab", "oklch", "ypbpr", "hwb"]) {
+  for (const id of ["hsl", "okhsl", "hsv", "okhsv", "ard", "hwb", "ypbpr", "lab", "oklab", "lch", "oklch", "rgb", "cmyk"]) {
     await picker.locator("select#modelSelect").selectOption(id);
     await expect(picker.getByLabel("Alpha", { exact: true })).toBeVisible();
   }
@@ -335,7 +335,7 @@ test("black switches out to vivid colors when changing color models @recent", as
   const optionValues = await modelSelect.locator("option").evaluateAll((options) =>
     options.map((option) => (option as HTMLOptionElement).value),
   );
-  expect(optionValues).toEqual(["hsl", "okhsl", "hsv", "okhsv", "ard", "rgb", "cmyk", "lab", "lch", "oklab", "oklch", "ypbpr", "hwb"]);
+  expect(optionValues).toEqual(["hsl", "okhsl", "hsv", "okhsv", "ard", "hwb", "ypbpr", "lab", "oklab", "lch", "oklch", "rgb", "cmyk"]);
 
   await hexInput.fill("#000000");
   await modelSelect.selectOption("rgb");

@@ -909,7 +909,7 @@ describe("GnumarusColorModels alpha axes", () => {
   });
 
   it("round-trips alpha through every model", () => {
-    const models = ["rgb", "cmyk", "hsv", "hsl", "okhsl", "okhsv", "ard", "lab", "lch", "oklab", "oklch", "ypbpr", "hwb"] as const;
+    const models = ["hsl", "okhsl", "hsv", "okhsv", "ard", "hwb", "ypbpr", "lab", "oklab", "lch", "oklch", "rgb", "cmyk"] as const;
     for (const model of models) {
       const axes = rgbBytesToModelAxes({ r: 10, g: 20, b: 30, a: 128 }, model);
       expect(modelAlphaFromValues(model, axes, 255)).toBe(128);
@@ -1111,14 +1111,14 @@ describe("GnumarusColorModels black switch", () => {
       "hsv",
       "okhsv",
       "ard",
+      "hwb",
+      "ypbpr",
+      "lab",
+      "oklab",
+      "lch",
+      "oklch",
       "rgb",
       "cmyk",
-      "lab",
-      "lch",
-      "oklab",
-      "oklch",
-      "ypbpr",
-      "hwb",
     ]);
   });
 
@@ -1172,7 +1172,7 @@ describe("GnumarusColorModels black switch", () => {
   it("converts back to non-black vivid colors", async () => {
     const { modelAxesToRgbBytes } = await import("../src/color/GnumarusColorModels");
     const black = { r: 0, g: 0, b: 0, a: 255 };
-    for (const model of ["hsl", "okhsl", "hsv", "okhsv", "ard", "lab", "lch", "oklab", "oklch", "ypbpr", "hwb"] as const) {
+    for (const model of ["hsl", "okhsl", "hsv", "okhsv", "ard", "hwb", "ypbpr", "lab", "oklab", "lch", "oklch"] as const) {
       const values = blackSwitchModelValues(model, black, 0);
       expect(values).not.toBeNull();
       const rgb = modelAxesToRgbBytes(model, values ?? []);

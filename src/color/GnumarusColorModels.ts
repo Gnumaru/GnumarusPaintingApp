@@ -101,19 +101,18 @@ export const GNUMARUS_COLOR_MODELS: GnumarusColorModelDef[] = [
     ],
   },
   {
-    id: "rgb",
-    label: "RGB",
-    axes: [BYTE_AXIS("r", "Red"), BYTE_AXIS("g", "Green"), BYTE_AXIS("b", "Blue"), BYTE_AXIS("a", "Alpha")],
+    id: "hwb",
+    label: "HWB",
+    axes: [HUE_AXIS("h", "Hue"), PERCENT_AXIS("w", "Whiteness"), PERCENT_AXIS("b", "Blackness"), BYTE_AXIS("a", "Alpha")],
   },
   {
-    id: "cmyk",
-    label: "CMYK",
+    id: "ypbpr",
+    label: "YPbPr",
     axes: [
-      PERCENT_AXIS("c", "Cyan"),
-      PERCENT_AXIS("m", "Magenta"),
-      PERCENT_AXIS("y", "Yellow"),
-      PERCENT_AXIS("k", "Black"),
-      BYTE_AXIS("a", "Alpha"),
+      { key: "y", label: "Y", min: 0, max: 1, decimals: 3, unit: "scalar" },
+      { key: "pb", label: "Pb", min: -0.5, max: 0.5, decimals: 3, unit: "scalar" },
+      { key: "pr", label: "Pr", min: -0.5, max: 0.5, decimals: 3, unit: "scalar" },
+      BYTE_AXIS("alpha", "Alpha"),
     ],
   },
   {
@@ -123,16 +122,6 @@ export const GNUMARUS_COLOR_MODELS: GnumarusColorModelDef[] = [
       { key: "l", label: "L*", min: 0, max: 100, decimals: 1, unit: "scalar" },
       { key: "a", label: "a*", min: -128, max: 128, decimals: 1, unit: "scalar" },
       { key: "b", label: "b*", min: -128, max: 128, decimals: 1, unit: "scalar" },
-      BYTE_AXIS("alpha", "Alpha"),
-    ],
-  },
-  {
-    id: "lch",
-    label: "LCH",
-    axes: [
-      { key: "l", label: "L*", min: 0, max: 100, decimals: 1, unit: "scalar" },
-      { key: "c", label: "C*", min: 0, max: 181, decimals: 1, unit: "scalar" },
-      HUE_AXIS("h", "H°"),
       BYTE_AXIS("alpha", "Alpha"),
     ],
   },
@@ -147,6 +136,16 @@ export const GNUMARUS_COLOR_MODELS: GnumarusColorModelDef[] = [
     ],
   },
   {
+    id: "lch",
+    label: "LCH",
+    axes: [
+      { key: "l", label: "L*", min: 0, max: 100, decimals: 1, unit: "scalar" },
+      { key: "c", label: "C*", min: 0, max: 181, decimals: 1, unit: "scalar" },
+      HUE_AXIS("h", "H°"),
+      BYTE_AXIS("alpha", "Alpha"),
+    ],
+  },
+  {
     id: "oklch",
     label: "OKLCH",
     axes: [
@@ -157,19 +156,20 @@ export const GNUMARUS_COLOR_MODELS: GnumarusColorModelDef[] = [
     ],
   },
   {
-    id: "ypbpr",
-    label: "YPbPr",
-    axes: [
-      { key: "y", label: "Y", min: 0, max: 1, decimals: 3, unit: "scalar" },
-      { key: "pb", label: "Pb", min: -0.5, max: 0.5, decimals: 3, unit: "scalar" },
-      { key: "pr", label: "Pr", min: -0.5, max: 0.5, decimals: 3, unit: "scalar" },
-      BYTE_AXIS("alpha", "Alpha"),
-    ],
+    id: "rgb",
+    label: "RGB",
+    axes: [BYTE_AXIS("r", "Red"), BYTE_AXIS("g", "Green"), BYTE_AXIS("b", "Blue"), BYTE_AXIS("a", "Alpha")],
   },
   {
-    id: "hwb",
-    label: "HWB",
-    axes: [HUE_AXIS("h", "Hue"), PERCENT_AXIS("w", "Whiteness"), PERCENT_AXIS("b", "Blackness"), BYTE_AXIS("a", "Alpha")],
+    id: "cmyk",
+    label: "CMYK",
+    axes: [
+      PERCENT_AXIS("c", "Cyan"),
+      PERCENT_AXIS("m", "Magenta"),
+      PERCENT_AXIS("y", "Yellow"),
+      PERCENT_AXIS("k", "Black"),
+      BYTE_AXIS("a", "Alpha"),
+    ],
   },
 ];
 
