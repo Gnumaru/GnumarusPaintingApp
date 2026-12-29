@@ -18,6 +18,7 @@ import {
   hslToRgbBytes,
   hsvToRgb01,
   hsvDiscHueSat,
+  hsvRectangleHueSat,
   hsvSquareSv,
   hsvToRgbBytes,
   hwbToRgb01,
@@ -1060,6 +1061,19 @@ describe("GnumarusColorModels hsv triangle and wheel", () => {
     expect(hsvSquareSv(2, 3)).toEqual({ s: 1, v: 0 });
     expect(hsvSquareSv(Number.NaN, 0.5)).toEqual({ s: 0, v: 1 });
     expect(hsvSquareSv(0.5, Number.POSITIVE_INFINITY)).toEqual({ s: 0, v: 1 });
+  });
+
+  it("maps HSV rectangle coordinates to hue and top-down saturation", () => {
+    expect(hsvRectangleHueSat(0, 0)).toEqual({ h: 0, s: 1 });
+    expect(hsvRectangleHueSat(0.5, 0)).toEqual({ h: 180, s: 1 });
+    expect(hsvRectangleHueSat(1, 0)).toEqual({ h: 359.9, s: 1 });
+    expect(hsvRectangleHueSat(0, 1)).toEqual({ h: 0, s: 0 });
+    expect(hsvRectangleHueSat(1, 1)).toEqual({ h: 359.9, s: 0 });
+    expect(hsvRectangleHueSat(0.25, 0.75)).toEqual({ h: 90, s: 0.25 });
+    expect(hsvRectangleHueSat(-2, -3)).toEqual({ h: 0, s: 1 });
+    expect(hsvRectangleHueSat(2, 3)).toEqual({ h: 359.9, s: 0 });
+    expect(hsvRectangleHueSat(Number.NaN, 0.5)).toEqual({ h: 0, s: 1 });
+    expect(hsvRectangleHueSat(0.5, Number.POSITIVE_INFINITY)).toEqual({ h: 0, s: 1 });
   });
 });
 

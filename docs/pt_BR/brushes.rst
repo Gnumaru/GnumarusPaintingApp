@@ -128,8 +128,11 @@ superior direito, preto nos dois cantos inferiores e barra vertical de
 matiz à direita) e ``Retângulo HSL + barra de saturação`` (todas as
 matizes na horizontal, linha superior branca, linha inferior preta,
 matizes puras com 50% de luminosidade no meio e uma barra vertical
-separada de saturação à direita). Com "Sair do preto" ligado, trocar de
-modelo no preto
+separada de saturação à direita) e ``Retângulo HSV + barra de valor``
+(todas as matizes na horizontal, linha superior saturada, linha
+inferior uniforme branca/cinza/preta dependendo do valor e uma barra
+horizontal separada de valor acima). Com "Sair do preto" ligado, trocar
+de modelo no preto
 salta para uma cor viva em vez de ficar no preto.
 
 Amostras salvas (até 64: `` +`` adiciona a cor atual, ``×`` remove) e

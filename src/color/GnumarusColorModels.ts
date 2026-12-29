@@ -673,6 +673,18 @@ export function hslRectangleHueLight(x: number, y: number): { h: number; l: numb
   return { h: clampedX >= 1 ? 359.9 : clampedX * 360, l: 1 - clamp(y, 0, 1) };
 }
 
+/**
+ * Map normalized coordinates inside the HSV rectangle (0,0 top-left) to
+ * hue (left→right, 0..359.9) and saturation (top = 1, bottom = 0).
+ */
+export function hsvRectangleHueSat(x: number, y: number): { h: number; s: number } {
+  if (!Number.isFinite(x) || !Number.isFinite(y)) {
+    return { h: 0, s: 1 };
+  }
+  const clampedX = clamp(x, 0, 1);
+  return { h: clampedX >= 1 ? 359.9 : clampedX * 360, s: 1 - clamp(y, 0, 1) };
+}
+
 export interface GnumarusCmyk {
   c: number;
   m: number;

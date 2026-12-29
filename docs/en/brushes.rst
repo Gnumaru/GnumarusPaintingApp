@@ -120,8 +120,10 @@ saturation as radius, vertical value bar on the right) and ``HSV square
 corners, vertical hue bar on the right) and ``HSL rectangle +
 saturation bar`` (all hues across, white top row, black bottom row,
 pure hues at 50% lightness in the middle, plus a separate vertical
-saturation bar on the right). When "Switch out of black" is on,
-switching models on
+saturation bar on the right) and ``HSV rectangle + value bar`` (all
+hues horizontally, saturated top row, uniform white/gray/black bottom
+row depending on value, and a separate horizontal value bar above).
+When "Switch out of black" is on, switching models on
 black jumps to a vivid color instead of staying black.
 
 Saved swatches (up to 64: `` +`` adds the current color, ``×``
