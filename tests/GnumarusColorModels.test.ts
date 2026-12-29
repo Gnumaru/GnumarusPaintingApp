@@ -13,7 +13,9 @@ import {
   grayscaleLuma601,
   grayscalePixel,
   getColorModelDef,
+  hslRectangleHueLight,
   hslToRgb01,
+  hslToRgbBytes,
   hsvToRgb01,
   hsvDiscHueSat,
   hsvSquareSv,
@@ -44,6 +46,7 @@ import {
   rgb01ToHsl,
   rgb01ToHsv,
   rgb01ToHwb,
+  rgbBytesToHsl,
   rgbBytesToHsv,
   rgbBytesToModelAxes,
   rgbToYpbpr,
@@ -196,6 +199,33 @@ describe("GnumarusColorModels rgb/cmyk/hsv/hsl", () => {
       const cmyk = rgb01ToCmyk(r, g, b);
       expectBytesClose(cmykToRgb01(cmyk.c, cmyk.m, cmyk.y, cmyk.k), { r, g, b }, 0.01);
     }
+  });
+});
+
+describe("GnumarusColorModels hsl bytes/rectangle", () => {
+  it("converts HSL bytes and round-trips anchors", () => {
+    expect(hslToRgbBytes(0, 1, 0.5)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
+    expect(hslToRgbBytes(120, 1, 0.5)).toEqual({ r: 0, g: 255, b: 0, a: 255 });
+    expect(hslToRgbBytes(240, 1, 0.5)).toEqual({ r: 0, g: 0, b: 255, a: 255 });
+    expect(hslToRgbBytes(0, 0, 1)).toEqual({ r: 255, g: 255, b: 255, a: 255 });
+    expect(hslToRgbBytes(0, 0, 0)).toEqual({ r: 0, g: 0, b: 0, a: 255 });
+    expect(rgbBytesToHsl({ r: 255, g: 0, b: 0, a: 128 })).toMatchObject({ h: 0, s: 1, l: 0.5 });
+    const gray = rgbBytesToHsl({ r: 128, g: 128, b: 128, a: 255 });
+    expect(gray.s).toBe(0);
+    expect(gray.l).toBeCloseTo(0.502, 3);
+  });
+
+  it("maps HSL rectangle coordinates to hue and lightness", () => {
+    expect(hslRectangleHueLight(0, 0)).toEqual({ h: 0, l: 1 });
+    expect(hslRectangleHueLight(0.5, 0.5)).toEqual({ h: 180, l: 0.5 });
+    expect(hslRectangleHueLight(1, 0)).toEqual({ h: 359.9, l: 1 });
+    expect(hslRectangleHueLight(0, 1)).toEqual({ h: 0, l: 0 });
+    expect(hslRectangleHueLight(1, 1)).toEqual({ h: 359.9, l: 0 });
+    expect(hslRectangleHueLight(-1, -1)).toEqual({ h: 0, l: 1 });
+    expect(hslRectangleHueLight(2, 2)).toEqual({ h: 359.9, l: 0 });
+    expect(hslRectangleHueLight(0.25, 0.25)).toEqual({ h: 90, l: 0.75 });
+    expect(hslRectangleHueLight(Number.NaN, 0.5)).toEqual({ h: 0, l: 1 });
+    expect(hslRectangleHueLight(0.5, Number.POSITIVE_INFINITY)).toEqual({ h: 0, l: 1 });
   });
 });
 

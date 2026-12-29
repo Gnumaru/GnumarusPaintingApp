@@ -548,6 +548,17 @@ export function rgbBytesToHsv(color: GnumarusRgbaBytes): GnumarusHsv {
   return rgb01ToHsv(clamp(color.r, 0, 255) / 255, clamp(color.g, 0, 255) / 255, clamp(color.b, 0, 255) / 255);
 }
 
+/** HSL fractions to sRGB bytes. */
+export function hslToRgbBytes(h: number, s: number, l: number): GnumarusRgbaBytes {
+  const rgb = hslToRgb01(h, s, l);
+  return { r: clampByte(rgb.r * 255), g: clampByte(rgb.g * 255), b: clampByte(rgb.b * 255), a: 255 };
+}
+
+/** sRGB bytes to HSL (degrees, fractions). */
+export function rgbBytesToHsl(color: GnumarusRgbaBytes): GnumarusHsl {
+  return rgb01ToHsl(clamp(color.r, 0, 255) / 255, clamp(color.g, 0, 255) / 255, clamp(color.b, 0, 255) / 255);
+}
+
 /**
  * Vertices of the flat-top saturation/value triangle: white (S = 0, V = 1),
  * pure hue (S = 1, V = 1) and black (V = 0, hue meaningless).
@@ -648,6 +659,18 @@ export function hsvSquareSv(x: number, y: number): { s: number; v: number } {
     return { s: 0, v: 1 };
   }
   return { s: clamp(x, 0, 1), v: 1 - clamp(y, 0, 1) };
+}
+
+/**
+ * Map normalized coordinates inside the HSL rectangle (0,0 top-left) to
+ * hue (left→right, 0..359.9) and lightness (top white = 1, bottom black = 0).
+ */
+export function hslRectangleHueLight(x: number, y: number): { h: number; l: number } {
+  if (!Number.isFinite(x) || !Number.isFinite(y)) {
+    return { h: 0, l: 1 };
+  }
+  const clampedX = clamp(x, 0, 1);
+  return { h: clampedX >= 1 ? 359.9 : clampedX * 360, l: 1 - clamp(y, 0, 1) };
 }
 
 export interface GnumarusCmyk {

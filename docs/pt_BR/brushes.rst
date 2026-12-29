@@ -125,7 +125,11 @@ troca o amostrador do topo entre ``Triângulo HSV + roda de matiz``
 saturação como raio e barra vertical de valor à direita) e ``Quadrado
 HSV + barra de matiz`` (branco no superior esquerdo, matiz pura no
 superior direito, preto nos dois cantos inferiores e barra vertical de
-matiz à direita). Com "Sair do preto" ligado, trocar de modelo no preto
+matiz à direita) e ``Retângulo HSL + barra de saturação`` (todas as
+matizes na horizontal, linha superior branca, linha inferior preta,
+matizes puras com 50% de luminosidade no meio e uma barra vertical
+separada de saturação à direita). Com "Sair do preto" ligado, trocar de
+modelo no preto
 salta para uma cor viva em vez de ficar no preto.
 
 Amostras salvas (até 64: `` +`` adiciona a cor atual, ``×`` remove) e

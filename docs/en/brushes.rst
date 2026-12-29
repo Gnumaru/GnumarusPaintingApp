@@ -117,8 +117,11 @@ the Sampler dropdown switches the top sampler between ``HSV triangle +
 hue wheel`` (default), ``RGB circle + value bar`` (hue as angle,
 saturation as radius, vertical value bar on the right) and ``HSV square
 + hue bar`` (white top-left, pure hue top-right, black at both bottom
-corners, vertical hue bar on the right). When "Switch out of black" is
-on, switching models on
+corners, vertical hue bar on the right) and ``HSL rectangle +
+saturation bar`` (all hues across, white top row, black bottom row,
+pure hues at 50% lightness in the middle, plus a separate vertical
+saturation bar on the right). When "Switch out of black" is on,
+switching models on
 black jumps to a vivid color instead of staying black.
 
 Saved swatches (up to 64: `` +`` adds the current color, ``×``

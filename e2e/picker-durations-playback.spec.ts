@@ -692,7 +692,7 @@ test("sampler dropdown switches between hsv wheel and rgb disc with value bar @r
   const samplerSelect = picker.locator("select#samplerSelect");
   const modelSelect = picker.locator("select#modelSelect");
   await expect(samplerSelect).toBeVisible();
-  await expect(samplerSelect.locator("option")).toHaveCount(3);
+  await expect(samplerSelect.locator("option")).toHaveCount(4);
   const samplerIds = await samplerSelect.locator("option").evaluateAll((options) =>
     options.map((option) => ({ value: (option as HTMLOptionElement).value, text: option.textContent ?? "" })),
   );
@@ -700,6 +700,7 @@ test("sampler dropdown switches between hsv wheel and rgb disc with value bar @r
     { value: "triangle", text: "HSV triangle + hue wheel" },
     { value: "circle", text: "RGB circle + value bar" },
     { value: "square", text: "HSV square + hue bar" },
+    { value: "rectangle", text: "HSL rectangle + saturation bar" },
   ]);
   await expect(samplerSelect).toHaveValue("triangle");
   const samplerBox = await samplerSelect.boundingBox();
@@ -966,5 +967,191 @@ test("square sampler edits the HSV square and hue bar @recent", async ({ page })
   await expect(square).toBeVisible();
   await expect(hueBar).toBeVisible();
   await expect(hexInput).toHaveValue("#ff000080");
+  await page.keyboard.press("Escape");
+});
+
+test("hsl rectangle sampler edits hue/lightness with a saturation bar @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  const picker = await openPicker(page, "brushColor");
+  const samplerSelect = picker.locator("select#samplerSelect");
+  await samplerSelect.selectOption("rectangle");
+  const wheel = picker.locator('[data-testid="hsv-wheel"]');
+  const disc = picker.locator('[data-testid="hsv-disc"]');
+  const square = picker.locator('[data-testid="hsv-square"]');
+  const rect = picker.locator('[data-testid="hsl-rect"]');
+  const rectThumb = picker.locator('[data-testid="hsl-rect-thumb"]');
+  const satBar = picker.locator('[data-testid="hsl-sat-bar"]');
+  const satThumb = picker.locator('[data-testid="hsl-sat-thumb"]');
+  await expect(wheel).toHaveCount(0);
+  await expect(disc).toHaveCount(0);
+  await expect(square).toHaveCount(0);
+  await expect(rect).toBeVisible();
+  await expect(satBar).toBeVisible();
+  await expect(rectThumb).toBeVisible();
+  await expect(satThumb).toBeVisible();
+  await expect(rect).toHaveAttribute("aria-label", "Hue and lightness rectangle");
+  await expect(satBar).toHaveAttribute("aria-label", "Saturation bar");
+
+  const rectBox = await rect.boundingBox();
+  const barBox = await satBar.boundingBox();
+  if (rectBox === null || barBox === null) {
+    throw new Error("rectangle sampler has no bounding box");
+  }
+  expect(rectBox.width).toBeCloseTo(rectBox.height, 0);
+  expect(barBox.height).toBeGreaterThan(barBox.width);
+  expect(barBox.x).toBeGreaterThan(rectBox.x + rectBox.width - 1);
+  // The field itself always shows white top, pure hues in the middle and black bottom.
+  const rectBackground = await rect.evaluate((element) => getComputedStyle(element).backgroundImage);
+  expect(rectBackground).toContain("rgb(255, 255, 255) 0%");
+  expect(rectBackground).toContain("rgba(255, 255, 255, 0) 50%");
+  expect(rectBackground).toContain("rgba(0, 0, 0, 0) 50%");
+  expect(rectBackground).toContain("rgb(0, 0, 0) 100%");
+  expect(rectBackground).toContain("linear-gradient(to right");
+
+  await expect(picker.locator("select#modelSelect")).toHaveValue("hsl");
+  const hexInput = picker.locator("#hexInput");
+  const hueInput = picker.locator("input.axis-input[data-axis='h']");
+  const satInput = picker.locator("input.axis-input[data-axis='s']");
+  const lightInput = picker.locator("input.axis-input[data-axis='l']");
+  const alphaInput = picker.locator("input.axis-input[data-axis='a']");
+  await hexInput.fill("#ff000080");
+  await expect(hueInput).toHaveValue("0.0");
+  await expect(satInput).toHaveValue("100.0");
+  await expect(lightInput).toHaveValue("50.0");
+  await expect(alphaInput).toHaveValue("128");
+  await expect(rectThumb).toHaveAttribute("style", /left: 0%; top: 50%;/);
+
+  const dragRect = async (fx: number, fy: number): Promise<void> => {
+    await page.mouse.move(rectBox.x + rectBox.width / 2, rectBox.y + rectBox.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(rectBox.x + rectBox.width * fx, rectBox.y + rectBox.height * fy);
+    await page.mouse.up();
+  };
+  const dragBar = async (fy: number): Promise<void> => {
+    await page.mouse.move(barBox.x + barBox.width / 2, barBox.y + barBox.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(barBox.x + barBox.width / 2, barBox.y + barBox.height * fy);
+    await page.mouse.up();
+  };
+
+  // Top row is white everywhere, including both top corners.
+  await dragRect(0.5, -0.1);
+  await expect(hexInput).toHaveValue("#ffffff80");
+  await expect(lightInput).toHaveValue("100.0");
+  await expect(alphaInput).toHaveValue("128");
+  await dragRect(-0.1, -0.1);
+  await expect(hexInput).toHaveValue("#ffffff80");
+  await dragRect(1.1, -0.1);
+  await expect(hexInput).toHaveValue("#ffffff80");
+
+  // Leaving white restores the tracked full saturation at the middle row.
+  await dragRect(0.5, 0.5);
+  await expect(hexInput).toHaveValue("#00ffff80");
+  await expect(lightInput).toHaveValue("50.0");
+
+  // Bottom row is black everywhere, and saturation survives the black edge.
+  await dragRect(0.5, 1.1);
+  await expect(hexInput).toHaveValue("#00000080");
+  await expect(lightInput).toHaveValue("0.0");
+  await dragRect(-0.1, 1.1);
+  await expect(hexInput).toHaveValue("#00000080");
+  await dragRect(1.1, 1.1);
+  await expect(hexInput).toHaveValue("#00000080");
+  await dragRect(0.25, 0.5);
+  await expect(hexInput).toHaveValue("#80ff0080");
+  const yellowGreenHue = Number(await hueInput.inputValue());
+  expect(yellowGreenHue).toBeGreaterThan(89);
+  expect(yellowGreenHue).toBeLessThan(91);
+  await expect(lightInput).toHaveValue("50.0");
+
+  // The middle rows show pure hues at 50% lightness across the width.
+  await dragRect(0.5, 0.5);
+  await expect(hexInput).toHaveValue("#00ffff80");
+  await expect(hueInput).toHaveValue("180.0");
+  await dragRect(1.1, 0.5);
+  await expect(hexInput).toHaveValue("#ff000080");
+  await expect(hueInput).toHaveValue("0.0");
+
+  // Keyboard: Left/Right change hue, Up/Down change lightness; Shift is coarse.
+  await hexInput.fill("#ff000080");
+  await rect.focus();
+  await page.keyboard.press("ArrowRight");
+  const hueStep = Number(await hueInput.inputValue());
+  expect(hueStep).toBeGreaterThan(0.5);
+  expect(hueStep).toBeLessThan(1.5);
+  await expect(lightInput).toHaveValue("50.0");
+  await page.keyboard.press("ArrowDown");
+  await expect(lightInput).toHaveValue("49.0");
+  await page.keyboard.press("ArrowUp");
+  await expect(lightInput).toHaveValue("50.0");
+  await page.keyboard.down("Shift");
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.up("Shift");
+  const shiftedHue = Number(await hueInput.inputValue());
+  expect(shiftedHue).toBeGreaterThan(10.5);
+  expect(shiftedHue).toBeLessThan(12.5);
+  await expect(alphaInput).toHaveValue("128");
+
+  // Saturation bar pointer changes only saturation, preserving hue/lightness/alpha.
+  await hexInput.fill("#ff000080");
+  await expect(satBar).toHaveAttribute("aria-valuenow", "100");
+  await dragBar(0.5);
+  await expect(hexInput).toHaveValue("#bf404080");
+  await expect(hueInput).toHaveValue("0.0");
+  await expect(lightInput).toHaveValue("50.0");
+  await expect(alphaInput).toHaveValue("128");
+  const halfSat = Number(await satBar.getAttribute("aria-valuenow"));
+  expect(halfSat).toBeGreaterThan(49);
+  expect(halfSat).toBeLessThan(51);
+  await dragBar(1.1);
+  await expect(satBar).toHaveAttribute("aria-valuenow", "0");
+  await expect(hexInput).toHaveValue("#80808080");
+  await dragBar(-0.1);
+  await expect(satBar).toHaveAttribute("aria-valuenow", "100");
+  await expect(hexInput).toHaveValue(/#ff0[0-3]0[0-3]80/);
+  await expect(hueInput).toHaveValue("0.0");
+  await expect(alphaInput).toHaveValue("128");
+
+  // Keyboard on the saturation bar adjusts saturation and jumps with Home/End.
+  await hexInput.fill("#00ffff80");
+  await satBar.focus();
+  await page.keyboard.press("ArrowDown");
+  const satAfterDown = Number(await satBar.getAttribute("aria-valuenow"));
+  expect(satAfterDown).toBeGreaterThan(98);
+  expect(satAfterDown).toBeLessThan(100);
+  await expect(hueInput).toHaveValue("180.0");
+  await expect(lightInput).toHaveValue("50.0");
+  await page.keyboard.press("End");
+  await expect(satBar).toHaveAttribute("aria-valuenow", "0");
+  await expect(hexInput).toHaveValue("#80808080");
+  await page.keyboard.press("Home");
+  await expect(satBar).toHaveAttribute("aria-valuenow", "100");
+  await expect(hexInput).toHaveValue(/^#0[01]ffff80/);
+  await expect(hueInput).toHaveValue("180.0");
+  await page.keyboard.down("Shift");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.up("Shift");
+  const satAfterShift = Number(await satBar.getAttribute("aria-valuenow"));
+  expect(satAfterShift).toBeGreaterThan(88);
+  expect(satAfterShift).toBeLessThan(92);
+  await expect(alphaInput).toHaveValue("128");
+
+  // Switching among all four samplers keeps the color and current controls.
+  await hexInput.fill("#00ffff80");
+  await samplerSelect.selectOption("triangle");
+  await expect(wheel).toBeVisible();
+  await expect(rect).toHaveCount(0);
+  await samplerSelect.selectOption("circle");
+  await expect(disc).toBeVisible();
+  await expect(rect).toHaveCount(0);
+  await samplerSelect.selectOption("square");
+  await expect(square).toBeVisible();
+  await expect(rect).toHaveCount(0);
+  await expect(hexInput).toHaveValue("#00ffff80");
+  await samplerSelect.selectOption("rectangle");
+  await expect(rect).toBeVisible();
+  await expect(satBar).toBeVisible();
+  await expect(hexInput).toHaveValue("#00ffff80");
   await page.keyboard.press("Escape");
 });
