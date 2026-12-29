@@ -21,6 +21,7 @@ import {
   hsvRectangleHueSat,
   hsvSquareSv,
   hsvToRgbBytes,
+  hsvHueToRybWheelAngle,
   hwbToRgb01,
   hsvWheelHue,
   imagePixelsToPaletteEntries,
@@ -52,6 +53,8 @@ import {
   rgbBytesToModelAxes,
   rgbToYpbpr,
   rgbaBytesToHex,
+  rybDiscHueSat,
+  rybWheelToHsvHue,
   ypbprToRgb,
   sortPaletteEntries,
   srgbByteToLinear,
@@ -1074,6 +1077,69 @@ describe("GnumarusColorModels hsv triangle and wheel", () => {
     expect(hsvRectangleHueSat(2, 3)).toEqual({ h: 359.9, s: 0 });
     expect(hsvRectangleHueSat(Number.NaN, 0.5)).toEqual({ h: 0, s: 1 });
     expect(hsvRectangleHueSat(0.5, Number.POSITIVE_INFINITY)).toEqual({ h: 0, s: 1 });
+  });
+
+  it("maps RYB wheel angles to standard HSV hues and back", () => {
+    expect(rybWheelToHsvHue(0)).toBe(0);
+    expect(rybWheelToHsvHue(30)).toBeCloseTo(15, 9);
+    expect(rybWheelToHsvHue(60)).toBe(30);
+    expect(rybWheelToHsvHue(120)).toBe(60);
+    expect(rybWheelToHsvHue(150)).toBeCloseTo(90, 9);
+    expect(rybWheelToHsvHue(180)).toBe(120);
+    expect(rybWheelToHsvHue(240)).toBe(240);
+    expect(rybWheelToHsvHue(270)).toBeCloseTo(255, 9);
+    expect(rybWheelToHsvHue(300)).toBe(270);
+    expect(rybWheelToHsvHue(330)).toBeCloseTo(315, 9);
+    expect(rybWheelToHsvHue(359.9)).toBeCloseTo(359.85, 6);
+    expect(rybWheelToHsvHue(-60)).toBe(270);
+    expect(rybWheelToHsvHue(420)).toBe(30);
+    expect(rybWheelToHsvHue(Number.NaN)).toBe(0);
+    expect(rybWheelToHsvHue(Number.POSITIVE_INFINITY)).toBe(0);
+
+    expect(hsvHueToRybWheelAngle(0)).toBe(0);
+    expect(hsvHueToRybWheelAngle(15)).toBeCloseTo(30, 9);
+    expect(hsvHueToRybWheelAngle(30)).toBe(60);
+    expect(hsvHueToRybWheelAngle(60)).toBe(120);
+    expect(hsvHueToRybWheelAngle(90)).toBeCloseTo(150, 9);
+    expect(hsvHueToRybWheelAngle(120)).toBe(180);
+    expect(hsvHueToRybWheelAngle(240)).toBe(240);
+    expect(hsvHueToRybWheelAngle(270)).toBe(300);
+    expect(hsvHueToRybWheelAngle(315)).toBeCloseTo(330, 9);
+    expect(hsvHueToRybWheelAngle(359.9)).toBeCloseTo(359.933333333, 6);
+    expect(hsvHueToRybWheelAngle(-30)).toBeCloseTo(340, 9);
+    expect(hsvHueToRybWheelAngle(420)).toBe(120);
+    expect(hsvHueToRybWheelAngle(Number.NaN)).toBe(0);
+
+    for (const wheel of [0, 30, 60, 90, 120, 150, 180, 210, 240, 270, 300, 330, 359.9]) {
+      expect(hsvHueToRybWheelAngle(rybWheelToHsvHue(wheel))).toBeCloseTo(wheel, 9);
+    }
+    for (const hue of [0, 15, 30, 60, 90, 120, 180, 240, 255, 270, 300, 330, 359.9]) {
+      expect(rybWheelToHsvHue(hsvHueToRybWheelAngle(hue))).toBeCloseTo(hue, 9);
+    }
+  });
+
+  it("maps RYB disc offsets to wheel hues and radius-clamped saturation", () => {
+    expect(rybDiscHueSat(0, -1)).toEqual({ h: 0, s: 1 });
+    const right = rybDiscHueSat(1, 0);
+    expect(right.h).toBeCloseTo(45, 9);
+    expect(right.s).toBe(1);
+    expect(rybDiscHueSat(0, 1)).toEqual({ h: 120, s: 1 });
+    const left = rybDiscHueSat(-1, 0);
+    expect(left.h).toBeCloseTo(255, 9);
+    expect(left.s).toBe(1);
+    const lowerRight = rybDiscHueSat(1, 1);
+    expect(lowerRight.h).toBeCloseTo(75, 9);
+    expect(lowerRight.s).toBe(1);
+    const lowerLeft = rybDiscHueSat(-1, 1);
+    expect(lowerLeft.h).toBeCloseTo(210, 9);
+    expect(lowerLeft.s).toBe(1);
+    expect(rybDiscHueSat(0.25, 0)).toEqual({ h: 45, s: 0.25 });
+    const clampedSaturation = rybDiscHueSat(3, -4, 2);
+    expect(clampedSaturation.h).toBeCloseTo(18.43494882292201, 9);
+    expect(clampedSaturation.s).toBe(1);
+    expect(rybDiscHueSat(0, 0)).toEqual({ h: 0, s: 0 });
+    expect(rybDiscHueSat(1, 0, 0)).toEqual({ h: 0, s: 0 });
+    expect(rybDiscHueSat(Number.NaN, 1)).toEqual({ h: 0, s: 0 });
   });
 });
 

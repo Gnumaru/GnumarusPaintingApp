@@ -115,14 +115,18 @@ shows its own gradient bar plus an editable numeric input, with an
 alpha axis on every model and a Hex field. Above the Model dropdown,
 the Sampler dropdown switches the top sampler between ``HSV triangle +
 hue wheel`` (default), ``RGB circle + value bar`` (hue as angle,
-saturation as radius, vertical value bar on the right) and ``HSV square
-+ hue bar`` (white top-left, pure hue top-right, black at both bottom
-corners, vertical hue bar on the right) and ``HSL rectangle +
+saturation as radius, vertical value bar on the right), ``RYB circle +
+value bar`` (same disc and value bar, but the RYB wheel places red at
+the top, orange upper right, yellow at the lower right where RGB shows
+green, green at the bottom, blue lower left and violet upper left),
+``HSV square + hue bar`` (white top-left, pure hue top-right, black at
+both bottom corners, vertical hue bar on the right), ``HSL rectangle +
 saturation bar`` (all hues across, white top row, black bottom row,
 pure hues at 50% lightness in the middle, plus a separate vertical
-saturation bar on the right) and ``HSV rectangle + value bar`` (all
+saturation bar on the right), and ``HSV rectangle + value bar`` (all
 hues horizontally, saturated top row, uniform white/gray/black bottom
-row depending on value, and a separate horizontal value bar above).
+row depending on value, and a separate vertical value bar on the
+right).
 When "Switch out of black" is on, switching models on
 black jumps to a vivid color instead of staying black.
 

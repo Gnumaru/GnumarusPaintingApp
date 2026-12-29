@@ -650,6 +650,65 @@ export function hsvDiscHueSat(dx: number, dy: number, radius = 1): { h: number; 
 }
 
 /**
+ * RYB wheel anchors clockwise from the top: [wheel angle, standard HSV hue].
+ * Red is at the top, orange upper right, yellow lower right, green at the
+ * bottom, blue lower left and violet upper left. Compared with the RGB wheel
+ * this stretches the red→yellow arc and compresses the yellow→blue arc.
+ */
+const RYB_WHEEL_HUE_STOPS: ReadonlyArray<readonly [wheel: number, hsv: number]> = [
+  [0, 0],
+  [60, 30],
+  [120, 60],
+  [180, 120],
+  [240, 240],
+  [300, 270],
+  [360, 360],
+];
+
+/** Map an RYB wheel angle (clockwise from the top) to a standard HSV hue. */
+export function rybWheelToHsvHue(wheelAngle: number): number {
+  const angle = clampHue(wheelAngle);
+  for (let index = 0; index < RYB_WHEEL_HUE_STOPS.length - 1; index += 1) {
+    const from = RYB_WHEEL_HUE_STOPS[index];
+    const to = RYB_WHEEL_HUE_STOPS[index + 1];
+    if (from === undefined || to === undefined) {
+      continue;
+    }
+    if (angle >= from[0] && angle <= to[0]) {
+      const t = (angle - from[0]) / (to[0] - from[0]);
+      return from[1] + t * (to[1] - from[1]);
+    }
+  }
+  return 0;
+}
+
+/** Map a standard HSV hue to its position on the RYB wheel (clockwise from the top). */
+export function hsvHueToRybWheelAngle(hsvHue: number): number {
+  const hue = clampHue(hsvHue);
+  for (let index = 0; index < RYB_WHEEL_HUE_STOPS.length - 1; index += 1) {
+    const from = RYB_WHEEL_HUE_STOPS[index];
+    const to = RYB_WHEEL_HUE_STOPS[index + 1];
+    if (from === undefined || to === undefined) {
+      continue;
+    }
+    if (hue >= from[1] && hue <= to[1]) {
+      const t = (hue - from[1]) / (to[1] - from[1]);
+      return from[0] + t * (to[0] - from[0]);
+    }
+  }
+  return 0;
+}
+
+/** Map a point offset from the RYB disc center to HSV hue and saturation (radius normalized). */
+export function rybDiscHueSat(dx: number, dy: number, radius = 1): { h: number; s: number } {
+  if (!Number.isFinite(dx) || !Number.isFinite(dy) || !Number.isFinite(radius) || radius <= 0) {
+    return { h: 0, s: 0 };
+  }
+  const disc = hsvDiscHueSat(dx, dy, radius);
+  return { h: rybWheelToHsvHue(disc.h), s: disc.s };
+}
+
+/**
  * Map normalized coordinates inside the HSV square (0,0 top-left) to
  * saturation (left→right) and value (bottom→top). Both bottom corners
  * map to black (v = 0); the top edge runs white→pure hue.

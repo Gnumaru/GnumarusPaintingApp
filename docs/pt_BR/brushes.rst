@@ -122,16 +122,20 @@ de gradiente mais um numérico editável, com eixo de alfa em todo
 modelo e campo Hex. Acima do dropdown Modelo, o dropdown Amostrador
 troca o amostrador do topo entre ``Triângulo HSV + roda de matiz``
 (padrão), ``Círculo RGB + barra de valor`` (matiz como ângulo,
-saturação como raio e barra vertical de valor à direita) e ``Quadrado
-HSV + barra de matiz`` (branco no superior esquerdo, matiz pura no
-superior direito, preto nos dois cantos inferiores e barra vertical de
-matiz à direita) e ``Retângulo HSL + barra de saturação`` (todas as
-matizes na horizontal, linha superior branca, linha inferior preta,
-matizes puras com 50% de luminosidade no meio e uma barra vertical
-separada de saturação à direita) e ``Retângulo HSV + barra de valor``
-(todas as matizes na horizontal, linha superior saturada, linha
-inferior uniforme branca/cinza/preta dependendo do valor e uma barra
-horizontal separada de valor acima). Com "Sair do preto" ligado, trocar
+saturação como raio e barra vertical de valor à direita), ``Círculo RYB
++ barra de valor`` (mesmo disco e barra de valor, mas a roda RYB coloca
+vermelho no topo, laranja no superior direito, amarelo no inferior
+direito onde o RGB mostra verde, verde embaixo, azul no inferior
+esquerdo e violeta no superior esquerdo), ``Quadrado HSV + barra de
+matiz`` (branco no superior esquerdo, matiz pura no superior direito,
+preto nos dois cantos inferiores e barra vertical de matiz à direita),
+``Retângulo HSL + barra de saturação`` (todas as matizes na horizontal,
+linha superior branca, linha inferior preta, matizes puras com 50% de
+luminosidade no meio e uma barra vertical separada de saturação à
+direita) e ``Retângulo HSV + barra de valor`` (todas as matizes na
+horizontal, linha superior saturada, linha inferior uniforme
+branca/cinza/preta dependendo do valor e uma barra vertical separada de
+valor à direita). Com "Sair do preto" ligado, trocar
 de modelo no preto
 salta para uma cor viva em vez de ficar no preto.
 

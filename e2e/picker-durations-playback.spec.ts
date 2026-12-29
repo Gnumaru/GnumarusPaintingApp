@@ -692,13 +692,14 @@ test("sampler dropdown switches between hsv wheel and rgb disc with value bar @r
   const samplerSelect = picker.locator("select#samplerSelect");
   const modelSelect = picker.locator("select#modelSelect");
   await expect(samplerSelect).toBeVisible();
-  await expect(samplerSelect.locator("option")).toHaveCount(5);
+  await expect(samplerSelect.locator("option")).toHaveCount(6);
   const samplerIds = await samplerSelect.locator("option").evaluateAll((options) =>
     options.map((option) => ({ value: (option as HTMLOptionElement).value, text: option.textContent ?? "" })),
   );
   expect(samplerIds).toEqual([
     { value: "triangle", text: "HSV triangle + hue wheel" },
     { value: "circle", text: "RGB circle + value bar" },
+    { value: "rybCircle", text: "RYB circle + value bar" },
     { value: "square", text: "HSV square + hue bar" },
     { value: "rectangle", text: "HSL rectangle + saturation bar" },
     { value: "hsvRect", text: "HSV rectangle + value bar" },
@@ -1157,7 +1158,7 @@ test("hsl rectangle sampler edits hue/lightness with a saturation bar @recent", 
   await page.keyboard.press("Escape");
 });
 
-test("hsv rectangle sampler edits hue/saturation and horizontal value bar @recent", async ({ page }) => {
+test("hsv rectangle sampler edits hue/saturation with a right value bar @recent", async ({ page }) => {
   await page.goto("/");
   await page.waitForSelector("gnumarus-shell canvas");
   const picker = await openPicker(page, "brushColor");
@@ -1188,11 +1189,10 @@ test("hsv rectangle sampler edits hue/saturation and horizontal value bar @recen
     throw new Error("hsv rectangle sampler has no bounding box");
   }
   expect(rectBox.width).toBeCloseTo(rectBox.height, 0);
-  expect(barBox.width).toBeGreaterThan(barBox.height);
-  expect(barBox.y).toBeLessThan(rectBox.y);
-  expect(barBox.y + barBox.height).toBeLessThanOrEqual(rectBox.y);
-  expect(Math.abs(barBox.x - rectBox.x)).toBeLessThanOrEqual(1);
-  expect(Math.abs(barBox.width - rectBox.width)).toBeLessThanOrEqual(1);
+  expect(barBox.height).toBeGreaterThan(barBox.width);
+  expect(barBox.x).toBeGreaterThan(rectBox.x + rectBox.width - 1);
+  expect(Math.abs(barBox.y - rectBox.y)).toBeLessThanOrEqual(1);
+  expect(Math.abs(barBox.height - rectBox.height)).toBeLessThanOrEqual(1);
 
   await picker.locator("select#modelSelect").selectOption("hsv");
   const hexInput = picker.locator("#hexInput");
@@ -1207,7 +1207,7 @@ test("hsv rectangle sampler edits hue/saturation and horizontal value bar @recen
   await expect(alphaInput).toHaveValue("128");
   await expect(hsvRectThumb).toHaveAttribute("style", /left: 0%; top: 0%;/);
   await expect(valueBar).toHaveAttribute("aria-valuenow", "100");
-  await expect(valueThumb).toHaveAttribute("style", /left: 100%;/);
+  await expect(valueThumb).toHaveAttribute("style", /top: 0%;/);
   const rectBackgroundAtOne = await hsvRect.evaluate((element) => getComputedStyle(element).backgroundImage);
   expect(rectBackgroundAtOne).toContain("rgb(255, 255, 255) 100%");
   expect(rectBackgroundAtOne).toContain("linear-gradient(to right");
@@ -1221,10 +1221,10 @@ test("hsv rectangle sampler edits hue/saturation and horizontal value bar @recen
     await page.mouse.move(rectBox.x + rectBox.width * fx, rectBox.y + rectBox.height * fy);
     await page.mouse.up();
   };
-  const dragValue = async (fx: number): Promise<void> => {
+  const dragValue = async (value: number): Promise<void> => {
     await page.mouse.move(barBox.x + barBox.width / 2, barBox.y + barBox.height / 2);
     await page.mouse.down();
-    await page.mouse.move(barBox.x + barBox.width * fx, barBox.y + barBox.height / 2);
+    await page.mouse.move(barBox.x + barBox.width / 2, barBox.y + barBox.height * (1 - value));
     await page.mouse.up();
   };
 
@@ -1261,7 +1261,7 @@ test("hsv rectangle sampler edits hue/saturation and horizontal value bar @recen
   await expect(valInput).toHaveValue("100.0");
   await expect(alphaInput).toHaveValue("128");
 
-  // Horizontal value bar darkens the field; its bottom line becomes gray.
+  // Vertical value bar darkens the field; its bottom line becomes gray.
   await hexInput.fill("#00ffff80");
   await dragValue(0.5);
   await expect(hexInput).toHaveValue("#00808080");
@@ -1341,13 +1341,16 @@ test("hsv rectangle sampler edits hue/saturation and horizontal value bar @recen
   expect(shiftedVal).toBeLessThan(loweredVal - 8);
   await expect(alphaInput).toHaveValue("128");
 
-  // Switching among all five samplers preserves the color.
+  // Switching among all six samplers preserves the color.
   await hexInput.fill("#00ffff80");
   await samplerSelect.selectOption("triangle");
   await expect(wheel).toBeVisible();
   await expect(hsvRect).toHaveCount(0);
   await samplerSelect.selectOption("circle");
   await expect(disc).toBeVisible();
+  await expect(hsvRect).toHaveCount(0);
+  await samplerSelect.selectOption("rybCircle");
+  await expect(picker.locator('[data-testid="ryb-disc"]')).toBeVisible();
   await expect(hsvRect).toHaveCount(0);
   await samplerSelect.selectOption("square");
   await expect(square).toBeVisible();
@@ -1359,6 +1362,224 @@ test("hsv rectangle sampler edits hue/saturation and horizontal value bar @recen
   await samplerSelect.selectOption("hsvRect");
   await expect(hsvRect).toBeVisible();
   await expect(valueBar).toBeVisible();
+  await expect(hexInput).toHaveValue("#00ffff80");
+  await page.keyboard.press("Escape");
+});
+
+
+test("ryb circle sampler remaps yellow/blue and edits value with a value bar @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  const picker = await openPicker(page, "brushColor");
+  const samplerSelect = picker.locator("select#samplerSelect");
+  await samplerSelect.selectOption("rybCircle");
+  const wheel = picker.locator('[data-testid="hsv-wheel"]');
+  const rgbDisc = picker.locator('[data-testid="hsv-disc"]');
+  const disc = picker.locator('[data-testid="ryb-disc"]');
+  const thumb = picker.locator('[data-testid="ryb-disc-thumb"]');
+  const valueBar = picker.locator('[data-testid="ryb-value-bar"]');
+  const valueThumb = picker.locator('[data-testid="ryb-value-thumb"]');
+  await expect(wheel).toHaveCount(0);
+  await expect(rgbDisc).toHaveCount(0);
+  await expect(disc).toBeVisible();
+  await expect(thumb).toBeVisible();
+  await expect(valueBar).toBeVisible();
+  await expect(valueThumb).toBeVisible();
+  await expect(disc).toHaveAttribute("aria-label", "Hue and saturation disc");
+  await expect(valueBar).toHaveAttribute("aria-label", "Value bar");
+
+  const discBox = await disc.boundingBox();
+  const barBox = await valueBar.boundingBox();
+  if (discBox === null || barBox === null) {
+    throw new Error("ryb circle sampler has no bounding box");
+  }
+  expect(discBox.width).toBeCloseTo(discBox.height, 0);
+  expect(barBox.height).toBeGreaterThan(barBox.width);
+  expect(barBox.x).toBeGreaterThan(discBox.x + discBox.width - 1);
+  expect(Math.abs(barBox.y - discBox.y)).toBeLessThanOrEqual(1);
+  expect(Math.abs(barBox.height - discBox.height)).toBeLessThanOrEqual(1);
+
+  const discStyle = await disc.getAttribute("style");
+  expect(discStyle).toContain("conic-gradient");
+  expect(discStyle).toContain("#ffff00 120deg");
+  expect(discStyle).toContain("#0000ff 240deg");
+
+  await picker.locator("select#modelSelect").selectOption("hsv");
+  const hexInput = picker.locator("#hexInput");
+  const hueInput = picker.locator("input.axis-input[data-axis='h']");
+  const satInput = picker.locator("input.axis-input[data-axis='s']");
+  const valInput = picker.locator("input.axis-input[data-axis='v']");
+  const alphaInput = picker.locator("input.axis-input[data-axis='a']");
+  await hexInput.fill("#ffff0080");
+  await expect(hueInput).toHaveValue("60.0");
+  await expect(satInput).toHaveValue("100.0");
+  await expect(valInput).toHaveValue("100.0");
+  await expect(alphaInput).toHaveValue("128");
+  await expect(valueThumb).toHaveAttribute("style", /top: 0%;/);
+  const thumbPosition = async (): Promise<{ left: number; top: number }> =>
+    thumb.evaluate((element) => {
+      const style = (element as HTMLElement).style;
+      return { left: Number.parseFloat(style.left), top: Number.parseFloat(style.top) };
+    });
+  // HSV yellow (hue 60) sits at the lower-right RYB position (120° clockwise from top).
+  const yellowThumb = await thumbPosition();
+  expect(yellowThumb.left).toBeCloseTo(93.301, 2);
+  expect(yellowThumb.top).toBeCloseTo(75, 2);
+  const valueBackground = await valueBar.evaluate((element) => getComputedStyle(element).backgroundImage);
+  expect(valueBackground).toContain("rgb(0, 0, 0)");
+  expect(valueBackground).toContain("rgb(255, 255, 0)");
+
+  const discRadius = Math.min(discBox.width, discBox.height) / 2;
+  const pointAt = (angleDeg: number, radiusFraction: number): { x: number; y: number } => {
+    const rad = (angleDeg * Math.PI) / 180;
+    return {
+      x: discBox.x + discBox.width / 2 + Math.sin(rad) * discRadius * radiusFraction,
+      y: discBox.y + discBox.height / 2 - Math.cos(rad) * discRadius * radiusFraction,
+    };
+  };
+  const dragDiscTo = async (angleDeg: number, radiusFraction: number): Promise<void> => {
+    const target = pointAt(angleDeg, radiusFraction);
+    await page.mouse.move(discBox.x + discBox.width / 2, discBox.y + discBox.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(target.x, target.y);
+    await page.mouse.up();
+  };
+  const clickDiscAt = async (angleDeg: number, radiusFraction: number): Promise<void> => {
+    const target = pointAt(angleDeg, radiusFraction);
+    await page.mouse.click(target.x, target.y);
+  };
+
+  // Lower right (120°) is yellow (HSV 60), not RGB green (120).
+  await hexInput.fill("#ff000080");
+  await dragDiscTo(120, 0.9);
+  const yellowHue = Number(await hueInput.inputValue());
+  expect(yellowHue).toBeGreaterThan(59);
+  expect(yellowHue).toBeLessThan(61);
+  const yellowSat = Number(await satInput.inputValue());
+  expect(yellowSat).toBeGreaterThan(88);
+  expect(yellowSat).toBeLessThan(92);
+  await expect(valInput).toHaveValue("100.0");
+  await expect(alphaInput).toHaveValue("128");
+  const yellowHex = await hexInput.inputValue();
+  expect(yellowHex.startsWith("#ffff")).toBe(true);
+  expect(yellowHex.endsWith("80")).toBe(true);
+
+  // Upper right (60°) is orange (HSV 30), expanding red→yellow.
+  await clickDiscAt(60, 0.9);
+  const orangeHue = Number(await hueInput.inputValue());
+  expect(orangeHue).toBeGreaterThan(29);
+  expect(orangeHue).toBeLessThan(31);
+  await expect(alphaInput).toHaveValue("128");
+
+  // Bottom (180°) is green (HSV 120), not RGB cyan (180); lower left (240°) stays blue.
+  await clickDiscAt(180, 0.9);
+  const greenHue = Number(await hueInput.inputValue());
+  expect(greenHue).toBeGreaterThan(119);
+  expect(greenHue).toBeLessThan(121);
+  await clickDiscAt(240, 0.9);
+  const blueHue = Number(await hueInput.inputValue());
+  expect(blueHue).toBeGreaterThan(239);
+  expect(blueHue).toBeLessThan(241);
+  // Upper left (300°) is violet (HSV 270), not RGB magenta (300).
+  await clickDiscAt(300, 0.9);
+  const violetHue = Number(await hueInput.inputValue());
+  expect(violetHue).toBeGreaterThan(269);
+  expect(violetHue).toBeLessThan(271);
+
+  // Center is zero saturation and preserves the tracked hue/value.
+  await hexInput.fill("#ffff0080");
+  await clickDiscAt(0, 0);
+  await expect(satInput).toHaveValue("0.0");
+  await expect(valInput).toHaveValue("100.0");
+  await expect(hexInput).toHaveValue("#ffffff80");
+  await expect(alphaInput).toHaveValue("128");
+
+  // Keyboard on the disc adjusts standard HSV hue/saturation, keeping alpha.
+  await hexInput.fill("#ffff0080");
+  await disc.focus();
+  await page.keyboard.press("ArrowRight");
+  const hueStep = Number(await hueInput.inputValue());
+  expect(hueStep).toBeGreaterThan(60.5);
+  expect(hueStep).toBeLessThan(61.5);
+  await page.keyboard.press("ArrowDown");
+  const loweredSat = Number(await satInput.inputValue());
+  expect(loweredSat).toBeGreaterThan(98);
+  expect(loweredSat).toBeLessThan(99.9);
+  await page.keyboard.press("ArrowUp");
+  expect(Number(await satInput.inputValue())).toBeGreaterThan(99.5);
+  await expect(alphaInput).toHaveValue("128");
+
+  // Vertical value bar changes only value, preserving hue, saturation and alpha.
+  const dragValue = async (value: number): Promise<void> => {
+    await page.mouse.move(barBox.x + barBox.width / 2, barBox.y + barBox.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(barBox.x + barBox.width / 2, barBox.y + barBox.height * (1 - value));
+    await page.mouse.up();
+  };
+  await hexInput.fill("#ffff0080");
+  await dragValue(0.5);
+  const midValue = Number(await valInput.inputValue());
+  expect(midValue).toBeGreaterThan(45);
+  expect(midValue).toBeLessThan(55);
+  await expect(hueInput).toHaveValue("60.0");
+  await expect(satInput).toHaveValue("100.0");
+  await expect(alphaInput).toHaveValue("128");
+  // Reaching black keeps tracked hue/saturation; Home restores yellow at the lower right.
+  await dragValue(-0.1);
+  await expect(valInput).toHaveValue("0.0");
+  await expect(hexInput).toHaveValue("#00000080");
+  await valueBar.focus();
+  await page.keyboard.press("Home");
+  await expect(hexInput).toHaveValue("#ffff0080");
+  await expect(hueInput).toHaveValue("60.0");
+  await expect(satInput).toHaveValue("100.0");
+  await expect(valInput).toHaveValue("100.0");
+  await expect(alphaInput).toHaveValue("128");
+  const homeThumb = await thumbPosition();
+  expect(homeThumb.left).toBeCloseTo(93.301, 2);
+  expect(homeThumb.top).toBeCloseTo(75, 2);
+  await page.keyboard.press("End");
+  await expect(hexInput).toHaveValue("#00000080");
+  await page.keyboard.press("ArrowUp");
+  const barelyLit = Number(await valInput.inputValue());
+  expect(barelyLit).toBeGreaterThan(0.5);
+  expect(barelyLit).toBeLessThan(2);
+  await page.keyboard.press("Home");
+  await expect(hexInput).toHaveValue("#ffff0080");
+  await page.keyboard.down("Shift");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.up("Shift");
+  const coarseValue = Number(await valInput.inputValue());
+  expect(coarseValue).toBeGreaterThan(88);
+  expect(coarseValue).toBeLessThan(92);
+  await expect(hueInput).toHaveValue("60.0");
+  await expect(alphaInput).toHaveValue("128");
+
+  // Switching among all six samplers preserves the color; the thumb remaps cyan.
+  await hexInput.fill("#00ffff80");
+  await samplerSelect.selectOption("triangle");
+  await expect(wheel).toBeVisible();
+  await expect(disc).toHaveCount(0);
+  await samplerSelect.selectOption("circle");
+  await expect(rgbDisc).toBeVisible();
+  await expect(disc).toHaveCount(0);
+  await expect(hexInput).toHaveValue("#00ffff80");
+  await samplerSelect.selectOption("rybCircle");
+  await expect(disc).toBeVisible();
+  await expect(rgbDisc).toHaveCount(0);
+  await expect(hexInput).toHaveValue("#00ffff80");
+  const cyanThumb = await thumbPosition();
+  expect(cyanThumb.left).toBeCloseTo(25, 2);
+  expect(cyanThumb.top).toBeCloseTo(93.301, 2);
+  await samplerSelect.selectOption("square");
+  await expect(picker.locator('[data-testid="hsv-square"]')).toBeVisible();
+  await expect(disc).toHaveCount(0);
+  await samplerSelect.selectOption("rectangle");
+  await expect(picker.locator('[data-testid="hsl-rect"]')).toBeVisible();
+  await expect(disc).toHaveCount(0);
+  await samplerSelect.selectOption("hsvRect");
+  await expect(picker.locator('[data-testid="hsv-rect"]')).toBeVisible();
+  await expect(disc).toHaveCount(0);
   await expect(hexInput).toHaveValue("#00ffff80");
   await page.keyboard.press("Escape");
 });

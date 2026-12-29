@@ -9,6 +9,7 @@ import {
   hslToRgbBytes,
   hsvToRgbBytes,
   hsvDiscHueSat,
+  hsvHueToRybWheelAngle,
   hsvRectangleHueSat,
   hsvSquareSv,
   hsvWheelHue,
@@ -30,6 +31,8 @@ import {
   rgbBytesToHsv,
   rgbBytesToModelAxes,
   rgbaBytesToHex,
+  rybDiscHueSat,
+  rybWheelToHsvHue,
   trianglePointToSv,
   GNUMARUS_COLOR_MODELS,
   type GnumarusColorModelDef,
@@ -91,19 +94,27 @@ export const HSV_TRIANGLE_SIZE = 136;
  */
 export const HSV_SV_TRIANGLE: GnumarusSvTriangle = svTriangleInCircle(68, 68, 68);
 
-/** Top sampler formats: triangle+ring, disc+value bar, HSV square+hue bar, HSL rectangle+saturation bar, or HSV rectangle+value bar. */
-export type GnumarusColorSamplerId = "triangle" | "circle" | "square" | "rectangle" | "hsvRect";
+/** Conic-gradient stops for the RYB disc, sampled from the same hue remap used for pointer picks. */
+const RYB_DISC_GRADIENT_STOPS = Array.from({ length: 24 }, (_, index) => {
+  const wheel = index * 15;
+  const hex = rgbaBytesToHex(hsvToRgbBytes(rybWheelToHsvHue(wheel), 1, 1));
+  return `${hex} ${wheel}deg`;
+}).join(", ");
+
+/** Top sampler formats: triangle+ring, RGB/RYB discs+value bar, HSV square+hue bar, HSL rectangle+saturation bar, or HSV rectangle+value bar. */
+export type GnumarusColorSamplerId = "triangle" | "circle" | "rybCircle" | "square" | "rectangle" | "hsvRect";
 
 const COLOR_SAMPLER_OPTIONS: Array<{ id: GnumarusColorSamplerId; labelKey: GnumarusMessageKey }> = [
   { id: "triangle", labelKey: "color.samplerHsvWheel" },
   { id: "circle", labelKey: "color.samplerHsvDisc" },
+  { id: "rybCircle", labelKey: "color.samplerRybDisc" },
   { id: "square", labelKey: "color.samplerHsvSquare" },
   { id: "rectangle", labelKey: "color.samplerHslRect" },
   { id: "hsvRect", labelKey: "color.samplerHsvRect" },
 ];
 
 /**
- * Custom color picker: sampler selector (triangle+hue wheel, disc+value bar,
+ * Custom color picker: sampler selector (triangle+hue wheel, RGB/RYB disc+value bar,
  * HSV square+hue bar, HSL rectangle+saturation bar, or HSV rectangle+value bar),
  * model selector, one draggable gradient bar plus an editable numeric input
  * per axis, and a hex field. No native `<input type="color">` is used anywhere.
@@ -529,20 +540,16 @@ export class GnumarusColorPicker extends LitElement {
       outline: 2px solid #0e639c;
       outline-offset: 2px;
     }
-    .hsv-rect-sampler .hsv-rect {
-      left: 12px;
-      top: 24px;
-    }
     .hsv-rect-value-bar {
       position: absolute;
-      left: 12px;
-      top: 0;
-      width: 176px;
-      height: 16px;
+      left: 184px;
+      top: 12px;
+      width: 16px;
+      height: 176px;
       box-sizing: border-box;
       border: 1px solid #555;
       border-radius: 4px;
-      cursor: ew-resize;
+      cursor: ns-resize;
       touch-action: none;
     }
     .hsv-rect-value-bar:focus-visible {
@@ -551,10 +558,10 @@ export class GnumarusColorPicker extends LitElement {
     }
     .hsv-rect-value-thumb {
       position: absolute;
-      top: -3px;
-      bottom: -3px;
-      width: 6px;
-      margin-left: -3px;
+      left: -3px;
+      right: -3px;
+      height: 6px;
+      margin-top: -3px;
       box-sizing: border-box;
       background: #ffffff;
       border: 1px solid #000000;
@@ -681,6 +688,7 @@ export class GnumarusColorPicker extends LitElement {
       changed.has("sampler") &&
       this.sampler !== "triangle" &&
       this.sampler !== "circle" &&
+      this.sampler !== "rybCircle" &&
       this.sampler !== "square" &&
       this.sampler !== "rectangle" &&
       this.sampler !== "hsvRect"
@@ -947,6 +955,40 @@ export class GnumarusColorPicker extends LitElement {
     this.emitCommit();
   }
 
+  private onRybDiscPointerDown(event: PointerEvent): void {
+    const disc = event.currentTarget as HTMLElement | null;
+    if (disc === null) {
+      return;
+    }
+    event.preventDefault();
+    disc.setPointerCapture?.(event.pointerId);
+    const apply = (clientX: number, clientY: number): void => {
+      const rect = disc.getBoundingClientRect();
+      if (!(rect.width > 0) || !(rect.height > 0)) {
+        return;
+      }
+      const dx = (clientX - (rect.left + rect.width / 2)) / (rect.width / 2);
+      const dy = (clientY - (rect.top + rect.height / 2)) / (rect.height / 2);
+      const point = rybDiscHueSat(dx, dy);
+      const current = rgbBytesToHsv(this.rgba);
+      const hue = Math.hypot(dx, dy) < 1e-6 ? this.hsvHue : point.h;
+      this.applyHsv(hue, point.s, current.v);
+    };
+    apply(event.clientX, event.clientY);
+    const move = (moveEvent: PointerEvent): void => {
+      apply(moveEvent.clientX, moveEvent.clientY);
+    };
+    const up = (): void => {
+      disc.removeEventListener("pointermove", move);
+      disc.removeEventListener("pointerup", up);
+      disc.removeEventListener("pointercancel", up);
+      this.emitCommit();
+    };
+    disc.addEventListener("pointermove", move);
+    disc.addEventListener("pointerup", up);
+    disc.addEventListener("pointercancel", up);
+  }
+
   private onHsvValuePointerDown(event: PointerEvent): void {
     const bar = event.currentTarget as HTMLElement | null;
     if (bar === null) {
@@ -1154,37 +1196,6 @@ export class GnumarusColorPicker extends LitElement {
     this.emitCommit();
   }
 
-  private onHsvRectValuePointerDown(event: PointerEvent): void {
-    const bar = event.currentTarget as HTMLElement | null;
-    if (bar === null) {
-      return;
-    }
-    event.preventDefault();
-    bar.setPointerCapture?.(event.pointerId);
-    const apply = (clientX: number): void => {
-      const box = bar.getBoundingClientRect();
-      if (!(box.width > 0)) {
-        return;
-      }
-      const t = Math.min(1, Math.max(0, (clientX - box.left) / box.width));
-      const current = this.currentTrackedHsv();
-      this.applyHsv(current.h, current.s, t);
-    };
-    apply(event.clientX);
-    const move = (moveEvent: PointerEvent): void => {
-      apply(moveEvent.clientX);
-    };
-    const up = (): void => {
-      bar.removeEventListener("pointermove", move);
-      bar.removeEventListener("pointerup", up);
-      bar.removeEventListener("pointercancel", up);
-      this.emitCommit();
-    };
-    bar.addEventListener("pointermove", move);
-    bar.addEventListener("pointerup", up);
-    bar.addEventListener("pointercancel", up);
-  }
-
   private onHslRectPointerDown(event: PointerEvent): void {
     const rect = event.currentTarget as HTMLElement | null;
     if (rect === null) {
@@ -1386,6 +1397,7 @@ export class GnumarusColorPicker extends LitElement {
     if (
       next === "triangle" ||
       next === "circle" ||
+      next === "rybCircle" ||
       next === "square" ||
       next === "rectangle" ||
       next === "hsvRect"
@@ -1880,6 +1892,7 @@ export class GnumarusColorPicker extends LitElement {
     const hsvRectBottomHex =
       this.sampler === "hsvRect" ? rgbaBytesToHex(hsvToRgbBytes(hsv.h, 0, hsv.v)) : "";
     const ringAngle = (hsv.h * Math.PI) / 180;
+    const rybAngle = (hsvHueToRybWheelAngle(hsv.h) * Math.PI) / 180;
     const ringThumbLeft = 100 + 81.5 * Math.sin(ringAngle);
     const ringThumbTop = 100 - 81.5 * Math.cos(ringAngle);
     const triPoint = svToTrianglePoint(hsv.s, hsv.v, HSV_SV_TRIANGLE);
@@ -1941,7 +1954,53 @@ export class GnumarusColorPicker extends LitElement {
                 @click=${(): void => this.togglePalette()}
               >${this.paletteOpen ? "▼" : "▶"}</button>
               <div class="popup-main">
-              ${this.sampler === "circle"
+              ${this.sampler === "rybCircle"
+                ? html`
+                    <div class="hsv-disc-sampler" data-testid="ryb-disc-sampler">
+                      <div
+                        class="hsv-disc"
+                        data-testid="ryb-disc"
+                        role="slider"
+                        tabindex="0"
+                        aria-label=${tr("color.hueSatDisc")}
+                        aria-valuetext=${tr("color.hueSatValue", {
+                          h: Math.round(hsv.h * 10) / 10,
+                          s: Math.round(hsv.s * 1000) / 10,
+                        })}
+                        style="background: radial-gradient(circle closest-side, #ffffff 0%, rgba(255, 255, 255, 0) 100%), conic-gradient(${RYB_DISC_GRADIENT_STOPS});"
+                        @pointerdown=${(event: PointerEvent): void => this.onRybDiscPointerDown(event)}
+                        @keydown=${(event: KeyboardEvent): void => this.onHsvDiscKeyDown(event)}
+                      >
+                        <div class="hsv-disc-shade" style="opacity: ${1 - hsv.v};"></div>
+                        <div
+                          class="hsv-thumb"
+                          data-testid="ryb-disc-thumb"
+                          style="left: ${50 + Math.sin(rybAngle) * hsv.s * 50}%; top: ${50 - Math.cos(rybAngle) * hsv.s * 50}%;"
+                        ></div>
+                      </div>
+                      <div
+                        class="hsv-value-bar"
+                        data-testid="ryb-value-bar"
+                        role="slider"
+                        tabindex="0"
+                        aria-label=${tr("color.valueBar")}
+                        aria-valuemin="0"
+                        aria-valuemax="100"
+                        aria-valuenow=${Math.round(hsv.v * 1000) / 10}
+                        aria-valuetext=${tr("color.valuePercent", { v: Math.round(hsv.v * 1000) / 10 })}
+                        style="background: linear-gradient(to top, #000000, ${fullValueHex});"
+                        @pointerdown=${(event: PointerEvent): void => this.onHsvValuePointerDown(event)}
+                        @keydown=${(event: KeyboardEvent): void => this.onHsvValueKeyDown(event)}
+                      >
+                        <div
+                          class="hsv-value-thumb"
+                          data-testid="ryb-value-thumb"
+                          style="top: ${(1 - hsv.v) * 100}%;"
+                        ></div>
+                      </div>
+                    </div>
+                  `
+                : this.sampler === "circle"
                 ? html`
                     <div class="hsv-disc-sampler" data-testid="hsv-disc-sampler">
                       <div
@@ -2079,26 +2138,6 @@ export class GnumarusColorPicker extends LitElement {
                       ? html`
                           <div class="hsv-rect-sampler" data-testid="hsv-rect-sampler">
                             <div
-                              class="hsv-rect-value-bar"
-                              data-testid="hsv-rect-value-bar"
-                              role="slider"
-                              tabindex="0"
-                              aria-label=${tr("color.valueBar")}
-                              aria-valuemin="0"
-                              aria-valuemax="100"
-                              aria-valuenow=${Math.round(hsv.v * 1000) / 10}
-                              aria-valuetext=${tr("color.valuePercent", { v: Math.round(hsv.v * 1000) / 10 })}
-                              style="background: linear-gradient(to right, #000000, ${fullValueHex});"
-                              @pointerdown=${(event: PointerEvent): void => this.onHsvRectValuePointerDown(event)}
-                              @keydown=${(event: KeyboardEvent): void => this.onHsvValueKeyDown(event)}
-                            >
-                              <div
-                                class="hsv-rect-value-thumb"
-                                data-testid="hsv-rect-value-thumb"
-                                style="left: ${hsv.v * 100}%;"
-                              ></div>
-                            </div>
-                            <div
                               class="hsv-rect"
                               data-testid="hsv-rect"
                               role="slider"
@@ -2116,6 +2155,26 @@ export class GnumarusColorPicker extends LitElement {
                                 class="hsv-thumb"
                                 data-testid="hsv-rect-thumb"
                                 style="left: ${(hsv.h / 360) * 100}%; top: ${(1 - hsv.s) * 100}%;"
+                              ></div>
+                            </div>
+                            <div
+                              class="hsv-rect-value-bar"
+                              data-testid="hsv-rect-value-bar"
+                              role="slider"
+                              tabindex="0"
+                              aria-label=${tr("color.valueBar")}
+                              aria-valuemin="0"
+                              aria-valuemax="100"
+                              aria-valuenow=${Math.round(hsv.v * 1000) / 10}
+                              aria-valuetext=${tr("color.valuePercent", { v: Math.round(hsv.v * 1000) / 10 })}
+                              style="background: linear-gradient(to top, #000000, ${fullValueHex});"
+                              @pointerdown=${(event: PointerEvent): void => this.onHsvValuePointerDown(event)}
+                              @keydown=${(event: KeyboardEvent): void => this.onHsvValueKeyDown(event)}
+                            >
+                              <div
+                                class="hsv-rect-value-thumb"
+                                data-testid="hsv-rect-value-thumb"
+                                style="top: ${(1 - hsv.v) * 100}%;"
                               ></div>
                             </div>
                           </div>
