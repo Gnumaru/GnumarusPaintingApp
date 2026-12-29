@@ -16,6 +16,7 @@ import {
   hslToRgb01,
   hsvToRgb01,
   hsvDiscHueSat,
+  hsvSquareSv,
   hsvToRgbBytes,
   hwbToRgb01,
   hsvWheelHue,
@@ -1017,6 +1018,18 @@ describe("GnumarusColorModels hsv triangle and wheel", () => {
     expect(clampedSaturation.s).toBe(1);
     expect(hsvDiscHueSat(1, 0, 0)).toEqual({ h: 0, s: 0 });
     expect(hsvDiscHueSat(Number.NaN, 1)).toEqual({ h: 0, s: 0 });
+  });
+
+  it("maps square corners to white, pure hue and black with clamping", () => {
+    expect(hsvSquareSv(0, 0)).toEqual({ s: 0, v: 1 });
+    expect(hsvSquareSv(1, 0)).toEqual({ s: 1, v: 1 });
+    expect(hsvSquareSv(0, 1)).toEqual({ s: 0, v: 0 });
+    expect(hsvSquareSv(1, 1)).toEqual({ s: 1, v: 0 });
+    expect(hsvSquareSv(0.25, 0.75)).toEqual({ s: 0.25, v: 0.25 });
+    expect(hsvSquareSv(-2, -3)).toEqual({ s: 0, v: 1 });
+    expect(hsvSquareSv(2, 3)).toEqual({ s: 1, v: 0 });
+    expect(hsvSquareSv(Number.NaN, 0.5)).toEqual({ s: 0, v: 1 });
+    expect(hsvSquareSv(0.5, Number.POSITIVE_INFINITY)).toEqual({ s: 0, v: 1 });
   });
 });
 

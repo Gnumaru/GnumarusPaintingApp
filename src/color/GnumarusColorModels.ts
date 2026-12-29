@@ -638,6 +638,18 @@ export function hsvDiscHueSat(dx: number, dy: number, radius = 1): { h: number; 
   return { h: hsvWheelHue(dx, dy), s: clamp(Math.hypot(dx, dy) / radius, 0, 1) };
 }
 
+/**
+ * Map normalized coordinates inside the HSV square (0,0 top-left) to
+ * saturation (left→right) and value (bottom→top). Both bottom corners
+ * map to black (v = 0); the top edge runs white→pure hue.
+ */
+export function hsvSquareSv(x: number, y: number): { s: number; v: number } {
+  if (!Number.isFinite(x) || !Number.isFinite(y)) {
+    return { s: 0, v: 1 };
+  }
+  return { s: clamp(x, 0, 1), v: 1 - clamp(y, 0, 1) };
+}
+
 export interface GnumarusCmyk {
   c: number;
   m: number;
