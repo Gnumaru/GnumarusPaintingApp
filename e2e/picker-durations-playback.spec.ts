@@ -1583,3 +1583,96 @@ test("ryb circle sampler remaps yellow/blue and edits value with a value bar @re
   await expect(hexInput).toHaveValue("#00ffff80");
   await page.keyboard.press("Escape");
 });
+
+
+test("harmony dropdown lists harmony colors above the sampler and applies them @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  const picker = await openPicker(page, "brushColor");
+  const harmonySelect = picker.locator("select#harmonySelect");
+  const samplerSelect = picker.locator("select#samplerSelect");
+  const modelSelect = picker.locator("select#modelSelect");
+  await expect(harmonySelect).toBeVisible();
+  await expect(picker.locator("label[for='harmonySelect']")).toHaveText("Harmony");
+  await expect(harmonySelect).toHaveValue("off");
+  const harmonyIds = await harmonySelect.locator("option").evaluateAll((options) =>
+    options.map((option) => ({ value: (option as HTMLOptionElement).value, text: option.textContent ?? "" })),
+  );
+  expect(harmonyIds).toEqual([
+    { value: "off", text: "Off" },
+    { value: "complementary", text: "Complementary" },
+    { value: "analogous", text: "Analogous" },
+    { value: "triadic", text: "Triadic" },
+    { value: "splitComplementary", text: "Split complementary" },
+    { value: "tetradic", text: "Tetradic" },
+    { value: "square", text: "Square" },
+    { value: "monochromatic", text: "Monochromatic" },
+  ]);
+
+  const samplerBox = await samplerSelect.boundingBox();
+  const harmonyBox = await harmonySelect.boundingBox();
+  const modelBox = await modelSelect.boundingBox();
+  if (samplerBox === null || harmonyBox === null || modelBox === null) {
+    throw new Error("sampler/harmony/model selectors have no bounding box");
+  }
+  expect(samplerBox.y).toBeLessThan(harmonyBox.y);
+  expect(harmonyBox.y).toBeLessThan(modelBox.y);
+
+  const hexInput = picker.locator("#hexInput");
+  const alphaInput = picker.locator("input.axis-input[data-axis='a']");
+  const swatches = picker.getByTestId("harmony-swatch");
+  const swatchGrid = picker.getByTestId("harmony-swatches");
+  const swatchHexes = (): Promise<string[]> =>
+    swatches.evaluateAll((nodes) => nodes.map((node) => node.getAttribute("data-hex") ?? ""));
+  await hexInput.fill("#ff000080");
+  await expect(alphaInput).toHaveValue("128");
+  await expect(swatchGrid).toHaveCount(0);
+  await expect(swatches).toHaveCount(0);
+
+  await harmonySelect.selectOption("complementary");
+  await expect(swatchGrid).toBeVisible();
+  expect(await swatchHexes()).toEqual(["#ff000080", "#00ffff80"]);
+  await expect(swatches).toHaveCount(2);
+  const gridBox = await swatchGrid.boundingBox();
+  const samplerBoxWithSwatches = await samplerSelect.boundingBox();
+  if (gridBox === null || samplerBoxWithSwatches === null) {
+    throw new Error("harmony swatches or sampler have no bounding box");
+  }
+  expect(gridBox.y + gridBox.height).toBeLessThanOrEqual(samplerBoxWithSwatches.y);
+
+  await harmonySelect.selectOption("analogous");
+  expect(await swatchHexes()).toEqual(["#ff000080", "#ff800080", "#ff008080"]);
+  await harmonySelect.selectOption("triadic");
+  expect(await swatchHexes()).toEqual(["#ff000080", "#00ff0080", "#0000ff80"]);
+  await harmonySelect.selectOption("splitComplementary");
+  expect(await swatchHexes()).toEqual(["#ff000080", "#00ff8080", "#0080ff80"]);
+  await harmonySelect.selectOption("tetradic");
+  expect(await swatchHexes()).toEqual(["#ff000080", "#ffff0080", "#00ffff80", "#0000ff80"]);
+  await harmonySelect.selectOption("square");
+  expect(await swatchHexes()).toEqual(["#ff000080", "#80ff0080", "#00ffff80", "#8000ff80"]);
+  await harmonySelect.selectOption("monochromatic");
+  expect(await swatchHexes()).toEqual(["#ff000080", "#ff808080", "#80000080", "#ff404080"]);
+  await expect(swatches).toHaveCount(4);
+
+  // The swatch list follows the current color live.
+  await harmonySelect.selectOption("complementary");
+  await hexInput.fill("#00ff0080");
+  expect(await swatchHexes()).toEqual(["#00ff0080", "#ff00ff80"]);
+
+  // Clicking a harmony square applies that color, keeps alpha and recomputes around it.
+  await swatches.nth(1).click();
+  await expect(hexInput).toHaveValue("#ff00ff80");
+  await expect(alphaInput).toHaveValue("128");
+  expect(await swatchHexes()).toEqual(["#ff00ff80", "#00ff0080"]);
+
+  // The squares use the same swatch styling as swatches and recents.
+  await expect(swatches.first()).toHaveClass(/palette-swatch/);
+  await expect(swatches.first()).toHaveAttribute("title", "#ff00ff80");
+  await expect(swatches.first()).toHaveCSS("background-color", "rgba(255, 0, 255, 0.5)");
+
+  // Turning harmony off hides the list and keeps the current color.
+  await harmonySelect.selectOption("off");
+  await expect(swatchGrid).toHaveCount(0);
+  await expect(hexInput).toHaveValue("#ff00ff80");
+  await page.keyboard.press("Escape");
+});

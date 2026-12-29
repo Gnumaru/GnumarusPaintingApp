@@ -58,4 +58,42 @@ describe("color picker labels", () => {
       expect(catalog["color.hsvRect"].trim().length, `${name}:hsvRect`).toBeGreaterThan(5);
     }
   });
+
+  it("localizes harmony labels in every catalog", () => {
+    expect(EN_STRINGS["color.harmony"]).toBe("Harmony");
+    expect(EN_STRINGS["color.harmonySplitComplementary"]).toBe("Split complementary");
+    expect(PT_BR_STRINGS["color.harmony"]).toBe("Harmonia");
+    expect(PT_BR_STRINGS["color.harmonySplitComplementary"]).toBe("Complementar dividida");
+    const catalogs = {
+      "pt-BR": PT_BR_STRINGS,
+      es: ES_STRINGS,
+      fr: FR_STRINGS,
+      de: DE_STRINGS,
+      it: IT_STRINGS,
+      uk: UK_STRINGS,
+      ru: RU_STRINGS,
+      "zh-Hans": ZH_HANS_STRINGS,
+      ja: JA_STRINGS,
+      ko: KO_STRINGS,
+      ar: AR_STRINGS,
+      hi: HI_STRINGS,
+    } as const;
+    const keys = [
+      "color.harmony",
+      "color.harmonyColors",
+      "color.harmonyOff",
+      "color.harmonyComplementary",
+      "color.harmonyAnalogous",
+      "color.harmonyTriadic",
+      "color.harmonySplitComplementary",
+      "color.harmonyTetradic",
+      "color.harmonySquare",
+      "color.harmonyMonochromatic",
+    ] as const;
+    for (const [name, catalog] of Object.entries(catalogs)) {
+      for (const key of keys) {
+        expect(catalog[key].trim().length, `${name}:${key}`).toBeGreaterThan(1);
+      }
+    }
+  });
 });

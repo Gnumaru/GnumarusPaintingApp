@@ -4,6 +4,9 @@ import {
   ardToRgb01,
   blackSwitchModelValues,
   cielchToLinearSrgb,
+  colorHarmonyColors,
+  GNUMARUS_COLOR_HARMONY_IDS,
+  isColorHarmonyId,
   cielabToLinearSrgb,
   cmykToRgb01,
   defaultHslPalette,
@@ -1316,5 +1319,74 @@ describe("GnumarusColorModels black switch", () => {
       const rgb = modelAxesToRgbBytes(model, values ?? []);
       expect(rgb.r + rgb.g + rgb.b).toBeGreaterThan(0);
     }
+  });
+});
+
+describe("color harmonies", () => {
+  const red = { r: 255, g: 0, b: 0, a: 255 };
+  const hexes = (colors: Array<{ r: number; g: number; b: number; a: number }>): string[] =>
+    colors.map((color) => rgbaBytesToHex(color));
+
+  it("exposes the harmony ids in dropdown order and validates them", () => {
+    expect(GNUMARUS_COLOR_HARMONY_IDS).toEqual([
+      "off",
+      "complementary",
+      "analogous",
+      "triadic",
+      "splitComplementary",
+      "tetradic",
+      "square",
+      "monochromatic",
+    ]);
+    expect(isColorHarmonyId("off")).toBe(true);
+    expect(isColorHarmonyId("triadic")).toBe(true);
+    expect(isColorHarmonyId("nope")).toBe(false);
+    expect(isColorHarmonyId(null)).toBe(false);
+  });
+
+  it("returns no colors when harmony is off", () => {
+    expect(colorHarmonyColors(red, "off")).toEqual([]);
+  });
+
+  it("computes each hue harmony with the anchor first", () => {
+    expect(hexes(colorHarmonyColors(red, "complementary"))).toEqual(["#ff0000", "#00ffff"]);
+    expect(hexes(colorHarmonyColors(red, "analogous"))).toEqual(["#ff0000", "#ff8000", "#ff0080"]);
+    expect(hexes(colorHarmonyColors(red, "triadic"))).toEqual(["#ff0000", "#00ff00", "#0000ff"]);
+    expect(hexes(colorHarmonyColors(red, "splitComplementary"))).toEqual(["#ff0000", "#00ff80", "#0080ff"]);
+    expect(hexes(colorHarmonyColors(red, "tetradic"))).toEqual(["#ff0000", "#ffff00", "#00ffff", "#0000ff"]);
+    expect(hexes(colorHarmonyColors(red, "square"))).toEqual(["#ff0000", "#80ff00", "#00ffff", "#8000ff"]);
+  });
+
+  it("produces four distinct monochromatic tones anchored on the current lightness", () => {
+    const redTones = hexes(colorHarmonyColors(red, "monochromatic"));
+    expect(redTones).toEqual(["#ff0000", "#ff8080", "#800000", "#ff4040"]);
+    expect(new Set(redTones).size).toBe(4);
+
+    const whiteTones = hexes(colorHarmonyColors({ r: 255, g: 255, b: 255, a: 255 }, "monochromatic"));
+    expect(whiteTones).toHaveLength(4);
+    expect(whiteTones[0]).toBe("#ffffff");
+    expect(new Set(whiteTones).size).toBe(4);
+
+    const blackTones = hexes(colorHarmonyColors({ r: 0, g: 0, b: 0, a: 255 }, "monochromatic"));
+    expect(blackTones).toHaveLength(4);
+    expect(blackTones[0]).toBe("#000000");
+    expect(new Set(blackTones).size).toBe(4);
+  });
+
+  it("preserves alpha on every derived color and clamps out-of-range bytes", () => {
+    expect(hexes(colorHarmonyColors({ r: 255, g: 0, b: 0, a: 128 }, "complementary"))).toEqual([
+      "#ff000080",
+      "#00ffff80",
+    ]);
+    expect(hexes(colorHarmonyColors({ r: 255, g: 0, b: 0, a: 128 }, "monochromatic"))).toEqual([
+      "#ff000080",
+      "#ff808080",
+      "#80000080",
+      "#ff404080",
+    ]);
+    expect(hexes(colorHarmonyColors({ r: 300, g: -20, b: 0, a: 300 }, "complementary"))).toEqual([
+      "#ff0000",
+      "#00ffff",
+    ]);
   });
 });

@@ -1,6 +1,7 @@
 import { LitElement, css, html } from "lit";
 import {
   blackSwitchModelValues,
+  colorHarmonyColors,
   defaultHslPalette,
   formatAxisValue,
   getColorModelDef,
@@ -18,9 +19,11 @@ import {
   sortPaletteEntries,
   svToTrianglePoint,
   svTriangleInCircle,
+  type GnumarusColorHarmonyId,
   type GnumarusPaletteEntry,
   type GnumarusPaletteSortKey,
   type GnumarusSvTriangle,
+  isColorHarmonyId,
   isColorModelId,
   modelAlphaFromValues,
   modelAxesToRgbBytes,
@@ -111,6 +114,17 @@ const COLOR_SAMPLER_OPTIONS: Array<{ id: GnumarusColorSamplerId; labelKey: Gnuma
   { id: "square", labelKey: "color.samplerHsvSquare" },
   { id: "rectangle", labelKey: "color.samplerHslRect" },
   { id: "hsvRect", labelKey: "color.samplerHsvRect" },
+];
+
+const COLOR_HARMONY_OPTIONS: Array<{ id: GnumarusColorHarmonyId; labelKey: GnumarusMessageKey }> = [
+  { id: "off", labelKey: "color.harmonyOff" },
+  { id: "complementary", labelKey: "color.harmonyComplementary" },
+  { id: "analogous", labelKey: "color.harmonyAnalogous" },
+  { id: "triadic", labelKey: "color.harmonyTriadic" },
+  { id: "splitComplementary", labelKey: "color.harmonySplitComplementary" },
+  { id: "tetradic", labelKey: "color.harmonyTetradic" },
+  { id: "square", labelKey: "color.harmonySquare" },
+  { id: "monochromatic", labelKey: "color.harmonyMonochromatic" },
 ];
 
 /**
@@ -263,6 +277,9 @@ export class GnumarusColorPicker extends LitElement {
       flex-wrap: wrap;
       gap: 4px;
       max-width: 264px;
+    }
+    .harmony-swatches {
+      margin-bottom: 8px;
     }
     .palette-swatch {
       position: relative;
@@ -619,6 +636,8 @@ export class GnumarusColorPicker extends LitElement {
   /** Tracked HSL saturation, kept across white/black/gray for the rectangle sampler. */
   private hslSat = 0;
   private popupPos: { left: number; top: number } | null = null;
+  /** Color harmony scheme shown in the Harmony dropdown (off hides the harmony swatches). */
+  private harmony: GnumarusColorHarmonyId = "off";
   /** Image palette panel open (arrow top-right of the popup). */
   private paletteOpen = false;
   /** Brush settings side panel open (arrow top-left of the popup). */
@@ -655,6 +674,7 @@ export class GnumarusColorPicker extends LitElement {
     this.value = "#000000";
     this.model = "hsl";
     this.sampler = "triangle";
+    this.harmony = "off";
     this.open = false;
     this.hideSwatch = false;
     this.switchOutOfBlack = true;
@@ -1406,6 +1426,15 @@ export class GnumarusColorPicker extends LitElement {
     }
   }
 
+  private onHarmonySelect(event: Event): void {
+    const target = event.target as HTMLSelectElement | null;
+    const next = target?.value;
+    if (isColorHarmonyId(next) && next !== this.harmony) {
+      this.harmony = next;
+      this.requestUpdate();
+    }
+  }
+
   private onModelSelect(event: Event): void {
     const target = event.target as HTMLSelectElement | null;
     const next = target?.value ?? "hsv";
@@ -1877,6 +1906,8 @@ export class GnumarusColorPicker extends LitElement {
     const def = this.def;
     const hex = rgbaBytesToHex(this.rgba);
     const swatchStyle = `background-color: ${hex};`;
+    const harmonyColors =
+      this.harmony === "off" ? [] : colorHarmonyColors(this.rgba, this.harmony).map((entry) => rgbaBytesToHex(entry));
     const hsv = this.sampler === "triangle" ? this.currentHsv() : this.currentTrackedHsv();
     const hsl = this.currentHsl();
     const hslSatZeroHex = rgbaBytesToHex(hslToRgbBytes(hsl.h, 0, hsl.l));
@@ -2234,6 +2265,28 @@ export class GnumarusColorPicker extends LitElement {
                 ></div>
                     </div>
                   `}
+              ${harmonyColors.length > 0
+                ? html`
+                    <div
+                      class="swatch-grid harmony-swatches"
+                      data-testid="harmony-swatches"
+                      role="group"
+                      aria-label=${tr("color.harmonyColors")}
+                    >
+                      ${harmonyColors.map(
+                        (entry) => html`<button
+                          class="palette-swatch"
+                          data-testid="harmony-swatch"
+                          data-hex=${entry}
+                          title=${entry}
+                          aria-label=${tr("color.applySwatch", { hex: entry })}
+                          style="background-color: ${entry};"
+                          @click=${(): void => this.pickSwatch(entry)}
+                        ></button>`,
+                      )}
+                    </div>
+                  `
+                : html``}
               <div class="model-row">
                 <label for="samplerSelect">${tr("color.sampler")}</label>
                 <select
@@ -2244,6 +2297,19 @@ export class GnumarusColorPicker extends LitElement {
                 >
                   ${COLOR_SAMPLER_OPTIONS.map(
                     (option) => html`<option value=${option.id} ?selected=${option.id === this.sampler}>${tr(option.labelKey)}</option>`,
+                  )}
+                </select>
+              </div>
+              <div class="model-row">
+                <label for="harmonySelect">${tr("color.harmony")}</label>
+                <select
+                  id="harmonySelect"
+                  data-testid="harmony-select"
+                  .value=${this.harmony}
+                  @change=${(event: Event): void => this.onHarmonySelect(event)}
+                >
+                  ${COLOR_HARMONY_OPTIONS.map(
+                    (option) => html`<option value=${option.id} ?selected=${option.id === this.harmony}>${tr(option.labelKey)}</option>`,
                   )}
                 </select>
               </div>

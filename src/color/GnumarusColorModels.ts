@@ -744,6 +744,104 @@ export function hsvRectangleHueSat(x: number, y: number): { h: number; s: number
   return { h: clampedX >= 1 ? 359.9 : clampedX * 360, s: 1 - clamp(y, 0, 1) };
 }
 
+/** Color harmony schemes shown in the picker's Harmony dropdown. */
+export type GnumarusColorHarmonyId =
+  | "off"
+  | "complementary"
+  | "analogous"
+  | "triadic"
+  | "splitComplementary"
+  | "tetradic"
+  | "square"
+  | "monochromatic";
+
+export const GNUMARUS_COLOR_HARMONY_IDS: readonly GnumarusColorHarmonyId[] = [
+  "off",
+  "complementary",
+  "analogous",
+  "triadic",
+  "splitComplementary",
+  "tetradic",
+  "square",
+  "monochromatic",
+];
+
+export function isColorHarmonyId(value: unknown): value is GnumarusColorHarmonyId {
+  return typeof value === "string" && (GNUMARUS_COLOR_HARMONY_IDS as readonly string[]).includes(value);
+}
+
+/** Hue offsets (degrees) for the hue-wheel schemes; the first entry is the anchor. */
+const COLOR_HARMONY_HUE_OFFSETS: Record<
+  Exclude<GnumarusColorHarmonyId, "off" | "monochromatic">,
+  readonly number[]
+> = {
+  complementary: [0, 180],
+  analogous: [0, 30, -30],
+  triadic: [0, 120, 240],
+  splitComplementary: [0, 150, 210],
+  tetradic: [0, 60, 180, 240],
+  square: [0, 90, 180, 270],
+};
+
+/** Four distinct HSL lightness tones anchored on the base lightness. */
+function monochromaticLightnessTones(lightness: number): number[] {
+  const tones = [lightness];
+  const candidates = [
+    lightness + (1 - lightness) * 0.5,
+    lightness * 0.5,
+    lightness + (1 - lightness) * 0.25,
+    lightness * 0.75,
+    lightness + (1 - lightness) * 0.75,
+    lightness * 0.25,
+    0.5,
+    0.25,
+    0.75,
+    0.1,
+    0.9,
+    0.35,
+    0.65,
+    0.2,
+    0.8,
+  ];
+  for (const candidate of candidates) {
+    if (tones.length >= 4) {
+      break;
+    }
+    const clamped = clamp(candidate, 0, 1);
+    if (tones.every((tone) => Math.abs(tone - clamped) > 1e-3)) {
+      tones.push(clamped);
+    }
+  }
+  return tones;
+}
+
+/**
+ * Colors of a harmony scheme anchored on `color`: the current color comes
+ * first, followed by its hue-rotated siblings on the HSL wheel (or four
+ * lightness tones sharing hue and saturation for monochromatic). Every
+ * derived color keeps the anchor alpha; `off` yields no entries.
+ */
+export function colorHarmonyColors(color: GnumarusRgbaBytes, harmony: GnumarusColorHarmonyId): GnumarusRgbaBytes[] {
+  if (harmony === "off") {
+    return [];
+  }
+  const anchor: GnumarusRgbaBytes = {
+    r: clampByte(color.r),
+    g: clampByte(color.g),
+    b: clampByte(color.b),
+    a: clampByte(color.a),
+  };
+  const hsl = rgbBytesToHsl(anchor);
+  if (harmony === "monochromatic") {
+    return monochromaticLightnessTones(hsl.l).map((lightness, index) =>
+      index === 0 ? { ...anchor } : { ...hslToRgbBytes(hsl.h, hsl.s, lightness), a: anchor.a },
+    );
+  }
+  return COLOR_HARMONY_HUE_OFFSETS[harmony].map((offset, index) =>
+    index === 0 ? { ...anchor } : { ...hslToRgbBytes(hsl.h + offset, hsl.s, hsl.l), a: anchor.a },
+  );
+}
+
 export interface GnumarusCmyk {
   c: number;
   m: number;

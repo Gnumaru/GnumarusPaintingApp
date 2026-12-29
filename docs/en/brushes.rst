@@ -126,7 +126,13 @@ pure hues at 50% lightness in the middle, plus a separate vertical
 saturation bar on the right), and ``HSV rectangle + value bar`` (all
 hues horizontally, saturated top row, uniform white/gray/black bottom
 row depending on value, and a separate vertical value bar on the
-right).
+right). Between the Sampler and Model dropdowns, a Harmony dropdown
+offers Off (default, hides the harmony swatches), Complementary,
+Analogous, Triadic, Split complementary, Tetradic, Square and
+Monochromatic. Schemes other than Off show a row of color squares
+directly above the Sampler dropdown containing the current color and
+the derived harmony colors; clicking a square applies it, the row
+follows the current color live and alpha is preserved.
 When "Switch out of black" is on, switching models on
 black jumps to a vivid color instead of staying black.
 

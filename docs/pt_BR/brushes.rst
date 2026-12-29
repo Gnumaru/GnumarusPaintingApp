@@ -135,7 +135,14 @@ luminosidade no meio e uma barra vertical separada de saturação à
 direita) e ``Retângulo HSV + barra de valor`` (todas as matizes na
 horizontal, linha superior saturada, linha inferior uniforme
 branca/cinza/preta dependendo do valor e uma barra vertical separada de
-valor à direita). Com "Sair do preto" ligado, trocar
+valor à direita). Entre os dropdowns Amostrador e Modelo, um dropdown
+Harmonia oferece Desligada (padrão, oculta as amostras de harmonia),
+Complementar, Análoga, Triádica, Complementar dividida, Tetrádica,
+Quadrada e Monocromática. Esquemas diferentes de Desligada mostram uma
+fileira de quadrados de cor logo acima do dropdown Amostrador contendo
+a cor atual e as cores derivadas da harmonia; clicar em um quadrado
+aplica a cor, a fileira acompanha a cor atual ao vivo e o alfa é
+preservado. Com "Sair do preto" ligado, trocar
 de modelo no preto
 salta para uma cor viva em vez de ficar no preto.
 
