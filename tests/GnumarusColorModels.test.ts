@@ -1090,11 +1090,11 @@ describe("GnumarusColorModels hsv triangle and wheel", () => {
     expect(rybWheelToHsvHue(150)).toBeCloseTo(90, 9);
     expect(rybWheelToHsvHue(180)).toBe(120);
     expect(rybWheelToHsvHue(240)).toBe(240);
-    expect(rybWheelToHsvHue(270)).toBeCloseTo(255, 9);
-    expect(rybWheelToHsvHue(300)).toBe(270);
-    expect(rybWheelToHsvHue(330)).toBeCloseTo(315, 9);
-    expect(rybWheelToHsvHue(359.9)).toBeCloseTo(359.85, 6);
-    expect(rybWheelToHsvHue(-60)).toBe(270);
+    expect(rybWheelToHsvHue(270)).toBeCloseTo(270, 9);
+    expect(rybWheelToHsvHue(300)).toBe(300);
+    expect(rybWheelToHsvHue(330)).toBeCloseTo(330, 9);
+    expect(rybWheelToHsvHue(359.9)).toBeCloseTo(359.9, 6);
+    expect(rybWheelToHsvHue(-60)).toBe(300);
     expect(rybWheelToHsvHue(420)).toBe(30);
     expect(rybWheelToHsvHue(Number.NaN)).toBe(0);
     expect(rybWheelToHsvHue(Number.POSITIVE_INFINITY)).toBe(0);
@@ -1106,10 +1106,11 @@ describe("GnumarusColorModels hsv triangle and wheel", () => {
     expect(hsvHueToRybWheelAngle(90)).toBeCloseTo(150, 9);
     expect(hsvHueToRybWheelAngle(120)).toBe(180);
     expect(hsvHueToRybWheelAngle(240)).toBe(240);
-    expect(hsvHueToRybWheelAngle(270)).toBe(300);
-    expect(hsvHueToRybWheelAngle(315)).toBeCloseTo(330, 9);
-    expect(hsvHueToRybWheelAngle(359.9)).toBeCloseTo(359.933333333, 6);
-    expect(hsvHueToRybWheelAngle(-30)).toBeCloseTo(340, 9);
+    expect(hsvHueToRybWheelAngle(270)).toBe(270);
+    expect(hsvHueToRybWheelAngle(300)).toBe(300);
+    expect(hsvHueToRybWheelAngle(315)).toBeCloseTo(315, 9);
+    expect(hsvHueToRybWheelAngle(359.9)).toBeCloseTo(359.9, 6);
+    expect(hsvHueToRybWheelAngle(-30)).toBeCloseTo(330, 9);
     expect(hsvHueToRybWheelAngle(420)).toBe(120);
     expect(hsvHueToRybWheelAngle(Number.NaN)).toBe(0);
 
@@ -1128,7 +1129,7 @@ describe("GnumarusColorModels hsv triangle and wheel", () => {
     expect(right.s).toBe(1);
     expect(rybDiscHueSat(0, 1)).toEqual({ h: 120, s: 1 });
     const left = rybDiscHueSat(-1, 0);
-    expect(left.h).toBeCloseTo(255, 9);
+    expect(left.h).toBeCloseTo(270, 9);
     expect(left.s).toBe(1);
     const lowerRight = rybDiscHueSat(1, 1);
     expect(lowerRight.h).toBeCloseTo(75, 9);

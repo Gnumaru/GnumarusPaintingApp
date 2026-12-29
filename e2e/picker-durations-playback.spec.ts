@@ -1401,8 +1401,20 @@ test("ryb circle sampler remaps yellow/blue and edits value with a value bar @re
 
   const discStyle = await disc.getAttribute("style");
   expect(discStyle).toContain("conic-gradient");
+  expect(discStyle).toContain("#ff0000 0deg");
   expect(discStyle).toContain("#ffff00 120deg");
+  expect(discStyle).toContain("#00ff00 180deg");
   expect(discStyle).toContain("#0000ff 240deg");
+  // The blue→red arc matches RGB exactly (blue→violet→magenta→red) and closes at 360°.
+  expect(discStyle).toContain("#4000ff 255deg");
+  expect(discStyle).toContain("#8000ff 270deg");
+  expect(discStyle).toContain("#bf00ff 285deg");
+  expect(discStyle).toContain("#ff00ff 300deg");
+  expect(discStyle).toContain("#ff00bf 315deg");
+  expect(discStyle).toContain("#ff0080 330deg");
+  expect(discStyle).toContain("#ff0040 345deg");
+  expect(discStyle).toContain("#ff0000 360deg");
+  expect((discStyle ?? "").match(/deg/g)).toHaveLength(25);
 
   await picker.locator("select#modelSelect").selectOption("hsv");
   const hexInput = picker.locator("#hexInput");
@@ -1480,11 +1492,11 @@ test("ryb circle sampler remaps yellow/blue and edits value with a value bar @re
   const blueHue = Number(await hueInput.inputValue());
   expect(blueHue).toBeGreaterThan(239);
   expect(blueHue).toBeLessThan(241);
-  // Upper left (300°) is violet (HSV 270), not RGB magenta (300).
+  // The blue→red arc matches RGB: 300° is magenta (HSV 300), not violet (270).
   await clickDiscAt(300, 0.9);
-  const violetHue = Number(await hueInput.inputValue());
-  expect(violetHue).toBeGreaterThan(269);
-  expect(violetHue).toBeLessThan(271);
+  const magentaHue = Number(await hueInput.inputValue());
+  expect(magentaHue).toBeGreaterThan(299);
+  expect(magentaHue).toBeLessThan(301);
 
   // Center is zero saturation and preserves the tracked hue/value.
   await hexInput.fill("#ffff0080");

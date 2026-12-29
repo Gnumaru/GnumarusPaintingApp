@@ -118,7 +118,9 @@ hue wheel`` (default), ``RGB circle + value bar`` (hue as angle,
 saturation as radius, vertical value bar on the right), ``RYB circle +
 value bar`` (same disc and value bar, but the RYB wheel places red at
 the top, orange upper right, yellow at the lower right where RGB shows
-green, green at the bottom, blue lower left and violet upper left),
+green, green at the bottom and blue lower left; red→yellow is expanded
+and yellow→blue compressed, while the blue→red arc keeps the same
+progression as RGB and the gradient closes seamlessly at red),
 ``HSV square + hue bar`` (white top-left, pure hue top-right, black at
 both bottom corners, vertical hue bar on the right), ``HSL rectangle +
 saturation bar`` (all hues across, white top row, black bottom row,

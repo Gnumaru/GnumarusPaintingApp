@@ -125,8 +125,10 @@ troca o amostrador do topo entre ``Triângulo HSV + roda de matiz``
 saturação como raio e barra vertical de valor à direita), ``Círculo RYB
 + barra de valor`` (mesmo disco e barra de valor, mas a roda RYB coloca
 vermelho no topo, laranja no superior direito, amarelo no inferior
-direito onde o RGB mostra verde, verde embaixo, azul no inferior
-esquerdo e violeta no superior esquerdo), ``Quadrado HSV + barra de
+direito onde o RGB mostra verde, verde embaixo e azul no inferior
+esquerdo; vermelho→amarelo é expandido e amarelo→azul comprimido,
+enquanto o arco azul→vermelho mantém a mesma progressão do RGB e o
+gradiente fecha sem emenda no vermelho), ``Quadrado HSV + barra de
 matiz`` (branco no superior esquerdo, matiz pura no superior direito,
 preto nos dois cantos inferiores e barra vertical de matiz à direita),
 ``Retângulo HSL + barra de saturação`` (todas as matizes na horizontal,

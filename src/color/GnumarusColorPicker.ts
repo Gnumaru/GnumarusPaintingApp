@@ -97,8 +97,9 @@ export const HSV_TRIANGLE_SIZE = 136;
  */
 export const HSV_SV_TRIANGLE: GnumarusSvTriangle = svTriangleInCircle(68, 68, 68);
 
-/** Conic-gradient stops for the RYB disc, sampled from the same hue remap used for pointer picks. */
-const RYB_DISC_GRADIENT_STOPS = Array.from({ length: 24 }, (_, index) => {
+/** Conic-gradient stops for the RYB disc, sampled from the same hue remap used for pointer picks.
+ * Includes both 0deg and 360deg so the wrap back to red is seamless. */
+const RYB_DISC_GRADIENT_STOPS = Array.from({ length: 25 }, (_, index) => {
   const wheel = index * 15;
   const hex = rgbaBytesToHex(hsvToRgbBytes(rybWheelToHsvHue(wheel), 1, 1));
   return `${hex} ${wheel}deg`;

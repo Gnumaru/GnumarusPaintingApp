@@ -652,8 +652,9 @@ export function hsvDiscHueSat(dx: number, dy: number, radius = 1): { h: number; 
 /**
  * RYB wheel anchors clockwise from the top: [wheel angle, standard HSV hue].
  * Red is at the top, orange upper right, yellow lower right, green at the
- * bottom, blue lower left and violet upper left. Compared with the RGB wheel
- * this stretches the red→yellow arc and compresses the yellow→blue arc.
+ * bottom and blue lower left. Compared with the RGB wheel this stretches the
+ * red→yellow arc and compresses the yellow→blue arc, while the 120° blue→red
+ * arc keeps the same linear hue progression as RGB (blue→magenta→red).
  */
 const RYB_WHEEL_HUE_STOPS: ReadonlyArray<readonly [wheel: number, hsv: number]> = [
   [0, 0],
@@ -661,7 +662,6 @@ const RYB_WHEEL_HUE_STOPS: ReadonlyArray<readonly [wheel: number, hsv: number]> 
   [120, 60],
   [180, 120],
   [240, 240],
-  [300, 270],
   [360, 360],
 ];
 
