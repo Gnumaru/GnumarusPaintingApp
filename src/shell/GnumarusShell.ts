@@ -60,10 +60,12 @@ import {
   getDroppedDirectoryHandle,
   hasDroppedDirectoryWithoutHandle,
   isRasterDropFile,
+  isHdriDropFile,
   isModel3dDropFile,
   isTextDropFile,
   isVectorDropFile,
   projectDropKind,
+  pickHdriFile,
   pickImportFile,
   pickImageFile,
   pickModel3dFile,
@@ -113,6 +115,7 @@ import {
   GNUMARUS_MODEL3D_DEFAULT_VIEW,
   GNUMARUS_PROJECT_ARCHIVE_FILE,
   GNUMARUS_PROJECT_FILE,
+  hdriFilePath,
   model3dFilePath,
   parseModel3dExtension,
   serializeProject,
@@ -128,6 +131,7 @@ import {
   textureFileStorageFormat,
   type GnumarusContentMeta,
   type GnumarusExportDialogOptions,
+  type GnumarusHdriMeta,
   type GnumarusModel3dMeta,
   type GnumarusModel3dView,
   type GnumarusAtlasMeta,
@@ -139,6 +143,13 @@ import {
   type GnumarusTilemapMeta,
   type GnumarusToolOptions,
 } from "../project/GnumarusProjectFormat";
+import {
+  GNUMARUS_HDRI_OPERATORS,
+  parseHdriExtension,
+  parseHdriToneMapping,
+  type GnumarusHdriOperator,
+  type GnumarusHdriToneMapping,
+} from "../hdri/GnumarusHdri";
 import type { GnumarusHistoryEntry } from "../history/GnumarusHistory";
 import { historyEntryLabelDetail } from "../history/GnumarusHistory";
 import {
@@ -724,7 +735,8 @@ export type GnumarusFloatWindowId =
   | "tile"
   | "tooloptions"
   | "background"
-  | "history";
+  | "history"
+  | "hdri";
 
 /** Canonical float-window order (only used to break ties between windows opened in the same frame). */
 const GNUMARUS_FLOAT_IDS: readonly GnumarusFloatWindowId[] = [
@@ -736,6 +748,7 @@ const GNUMARUS_FLOAT_IDS: readonly GnumarusFloatWindowId[] = [
   "tooloptions",
   "background",
   "history",
+  "hdri",
 ];
 
 export const GNUMARUS_TOOL_DRAWERS: GnumarusToolDrawerDef[] = [
@@ -2818,6 +2831,12 @@ export class GnumarusShell extends LitElement {
     undoHistoryX: { type: Number },
     undoHistoryY: { type: Number },
     textPickerTarget: { type: Object },
+    hdriPickerTarget: { type: Object },
+    hdriToneOpen: { type: Boolean },
+    hdriToneTarget: { type: Object },
+    hdriToneDraft: { type: Object },
+    hdriWindowX: { type: Number },
+    hdriWindowY: { type: Number },
     textEditor: { type: Object },
     textEditorColor: { type: String },
     textEditorTab: { type: String },
@@ -3174,6 +3193,13 @@ export class GnumarusShell extends LitElement {
   declare undoHistoryY: number;
   declare tileWindowY: number;
   declare textPickerTarget: { layerId: string; frame: number } | null;
+  declare hdriPickerTarget: { layerId: string; frame: number } | null;
+  declare hdriToneOpen: boolean;
+  declare hdriToneTarget: { layerId: string; frame: number; hdriId: string } | null;
+  declare hdriToneDraft: GnumarusHdriToneMapping | null;
+  declare hdriWindowX: number;
+  declare hdriWindowY: number;
+  private hdriToneBefore: GnumarusHdriToneMapping | null = null;
   declare textEditor: {
     layerId: string;
     frame: number;
@@ -3625,6 +3651,12 @@ export class GnumarusShell extends LitElement {
     this.texturePickerContentId = null;
     this.texturePickerTileset = false;
     this.textPickerTarget = null;
+    this.hdriPickerTarget = null;
+    this.hdriToneOpen = false;
+    this.hdriToneTarget = null;
+    this.hdriToneDraft = null;
+    this.hdriWindowX = 380;
+    this.hdriWindowY = 16;
     this.textEditor = null;
     this.savedTextRange = null;
     this.suppressSizeChangeOnce = false;
@@ -4524,6 +4556,7 @@ export class GnumarusShell extends LitElement {
                   <button title=${tr("menu.importTitle")} @click=${(): void => void this.runAction("import")}>${tr("menu.import")}</button>
                   <button title=${tr("menu.importSvgTitle")} @click=${(): void => void this.runAction("import-svg")}>${tr("menu.importSvg")}</button>
                   <button title=${tr("menu.importModel3dTitle")} @click=${(): void => void this.runAction("import-3d-model")}>${tr("menu.importModel3d")}</button>
+                  <button title=${tr("menu.importHdriTitle")} @click=${(): void => void this.runAction("import-hdri-image")}>${tr("menu.importHdri")}</button>
                   <button title=${tr("menu.importImageTitle")} @click=${(): void => void this.runAction("import-image")}>${tr("menu.importImage")}</button>
                   <button title=${tr("menu.contentManagerTitle")} @click=${(): void => void this.runAction("content-manager")}>${tr("menu.contentManager")}</button>
                   <button title=${tr("menu.exportTitle")} @click=${(): void => void this.runAction("export")}>${tr("menu.export")}</button>
@@ -4554,6 +4587,7 @@ export class GnumarusShell extends LitElement {
                   <button title=${tr("menu.settingsTitle")} @click=${(): void => void this.runAction("settings")}>${tr("menu.settings")}</button>
                   <button title=${tr("menu.adjustBrightnessContrastTitle")} @click=${(): void => void this.runAction("adjust-brightness-contrast")}>${tr("menu.adjustBrightnessContrast")}</button>
                   <button title=${tr("menu.adjustHueSaturationTitle")} @click=${(): void => void this.runAction("adjust-hue-saturation")}>${tr("menu.adjustHueSaturation")}</button>
+                  <button title=${tr("menu.editHdriToneMappingTitle")} @click=${(): void => void this.runAction("edit-hdri-tonemapping")}>${tr("menu.editHdriToneMapping")}</button>
                   <button
                     title=${tr("menu.resetCanvasTransformTitle")}
                     @click=${(): void => {
@@ -5141,6 +5175,7 @@ export class GnumarusShell extends LitElement {
               </div>
             `
             : html``}
+          ${this.renderHdriToneWindow()}
           ${this.toastMessage !== ""
             ? html`<div class="toast" data-testid="toast">${this.toastMessage}</div>`
             : html``}
@@ -7719,6 +7754,7 @@ export class GnumarusShell extends LitElement {
       ${this.undoHistoryOpen ? this.renderUndoHistoryWindow() : html``}
       ${this.previewOpen ? this.renderPreviewWindow() : html``}
       ${this.textPickerTarget !== null ? this.renderTextPickerDialog() : html``}
+      ${this.hdriPickerTarget !== null ? this.renderHdriPickerDialog() : html``}
       ${this.textEditor !== null ? this.renderTextEditorDialog() : html``}
     `;
   }
@@ -10363,6 +10399,8 @@ export class GnumarusShell extends LitElement {
       menu.kind === "cell" ? this.engine.getCellTextId(menu.layerId, menu.frame) : null;
     const cellPanelId =
       menu.kind === "cell" ? this.engine.getCellPanelId(menu.layerId, menu.frame) : null;
+    const cellHdriId =
+      menu.kind === "cell" ? this.engine.getCellHdriId(menu.layerId, menu.frame) : null;
     return html`
       <div class="context-blocker" @click=${(): void => this.closeMatrixMenu()} @contextmenu=${(event: Event): void => {
         event.preventDefault();
@@ -10372,6 +10410,19 @@ export class GnumarusShell extends LitElement {
         <button @click=${(): void => void this.onOpenContentPicker()}>${tr("matrix.selectContent")}</button>
         <button @click=${(): void => this.onDuplicateCellContent()}>${tr("matrix.duplicateCellContent")}</button>
         <button @click=${(): void => void this.onOpenTextPicker()}>${tr("matrix.selectText")}</button>
+        <button
+          ?disabled=${cellHdriId === null && !this.engine.isCellContentEmpty(menu.layerId, menu.frame)}
+          @click=${(): void => {
+            void this.onOpenHdriPicker();
+          }}
+        >${tr("matrix.selectHdri")}</button>
+        <button
+          ?disabled=${cellHdriId === null}
+          @click=${(): void => {
+            this.closeMatrixMenu();
+            this.openHdriToneMappingForCell(menu.layerId, menu.frame);
+          }}
+        >${tr("matrix.editHdriToneMapping")}</button>
         <button ?disabled=${cellTextId === null} @click=${(): void => this.onEditTextFromCell()}>
           ${tr("matrix.editText")}
         </button>
@@ -10526,6 +10577,7 @@ export class GnumarusShell extends LitElement {
           isRasterDropFile(file.name, file.type) ||
           isVectorDropFile(file.name) ||
           isModel3dDropFile(file.name) ||
+          isHdriDropFile(file.name) ||
           isTextDropFile(file.name, file.type),
       );
       if (dropped === undefined) {
@@ -10540,6 +10592,10 @@ export class GnumarusShell extends LitElement {
         this.stopPlayback();
         this.exitFlycam();
         await this.importDroppedModel3dFile(dropped.name, bytes);
+      } else if (isHdriDropFile(dropped.name)) {
+        this.stopPlayback();
+        this.exitFlycam();
+        await this.importDroppedHdriFile(dropped.name, bytes);
       } else if (isTextDropFile(dropped.name, dropped.type)) {
         this.stopPlayback();
         this.exitFlycam();
@@ -10797,6 +10853,11 @@ export class GnumarusShell extends LitElement {
         },
         onLayersChanged: (): void => {
           this.refreshLayers();
+          if (this.contentManagerOpen && this.engine !== null) {
+            this.managerThumbCache.clear();
+            this.contentManagerData = this.engine.getContentManagerData();
+            this.requestUpdate();
+          }
         },
         checker: storedChecker,
         gridMinZoom: storedGrid.minZoom,
@@ -10912,6 +10973,9 @@ export class GnumarusShell extends LitElement {
           } else if (kind === "model3d-paint-blocked") {
             this.statusMessage = tr("status.model3dPaintBlocked");
             this.showToast(tr("status.paintBlockedCellType", { type: tr("dialog.kindModel3d") }));
+          } else if (kind === "hdri-paint-blocked") {
+            this.statusMessage = tr("status.hdriPaintBlocked");
+            this.showToast(tr("status.paintBlockedCellType", { type: tr("dialog.kindHdri") }));
           } else if (kind === "tilemap-paint-blocked") {
             this.statusMessage = tr("status.tilemapPaintBlocked");
             this.showToast(tr("status.paintBlockedCellType", { type: tr("dialog.kindTilemap") }));
@@ -11210,7 +11274,7 @@ export class GnumarusShell extends LitElement {
 
   /** Whether a live adjust floating window is open (keyboard behaves as with a modal dialog). */
   private isAdjustWindowOpen(): boolean {
-    return this.bcOpen || this.hsOpen || this.filterOpen;
+    return this.bcOpen || this.hsOpen || this.filterOpen || this.hdriToneOpen;
   }
 
   /** Whether a managed floating window is currently visible. */
@@ -11232,6 +11296,8 @@ export class GnumarusShell extends LitElement {
         return this.backgroundWindowOpen;
       case "history":
         return this.undoHistoryOpen;
+      case "hdri":
+        return this.hdriToneOpen;
     }
   }
 
@@ -11309,6 +11375,9 @@ export class GnumarusShell extends LitElement {
       case "history":
         this.undoHistoryOpen = false;
         break;
+      case "hdri":
+        this.cancelHdriToneMapping();
+        break;
     }
   }
 
@@ -11324,15 +11393,15 @@ export class GnumarusShell extends LitElement {
 
   /** Drag state for the floating adjust windows (shared like the preview/tile drags). */
   private adjustWindowDragState: {
-    which: "bc" | "hs" | "filter";
+    which: "bc" | "hs" | "filter" | "hdri";
     startX: number;
     startY: number;
     originX: number;
     originY: number;
   } | null = null;
 
-  /** Header drag moves the floating adjust/filter window (clicks on buttons are ignored). */
-  private onAdjustWindowDragStart(event: PointerEvent, which: "bc" | "hs" | "filter"): void {
+  /** Header drag moves the floating adjust/filter/HDRI window (clicks on buttons are ignored). */
+  private onAdjustWindowDragStart(event: PointerEvent, which: "bc" | "hs" | "filter" | "hdri"): void {
     const target = event.target as HTMLElement | null;
     if (target !== null && target.closest("button") !== null) {
       return;
@@ -11341,8 +11410,8 @@ export class GnumarusShell extends LitElement {
       which,
       startX: event.clientX,
       startY: event.clientY,
-      originX: which === "bc" ? this.bcWindowX : which === "hs" ? this.hsWindowX : this.filterWindowX,
-      originY: which === "bc" ? this.bcWindowY : which === "hs" ? this.hsWindowY : this.filterWindowY,
+      originX: which === "bc" ? this.bcWindowX : which === "hs" ? this.hsWindowX : which === "hdri" ? this.hdriWindowX : this.filterWindowX,
+      originY: which === "bc" ? this.bcWindowY : which === "hs" ? this.hsWindowY : which === "hdri" ? this.hdriWindowY : this.filterWindowY,
     };
     const move = (moveEvent: PointerEvent): void => {
       const state = this.adjustWindowDragState;
@@ -11357,6 +11426,9 @@ export class GnumarusShell extends LitElement {
       } else if (state.which === "hs") {
         this.hsWindowX = x;
         this.hsWindowY = y;
+      } else if (state.which === "hdri") {
+        this.hdriWindowX = x;
+        this.hdriWindowY = y;
       } else {
         this.filterWindowX = x;
         this.filterWindowY = y;
@@ -12507,6 +12579,22 @@ export class GnumarusShell extends LitElement {
       requirements: [],
       run: (): void => {
         void this.importModel3dFile();
+      },
+    });
+    this.actionRegistry.register({
+      id: "import-hdri-image",
+      name: tr("menu.importHdri"),
+      requirements: [],
+      run: (): void => {
+        void this.importHdriFile();
+      },
+    });
+    this.actionRegistry.register({
+      id: "edit-hdri-tonemapping",
+      name: tr("menu.editHdriToneMapping"),
+      requirements: [],
+      run: (): void => {
+        this.openActiveHdriToneMapping();
       },
     });
     this.actionRegistry.register({
@@ -18867,6 +18955,7 @@ export class GnumarusShell extends LitElement {
     model3dId: string | null;
     tilemapId: string | null;
     atlasId: string | null;
+    hdriId: string | null;
     width: number;
     height: number;
   }> {
@@ -19109,6 +19198,44 @@ export class GnumarusShell extends LitElement {
     }
   }
 
+  private hdriThumbnailDataUrl(hdriId: string): string | null {
+    if (this.engine === null) {
+      return null;
+    }
+    const raster = this.engine.rasterizeHdri(hdriId);
+    if (raster === null || raster.width < 1 || raster.height < 1) {
+      return null;
+    }
+    try {
+      const maxSide = 128;
+      const scale = Math.min(1, maxSide / Math.max(raster.width, raster.height));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round(raster.width * scale));
+      canvas.height = Math.max(1, Math.round(raster.height * scale));
+      const ctx = canvas.getContext("2d");
+      if (ctx === null) {
+        return null;
+      }
+      const image = new ImageData(new Uint8ClampedArray(raster.buffer), raster.width, raster.height);
+      if (scale >= 1) {
+        ctx.putImageData(image, 0, 0);
+      } else {
+        const full = document.createElement("canvas");
+        full.width = raster.width;
+        full.height = raster.height;
+        const fullCtx = full.getContext("2d");
+        if (fullCtx === null) {
+          return null;
+        }
+        fullCtx.putImageData(image, 0, 0);
+        ctx.drawImage(full, 0, 0, canvas.width, canvas.height);
+      }
+      return canvas.toDataURL();
+    } catch {
+      return null;
+    }
+  }
+
   /** Open the read-only content manager dialog with a fresh snapshot. */
   private openContentManager(): void {
     if (this.engine === null) {
@@ -19209,6 +19336,7 @@ export class GnumarusShell extends LitElement {
       this.contentManagerData.texts,
       this.contentManagerData.svgs,
       this.contentManagerData.models,
+      this.contentManagerData.hdris,
       this.contentManagerData.tilemaps,
       this.contentManagerData.atlases,
       this.contentManagerData.panels,
@@ -19282,6 +19410,8 @@ export class GnumarusShell extends LitElement {
         return engine.renameSvg(id, name);
       case "model3d":
         return engine.renameModel(id, name);
+      case "hdri":
+        return engine.renameHdri(id, name);
       case "tilemap":
         return engine.renameTilemap(id, name);
       case "atlas":
@@ -19454,6 +19584,8 @@ export class GnumarusShell extends LitElement {
         return data.svgs.map((entry) => entry.name);
       case "model3d":
         return data.models.map((entry) => entry.name);
+      case "hdri":
+        return data.hdris.map((entry) => entry.name);
       case "tilemap":
         return data.tilemaps.map((entry) => entry.name);
       case "atlas":
@@ -19651,6 +19783,11 @@ export class GnumarusShell extends LitElement {
         if (this.engine.registerModel3d(name, ext, bytes) === null) {
           throw new Error(tr("status.importUnsupportedModel", { file }));
         }
+      } else if (file.startsWith("hdri/")) {
+        const ext = file.slice(file.lastIndexOf(".") + 1);
+        if (this.engine.registerHdri(name, ext, bytes) === null) {
+          throw new Error(tr("status.importUnsupportedHdri", { file }));
+        }
       } else {
         return;
       }
@@ -19695,6 +19832,8 @@ export class GnumarusShell extends LitElement {
         return tr("dialog.kindVector");
       case "model3d":
         return tr("dialog.kindModel3d");
+      case "hdri":
+        return tr("dialog.kindHdri");
       case "tilemap":
         return tr("dialog.kindTilemap");
       case "atlas":
@@ -19777,6 +19916,19 @@ export class GnumarusShell extends LitElement {
         meta,
         usage: { count: cells.length, cells },
         contents: refContents(data.refs.models[model.id]),
+      });
+    }
+    for (const hdri of data.hdris) {
+      const cells = data.usage.hdris[hdri.id] ?? [];
+      const dims = hdri.width > 0 && hdri.height > 0 ? ` · ${textureMeta(hdri.width, hdri.height)}` : "";
+      items.push({
+        kind: "hdri",
+        id: hdri.id,
+        name: hdri.name,
+        sizeBytes: hdri.sizeBytes,
+        meta: `${modelMeta(hdri.ext)}${dims}`,
+        usage: { count: cells.length, cells },
+        contents: refContents(data.refs.hdris[hdri.id]),
       });
     }
     for (const tilemap of data.tilemaps) {
@@ -19864,6 +20016,8 @@ export class GnumarusShell extends LitElement {
         return this.svgThumbnailDataUrl(item.id);
       case "model3d":
         return this.model3dThumbnailDataUrl(item.id);
+      case "hdri":
+        return this.hdriThumbnailDataUrl(item.id);
       case "tilemap":
         return this.tilemapThumbnailDataUrl(item.id);
       case "panel":
@@ -19882,6 +20036,8 @@ export class GnumarusShell extends LitElement {
             return this.svgThumbnailDataUrl(record.refId);
           case "model3d":
             return this.model3dThumbnailDataUrl(record.refId);
+          case "hdri":
+            return this.hdriThumbnailDataUrl(record.refId);
           case "tilemap":
             return this.tilemapThumbnailDataUrl(record.refId);
           case "panel":
@@ -19907,6 +20063,7 @@ export class GnumarusShell extends LitElement {
       { kind: "text", title: tr("manager.texts") },
       { kind: "svg", title: tr("manager.vectors") },
       { kind: "model3d", title: tr("manager.models") },
+      { kind: "hdri", title: tr("manager.hdris") },
       { kind: "tilemap", title: tr("manager.tilemaps") },
       { kind: "atlas", title: tr("manager.atlases") },
       { kind: "panel", title: tr("manager.panels") },
@@ -20040,7 +20197,9 @@ export class GnumarusShell extends LitElement {
                         ? tr("manager.texts")
                         : entry.kind === "svg"
                           ? tr("manager.vectors")
-                          : tr("manager.models");
+                          : entry.kind === "hdri"
+                            ? tr("manager.hdris")
+                            : tr("manager.models");
                   return html`
                     <div
                       class="picker-item manager-item"
@@ -20124,11 +20283,13 @@ export class GnumarusShell extends LitElement {
                   ? this.svgThumbnailDataUrl(content.svgId)
                   : content.model3dId !== null
                     ? this.model3dThumbnailDataUrl(content.model3dId)
-                    : content.tilemapId !== null
-                      ? this.tilemapThumbnailDataUrl(content.tilemapId)
-                      : content.textureId === null
-                        ? null
-                        : this.thumbnailDataUrl(content.textureId);
+                    : content.hdriId !== null
+                      ? this.hdriThumbnailDataUrl(content.hdriId)
+                      : content.tilemapId !== null
+                        ? this.tilemapThumbnailDataUrl(content.tilemapId)
+                        : content.textureId === null
+                          ? null
+                          : this.thumbnailDataUrl(content.textureId);
             const kind =
               content.textId !== null
                 ? tr("dialog.kindText")
@@ -20136,13 +20297,15 @@ export class GnumarusShell extends LitElement {
                   ? tr("dialog.kindVector")
                   : content.model3dId !== null
                     ? tr("dialog.kindModel3d")
-                    : content.tilemapId !== null
-                      ? tr("dialog.kindTilemap")
-                      : content.atlasId !== null
-                        ? tr("dialog.kindAtlas")
-                        : content.textureId !== null
-                          ? tr("dialog.kindTexture")
-                          : tr("dialog.kindEmpty");
+                    : content.hdriId !== null
+                      ? tr("dialog.kindHdri")
+                      : content.tilemapId !== null
+                        ? tr("dialog.kindTilemap")
+                        : content.atlasId !== null
+                          ? tr("dialog.kindAtlas")
+                          : content.textureId !== null
+                            ? tr("dialog.kindTexture")
+                            : tr("dialog.kindEmpty");
             return html`
               <button
                 class="picker-item"
@@ -20696,6 +20859,88 @@ export class GnumarusShell extends LitElement {
       this.statusMessage = tr("status.textAssociated");
     }
     this.closeTextPicker();
+  }
+
+  private renderHdriPickerDialog() {
+    const entries = this.engine?.getHdriEntries() ?? [];
+    return html`
+      <dialog id="hdriPickerDialog" data-testid="hdri-picker-dialog" @close=${(): void => this.onHdriPickerClosed()}>
+        <h3>${tr("dialog.selectHdri")}</h3>
+        <div class="picker-grid" data-testid="hdri-picker-grid">
+          ${entries.length === 0
+            ? html`<span class="picker-empty-note">${tr("status.noHdris")}</span>`
+            : entries.map((entry) => {
+                const url = this.hdriThumbnailDataUrl(entry.id);
+                const dims = entry.width > 0 && entry.height > 0 ? ` · ${entry.width}×${entry.height}` : "";
+                return html`
+                  <button
+                    class="picker-item"
+                    data-testid="hdri-picker-item"
+                    data-hdri-id=${entry.id}
+                    title=${entry.name}
+                    @click=${(): void => this.onHdriPickerSelect(entry.id)}
+                  >
+                    ${url !== null
+                      ? html`<img class="picker-thumb" src=${url} alt="" />`
+                      : html`<span class="picker-empty" aria-hidden="true">HDR</span>`}
+                    <span class="picker-name">${entry.name}</span>
+                    <span class="picker-kind">${modelMeta(entry.ext)}${dims}</span>
+                  </button>
+                `;
+              })}
+        </div>
+        <div class="dialog-actions">
+          <button @click=${(): void => this.closeHdriPicker()}>${tr("btn.cancel")}</button>
+        </div>
+      </dialog>
+    `;
+  }
+
+  private async onOpenHdriPicker(): Promise<void> {
+    const target = this.matrixCellTarget();
+    this.closeMatrixMenu();
+    if (target === null || this.engine === null) {
+      return;
+    }
+    this.hdriPickerTarget = { ...target };
+    await this.updateComplete;
+    const dialog = this.shadowRoot?.getElementById("hdriPickerDialog") as HTMLDialogElement | null;
+    dialog?.showModal();
+  }
+
+  private onHdriPickerClosed(): void {
+    this.hdriPickerTarget = null;
+  }
+
+  private closeHdriPicker(): void {
+    const dialog = this.shadowRoot?.getElementById("hdriPickerDialog") as HTMLDialogElement | null;
+    dialog?.close();
+    this.hdriPickerTarget = null;
+  }
+
+  private onHdriPickerSelect(hdriId: string): void {
+    if (this.denyEditWhileLocked()) {
+      return;
+    }
+    const target = this.hdriPickerTarget;
+    if (target === null || this.engine === null) {
+      this.closeHdriPicker();
+      return;
+    }
+    if (this.engine.getCellHdriId(target.layerId, target.frame) === hdriId) {
+      this.statusMessage = tr("status.hdriSame");
+      this.closeHdriPicker();
+      return;
+    }
+    if (this.engine.setCellHdriId(target.layerId, target.frame, hdriId)) {
+      this.refreshLayers();
+      this.dirty = true;
+      this.statusMessage = tr("status.hdriAssociated");
+    } else {
+      this.statusMessage = tr("status.hdriCellOccupied");
+      this.showToast(this.statusMessage);
+    }
+    this.closeHdriPicker();
   }
 
   /** Cell menu: reopen the editor for the cell's text. */
@@ -27052,11 +27297,27 @@ export class GnumarusShell extends LitElement {
       const ext = model.file.slice(model.file.lastIndexOf(".") + 1);
       models.push({ modelId: model.id, ext, bytes });
     }
+    const hdris: Array<{ hdriId: string; ext: string; bytes: Uint8Array }> = [];
+    for (const hdri of project.animation.hdris ?? []) {
+      let bytes: Uint8Array | null = null;
+      try {
+        bytes = await readFileBytes(this.directoryHandle, hdri.file);
+      } catch {
+        bytes = null;
+      }
+      if (bytes === null) {
+        skipped += 1;
+        continue;
+      }
+      const ext = hdri.file.slice(hdri.file.lastIndexOf(".") + 1);
+      hdris.push({ hdriId: hdri.id, ext, bytes });
+    }
     const textResult = this.engine.reloadTextDocuments(texts);
     const svgResult = this.engine.reloadSvgDocuments(svgs);
     const modelResult = this.engine.reloadModel3dBytes(models);
-    applied = textResult.applied + svgResult.applied + modelResult.applied;
-    skipped += textResult.skipped + svgResult.skipped + modelResult.skipped;
+    const hdriResult = this.engine.reloadHdriBytes(hdris);
+    applied = textResult.applied + svgResult.applied + modelResult.applied + hdriResult.applied;
+    skipped += textResult.skipped + svgResult.skipped + modelResult.skipped + hdriResult.skipped;
     if (applied > 0) {
       this.refreshLayers();
       this.dirty = true;
@@ -27300,6 +27561,11 @@ export class GnumarusShell extends LitElement {
     }
     this.stopPlayback();
     this.exitFlycam();
+    this.hdriToneOpen = false;
+    this.hdriToneTarget = null;
+    this.hdriToneDraft = null;
+    this.hdriToneBefore = null;
+    this.hdriPickerTarget = null;
     const widthInput = this.shadowRoot?.getElementById("newWidth") as HTMLInputElement | null;
     const heightInput = this.shadowRoot?.getElementById("newHeight") as HTMLInputElement | null;
     const width = Math.min(16384, Math.max(1, Number(widthInput?.value ?? "64") || 64));
@@ -27371,6 +27637,31 @@ export class GnumarusShell extends LitElement {
         bytes: await this.decodeStoredModel3dFile(model.file, fileBlobs),
         view: model.view === undefined ? undefined : { ...model.view },
         lighting: model.lighting,
+      });
+    }
+    return out;
+  }
+
+  /** Resolve stored raw HDRI files to engine entries (verbatim bytes + tone mapping). */
+  private async resolveStoredHdris(
+    hdris: GnumarusHdriMeta[],
+    fileBlobs: Map<string, Blob>,
+  ): Promise<Array<{ id: string; name: string; ext: string; bytes: Uint8Array; width: number; height: number; toneMapping?: GnumarusHdriToneMapping }>> {
+    const out: Array<{ id: string; name: string; ext: string; bytes: Uint8Array; width: number; height: number; toneMapping?: GnumarusHdriToneMapping }> = [];
+    for (const hdri of hdris) {
+      const blob = fileBlobs.get(hdri.file);
+      if (blob === undefined) {
+        throw new Error(tr("status.missingHdriFile", { file: hdri.file }));
+      }
+      const ext = hdri.file.slice(hdri.file.lastIndexOf(".") + 1).toLowerCase();
+      out.push({
+        id: hdri.id,
+        name: hdri.name,
+        ext,
+        bytes: new Uint8Array(await blob.arrayBuffer()),
+        width: hdri.width ?? 0,
+        height: hdri.height ?? 0,
+        toneMapping: hdri.toneMapping,
       });
     }
     return out;
@@ -27689,6 +27980,11 @@ export class GnumarusShell extends LitElement {
     }
     this.stopPlayback();
     this.exitFlycam();
+    this.hdriToneOpen = false;
+    this.hdriToneTarget = null;
+    this.hdriToneDraft = null;
+    this.hdriToneBefore = null;
+    this.hdriPickerTarget = null;
     this.savedTextureBaseline = null;
     // Show the loading overlay first and let it paint before the heavy
     // synchronous work below blocks the main thread (same two-frame yield
@@ -27745,6 +28041,7 @@ export class GnumarusShell extends LitElement {
         texts: await this.resolveStoredTexts(project.animation.texts, fileBlobs),
         svgs: await this.resolveStoredSvgs(project.animation.svgs, fileBlobs),
         models3d: await this.resolveStoredModels3d(project.animation.models3d, fileBlobs),
+        hdris: await this.resolveStoredHdris(project.animation.hdris ?? [], fileBlobs),
         tilemaps: project.animation.tilemaps.map((tilemap) => ({
           id: tilemap.id,
           name: tilemap.name,
@@ -27782,6 +28079,7 @@ export class GnumarusShell extends LitElement {
           tilemapId: content.tilemapId,
           atlasId: content.atlasId ?? null,
           panelId: content.panelId ?? null,
+          hdriId: content.hdriId ?? null,
           flyCam: content.flyCam ?? null,
           transform: { ...content.transform },
         })),
@@ -28037,6 +28335,330 @@ export class GnumarusShell extends LitElement {
     this.dirty = true;
     this.statusMessage = tr("status.model3dImported", { name });
     this.showToast(this.statusMessage);
+  }
+
+  /** HDRI content name derived from the file name (extension stripped, capped). */
+  private hdriContentName(fileName: string): string {
+    return fileName.replace(/\.[^.]+$/, "").slice(0, 64) || "HDRI";
+  }
+
+  /**
+   * Place one raw HDRI file into the current cell. Only cells without
+   * renderable content accept it; the original bytes are kept verbatim and
+   * the cell becomes a distinct HDRI content with asset-level tone mapping.
+   */
+  private async placeHdriOnCurrentCell(fileName: string, bytes: Uint8Array): Promise<boolean> {
+    if (this.denyEditWhileLocked()) {
+      return false;
+    }
+    if (this.engine === null) {
+      return false;
+    }
+    const ext = parseHdriExtension(fileName);
+    if (ext === null) {
+      this.statusMessage = tr("status.hdriUnsupported", { name: fileName });
+      this.showToast(this.statusMessage);
+      return false;
+    }
+    if (bytes.length === 0) {
+      this.statusMessage = tr("status.hdriInvalid");
+      this.showToast(this.statusMessage);
+      return false;
+    }
+    const layerId = this.engine.getActiveLayerId();
+    const frame = this.engine.getCurrentFrame();
+    if (!this.engine.isCellContentEmpty(layerId, frame)) {
+      this.statusMessage = tr("status.hdriCellOccupied");
+      this.showToast(this.statusMessage);
+      return false;
+    }
+    const name = this.hdriContentName(fileName);
+    const created = await this.engine.ensureHdriContent(layerId, frame, name, ext, bytes);
+    if (created === null) {
+      this.statusMessage = tr("status.hdriInvalid");
+      this.showToast(this.statusMessage);
+      return false;
+    }
+    this.refreshLayers();
+    this.dirty = true;
+    this.statusMessage = tr("status.hdriImported", { name });
+    this.showToast(this.statusMessage);
+    return true;
+  }
+
+  /** File > Import HDRI image: pick one .hdr/.exr into the current empty cell. */
+  private async importHdriFile(): Promise<void> {
+    if (this.denyEditWhileLocked()) {
+      return;
+    }
+    this.fileMenuOpen = false;
+    if (this.engine === null) {
+      return;
+    }
+    if (!isFilePickerSupported()) {
+      this.statusMessage = tr("status.importNeedsFs");
+      return;
+    }
+    this.stopPlayback();
+    this.exitFlycam();
+    let handle;
+    try {
+      handle = await pickHdriFile();
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") {
+        return;
+      }
+      const reason = error instanceof Error ? error.message : String(error);
+      this.statusMessage = tr("status.importFailed", { reason });
+      this.showToast(tr("status.importFailed", { reason }));
+      return;
+    }
+    if (handle === null) {
+      this.statusMessage = tr("status.importNeedsFs");
+      return;
+    }
+    const fileName = await this.svgPickerFileName(handle);
+    const bytes = new Uint8Array(await (await handle.getFile()).arrayBuffer());
+    await this.placeHdriOnCurrentCell(fileName, bytes);
+  }
+
+  /** Drag/drop one raw .hdr/.exr file into the current empty cell. */
+  private async importDroppedHdriFile(fileName: string, bytes: Uint8Array): Promise<void> {
+    if (this.denyEditWhileLocked()) {
+      return;
+    }
+    if (this.engine === null) {
+      return;
+    }
+    if (!this.isDropCellEmpty()) {
+      this.warnDropCellOccupied();
+      return;
+    }
+    await this.placeHdriOnCurrentCell(fileName, bytes);
+  }
+
+  /** Open the HDRI tone-mapping window for the active cell's HDRI content. */
+  private openActiveHdriToneMapping(): void {
+    if (this.engine === null) {
+      return;
+    }
+    this.openHdriToneMappingForCell(this.engine.getActiveLayerId(), this.engine.getCurrentFrame());
+  }
+
+  private openHdriToneMappingForCell(layerId: string, frame: number): void {
+    if (this.denyEditWhileLocked()) {
+      return;
+    }
+    if (this.engine === null) {
+      return;
+    }
+    const hdriId = this.engine.getCellHdriId(layerId, frame);
+    if (hdriId === null) {
+      this.statusMessage = tr("status.hdriNeedsCell");
+      this.showToast(this.statusMessage);
+      return;
+    }
+    const current =
+      this.engine.getHdriToneMapping(hdriId) ?? parseHdriToneMapping(undefined);
+    this.hdriToneTarget = { layerId, frame, hdriId };
+    this.hdriToneBefore = { ...current };
+    this.hdriToneDraft = { ...current };
+    this.hdriToneOpen = true;
+    this.requestUpdate();
+    void this.updateComplete.then(() => {
+      this.focusFloatWindow("hdri");
+      this.requestUpdate();
+    });
+  }
+
+  /** Update one live tone-mapping draft field and preview it on the canvas. */
+  private updateHdriToneDraft(patch: Partial<GnumarusHdriToneMapping>): void {
+    const draft = this.hdriToneDraft;
+    const target = this.hdriToneTarget;
+    if (draft === null || target === null || this.engine === null) {
+      return;
+    }
+    const next = parseHdriToneMapping({ ...draft, ...patch });
+    this.hdriToneDraft = next;
+    this.engine.setHdriToneMapping(target.hdriId, next);
+    this.requestUpdate();
+  }
+
+  private applyHdriToneMapping(): void {
+    const draft = this.hdriToneDraft;
+    const target = this.hdriToneTarget;
+    if (draft === null || target === null || this.engine === null) {
+      return;
+    }
+    const before = this.hdriToneBefore;
+    const changed =
+      before === null || JSON.stringify(before) !== JSON.stringify(draft);
+    this.engine.setHdriToneMapping(target.hdriId, draft);
+    this.hdriToneBefore = { ...draft };
+    if (changed) {
+      this.dirty = true;
+      this.statusMessage = tr("status.hdriToneApplied");
+    }
+    this.requestUpdate();
+  }
+
+  private confirmHdriToneMapping(): void {
+    this.applyHdriToneMapping();
+    this.hdriToneOpen = false;
+    this.hdriToneTarget = null;
+    this.hdriToneDraft = null;
+    this.hdriToneBefore = null;
+    this.requestUpdate();
+  }
+
+  private cancelHdriToneMapping(): void {
+    const target = this.hdriToneTarget;
+    const before = this.hdriToneBefore;
+    if (target !== null && before !== null && this.engine !== null) {
+      this.engine.setHdriToneMapping(target.hdriId, before);
+    }
+    this.hdriToneOpen = false;
+    this.hdriToneTarget = null;
+    this.hdriToneDraft = null;
+    this.hdriToneBefore = null;
+    this.requestUpdate();
+  }
+
+  /** Numeric slider + number input row for one HDRI tone-mapping parameter. */
+  private renderHdriToneNumber(
+    field: keyof Pick<
+      GnumarusHdriToneMapping,
+      "exposure" | "gamma" | "reinhardKey" | "reinhardWhite" | "logBase" | "maxLuminance"
+    >,
+    labelKey: GnumarusMessageKey,
+    min: number,
+    max: number,
+    step: number,
+  ) {
+    const draft = this.hdriToneDraft;
+    if (draft === null) {
+      return html``;
+    }
+    const value = draft[field];
+    const update = (raw: string): void => {
+      const parsed = Number(raw);
+      if (!Number.isFinite(parsed)) {
+        return;
+      }
+      this.updateHdriToneDraft({ [field]: parsed });
+    };
+    return html`
+      <label>
+        <span class="adjust-name">${tr(labelKey)}</span>
+        <input
+          type="range"
+          data-testid="hdri-tone-${field}"
+          min=${min}
+          max=${max}
+          step=${step}
+          .value=${String(value)}
+          @input=${(event: Event): void => update((event.target as HTMLInputElement | null)?.value ?? "")}
+        />
+        <input
+          type="number"
+          data-testid="hdri-tone-${field}-num"
+          min=${min}
+          max=${max}
+          step=${step}
+          .value=${String(value)}
+          @input=${(event: Event): void => update((event.target as HTMLInputElement | null)?.value ?? "")}
+        />
+      </label>
+    `;
+  }
+
+  /** Draggable floating HDRI tone-mapping dialog (OpenHDR-style operators). */
+  private renderHdriToneWindow() {
+    const draft = this.hdriToneDraft;
+    if (!this.hdriToneOpen || this.hdriToneTarget === null || draft === null) {
+      return html``;
+    }
+    const operatorLabels: Record<GnumarusHdriOperator, GnumarusMessageKey> = {
+      linear: "dialog.hdriOpLinear",
+      reinhard: "dialog.hdriOpReinhard",
+      gamma: "dialog.hdriOpGamma",
+      logarithmic: "dialog.hdriOpLogarithmic",
+      falsecolour: "dialog.hdriOpFalseColour",
+      aces: "dialog.hdriOpAces",
+    };
+    const exposure = ["linear", "gamma", "aces"].includes(draft.operator)
+      ? this.renderHdriToneNumber("exposure", "dialog.hdriExposure", -15, 15, 0.05)
+      : html``;
+    const gamma =
+      draft.operator === "gamma"
+        ? this.renderHdriToneNumber("gamma", "dialog.hdriGamma", 0.05, 8, 0.05)
+        : html``;
+    const reinhard =
+      draft.operator === "reinhard"
+        ? html`
+            ${this.renderHdriToneNumber("reinhardKey", "dialog.hdriKey", 0.001, 10, 0.01)}
+            ${this.renderHdriToneNumber("reinhardWhite", "dialog.hdriWhite", 0.001, 100000, 0.1)}
+          `
+        : html``;
+    const logarithmic =
+      draft.operator === "logarithmic"
+        ? html`
+            ${this.renderHdriToneNumber("logBase", "dialog.hdriLogBase", 1.01, 16, 0.01)}
+            ${this.renderHdriToneNumber("maxLuminance", "dialog.hdriMaxLuminance", 0.001, 100000, 0.1)}
+          `
+        : html``;
+    const falseColour =
+      draft.operator === "falsecolour"
+        ? this.renderHdriToneNumber("maxLuminance", "dialog.hdriMaxLuminance", 0.001, 100000, 0.1)
+        : html``;
+    return html`
+      <div
+        class="preview-window adjust-window ${this.floatFocus === "hdri" ? "float-focused" : ""}"
+        style="left: ${this.hdriWindowX}px; top: ${this.hdriWindowY}px; z-index: ${this.floatZ("hdri")};"
+        data-testid="hdri-tone-window"
+        data-float-window="hdri"
+      >
+        <div class="preview-header" @pointerdown=${(event: PointerEvent): void => this.onAdjustWindowDragStart(event, "hdri")}>
+          <span>${tr("dialog.hdriToneTitle")}</span>
+          <span class="spacer"></span>
+          <button aria-label=${tr("btn.close")} title=${tr("btn.close")} @click=${(): void => this.cancelHdriToneMapping()}>
+            ×
+          </button>
+        </div>
+        <div class="adjust-body">
+          <p>${tr("dialog.hdriToneHint")}</p>
+          <label>
+            <span class="adjust-name">${tr("dialog.hdriOperator")}</span>
+            <select
+              data-testid="hdri-operator"
+              .value=${draft.operator}
+              @change=${(event: Event): void => {
+                const next = (event.target as HTMLSelectElement | null)?.value;
+                if (GNUMARUS_HDRI_OPERATORS.includes(next as GnumarusHdriOperator)) {
+                  this.updateHdriToneDraft({ operator: next as GnumarusHdriOperator });
+                }
+              }}
+            >
+              ${GNUMARUS_HDRI_OPERATORS.map(
+                (operator) => html`<option value=${operator} ?selected=${operator === draft.operator}>${tr(operatorLabels[operator])}</option>`,
+              )}
+            </select>
+          </label>
+          ${exposure}${gamma}${reinhard}${logarithmic}${falseColour}
+          <div class="dialog-actions">
+            <button data-testid="hdri-tone-cancel" @click=${(): void => this.cancelHdriToneMapping()}>
+              ${tr("btn.cancel")}
+            </button>
+            <button data-testid="hdri-tone-apply" @click=${(): void => this.applyHdriToneMapping()}>
+              ${tr("btn.apply")}
+            </button>
+            <button data-testid="hdri-tone-ok" @click=${(): void => this.confirmHdriToneMapping()}>
+              ${tr("btn.ok")}
+            </button>
+          </div>
+        </div>
+      </div>
+    `;
   }
 
   /**
@@ -29048,12 +29670,14 @@ export class GnumarusShell extends LitElement {
       tilemapId: content.tilemapId ?? null,
       atlasId: content.atlasId ?? null,
       panelId: content.panelId ?? null,
+      hdriId: content.hdriId ?? null,
       flyCam: content.flyCam === null || content.flyCam === undefined ? null : { ...content.flyCam },
       transform: { ...content.transform },
     }));
     const textsMeta: GnumarusTextMeta[] = [];
     const svgsMeta: GnumarusSvgMeta[] = [];
     const models3dMeta: GnumarusModel3dMeta[] = [];
+    const hdrisMeta: GnumarusHdriMeta[] = [];
     const tilemapsMeta: GnumarusTilemapMeta[] = [];
     const atlasesMeta: GnumarusAtlasMeta[] = [];
     for (const text of exported.texts ?? []) {
@@ -29102,6 +29726,21 @@ export class GnumarusShell extends LitElement {
         lighting: model.lighting ?? "unlit",
       });
       blobs.set(file, new Blob([model.bytes as Uint8Array<ArrayBuffer>], { type: "application/octet-stream" }));
+    }
+    for (const hdri of exported.hdris ?? []) {
+      const file = hdriFilePath(hdri.id, hdri.ext);
+      const metaEntry: GnumarusHdriMeta = {
+        id: hdri.id,
+        name: hdri.name,
+        file,
+        toneMapping: parseHdriToneMapping(hdri.toneMapping),
+      };
+      if (hdri.width > 0 && hdri.height > 0) {
+        metaEntry.width = hdri.width;
+        metaEntry.height = hdri.height;
+      }
+      hdrisMeta.push(metaEntry);
+      blobs.set(file, new Blob([hdri.bytes as Uint8Array<ArrayBuffer>], { type: "application/octet-stream" }));
     }
     for (const tilemap of exported.tilemaps ?? []) {
       tilemapsMeta.push({
@@ -29174,6 +29813,7 @@ export class GnumarusShell extends LitElement {
         texts: textsMeta,
         svgs: svgsMeta,
         models3d: models3dMeta,
+        hdris: hdrisMeta,
         tilemaps: tilemapsMeta,
         atlases: atlasesMeta,
         panels: panelsMeta,

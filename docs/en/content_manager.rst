@@ -4,37 +4,37 @@ Content manager
 **File > Content manager** (also the ``content-manager`` run action in
 the ``Ctrl+K`` palette) opens a modal dialog listing every resource in
 the current project: cell contents, textures, rich texts, vector
-graphics, 3D models, tilemaps, texture atlases, comic panels, frames
-and layers.
+graphics, 3D models, HDRIs, tilemaps, texture atlases, comic panels,
+frames and layers.
 
 Tabs and search
 ---------------
 
 One tab is shown per kind, each with a live count, in this order:
 **Layers**, **Frames**, **Textures**, **Cell contents** (selected when
-the dialog opens), **Texts**, **Vectors**, **3D models**, **Tilemaps**,
-**Texture atlases** and **Comic panels**. Only the active tab renders rows, which
+the dialog opens), **Texts**, **Vectors**, **3D models**, **HDRIs**,
+**Tilemaps**, **Texture atlases** and **Comic panels**. Only the active tab renders rows, which
 keeps large projects responsive. The search field filters rows by
 palette-style name similarity and combines with the active tab; tab
 counts follow the filtered result. When nothing matches, the dialog
 shows an empty-state message.
 
 Each row carries a thumbnail when the resource can be rasterized
-(texture, cell content, text, vector, 3D model, tilemap and comic panel
-rows; layers, frames, texture atlases and atlas-backed cell contents
-show a placeholder instead; layers and frames also omit metadata and
-payload size),
+(texture, cell content, text, vector, 3D model, HDRI, tilemap and comic
+panel rows; layers, frames, texture atlases and atlas-backed cell
+contents show a placeholder instead; layers and frames also omit
+metadata and payload size),
 its name, kind-specific metadata and a payload size (on-disk file size for
 saved textures when the project folder is readable, raw in-memory bytes
 otherwise). Metadata includes texture resolution, rich-text character
 count, vector element count, 3D model format and lazily counted
-vertices, tile count and tile size for tilemaps/atlases, and hole count
-for comic panels. Usage is shown as cell references for contents,
+vertices, HDRI format and dimensions when known, tile count and tile
+size for tilemaps/atlases, and hole count for comic panels. Usage is shown as cell references for contents,
 layers and frames, and as the names of the contents referencing a
-payload resource (textures, texts, vectors, models, tilemaps, atlases
-and panels); unused resources say so. A content row also shows its
-kind badge (texture, text, vector, 3D model, tilemap, atlas, comic
-panel or empty).
+payload resource (textures, texts, vectors, models, HDRIs, tilemaps, atlases and panels);
+unused resources say so. A content row also shows its kind badge
+(texture, text, vector, 3D model, HDRI, tilemap, atlas, comic panel or
+empty).
 
 Rename, Delete and Duplicate
 ----------------------------
@@ -70,15 +70,15 @@ Discovered files
 ----------------
 
 When the project lives in a folder, opening the manager also scans the
-project content directories (``textures/``, ``texts/``, ``svgs/`` and
-``3dmodels/``) for files that the project metadata does not reference
+project content directories (``textures/``, ``texts/``, ``svgs/``,
+``3dmodels/`` and ``hdri/``) for files that the project metadata does not reference
 yet. Only files of the right type in the matching directory are listed;
 alpha companions, stale formats and wrong-directory files are ignored.
 Each discovered file appears under **Discovered files** with its file
 name, kind and an **Import** button.
 
 Importing reads and validates the file (decoding textures, checking
-texts/vectors/models) and adds it to the project pool without linking
+texts/vectors/models/HDRIs) and adds it to the project pool without linking
 it to any cell. Failures show an import-failed toast and leave the
 project untouched; files imported in the current session stay hidden
 from the discovered list. The scan is best effort: unreadable folders

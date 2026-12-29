@@ -13,6 +13,7 @@ para dentro e fora do aplicativo.
    tilemaps
    vectors
    models
+   hdri
    content_manager
    transforms
    import_export

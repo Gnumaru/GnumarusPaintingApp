@@ -4,8 +4,8 @@ Gerenciador de conteúdo
 **Arquivo > Gerenciador de conteúdo** (também a ação
 ``content-manager`` na paleta ``Ctrl+K``) abre um diálogo modal listando
 todos os recursos do projeto atual: conteúdos de célula, texturas,
-textos ricos, gráficos vetoriais, modelos 3D, mapas de tiles, atlas de
-texturas, painéis de quadrinhos, quadros e camadas.
+textos ricos, gráficos vetoriais, modelos 3D, HDRIs, mapas de tiles,
+atlas de texturas, painéis de quadrinhos, quadros e camadas.
 
 Abas e pesquisa
 ---------------
@@ -13,7 +13,7 @@ Abas e pesquisa
 Há uma aba por tipo, cada uma com contagem ao vivo, nesta ordem:
 **Camadas**, **Quadros**, **Texturas**, **Conteúdos de célula**
 (selecionada ao abrir o diálogo), **Textos**, **Vetores**,
-**Modelos 3D**, **Mapas de tiles**, **Atlas de texturas** e
+**Modelos 3D**, **HDRIs**, **Mapas de tiles**, **Atlas de texturas** e
 **Painéis de quadrinhos**. Só a aba ativa
 renderiza linhas, o que mantém projetos grandes responsivos. O campo de
 pesquisa filtra as linhas por similaridade de nome no estilo da paleta
@@ -22,22 +22,24 @@ resultado filtrado. Quando nada corresponde, o diálogo mostra a
 mensagem de lista vazia.
 
 Cada linha traz uma miniatura quando o recurso pode ser rasterizado
-(texturas, conteúdos de célula, textos, vetores, modelos 3D, mapas de
-tiles e painéis de quadrinhos; camadas, quadros, atlas de texturas e
-conteúdos de célula baseados em atlas mostram um marcador no lugar;
+(texturas, conteúdos de célula, textos, vetores, modelos 3D, HDRIs,
+mapas de tiles e painéis de quadrinhos; camadas, quadros, atlas de
+texturas e conteúdos de célula baseados em atlas mostram um marcador no
+lugar;
 camadas e quadros também omitem metadados e tamanho do payload), seu
 nome, metadados específicos do tipo e o tamanho do payload (tamanho
 do arquivo em disco para texturas salvas quando a pasta do projeto é
 legível, ou bytes brutos em memória). Os metadados incluem resolução de
 textura, contagem de caracteres de texto rico, contagem de elementos
 vetoriais, formato e contagem de vértices (carregada sob demanda) de
-modelos 3D, contagem e tamanho dos tiles para mapas de tiles/atlas, e
-contagem de buracos para painéis de quadrinhos. O uso aparece como
+modelos 3D, formato e dimensões de HDRI quando conhecidas, contagem e
+tamanho dos tiles para mapas de tiles/atlas, e contagem de buracos para
+painéis de quadrinhos. O uso aparece como
 referências de célula para conteúdos, camadas e quadros, e como nomes
 dos conteúdos que referenciam um recurso de payload (texturas, textos,
-vetores, modelos, mapas de tiles, atlas e painéis); recursos sem uso
-informam isso. Uma linha de conteúdo também mostra seu selo de tipo
-(textura, texto, vetor, modelo 3D, mapa de tiles, atlas, painel de
+vetores, modelos, HDRIs, mapas de tiles, atlas e painéis); recursos sem
+uso informam isso. Uma linha de conteúdo também mostra seu selo de tipo
+(textura, texto, vetor, modelo 3D, HDRI, mapa de tiles, atlas, painel de
 quadrinhos ou vazio).
 
 Renomear, excluir e duplicar
@@ -75,8 +77,8 @@ Arquivos descobertos
 --------------------
 
 Quando o projeto vive numa pasta, abrir o gerenciador também varre as
-pastas de conteúdo do projeto (``textures/``, ``texts/``, ``svgs/`` e
-``3dmodels/``) em busca de arquivos que os metadados do projeto ainda
+pastas de conteúdo do projeto (``textures/``, ``texts/``, ``svgs/``,
+``3dmodels/`` e ``hdri/``) em busca de arquivos que os metadados do projeto ainda
 não referenciam. Só são listados arquivos do tipo certo na pasta
 correspondente; companheiros de alfa, formatos obsoletos e arquivos em
 pasta errada são ignorados. Cada arquivo descoberto aparece em

@@ -3,6 +3,7 @@ import {
   GNUMARUS_PROJECT_CONTENT_DIRS,
   cellFilePath,
   classifyDiscoveredContentFile,
+  hdriFilePath,
   model3dFilePath,
   svgArchivePath,
   svgFilePath,
@@ -18,10 +19,10 @@ import {
 describe("discovered content classification", () => {
   it("covers every content directory helper", () => {
     const dirs = new Set(
-      [cellFilePath("x", 0), textureFilePath("x", "png"), textFilePath("x"), textArchivePath("x"), svgFilePath("x"), svgArchivePath("x"), model3dFilePath("x", "obj")]
+      [cellFilePath("x", 0), textureFilePath("x", "png"), textFilePath("x"), textArchivePath("x"), svgFilePath("x"), svgArchivePath("x"), model3dFilePath("x", "obj"), hdriFilePath("x", "hdr")]
         .map((file) => file.split("/")[0]),
     );
-    for (const dir of ["textures", "texts", "svgs", "3dmodels"]) {
+    for (const dir of ["textures", "texts", "svgs", "3dmodels", "hdri"]) {
       expect([...dirs]).toContain(dir);
       expect([...GNUMARUS_PROJECT_CONTENT_DIRS]).toContain(dir);
     }
@@ -40,6 +41,8 @@ describe("discovered content classification", () => {
     expect(classifyDiscoveredContentFile("3dmodels/part.obj")).toBe("model3d");
     expect(classifyDiscoveredContentFile("3dmodels/scene.GLTF")).toBe("model3d");
     expect(classifyDiscoveredContentFile("3dmodels/scene.blend")).toBe("model3d");
+    expect(classifyDiscoveredContentFile("hdri/env.hdr")).toBe("hdri");
+    expect(classifyDiscoveredContentFile("hdri/env.EXR")).toBe("hdri");
   });
 
   it("ignores companions, wrong extensions, wrong dirs and traversal", () => {
@@ -49,6 +52,8 @@ describe("discovered content classification", () => {
     expect(classifyDiscoveredContentFile("svgs/note.png")).toBeNull();
     expect(classifyDiscoveredContentFile("texts/image.png")).toBeNull();
     expect(classifyDiscoveredContentFile("3dmodels/image.png")).toBeNull();
+    expect(classifyDiscoveredContentFile("hdri/image.png")).toBeNull();
+    expect(classifyDiscoveredContentFile("textures/env.hdr")).toBeNull();
     expect(classifyDiscoveredContentFile("cells/layer0_frame0.png")).toBeNull();
     expect(classifyDiscoveredContentFile("project.json")).toBeNull();
     expect(classifyDiscoveredContentFile("textures/../project.json")).toBeNull();
@@ -134,7 +139,7 @@ describe("project content directories", () => {
   it("creates every content dir even when empty", async () => {
     const root = new FakeDirHandle("Mock");
     await ensureProjectContentDirs(root as never);
-    expect([...root.dirs.keys()].sort()).toEqual(["3dmodels", "svgs", "texts", "textures"]);
+    expect([...root.dirs.keys()].sort()).toEqual(["3dmodels", "hdri", "svgs", "texts", "textures"]);
   });
 });
 
@@ -157,7 +162,11 @@ describe("scanProjectContentFiles", () => {
     root.dirs.set("textures", textures);
     root.dirs.set("texts", texts);
     root.dirs.set("svgs", svgs);
+    const hdris = new FakeDirHandle("hdri");
+    hdris.files.set("env.hdr", new FakeFileHandle(new Uint8Array([11])));
+    hdris.files.set("junk.png", new FakeFileHandle(new Uint8Array([12])));
     root.dirs.set("3dmodels", models);
+    root.dirs.set("hdri", hdris);
     return root;
   }
 
@@ -167,6 +176,7 @@ describe("scanProjectContentFiles", () => {
     const found = await scanProjectContentFiles(root as never, referenced);
     expect(found).toEqual([
       { kind: "model3d", file: "3dmodels/part.obj" },
+      { kind: "hdri", file: "hdri/env.hdr" },
       { kind: "svg", file: "svgs/art.svg" },
       { kind: "text", file: "texts/doc.html" },
     ]);

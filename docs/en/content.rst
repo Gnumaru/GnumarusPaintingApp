@@ -12,6 +12,7 @@ Cell content types, the content manager and moving projects in and out of the ap
    tilemaps
    vectors
    models
+   hdri
    content_manager
    transforms
    import_export

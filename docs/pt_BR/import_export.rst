@@ -8,8 +8,8 @@ Um projeto em pasta é ``project.gpa`` (JSON zipado; ``project.json``
 simples quando esse modo é selecionado) com camadas, transformações,
 travas, células, acervos de conteúdo de célula e dados de animação
 (animações nomeadas, nomes/durações de quadro, regiões, mapas de tiles,
-atlas de texturas, painéis de quadrinhos, textos, vetores e modelos
-3D), uma seção ``storage`` com as configurações de formato de textura
+atlas de texturas, painéis de quadrinhos, textos, vetores, modelos 3D
+e HDRIs brutos), uma seção ``storage`` com as configurações de formato de textura
 usadas ao salvar (incluindo o esforço de codificação JXL 1..10, padrão
 7, velocidade de codificação AVIF 0..10, padrão 6, e método de
 compressão WebP 0..6 padrão 4, nível de esforço 0..9 padrão 6, quase
@@ -27,8 +27,8 @@ referenciam essas texturas, então várias células podem compartilhar
 uma; WebP por padrão; JXL/AVIF/JPEG/PNG conforme a configuração;
 texturas JPEG levam um companheiro ``.alpha.jpg`` em tons de cinza;
 células PNG legadas ainda abrem por migração automática). Cada save cria
-as pastas irmãs de conteúdo ``texts/``, ``svgs/`` e ``3dmodels/``
-(mesmo vazias) e cria ``history/`` só quando o histórico foi salvo com o
+as pastas irmãs de conteúdo ``texts/``, ``svgs/``, ``3dmodels/`` e
+``hdri/`` (mesmo vazias) e cria ``history/`` só quando o histórico foi salvo com o
 projeto; salvar apaga arquivos orfãos de uma troca de formato e nunca
 toca em arquivos avulsos (o gerenciador de conteúdo pode importar cada
 um). Texturas inalteradas (mesmos pixels e dimensões desde o
@@ -275,13 +275,17 @@ quando o navegador não os decodifica).
 Formatos 3D suportados: ``.glb``, ``.gltf``, ``.obj``, ``.stl``,
 ``.ply``, ``.fbx``, ``.dae``, ``.3mf``, ``.amf`` e ``.blend`` (texturas
 embutidas inclusas; ``.blend`` comprimidos são recusados com
-mensagem); veja :doc:`models`. Qualquer textura vira tileset para o
+mensagem); veja :doc:`models`. Imagens de alta faixa dinâmica brutas
+``.hdr`` e ``.exr`` importam como conteúdos de célula HDRI (veja
+:doc:`hdri`). Qualquer textura vira tileset para o
 pincel de tiles; mapas de tiles ficam inline no arquivo de dados do
 projeto (veja :doc:`tilemaps`).
-Soltar arquivos de vetor, modelo 3D e texto rico é rígido: eles só caem
-em célula vazia, senão um erro pede uma — enquanto os importadores do
-menu **Arquivo** inserem uma camada acima quando a célula atual está
-ocupada em vez de errar.
+Soltar arquivos de vetor, modelo 3D, HDRI e texto rico (e importar pelo
+menu) é rígido: eles só caem em célula vazia, senão um erro pede uma —
+enquanto os importadores de raster/SVG/modelo 3D do menu **Arquivo**
+inserem uma camada acima quando a célula atual está ocupada em vez de
+errar. **Importar imagem HDRI** também é rígido e recusa células
+ocupadas com um aviso.
 
 Projetos de terceiros
 ---------------------

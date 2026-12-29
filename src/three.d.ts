@@ -6,6 +6,12 @@
  */
 declare module "three" {
   export const NearestFilter: number;
+  export const FloatType: number;
+  export const HalfFloatType: number;
+  export const DataUtils: {
+    fromHalfFloat(value: number): number;
+    toHalfFloat(value: number): number;
+  };
   export const NoBlending: number;
   export const DoubleSide: number;
   export const NormalBlending: number;
@@ -324,5 +330,37 @@ declare module "three/addons/loaders/AMFLoader.js" {
   import type { Object3D } from "three";
   export class AMFLoader {
     parse(data: ArrayBuffer): Object3D;
+  }
+}
+
+declare module "three/addons/loaders/EXRLoader.js" {
+  export interface EXRParseResult {
+    width: number;
+    height: number;
+    data: Float32Array | Uint16Array;
+    type: number;
+    flipY?: boolean;
+    header?: unknown;
+  }
+  export class EXRLoader {
+    setDataType(type: number): this;
+    setOutputFormat(format: number): this;
+    parse(buffer: ArrayBuffer): EXRParseResult;
+  }
+}
+
+declare module "three/addons/loaders/HDRLoader.js" {
+  export interface HDRParseResult {
+    width: number;
+    height: number;
+    data: Float32Array | Uint16Array;
+    type: number;
+    flipY?: boolean;
+    gamma?: number;
+    exposure?: number;
+  }
+  export class HDRLoader {
+    setDataType(type: number): this;
+    parse(buffer: ArrayBuffer): HDRParseResult;
   }
 }

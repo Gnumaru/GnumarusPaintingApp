@@ -57,6 +57,7 @@ import type { GnumarusHistoryManifest } from "../history/GnumarusHistoryPersist"
 import { parseHistoryManifest } from "../history/GnumarusHistoryPersist";
 import { parseBrushPreset, type GnumarusBrushPreset } from "../canvas/GnumarusBrushPresets";
 import { parseSelectionBrushMode, type GnumarusSelectionBrushMode } from "../canvas/GnumarusPixelBuffer";
+import { parseHdriToneMapping, type GnumarusHdriToneMapping } from "../hdri/GnumarusHdri";
 import { parseBlurMode, parseShadeMode, type GnumarusBlurMode, type GnumarusShadeMode } from "../retouch/GnumarusRetouch";
 import { sanitizeLayerMasks, sanitizeLayerParents } from "../canvas/GnumarusLayerTree";
 import {
@@ -107,6 +108,19 @@ export interface GnumarusModel3dMeta {
   view?: GnumarusModel3dView;
   /** Shading used the last time a tool rendered this model (default unlit). */
   lighting?: GnumarusModelLighting;
+}
+
+/** Raw HDRI image stored under hdri/ plus its display tone-mapping settings. */
+export interface GnumarusHdriMeta {
+  id: string;
+  name: string;
+  /** External raw file under hdri/ (`<id>.hdr` or `<id>.exr`). */
+  file: string;
+  /** Source dimensions when known (from import decode), for metadata/placeholders. */
+  width?: number;
+  height?: number;
+  /** Asset-level tone-mapping settings for display thumbnails/cell previews. */
+  toneMapping?: GnumarusHdriToneMapping;
 }
 
 export interface GnumarusTilemapMeta {
@@ -191,6 +205,8 @@ export interface GnumarusContentMeta {
   atlasId?: string | null;
   /** Comic panel shown instead of every other kind; mutually exclusive with all. Absent in legacy files means none. */
   panelId?: string | null;
+  /** Raw HDRI shown instead of every other kind; mutually exclusive with all. Absent in legacy files means none. */
+  hdriId?: string | null;
   /** Saved fly-camera pose for editing this content; null when never flown. */
   flyCam: GnumarusFlyPose | null;
   transform: GnumarusLayerTransform;
@@ -246,6 +262,8 @@ export interface GnumarusAnimationMeta {
   texts: GnumarusTextMeta[];
   svgs: GnumarusSvgMeta[];
   models3d: GnumarusModel3dMeta[];
+  /** Raw HDRI images (absent in legacy files means none). */
+  hdris?: GnumarusHdriMeta[];
   tilemaps: GnumarusTilemapMeta[];
   /** Paintable texture atlases (absent in legacy files means none). */
   atlases?: GnumarusAtlasMeta[];
@@ -489,6 +507,24 @@ export function parseModel3dFilePath(file: unknown): string | null {
   return file;
 }
 
+/** Raw HDRI file for one HDRI entry (`hdri/<id>.<hdr|exr>`), original format/ext. */
+export function hdriFilePath(hdriId: string, ext: string): string {
+  return `hdri/${hdriId}.${ext.toLowerCase()}`;
+}
+
+/** Valid raw HDRI file path: `hdri/<stem>.<hdr|exr>` (no traversal). */
+export function parseHdriFilePath(file: unknown): string | null {
+  if (typeof file !== "string") {
+    return null;
+  }
+  const match = /^hdri\/([A-Za-z0-9_-]+)\.([A-Za-z0-9]+)$/.exec(file);
+  if (match === null) {
+    return null;
+  }
+  const ext = (match[2] ?? "").toLowerCase();
+  return ext === "hdr" || ext === "exr" ? file : null;
+}
+
 /** Orbit view of a 3D model: azimuth/elevation in degrees, camera distance, pan in unit-box units. */
 export interface GnumarusModel3dView {
   azimuth: number;
@@ -588,6 +624,7 @@ export function createDefaultProject(width: number, height: number): GnumarusPro
       texts: [],
       svgs: [],
       models3d: [],
+      hdris: [],
       tilemaps: [],
       atlases: [],
       panels: [],
@@ -602,6 +639,7 @@ export function createDefaultProject(width: number, height: number): GnumarusPro
           tilemapId: null,
           atlasId: null,
           panelId: null,
+          hdriId: null,
           flyCam: null,
           transform: { ...IDENTITY_LAYER_TRANSFORM },
         },
@@ -661,9 +699,9 @@ export function textureAlphaCompanion(file: string): string | null {
  * tilemaps live inline in project.json, so neither is included; the
  * `brushes/` cache lives in origin private storage, not in projects.
  */
-export const GNUMARUS_PROJECT_CONTENT_DIRS = ["textures", "texts", "svgs", "3dmodels"] as const;
+export const GNUMARUS_PROJECT_CONTENT_DIRS = ["textures", "texts", "svgs", "3dmodels", "hdri"] as const;
 
-export type GnumarusDiscoveredContentKind = "texture" | "text" | "svg" | "model3d";
+export type GnumarusDiscoveredContentKind = "texture" | "text" | "svg" | "model3d" | "hdri";
 
 /**
  * Classify a project-relative file path for content discovery: only the
@@ -701,6 +739,9 @@ export function classifyDiscoveredContentFile(file: unknown): GnumarusDiscovered
   if (lower.startsWith("3dmodels/")) {
     return parseModel3dFilePath(file) === null ? null : "model3d";
   }
+  if (lower.startsWith("hdri/")) {
+    return parseHdriFilePath(file) === null ? null : "hdri";
+  }
   return null;
 }
 
@@ -736,6 +777,9 @@ export function collectProjectFileReferences(project: GnumarusProjectMeta): Set<
   }
   for (const model of project.animation.models3d) {
     out.add(model.file);
+  }
+  for (const hdri of project.animation.hdris ?? []) {
+    out.add(hdri.file);
   }
   for (const layer of project.layers) {
     for (const cell of layer.cells ?? []) {
@@ -1549,7 +1593,7 @@ function parseAnimationMeta(value: unknown, layerIds: Set<string>, durationsInMs
   if (!isRecord(value)) {
     throw new GnumarusProjectError("project.json has an invalid animation section");
   }
-  const { frames, currentFrame, defaultFrameDuration, frameDurations, frameNames, namedAnimations, activeAnimation, activeLayer, textures, texts, svgs, models3d, tilemaps, atlases, panels, regions, contents, cells } = value;
+  const { frames, currentFrame, defaultFrameDuration, frameDurations, frameNames, namedAnimations, activeAnimation, activeLayer, textures, texts, svgs, models3d, hdris, tilemaps, atlases, panels, regions, contents, cells } = value;
   if (!Number.isInteger(frames) || (frames as number) < 1) {
     throw new GnumarusProjectError("project.json has an invalid frame count");
   }
@@ -1597,6 +1641,8 @@ function parseAnimationMeta(value: unknown, layerIds: Set<string>, durationsInMs
   const svgIds = new Set(checkedSvgs.map((entry) => entry.id));
   const checkedModels3d = parseModel3dMetas(models3d);
   const model3dIds = new Set(checkedModels3d.map((entry) => entry.id));
+  const checkedHdris = parseHdriMetas(hdris);
+  const hdriIds = new Set(checkedHdris.map((entry) => entry.id));
   const checkedTilemaps = parseTilemapMetas(tilemaps, textureIds);
   const tilemapIds = new Set(checkedTilemaps.map((entry) => entry.id));
   const checkedAtlases = parseAtlasMetas(atlases, textureIds);
@@ -1617,7 +1663,7 @@ function parseAnimationMeta(value: unknown, layerIds: Set<string>, durationsInMs
       throw new GnumarusProjectError("project.json has duplicate content ids");
     }
     contentIds.add(id);
-    const { name, textureId, textId, svgId, model3dId, tilemapId, atlasId, panelId, flyCam, transform } = entry;
+    const { name, textureId, textId, svgId, model3dId, tilemapId, atlasId, panelId, hdriId, flyCam, transform } = entry;
     if (textureId !== null && textureId !== undefined && typeof textureId !== "string") {
       throw new GnumarusProjectError("project.json has a content with an invalid texture reference");
     }
@@ -1667,9 +1713,16 @@ function parseAnimationMeta(value: unknown, layerIds: Set<string>, durationsInMs
     if (resolvedPanel !== null && !panelIds.has(resolvedPanel)) {
       throw new GnumarusProjectError("project.json has a content with an unknown comic panel");
     }
-    const linkedKinds = [resolvedTexture, resolvedText, resolvedSvg, resolvedModel3d, resolvedTilemap, resolvedAtlas, resolvedPanel].filter((ref) => ref !== null).length;
+    if (hdriId !== null && hdriId !== undefined && typeof hdriId !== "string") {
+      throw new GnumarusProjectError("project.json has a content with an invalid HDRI reference");
+    }
+    const resolvedHdri = hdriId === undefined ? null : (hdriId as string | null);
+    if (resolvedHdri !== null && !hdriIds.has(resolvedHdri)) {
+      throw new GnumarusProjectError("project.json has a content with an unknown HDRI");
+    }
+    const linkedKinds = [resolvedTexture, resolvedText, resolvedSvg, resolvedModel3d, resolvedTilemap, resolvedAtlas, resolvedPanel, resolvedHdri].filter((ref) => ref !== null).length;
     if (linkedKinds > 1) {
-      throw new GnumarusProjectError("project.json has a content with more than one texture, text, vector graphic, 3D model, tilemap, atlas or comic panel");
+      throw new GnumarusProjectError("project.json has a content with more than one texture, text, vector graphic, 3D model, tilemap, atlas, comic panel or HDRI");
     }
     checkedContents.push({
       id,
@@ -1681,6 +1734,7 @@ function parseAnimationMeta(value: unknown, layerIds: Set<string>, durationsInMs
       tilemapId: resolvedTilemap,
       atlasId: resolvedAtlas,
       panelId: resolvedPanel,
+      hdriId: resolvedHdri,
       flyCam: parseFlyCamPose(flyCam),
       transform: parseLayerTransform(transform),
     });
@@ -1773,6 +1827,7 @@ function parseAnimationMeta(value: unknown, layerIds: Set<string>, durationsInMs
     texts: checkedTexts,
     svgs: checkedSvgs,
     models3d: checkedModels3d,
+    hdris: checkedHdris,
     tilemaps: checkedTilemaps,
     atlases: checkedAtlases,
     panels: checkedPanels,
@@ -2132,6 +2187,60 @@ function parseModel3dMetas(value: unknown): GnumarusModel3dMeta[] {
   return checked;
 }
 
+/** Strict HDRI list (absent in legacy files means none). Files load separately. */
+function parseHdriMetas(value: unknown): GnumarusHdriMeta[] {
+  if (value === undefined) {
+    return [];
+  }
+  if (!Array.isArray(value)) {
+    throw new GnumarusProjectError("project.json has invalid HDRIs");
+  }
+  const checked: GnumarusHdriMeta[] = [];
+  const seenIds = new Set<string>();
+  const seenFiles = new Set<string>();
+  for (const entry of value) {
+    if (!isRecord(entry)) {
+      throw new GnumarusProjectError("project.json has an invalid HDRI");
+    }
+    const id = checkedId(entry.id, "HDRI");
+    if (seenIds.has(id)) {
+      throw new GnumarusProjectError("project.json has duplicate HDRI ids");
+    }
+    seenIds.add(id);
+    const { name, file, width, height, toneMapping } = entry;
+    const hdriFile = parseHdriFilePath(file);
+    if (hdriFile === null) {
+      throw new GnumarusProjectError("project.json has an HDRI with an invalid file");
+    }
+    if (seenFiles.has(hdriFile)) {
+      throw new GnumarusProjectError("project.json has duplicate HDRI files");
+    }
+    seenFiles.add(hdriFile);
+    const parsed: GnumarusHdriMeta = {
+      id,
+      name: checkedName(name, "HDRI"),
+      file: hdriFile,
+      toneMapping: parseHdriToneMapping(toneMapping),
+    };
+    if (width !== undefined || height !== undefined) {
+      if (
+        typeof width !== "number" ||
+        !Number.isInteger(width) ||
+        width < 1 ||
+        typeof height !== "number" ||
+        !Number.isInteger(height) ||
+        height < 1
+      ) {
+        throw new GnumarusProjectError("project.json has an HDRI with invalid dimensions");
+      }
+      parsed.width = width;
+      parsed.height = height;
+    }
+    checked.push(parsed);
+  }
+  return checked;
+}
+
 /** Strict named-animation list (absent in legacy files means none). */
 function parseNamedAnimationMetas(value: unknown, frameCount: number, durationsInMs: boolean): GnumarusNamedAnimationMeta[] {
   if (value === undefined) {
@@ -2284,6 +2393,7 @@ function migrateLegacyLayersToAnimation(
       tilemapId: null,
       atlasId: null,
       panelId: null,
+      hdriId: null,
       flyCam: null,
       transform: layer.transform !== undefined ? { ...layer.transform } : { ...IDENTITY_LAYER_TRANSFORM },
     });
@@ -2302,6 +2412,7 @@ function migrateLegacyLayersToAnimation(
     texts: [],
     svgs: [],
     models3d: [],
+    hdris: [],
     tilemaps: [],
     atlases: [],
     panels: [],

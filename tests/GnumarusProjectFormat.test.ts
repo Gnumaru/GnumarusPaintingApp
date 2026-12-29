@@ -25,7 +25,9 @@ import {
   staleTextureCandidates,
   decodeSvgFile,
   encodeSvgArchive,
+  hdriFilePath,
   model3dFilePath,
+  parseHdriFilePath,
   parseModel3dExtension,
   parseModel3dFilePath,
   parseSvgFilePath,
@@ -67,6 +69,7 @@ describe("GnumarusProjectFormat", () => {
         tilemapId: null,
         atlasId: null,
         panelId: null,
+        hdriId: null,
         flyCam: null,
         transform: { x: 0, y: 0, rotation: 0, flipX: false, flipY: false, scaleX: 1, scaleY: 1, skewX: 0, skewY: 0, rotationX: 0, rotationY: 0 },
       },
@@ -299,6 +302,7 @@ describe("GnumarusProjectFormat", () => {
       tilemapId: null,
       atlasId: null,
       panelId: null,
+      hdriId: null,
       flyCam: null,
       transform: { x: 0, y: 0, rotation: 0, flipX: false, flipY: false, scaleX: 1, scaleY: 1, skewX: 0, skewY: 0, rotationX: 0, rotationY: 0 },
     });
@@ -946,6 +950,73 @@ describe("GnumarusProjectFormat", () => {
     dual.animation.texts.push({ id: "t", name: "T", document: { html: "<div>x</div>" } });
     dual.animation.contents[0] = { ...dual.animation.contents[0], textId: "t", model3dId: "v" };
     dual.animation.models3d.push({ id: "v", name: "V", file: "3dmodels/v.stl" });
+    expect(() => parseProject(serializeProject(dual))).toThrow(GnumarusProjectError);
+  });
+
+  it("maps HDRI files and round-trips HDRI content references", () => {
+    expect(hdriFilePath("env1", "HDR")).toBe("hdri/env1.hdr");
+    expect(hdriFilePath("env2", "exr")).toBe("hdri/env2.exr");
+    expect(parseHdriFilePath("hdri/env1.hdr")).toBe("hdri/env1.hdr");
+    expect(parseHdriFilePath("hdri/env2.EXR")).toBe("hdri/env2.EXR");
+    expect(parseHdriFilePath("hdri/env.png")).toBeNull();
+    expect(parseHdriFilePath("textures/env.hdr")).toBeNull();
+    expect(parseHdriFilePath("hdri/../env.hdr")).toBeNull();
+    const project = createDefaultProject(8, 8);
+    project.animation.hdris = [
+      {
+        id: "hdri1",
+        name: "Env",
+        file: "hdri/hdri1.exr",
+        width: 8,
+        height: 4,
+        toneMapping: {
+          operator: "reinhard",
+          exposure: 1.5,
+          gamma: 2,
+          reinhardKey: 0.25,
+          reinhardWhite: 20,
+          logBase: 3,
+          maxLuminance: 50,
+        },
+      },
+    ];
+    project.animation.contents.push({
+      id: "content2",
+      name: "C2",
+      textureId: null,
+      textId: null,
+      svgId: null,
+      model3dId: null,
+      tilemapId: null,
+      atlasId: null,
+      panelId: null,
+      hdriId: "hdri1",
+      flyCam: null,
+      transform: { x: 0, y: 0, rotation: 0, flipX: false, flipY: false, scaleX: 1, scaleY: 1, skewX: 0, skewY: 0, rotationX: 0, rotationY: 0 },
+    });
+    const parsed = parseProject(serializeProject(project));
+    expect(parsed.animation.hdris).toEqual(project.animation.hdris);
+    expect(parsed.animation.contents[1]).toMatchObject({ hdriId: "hdri1", textureId: null });
+    expect(collectProjectFileReferences(parsed)).toContain("hdri/hdri1.exr");
+    const legacy = JSON.parse(serializeProject(createDefaultProject(8, 8))) as Record<string, unknown>;
+    delete (legacy["animation"] as Record<string, unknown>)["hdris"];
+    expect(parseProject(JSON.stringify(legacy)).animation.hdris).toEqual([]);
+    const badPath = createDefaultProject(8, 8);
+    (badPath.animation.hdris ??= []).push({ id: "h", name: "H", file: "hdri/h.png" });
+    expect(() => parseProject(serializeProject(badPath))).toThrow(GnumarusProjectError);
+    const duplicate = createDefaultProject(8, 8);
+    (duplicate.animation.hdris ??= []).push(
+      { id: "h1", name: "A", file: "hdri/shared.hdr" },
+      { id: "h2", name: "B", file: "hdri/shared.hdr" },
+    );
+    expect(() => parseProject(serializeProject(duplicate))).toThrow(GnumarusProjectError);
+    const unknown = createDefaultProject(8, 8);
+    unknown.animation.contents[0] = { ...unknown.animation.contents[0], hdriId: "missing" };
+    expect(() => parseProject(serializeProject(unknown))).toThrow(GnumarusProjectError);
+    const dual = createDefaultProject(8, 8);
+    (dual.animation.hdris ??= []).push({ id: "h", name: "H", file: "hdri/h.hdr" });
+    dual.animation.contents[0] = { ...dual.animation.contents[0], hdriId: "h", svgId: "v" };
+    dual.animation.svgs.push({ id: "v", name: "V", document: { svg: "<svg></svg>" } });
     expect(() => parseProject(serializeProject(dual))).toThrow(GnumarusProjectError);
   });
 

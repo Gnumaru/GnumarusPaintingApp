@@ -76,6 +76,7 @@ describe("GnumarusContentManager", () => {
       texts: {},
       svgs: {},
       models: {},
+      hdris: {},
       tilemaps: {},
       atlases: {},
       panels: {},

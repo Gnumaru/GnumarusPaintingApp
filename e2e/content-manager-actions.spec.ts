@@ -38,6 +38,7 @@ test("tabs show one kind at a time with live counts @recent", async ({ page }) =
     "Texts (0)",
     "Vectors (0)",
     "3D models (0)",
+    "HDRIs (0)",
     "Tilemaps (0)",
     "Texture atlases (0)",
     "Comic panels (0)",

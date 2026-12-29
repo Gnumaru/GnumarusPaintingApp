@@ -8,7 +8,7 @@ A folder project is ``project.gpa`` (zipped JSON; plain
 ``project.json`` when that project-file mode is selected) holding
 layers, transforms, locks, cells, cell-content pools and animation
 data (named animations, frame names/durations, regions, tilemaps,
-texture atlases, comic panels, texts, vectors and 3D models), a
+texture atlases, comic panels, texts, vectors, 3D models and raw HDRIs), a
 ``storage`` section with the texture format settings used at save time
 (including the JXL encoding effort 1..10, default 7, AVIF encoding
 speed 0..10, default 6, and WebP compression method 0..6 default 4,
@@ -24,8 +24,8 @@ history, plus one texture per entry of the shared texture pool under
 can share one; WebP by default; JXL/AVIF/JPEG/PNG per the storage
 setting; JPEG textures carry a grayscale ``.alpha.jpg`` companion;
 legacy PNG cells still open via automatic migration).
-Every save creates the sibling ``texts/``, ``svgs/`` and ``3dmodels/``
-content folders (even when empty) and creates ``history/`` only when
+Every save creates the sibling ``texts/``, ``svgs/``, ``3dmodels/`` and
+``hdri/`` content folders (even when empty) and creates ``history/`` only when
 history was saved with the project; saving deletes files orphaned by a
 format change and never touches unreferenced drop-ins (the content
 manager can import those per file). Unchanged textures
@@ -257,13 +257,15 @@ back to the bundled codecs when the browser does not decode them).
 Supported 3D formats are ``.glb``, ``.gltf``, ``.obj``, ``.stl``,
 ``.ply``, ``.fbx``, ``.dae``, ``.3mf``, ``.amf`` and ``.blend`` (packed
 textures included; compressed ``.blend`` files are refused with a
-message); see :doc:`models`. Any project texture becomes a tileset for
+message); see :doc:`models`. Raw high dynamic range images ``.hdr`` and
+``.exr`` import as HDRI cell contents (see :doc:`hdri`). Any project texture becomes a tileset for
 the tile brush; tilemaps store inline in the project data file (see
 :doc:`tilemaps`).
-Vector, 3D model and rich-text drops are strict: they only land on an
-empty cell, otherwise an error asks for one — while the **File** menu
-importers insert a new layer above when the current cell is occupied
-instead of erroring.
+Vector, 3D model, HDRI and rich-text drops/imports are strict: they only
+land on an empty cell, otherwise an error asks for one — while the
+**File** menu raster/SVG/3D importers insert a new layer above when the
+current cell is occupied instead of erroring. **Import HDRI image** is
+also strict and refuses occupied cells with a toast.
 
 Third-party projects
 --------------------
@@ -298,8 +300,9 @@ identical, and nothing is inserted until an option is picked; when
 there is no image in the OS clipboard or in copy memory, a toast says
 pasting is not possible here.
 Dropping a vector (.svg/.svgz), 3D model (any loadable format including
-.blend) or rich-text (.html/.htm) file imports it as the current cell's
-SVG, model or text content, strictly only onto an empty cell.
+.blend), HDRI (.hdr/.exr) or rich-text (.html/.htm) file imports it as
+the current cell's SVG, model, HDRI or text content, strictly only onto
+an empty cell.
 Dropping a project file (.psd/.xcf/.kra/.krz/.ase/.aseprite) opens a
 confirmation: canceling does nothing, importing discards the current
 project and loads the file.

@@ -24,6 +24,16 @@ import {
 } from "../vector/GnumarusSvg";
 import { GNUMARUS_MODEL3D_DEFAULT_VIEW, parseModel3dView, SUPPORTED_MODEL3D_EXTENSIONS, type GnumarusModel3dExtension, type GnumarusModel3dView } from "../project/GnumarusProjectFormat";
 import {
+  decodeHdriImage,
+  defaultHdriToneMapping,
+  hdriPreviewSize,
+  parseHdriToneMapping,
+  toneMapHdri,
+  type GnumarusDecodedHdri,
+  type GnumarusHdriExtension,
+  type GnumarusHdriToneMapping,
+} from "../hdri/GnumarusHdri";
+import {
   applyNewProjectPreset,
   DEFAULT_NEW_PROJECT_PRESET,
 } from "../settings/GnumarusNewProjectPresets";
@@ -756,6 +766,17 @@ export interface GnumarusAtlasEntry {
   revision: number;
 }
 
+/** Raw HDRI image entry: verbatim file bytes plus asset-level display tone mapping. */
+export interface GnumarusHdriEntry {
+  id: string;
+  name: string;
+  ext: GnumarusHdriExtension;
+  bytes: Uint8Array;
+  width: number;
+  height: number;
+  toneMapping: GnumarusHdriToneMapping;
+}
+
 interface GnumarusCellContent {
   id: string;
   name: string;
@@ -772,6 +793,8 @@ interface GnumarusCellContent {
   atlasId: string | null;
   /** Comic panel shown instead of every other kind; mutually exclusive with all. */
   panelId: string | null;
+  /** Raw HDRI shown instead of every other kind; mutually exclusive with all. */
+  hdriId: string | null;
   /** Saved fly-camera pose for editing this content; null when never flown. */
   flyCam: GnumarusFlyPose | null;
   transform: GnumarusLayerTransform;
@@ -826,6 +849,7 @@ export interface GnumarusAnimationMatrixView {
     tilemapId: string | null;
     atlasId: string | null;
     panelId: string | null;
+    hdriId: string | null;
     width: number;
     height: number;
     transform: GnumarusLayerTransform;
@@ -853,7 +877,8 @@ export interface GnumarusAnimationProjectData {
   atlases?: Array<{ id: string; name: string; tileSize: number; tiles: Array<{ x: number; y: number; textureId: string }> }>;
   panels?: Array<{ id: string; name: string; document: GnumarusPanelDocument }>;
   models3d?: Array<{ id: string; name: string; ext: string; bytes: Uint8Array; view?: GnumarusModel3dView; lighting?: GnumarusModelLighting }>;
-  contents: Array<{ id: string; name: string; textureId: string | null; textId?: string | null; svgId?: string | null; model3dId?: string | null; tilemapId?: string | null; atlasId?: string | null; panelId?: string | null; flyCam?: GnumarusFlyPose | null; transform: GnumarusLayerTransform }>;
+  hdris?: Array<{ id: string; name: string; ext: string; bytes: Uint8Array; width: number; height: number; toneMapping?: GnumarusHdriToneMapping }>;
+  contents: Array<{ id: string; name: string; textureId: string | null; textId?: string | null; svgId?: string | null; model3dId?: string | null; tilemapId?: string | null; atlasId?: string | null; panelId?: string | null; hdriId?: string | null; flyCam?: GnumarusFlyPose | null; transform: GnumarusLayerTransform }>;
   cells: Array<{ layer: string; frame: number; content: string }>;
   frames: number;
   currentFrame: number;
@@ -1330,7 +1355,7 @@ export interface GnumarusEngineOptions {
   /** Fired when the crop tool resolves a drag (for status/toast display). */
   onCropOutcome?: (outcome: "cropped" | "unchanged" | "outside" | "empty", width: number, height: number) => void;
   /** Fired for user-facing notices that need a toast (blocked paint on derived cells). */
-  onNotice?: (kind: "text-paint-blocked" | "vector-paint-blocked" | "model3d-paint-blocked" | "tilemap-paint-blocked" | "atlas-paint-blocked" | "panel-paint-blocked" | "panel-needs-empty-cell" | "panel-knife-needs-hole" | "panel-split" | "tile-rot-needs-square" | "model3d-needs-cell" | "region-name-taken" | "region-name-empty" | "edits-locked" | "edits-grayscale" | "edits-hidden-layer" | "edits-locked-layer") => void;
+  onNotice?: (kind: "text-paint-blocked" | "vector-paint-blocked" | "model3d-paint-blocked" | "hdri-paint-blocked" | "tilemap-paint-blocked" | "atlas-paint-blocked" | "panel-paint-blocked" | "panel-needs-empty-cell" | "panel-knife-needs-hole" | "panel-split" | "tile-rot-needs-square" | "model3d-needs-cell" | "region-name-taken" | "region-name-empty" | "edits-locked" | "edits-grayscale" | "edits-hidden-layer" | "edits-locked-layer") => void;
   /** Tile-brush click outcomes for shell status/toast display. */
   onTileBrushOutcome?: (outcome: "placed" | "erased" | "no-tileset" | "occupied" | "nothing") => void;
   /** Fired when a line chain arms (status hint only, no toast). */
@@ -1480,6 +1505,16 @@ export class GnumarusCanvasEngine {
   private modelPending = new Set<string>();
   private modelCounter = 1;
   private modelNameCounter = 1;
+  /** Raw HDRI entries by id (verbatim bytes + asset-level tone mapping). */
+  private hdris = new Map<string, GnumarusHdriEntry>();
+  /** Decoded bounded linear preview caches, keyed by HDRI id. */
+  private hdriDecoded = new Map<string, GnumarusDecodedHdri>();
+  /** Tone-mapped RGBA raster cache keyed by HDRI id and current settings. */
+  private hdriRasters = new Map<string, { buffer: Uint8ClampedArray; width: number; height: number; key: string }>();
+  private hdriPending = new Set<string>();
+  private hdriFailed = new Set<string>();
+  private hdriCounter = 1;
+  private hdriNameCounter = 1;
   /** Default shading stamped onto newly imported models (rendering-only). */
   private modelLighting: GnumarusModelLighting = DEFAULT_STORAGE_SETTINGS.modelLighting;
 
@@ -2347,7 +2382,7 @@ export class GnumarusCanvasEngine {
   private readonly onTextEditRequested:
     | ((info: { layerId: string; frame: number; contentId: string; textId: string }) => void)
     | undefined;
-  private readonly onNotice: ((kind: "text-paint-blocked" | "vector-paint-blocked" | "model3d-paint-blocked" | "tilemap-paint-blocked" | "atlas-paint-blocked" | "panel-paint-blocked" | "panel-needs-empty-cell" | "panel-knife-needs-hole" | "panel-split" | "tile-rot-needs-square" | "model3d-needs-cell" | "region-name-taken" | "region-name-empty" | "edits-locked" | "edits-grayscale" | "edits-hidden-layer" | "edits-locked-layer") => void) | undefined;
+  private readonly onNotice: ((kind: "text-paint-blocked" | "vector-paint-blocked" | "model3d-paint-blocked" | "hdri-paint-blocked" | "tilemap-paint-blocked" | "atlas-paint-blocked" | "panel-paint-blocked" | "panel-needs-empty-cell" | "panel-knife-needs-hole" | "panel-split" | "tile-rot-needs-square" | "model3d-needs-cell" | "region-name-taken" | "region-name-empty" | "edits-locked" | "edits-grayscale" | "edits-hidden-layer" | "edits-locked-layer") => void) | undefined;
   private readonly onTileBrushOutcome:
     | ((outcome: "placed" | "erased" | "no-tileset" | "occupied" | "nothing") => void)
     | undefined;
@@ -2998,6 +3033,13 @@ export class GnumarusCanvasEngine {
     this.modelPending.clear();
     this.modelRenderer?.dispose();
     this.modelRenderer = null;
+    this.hdriCounter = 1;
+    this.hdriNameCounter = 1;
+    this.hdris.clear();
+    this.hdriDecoded.clear();
+    this.hdriRasters.clear();
+    this.hdriPending.clear();
+    this.hdriFailed.clear();
     this.tilemapCounter = 1;
     this.tilemapNameCounter = 1;
     this.tilemaps.clear();
@@ -3193,6 +3235,16 @@ export class GnumarusCanvasEngine {
           textureId = null;
         } else {
           const derivedId = `model3d:${content.model3dId}`;
+          textures.set(derivedId, { width: raster.width, height: raster.height, buffer: raster.buffer });
+          textureId = derivedId;
+        }
+      } else if (content.hdriId !== null) {
+        const raster = this.rasterizeHdri(content.hdriId);
+        if (raster === null) {
+          this.ensureHdriRaster(content.hdriId);
+          textureId = null;
+        } else {
+          const derivedId = `hdri:${content.hdriId}`;
           textures.set(derivedId, { width: raster.width, height: raster.height, buffer: raster.buffer });
           textureId = derivedId;
         }
@@ -3483,6 +3535,10 @@ export class GnumarusCanvasEngine {
     }
     if (content.model3dId !== null) {
       const size = this.model3dRasterSize(content.model3dId);
+      return size === null ? { width: 0, height: 0 } : size;
+    }
+    if (content.hdriId !== null) {
+      const size = this.hdriRasterSize(content.hdriId);
       return size === null ? { width: 0, height: 0 } : size;
     }
     if (content.tilemapId !== null) {
@@ -4447,6 +4503,19 @@ export class GnumarusCanvasEngine {
     return this.models3d.has(content.model3dId) ? content.model3dId : null;
   }
 
+  /** HDRI id of a cell's content, or null (read-only: never creates anything). */
+  getCellHdriId(layerId: string, frame: number): string | null {
+    const contentId = this.cells.get(animationCellKey(layerId, frame));
+    if (contentId === undefined) {
+      return null;
+    }
+    const content = this.contents.get(contentId);
+    if (content === undefined || content.hdriId === null) {
+      return null;
+    }
+    return this.hdris.has(content.hdriId) ? content.hdriId : null;
+  }
+
   /** True when the cell has no content or its content renders nothing (empty or fully transparent). */
   isCellContentEmpty(layerId: string, frame: number): boolean {
     const contentId = this.cells.get(animationCellKey(layerId, frame));
@@ -4457,7 +4526,15 @@ export class GnumarusCanvasEngine {
     if (content === undefined) {
       return true;
     }
-    if (content.textId !== null || content.svgId !== null || content.model3dId !== null || content.panelId !== null) {
+    if (
+      content.textId !== null ||
+      content.svgId !== null ||
+      content.model3dId !== null ||
+      content.tilemapId !== null ||
+      content.atlasId !== null ||
+      content.panelId !== null ||
+      content.hdriId !== null
+    ) {
       return false;
     }
     if (content.textureId === null) {
@@ -4539,6 +4616,10 @@ export class GnumarusCanvasEngine {
       this.onNotice?.("model3d-paint-blocked");
       return true;
     }
+    if (this.getCellHdriId(layer.id, this.currentFrame) !== null) {
+      this.onNotice?.("hdri-paint-blocked");
+      return true;
+    }
     if (this.getCellTilemapId(layer.id, this.currentFrame) !== null) {
       this.onNotice?.("tilemap-paint-blocked");
       return true;
@@ -4618,6 +4699,7 @@ export class GnumarusCanvasEngine {
           tilemapId: content.tilemapId,
           atlasId: content.atlasId,
           panelId: content.panelId,
+          hdriId: content.hdriId,
           width: size.width,
           height: size.height,
           transform: { ...content.transform },
@@ -4657,6 +4739,7 @@ export class GnumarusCanvasEngine {
     const contentsByText = new Map<string, string[]>();
     const contentsBySvg = new Map<string, string[]>();
     const contentsByModel = new Map<string, string[]>();
+    const contentsByHdri = new Map<string, string[]>();
     const contentsByTilemap = new Map<string, string[]>();
     const contentsByAtlas = new Map<string, string[]>();
     const contentsByPanel = new Map<string, string[]>();
@@ -4673,6 +4756,7 @@ export class GnumarusCanvasEngine {
       link(contentsByText, content.textId, content.id);
       link(contentsBySvg, content.svgId, content.id);
       link(contentsByModel, content.model3dId, content.id);
+      link(contentsByHdri, content.hdriId, content.id);
       link(contentsByTilemap, content.tilemapId, content.id);
       link(contentsByAtlas, content.atlasId, content.id);
       link(contentsByPanel, content.panelId, content.id);
@@ -4737,6 +4821,7 @@ export class GnumarusCanvasEngine {
           : content.textId !== null ? "text"
           : content.svgId !== null ? "svg"
           : content.model3dId !== null ? "model3d"
+          : content.hdriId !== null ? "hdri"
           : content.tilemapId !== null ? "tilemap"
           : content.atlasId !== null ? "atlas"
           : content.panelId !== null ? "panel"
@@ -4745,7 +4830,7 @@ export class GnumarusCanvasEngine {
           id: content.id,
           name: content.name,
           kindLabel: kind,
-          refId: content.textureId ?? content.textId ?? content.svgId ?? content.model3dId ?? content.tilemapId ?? content.atlasId ?? content.panelId,
+          refId: content.textureId ?? content.textId ?? content.svgId ?? content.model3dId ?? content.hdriId ?? content.tilemapId ?? content.atlasId ?? content.panelId,
           sizeBytes: encoder.encode(JSON.stringify(content)).length,
         };
       }),
@@ -4765,6 +4850,14 @@ export class GnumarusCanvasEngine {
         id: entry.id,
         name: entry.name,
         ext: entry.ext,
+        sizeBytes: entry.bytes.byteLength,
+      })),
+      hdris: [...this.hdris.values()].map((entry) => ({
+        id: entry.id,
+        name: entry.name,
+        ext: entry.ext,
+        width: entry.width,
+        height: entry.height,
         sizeBytes: entry.bytes.byteLength,
       })),
       tilemaps: [...this.tilemaps.values()].map((entry) => ({
@@ -4810,6 +4903,9 @@ export class GnumarusCanvasEngine {
         models: Object.fromEntries(
           [...this.models3d.values()].map((entry) => [entry.id, cellsForContents(contentsByModel.get(entry.id) ?? [])]),
         ),
+        hdris: Object.fromEntries(
+          [...this.hdris.values()].map((entry) => [entry.id, cellsForContents(contentsByHdri.get(entry.id) ?? [])]),
+        ),
         tilemaps: Object.fromEntries(
           [...this.tilemaps.values()].map((entry) => [entry.id, usageForTilemap(entry.id)]),
         ),
@@ -4832,6 +4928,9 @@ export class GnumarusCanvasEngine {
         ),
         models: Object.fromEntries(
           [...this.models3d.values()].map((entry) => [entry.id, [...(contentsByModel.get(entry.id) ?? [])]]),
+        ),
+        hdris: Object.fromEntries(
+          [...this.hdris.values()].map((entry) => [entry.id, [...(contentsByHdri.get(entry.id) ?? [])]]),
         ),
         tilemaps: Object.fromEntries(
           [...this.tilemaps.values()].map((entry) => [entry.id, refsForTilemap(entry.id)]),
@@ -4914,6 +5013,7 @@ export class GnumarusCanvasEngine {
       tilemapId: null,
       atlasId: null,
       panelId: null,
+      hdriId: null,
       model3dId: null,
       flyCam: null,
       transform: { ...IDENTITY_LAYER_TRANSFORM },
@@ -4952,6 +5052,7 @@ export class GnumarusCanvasEngine {
       tilemapId: null,
       atlasId: null,
       panelId: null,
+      hdriId: null,
       model3dId: null,
       flyCam: null,
       transform: { ...IDENTITY_LAYER_TRANSFORM },
@@ -5250,6 +5351,7 @@ export class GnumarusCanvasEngine {
       tilemapId: source.tilemapId,
       atlasId: source.atlasId,
       panelId: source.panelId,
+      hdriId: source.hdriId,
       flyCam: source.flyCam === null ? null : { ...source.flyCam },
       transform: { ...source.transform },
     });
@@ -5362,6 +5464,22 @@ export class GnumarusCanvasEngine {
         }
         this.modelRasters.delete(id);
         this.models3d.delete(id);
+        break;
+      }
+      case "hdri": {
+        if (!this.hdris.has(id)) {
+          return false;
+        }
+        for (const content of this.contents.values()) {
+          if (content.hdriId === id) {
+            content.hdriId = null;
+          }
+        }
+        this.hdriDecoded.delete(id);
+        this.hdriRasters.delete(id);
+        this.hdriPending.delete(id);
+        this.hdriFailed.delete(id);
+        this.hdris.delete(id);
         break;
       }
       case "tilemap": {
@@ -5510,6 +5628,24 @@ export class GnumarusCanvasEngine {
         });
         break;
       }
+      case "hdri": {
+        const source = this.hdris.get(id);
+        if (source === undefined || takenIn(this.hdris.values())) {
+          return null;
+        }
+        created = this.nextHdriId();
+        this.hdris.set(created, {
+          id: created,
+          name: clean,
+          ext: source.ext,
+          bytes: new Uint8Array(source.bytes),
+          width: source.width,
+          height: source.height,
+          toneMapping: { ...source.toneMapping },
+        });
+        this.hdriFailed.delete(created);
+        break;
+      }
       case "tilemap": {
         const source = this.tilemaps.get(id);
         if (source === undefined || takenIn(this.tilemaps.values())) {
@@ -5601,7 +5737,7 @@ export class GnumarusCanvasEngine {
     if (content.textureId === textureId) {
       return false;
     }
-    if (content.textId !== null || content.svgId !== null || content.model3dId !== null || content.panelId !== null) {
+    if (content.textId !== null || content.svgId !== null || content.model3dId !== null || content.panelId !== null || content.hdriId !== null) {
       return false;
     }
     content.textureId = textureId;
@@ -5670,7 +5806,7 @@ export class GnumarusCanvasEngine {
       content.model3dId !== null ||
       content.tilemapId !== null ||
       content.atlasId !== null ||
-      content.panelId !== null
+      content.panelId !== null || content.hdriId !== null
     ) {
       return false;
     }
@@ -5712,6 +5848,7 @@ export class GnumarusCanvasEngine {
       tilemapId: null,
       atlasId: null,
       panelId: null,
+      hdriId: null,
       model3dId: null,
       flyCam: null,
       transform: { ...IDENTITY_LAYER_TRANSFORM },
@@ -5788,6 +5925,7 @@ export class GnumarusCanvasEngine {
       tilemapId: null,
       atlasId: null,
       panelId: null,
+      hdriId: null,
       model3dId: null,
       flyCam: null,
       transform: { ...IDENTITY_LAYER_TRANSFORM },
@@ -5831,7 +5969,8 @@ export class GnumarusCanvasEngine {
       content.model3dId === null &&
       content.tilemapId === null &&
       content.atlasId === null &&
-      content.panelId === null
+      content.panelId === null &&
+      content.hdriId === null
     ) {
       const textId = this.createTextEntry();
       content.textId = textId;
@@ -5973,6 +6112,7 @@ export class GnumarusCanvasEngine {
       tilemapId: null,
       atlasId: null,
       panelId: null,
+      hdriId: null,
       model3dId: null,
       flyCam: null,
       transform: { ...content.transform },
@@ -6135,7 +6275,7 @@ export class GnumarusCanvasEngine {
         content.model3dId !== null ||
         content.tilemapId !== null ||
         content.atlasId !== null ||
-        content.panelId !== null
+        content.panelId !== null || content.hdriId !== null
       ) {
         return null;
       }
@@ -6178,6 +6318,7 @@ export class GnumarusCanvasEngine {
       tilemapId: null,
       atlasId: null,
       panelId: null,
+      hdriId: null,
       transform: { ...IDENTITY_LAYER_TRANSFORM },
     });
     this.cells.set(key, createdId);
@@ -6230,7 +6371,7 @@ export class GnumarusCanvasEngine {
         content.model3dId !== null ||
         content.tilemapId !== null ||
         content.atlasId !== null ||
-        content.panelId !== null
+        content.panelId !== null || content.hdriId !== null
       ) {
         return null;
       }
@@ -6289,6 +6430,7 @@ export class GnumarusCanvasEngine {
       tilemapId: null,
       atlasId: null,
       panelId: null,
+      hdriId: null,
       transform: { ...IDENTITY_LAYER_TRANSFORM },
     });
     this.cells.set(key, createdId);
@@ -6351,6 +6493,7 @@ export class GnumarusCanvasEngine {
       tilemapId: null,
       atlasId: null,
       panelId: null,
+      hdriId: null,
       transform: { ...IDENTITY_LAYER_TRANSFORM },
     });
     this.cells.set(animationCellKey(layerId, frame), contentId);
@@ -6509,7 +6652,7 @@ export class GnumarusCanvasEngine {
         content.model3dId !== null ||
         content.tilemapId !== null ||
         content.atlasId !== null ||
-        content.panelId !== null
+        content.panelId !== null || content.hdriId !== null
       ) {
         return null;
       }
@@ -6565,6 +6708,7 @@ export class GnumarusCanvasEngine {
       tilemapId: null,
       atlasId: null,
       panelId: null,
+      hdriId: null,
       model3dId: modelId,
       flyCam: null,
       transform: { ...IDENTITY_LAYER_TRANSFORM },
@@ -6671,6 +6815,434 @@ export class GnumarusCanvasEngine {
     }
     const edge = this.modelRasterEdge();
     return { width: edge, height: edge };
+  }
+
+  /** All HDRI entries (for pickers and content manager), sorted by name. */
+  getHdriEntries(): Array<{ id: string; name: string; ext: GnumarusHdriExtension; width: number; height: number }> {
+    return [...this.hdris.values()]
+      .map((entry) => ({ id: entry.id, name: entry.name, ext: entry.ext, width: entry.width, height: entry.height }))
+      .sort((left, right) => left.name.localeCompare(right.name));
+  }
+
+  getHdriName(hdriId: string): string | null {
+    return this.hdris.get(hdriId)?.name ?? null;
+  }
+
+  getHdriToneMapping(hdriId: string): GnumarusHdriToneMapping | null {
+    const entry = this.hdris.get(hdriId);
+    return entry === undefined ? null : { ...entry.toneMapping };
+  }
+
+  getHdriBytes(hdriId: string): Uint8Array | null {
+    const entry = this.hdris.get(hdriId);
+    return entry === undefined ? null : entry.bytes.slice();
+  }
+
+  private nextHdriId(): string {
+    return `hdri${this.hdriCounter++}`;
+  }
+
+  private nextHdriName(): string {
+    return `H${this.hdriNameCounter++}`;
+  }
+
+  private hdriSettingsKey(settings: GnumarusHdriToneMapping): string {
+    return JSON.stringify(settings);
+  }
+
+  /**
+   * Kick off the asynchronous HDRI decode into the bounded linear preview
+   * cache (no-op when already decoded, failed, missing or in flight). Once
+   * ready refreshes every layer/thumbnail using it.
+   */
+  private ensureHdriDecoded(hdriId: string): void {
+    const entry = this.hdris.get(hdriId);
+    if (
+      entry === undefined ||
+      this.hdriDecoded.has(hdriId) ||
+      this.hdriPending.has(hdriId) ||
+      this.hdriFailed.has(hdriId)
+    ) {
+      return;
+    }
+    this.hdriPending.add(hdriId);
+    void decodeHdriImage(entry.bytes, entry.ext)
+      .then((decoded) => {
+        this.hdriPending.delete(hdriId);
+        if (!this.hdris.has(hdriId)) {
+          return;
+        }
+        this.hdriDecoded.set(hdriId, decoded);
+        this.hdriRasters.delete(hdriId);
+        const live = this.hdris.get(hdriId);
+        if (live !== undefined) {
+          live.width = decoded.sourceWidth;
+          live.height = decoded.sourceHeight;
+        }
+        this.syncAllLayerRenders();
+        this.refreshLayerStacking();
+        this.render();
+        this.onPixelsChanged();
+        this.onLayersChanged?.();
+      })
+      .catch(() => {
+        this.hdriPending.delete(hdriId);
+        this.hdriFailed.add(hdriId);
+      });
+  }
+
+  private ensureHdriRaster(hdriId: string): void {
+    if (this.hdris.has(hdriId) && !this.hdriDecoded.has(hdriId)) {
+      this.ensureHdriDecoded(hdriId);
+    }
+  }
+
+  /** Tone-mapped preview raster for one HDRI entry, or null until decoded. */
+  rasterizeHdri(hdriId: string): { buffer: Uint8ClampedArray; width: number; height: number } | null {
+    const entry = this.hdris.get(hdriId);
+    if (entry === undefined) {
+      return null;
+    }
+    const decoded = this.hdriDecoded.get(hdriId);
+    if (decoded === undefined) {
+      this.ensureHdriDecoded(hdriId);
+      return null;
+    }
+    const key = this.hdriSettingsKey(entry.toneMapping);
+    const cached = this.hdriRasters.get(hdriId);
+    if (cached !== undefined && cached.key === key) {
+      return { buffer: cached.buffer, width: cached.width, height: cached.height };
+    }
+    const raster = toneMapHdri(decoded, entry.toneMapping);
+    this.hdriRasters.set(hdriId, { ...raster, key });
+    return raster;
+  }
+
+  /** Layout-space preview size of an HDRI raster (bounded, aspect-preserved). */
+  hdriRasterSize(hdriId: string): { width: number; height: number } | null {
+    const entry = this.hdris.get(hdriId);
+    if (entry === undefined) {
+      return null;
+    }
+    if (entry.width > 0 && entry.height > 0) {
+      return hdriPreviewSize(entry.width, entry.height);
+    }
+    const decoded = this.hdriDecoded.get(hdriId);
+    return decoded === undefined ? null : { width: decoded.width, height: decoded.height };
+  }
+
+  /**
+   * Register a raw HDRI entry (verbatim bytes) with no cell linked, e.g. from
+   * content-manager discovery. Validates extension/signature; null when bad.
+   */
+  registerHdri(
+    name: string,
+    ext: string,
+    bytes: Uint8Array,
+    width?: number,
+    height?: number,
+    toneMapping?: GnumarusHdriToneMapping,
+  ): string | null {
+    if (this.denyEditsLocked()) {
+      return null;
+    }
+    const cleanExt = ext.toLowerCase();
+    if (
+      (cleanExt !== "hdr" && cleanExt !== "exr") ||
+      !(bytes instanceof Uint8Array) ||
+      bytes.length === 0 ||
+      !(
+        cleanExt === "hdr"
+          ? bytes.length >= 2 && bytes[0] === 0x23 && bytes[1] === 0x3f
+          : bytes.length >= 4 &&
+            bytes[0] === 0x76 &&
+            bytes[1] === 0x2f &&
+            bytes[2] === 0x31 &&
+            bytes[3] === 0x01
+      )
+    ) {
+      return null;
+    }
+    const hdriId = this.nextHdriId();
+    this.hdris.set(hdriId, {
+      id: hdriId,
+      name: name === "" ? this.nextHdriName() : name,
+      ext: cleanExt,
+      bytes: new Uint8Array(bytes),
+      width: typeof width === "number" && Number.isInteger(width) && width > 0 ? width : 0,
+      height: typeof height === "number" && Number.isInteger(height) && height > 0 ? height : 0,
+      toneMapping: parseHdriToneMapping(toneMapping),
+    });
+    this.hdriFailed.delete(hdriId);
+    this.syncAllLayerRenders();
+    this.refreshLayerStacking();
+    this.render();
+    this.onPixelsChanged();
+    this.onLayersChanged?.();
+    this.emitStats();
+    return hdriId;
+  }
+
+  /**
+   * Validate/decode raw HDRI bytes and attach them to an empty cell as a
+   * distinct raw-HDRI content (reusing a blank/empty content like the other
+   * non-destructive content imports). Existing renderable content is refused.
+   */
+  async ensureHdriContent(
+    layerId: string,
+    frame: number,
+    name: string,
+    ext: GnumarusHdriExtension,
+    bytes: Uint8Array,
+    toneMapping?: GnumarusHdriToneMapping,
+  ): Promise<{ contentId: string; hdriId: string } | null> {
+    if (this.denyEditsLocked()) {
+      return null;
+    }
+    if (this.findLayer(layerId) === null) {
+      return null;
+    }
+    if (!Number.isInteger(frame) || frame < 0 || frame >= this.frameCount) {
+      return null;
+    }
+    const key = animationCellKey(layerId, frame);
+    const contentId = this.cells.get(key);
+    const content = contentId === undefined ? undefined : this.contents.get(contentId);
+    if (content !== undefined) {
+      if (
+        content.textId !== null ||
+        content.svgId !== null ||
+        content.model3dId !== null ||
+        content.tilemapId !== null ||
+        content.atlasId !== null ||
+        content.panelId !== null ||
+        content.hdriId !== null
+      ) {
+        return null;
+      }
+      if (content.textureId !== null) {
+        if (!this.isTextureBlank(content.textureId)) {
+          return null;
+        }
+        let shared = false;
+        for (const other of this.contents.values()) {
+          if (other !== content && other.textureId === content.textureId) {
+            shared = true;
+            break;
+          }
+        }
+        if (!shared) {
+          this.textures.delete(content.textureId);
+        }
+        content.textureId = null;
+      }
+    }
+    let decoded: GnumarusDecodedHdri;
+    try {
+      decoded = await decodeHdriImage(bytes, ext);
+    } catch {
+      return null;
+    }
+    const settings = toneMapping === undefined ? defaultHdriToneMapping(decoded) : parseHdriToneMapping(toneMapping);
+    const hdriId = this.nextHdriId();
+    const entry: GnumarusHdriEntry = {
+      id: hdriId,
+      name: name === "" ? this.nextHdriName() : name,
+      ext,
+      bytes: new Uint8Array(bytes),
+      width: decoded.sourceWidth,
+      height: decoded.sourceHeight,
+      toneMapping: settings,
+    };
+    this.hdris.set(hdriId, entry);
+    this.hdriDecoded.set(hdriId, decoded);
+    this.hdriFailed.delete(hdriId);
+    const raster = toneMapHdri(decoded, settings);
+    this.hdriRasters.set(hdriId, { ...raster, key: this.hdriSettingsKey(settings) });
+    if (content !== undefined) {
+      content.hdriId = hdriId;
+      this.syncAllLayerRenders();
+      this.refreshLayerStacking();
+      this.render();
+      this.onPixelsChanged();
+      this.onLayersChanged?.();
+      return { contentId: content.id, hdriId };
+    }
+    const createdId = this.nextContentId();
+    this.contents.set(createdId, {
+      id: createdId,
+      name: `C${this.contentCounter - 1}`,
+      textureId: null,
+      textId: null,
+      svgId: null,
+      model3dId: null,
+      tilemapId: null,
+      atlasId: null,
+      panelId: null,
+      hdriId,
+      flyCam: null,
+      transform: { ...IDENTITY_LAYER_TRANSFORM },
+    });
+    this.cells.set(key, createdId);
+    this.syncAllLayerRenders();
+    this.refreshLayerStacking();
+    this.render();
+    this.onPixelsChanged();
+    this.onLayersChanged?.();
+    this.emitStats();
+    return { contentId: createdId, hdriId };
+  }
+
+  /**
+   * Point an empty cell (or an existing HDRI content) at any imported HDRI,
+   * regardless of `.hdr`/`.exr`; refuses cells holding other content.
+   */
+  setCellHdriId(layerId: string, frame: number, hdriId: string): boolean {
+    if (this.denyEditsLocked()) {
+      return false;
+    }
+    if (this.findLayer(layerId) === null || !this.hdris.has(hdriId)) {
+      return false;
+    }
+    if (!Number.isInteger(frame) || frame < 0 || frame >= this.frameCount) {
+      return false;
+    }
+    const key = animationCellKey(layerId, frame);
+    const contentId = this.cells.get(key);
+    const content = contentId === undefined ? undefined : this.contents.get(contentId);
+    if (content !== undefined) {
+      if (content.hdriId !== null) {
+        if (content.hdriId === hdriId) {
+          return false;
+        }
+        content.hdriId = hdriId;
+        this.ensureHdriDecoded(hdriId);
+        this.syncAllLayerRenders();
+        this.refreshLayerStacking();
+        this.render();
+        this.onPixelsChanged();
+        this.onLayersChanged?.();
+        return true;
+      }
+      if (
+        content.textId !== null ||
+        content.svgId !== null ||
+        content.model3dId !== null ||
+        content.tilemapId !== null ||
+        content.atlasId !== null ||
+        content.panelId !== null || content.hdriId !== null
+      ) {
+        return false;
+      }
+      if (content.textureId !== null) {
+        if (!this.isTextureBlank(content.textureId)) {
+          return false;
+        }
+        let shared = false;
+        for (const other of this.contents.values()) {
+          if (other !== content && other.textureId === content.textureId) {
+            shared = true;
+            break;
+          }
+        }
+        if (!shared) {
+          this.textures.delete(content.textureId);
+        }
+        content.textureId = null;
+      }
+      content.hdriId = hdriId;
+      this.ensureHdriDecoded(hdriId);
+      this.syncAllLayerRenders();
+      this.refreshLayerStacking();
+      this.render();
+      this.onPixelsChanged();
+      this.onLayersChanged?.();
+      return true;
+    }
+    const createdId = this.nextContentId();
+    this.contents.set(createdId, {
+      id: createdId,
+      name: `C${this.contentCounter - 1}`,
+      textureId: null,
+      textId: null,
+      svgId: null,
+      model3dId: null,
+      tilemapId: null,
+      atlasId: null,
+      panelId: null,
+      hdriId,
+      flyCam: null,
+      transform: { ...IDENTITY_LAYER_TRANSFORM },
+    });
+    this.cells.set(key, createdId);
+    this.ensureHdriDecoded(hdriId);
+    this.syncAllLayerRenders();
+    this.refreshLayerStacking();
+    this.render();
+    this.onPixelsChanged();
+    this.onLayersChanged?.();
+    this.emitStats();
+    return true;
+  }
+
+  /** Live tone-mapping edit for one HDRI asset (raw bytes unchanged). */
+  setHdriToneMapping(hdriId: string, settings: GnumarusHdriToneMapping): boolean {
+    if (this.denyEditsLocked()) {
+      return false;
+    }
+    const entry = this.hdris.get(hdriId);
+    if (entry === undefined) {
+      return false;
+    }
+    const next = parseHdriToneMapping(settings);
+    if (this.hdriSettingsKey(entry.toneMapping) === this.hdriSettingsKey(next)) {
+      return false;
+    }
+    entry.toneMapping = next;
+    this.hdriRasters.delete(hdriId);
+    if (!this.hdriDecoded.has(hdriId)) {
+      this.ensureHdriDecoded(hdriId);
+    }
+    this.syncAllLayerRenders();
+    this.refreshLayerStacking();
+    this.render();
+    this.onPixelsChanged();
+    this.onLayersChanged?.();
+    return true;
+  }
+
+  /** Reload raw HDRI bytes from disk (no history; clears decode/raster caches). */
+  reloadHdriBytes(entries: Array<{ hdriId: string; ext: string; bytes: Uint8Array }>): { applied: number; skipped: number } {
+    let applied = 0;
+    let skipped = 0;
+    for (const { hdriId, ext, bytes } of entries) {
+      const entry = this.hdris.get(hdriId);
+      const cleanExt = ext.toLowerCase();
+      if (
+        entry === undefined ||
+        !(bytes instanceof Uint8Array) ||
+        bytes.length === 0 ||
+        (cleanExt !== "hdr" && cleanExt !== "exr")
+      ) {
+        skipped += 1;
+        continue;
+      }
+      entry.ext = cleanExt;
+      entry.bytes = bytes.slice();
+      this.hdriDecoded.delete(hdriId);
+      this.hdriRasters.delete(hdriId);
+      this.hdriFailed.delete(hdriId);
+      this.ensureHdriDecoded(hdriId);
+      applied += 1;
+    }
+    if (applied > 0) {
+      this.syncAllLayerRenders();
+      this.refreshLayerStacking();
+      this.render();
+      this.onPixelsChanged();
+      this.onLayersChanged?.();
+    }
+    return { applied, skipped };
   }
 
   /** Stored (committed) orbit view of a model entry, or null. */
@@ -8217,6 +8789,7 @@ export class GnumarusCanvasEngine {
       tilemapId: null,
       atlasId: null,
       panelId: null,
+      hdriId: null,
       flyCam: null,
       transform: { ...content.transform },
     });
@@ -8372,6 +8945,8 @@ export class GnumarusCanvasEngine {
         tilemapId: null,
         atlasId: null,
         panelId: snapshot.panelId,
+
+        hdriId: null,
         flyCam: null,
         transform: { ...IDENTITY_LAYER_TRANSFORM },
       });
@@ -8425,7 +9000,8 @@ export class GnumarusCanvasEngine {
       content.model3dId === null &&
       content.tilemapId === null &&
       content.atlasId === null &&
-      content.panelId === null
+      content.panelId === null &&
+      content.hdriId === null
     ) {
       const panelId = this.nextPanelId();
       const document: GnumarusPanelDocument = { color: sanitizePanelColor(color), holes: [] };
@@ -8470,6 +9046,7 @@ export class GnumarusCanvasEngine {
       tilemapId: null,
       atlasId: null,
       panelId,
+      hdriId: null,
       flyCam: null,
       transform: { ...IDENTITY_LAYER_TRANSFORM },
     });
@@ -8730,7 +9307,9 @@ export class GnumarusCanvasEngine {
       content.svgId !== null ||
       content.model3dId !== null ||
       content.tilemapId !== null ||
-      content.atlasId !== null
+      content.atlasId !== null ||
+      content.panelId !== null ||
+      content.hdriId !== null
     ) {
       return "blocked";
     }
@@ -9222,7 +9801,7 @@ export class GnumarusCanvasEngine {
         }
         content.textureId = null;
       }
-      if (content.textId !== null || content.svgId !== null || content.model3dId !== null || content.tilemapId !== null || content.atlasId !== null || content.panelId !== null) {
+      if (content.textId !== null || content.svgId !== null || content.model3dId !== null || content.tilemapId !== null || content.atlasId !== null || content.panelId !== null || content.hdriId !== null) {
         return null;
       }
       const atlasId = this.nextAtlasId();
@@ -9262,6 +9841,7 @@ export class GnumarusCanvasEngine {
       tilemapId: null,
       atlasId,
       panelId: null,
+      hdriId: null,
       transform: { ...IDENTITY_LAYER_TRANSFORM },
     });
     this.cells.set(key, createdId);
@@ -12148,7 +12728,7 @@ export class GnumarusCanvasEngine {
         }
         content.textureId = null;
       }
-      if (content.textId !== null || content.svgId !== null || content.model3dId !== null || content.tilemapId !== null || content.atlasId !== null || content.panelId !== null) {
+      if (content.textId !== null || content.svgId !== null || content.model3dId !== null || content.tilemapId !== null || content.atlasId !== null || content.panelId !== null || content.hdriId !== null) {
         return null;
       }
       const tilemapId = this.nextTilemapId();
@@ -12190,6 +12770,7 @@ export class GnumarusCanvasEngine {
       tilemapId,
       atlasId: null,
       panelId: null,
+      hdriId: null,
       transform: { ...IDENTITY_LAYER_TRANSFORM },
     });
     this.cells.set(key, createdId);
@@ -12311,7 +12892,7 @@ export class GnumarusCanvasEngine {
         content.svgId !== null ||
         content.model3dId !== null ||
         content.atlasId !== null ||
-        content.panelId !== null
+        content.panelId !== null || content.hdriId !== null
       ) {
         return { reason: "occupied" };
       }
@@ -13315,6 +13896,7 @@ export class GnumarusCanvasEngine {
       tilemapId: null,
       atlasId: null,
       panelId: null,
+      hdriId: null,
       model3dId: null,
       flyCam: null,
       transform: { ...IDENTITY_LAYER_TRANSFORM },
@@ -13343,6 +13925,7 @@ export class GnumarusCanvasEngine {
         tilemapId: null,
         atlasId: null,
         panelId: null,
+        hdriId: null,
         model3dId: null,
         flyCam: null,
         transform: { ...IDENTITY_LAYER_TRANSFORM },
@@ -13352,7 +13935,7 @@ export class GnumarusCanvasEngine {
       contentId = createdId;
       createdContent = true;
     }
-    if (content.textId !== null || content.svgId !== null || content.model3dId !== null || content.tilemapId !== null || content.atlasId !== null || content.panelId !== null) {
+    if (content.textId !== null || content.svgId !== null || content.model3dId !== null || content.tilemapId !== null || content.atlasId !== null || content.panelId !== null || content.hdriId !== null) {
       // Derived contents (text/vector/3D/tilemap/atlas/panel) have no paintable texture;
       // callers needing only the content/transform must use ensureCellContentOnly.
       return null;
@@ -13438,6 +14021,15 @@ export class GnumarusCanvasEngine {
         view: { ...model.view },
         lighting: model.lighting,
       })),
+      hdris: [...this.hdris.values()].map((hdri) => ({
+        id: hdri.id,
+        name: hdri.name,
+        ext: hdri.ext,
+        bytes: hdri.bytes,
+        width: hdri.width,
+        height: hdri.height,
+        toneMapping: { ...hdri.toneMapping },
+      })),
       tilemaps: [...this.tilemaps.values()].map((tilemap) => ({
         id: tilemap.id,
         name: tilemap.name,
@@ -13470,6 +14062,7 @@ export class GnumarusCanvasEngine {
         tilemapId: content.tilemapId,
         atlasId: content.atlasId,
         panelId: content.panelId,
+        hdriId: content.hdriId,
         flyCam: content.flyCam === null ? null : { ...content.flyCam },
         transform: { ...content.transform },
       })),
@@ -14313,6 +14906,7 @@ export class GnumarusCanvasEngine {
         tilemapId: null,
         atlasId: null,
         panelId: null,
+        hdriId: null,
         flyCam: null,
         transform: { ...IDENTITY_LAYER_TRANSFORM },
       });
@@ -14417,6 +15011,7 @@ export class GnumarusCanvasEngine {
         tilemapId: null,
         atlasId: null,
         panelId: null,
+        hdriId: null,
         model3dId: null,
         flyCam: null,
         transform: { ...IDENTITY_LAYER_TRANSFORM },
@@ -14950,6 +15545,10 @@ export class GnumarusCanvasEngine {
   /** Rename one 3D model entry (content-manager action). */
   renameModel(id: string, name: string): boolean {
     return this.renamePoolEntry(this.models3d, id, name);
+  }
+
+  renameHdri(id: string, name: string): boolean {
+    return this.renamePoolEntry(this.hdris, id, name);
   }
 
   /** Rename one tilemap entry (content-manager action). */
@@ -18241,6 +18840,7 @@ export class GnumarusCanvasEngine {
         tilemapId: null,
         atlasId: null,
         panelId: null,
+        hdriId: null,
         model3dId: null,
         flyCam: null,
         transform: {
@@ -18302,10 +18902,11 @@ export class GnumarusCanvasEngine {
       texts?: Array<{ id: string; name: string; document: GnumarusTextDocument }>;
       svgs?: Array<{ id: string; name: string; svg: string }>;
       models3d?: Array<{ id: string; name: string; ext: string; bytes: Uint8Array; view?: GnumarusModel3dView; lighting?: GnumarusModelLighting }>;
+      hdris?: Array<{ id: string; name: string; ext: string; bytes: Uint8Array; width: number; height: number; toneMapping?: GnumarusHdriToneMapping }>;
       tilemaps?: Array<{ id: string; name: string; tilesetId: string; tileWidth: number; tileHeight: number; tiles: GnumarusTilePlacement[] }>;
       atlases?: Array<{ id: string; name: string; tileSize: number; tiles: Array<{ x: number; y: number; textureId: string }> }>;
       panels?: Array<{ id: string; name: string; document: GnumarusPanelDocument }>;
-      contents: Array<{ id: string; name: string; textureId: string | null; textId?: string | null; svgId?: string | null; model3dId?: string | null; tilemapId?: string | null; atlasId?: string | null; panelId?: string | null; flyCam?: unknown; transform: GnumarusLayerTransform }>;
+      contents: Array<{ id: string; name: string; textureId: string | null; textId?: string | null; svgId?: string | null; model3dId?: string | null; tilemapId?: string | null; atlasId?: string | null; panelId?: string | null; hdriId?: string | null; flyCam?: unknown; transform: GnumarusLayerTransform }>;
       cells: Array<{ layer: string; frame: number; content: string }>;
       frames: number;
       currentFrame: number;
@@ -18434,6 +19035,11 @@ export class GnumarusCanvasEngine {
     this.models3d.clear();
     this.modelRasters.clear();
     this.modelPending.clear();
+    this.hdris.clear();
+    this.hdriDecoded.clear();
+    this.hdriRasters.clear();
+    this.hdriPending.clear();
+    this.hdriFailed.clear();
     const model3dIds = new Set<string>();
     for (const model of data.models3d ?? []) {
       if (typeof model.id !== "string" || model.id === "" || typeof model.name !== "string" || model.name === "") {
@@ -18455,6 +19061,36 @@ export class GnumarusCanvasEngine {
         lighting: parseModelLighting((model as { lighting?: unknown }).lighting),
       });
       this.ensureModelRaster(model.id);
+    }
+    const hdriIds = new Set<string>();
+    for (const hdri of data.hdris ?? []) {
+      if (typeof hdri.id !== "string" || hdri.id === "" || typeof hdri.name !== "string" || hdri.name === "") {
+        throw new Error("Project has an invalid HDRI entry.");
+      }
+      if (hdriIds.has(hdri.id)) {
+        throw new Error(`Project has a duplicate HDRI id: ${hdri.id}.`);
+      }
+      if (
+        !(hdri.bytes instanceof Uint8Array) ||
+        hdri.bytes.length === 0 ||
+        (hdri.ext !== "hdr" && hdri.ext !== "exr") ||
+        !Number.isInteger(hdri.width) ||
+        hdri.width < 0 ||
+        !Number.isInteger(hdri.height) ||
+        hdri.height < 0
+      ) {
+        throw new Error(`HDRI ${hdri.id} has invalid data.`);
+      }
+      hdriIds.add(hdri.id);
+      this.hdris.set(hdri.id, {
+        id: hdri.id,
+        name: hdri.name,
+        ext: hdri.ext,
+        bytes: new Uint8Array(hdri.bytes),
+        width: hdri.width,
+        height: hdri.height,
+        toneMapping: parseHdriToneMapping(hdri.toneMapping),
+      });
     }
     this.tilemaps.clear();
     this.tileRasters.clear();
@@ -18584,8 +19220,12 @@ export class GnumarusCanvasEngine {
       if (panelId !== null && !panelIds.has(panelId)) {
         throw new Error(`Content references a missing comic panel: ${content.id}`);
       }
-      if ([content.textureId, content.textId, content.svgId, content.model3dId, content.tilemapId, atlasId, panelId].filter((ref) => ref != null).length > 1) {
-        throw new Error(`Content has more than one texture, text, vector graphic, 3D model, tilemap, atlas or comic panel: ${content.id}`);
+      const hdriId = content.hdriId ?? null;
+      if (hdriId !== null && !hdriIds.has(hdriId)) {
+        throw new Error(`Content references a missing HDRI: ${content.id}`);
+      }
+      if ([content.textureId, content.textId, content.svgId, content.model3dId, content.tilemapId, atlasId, panelId, hdriId].filter((ref) => ref != null).length > 1) {
+        throw new Error(`Content has more than one texture, text, vector graphic, 3D model, tilemap, atlas, comic panel or HDRI: ${content.id}`);
       }
     }
     for (const content of data.contents) {
@@ -18599,6 +19239,7 @@ export class GnumarusCanvasEngine {
         tilemapId: content.tilemapId ?? null,
         atlasId: content.atlasId ?? null,
         panelId: content.panelId ?? null,
+        hdriId: content.hdriId ?? null,
         flyCam: parseFlyCamPose(content.flyCam),
         transform: { ...content.transform, rotation: normalizeRotation(content.transform.rotation) },
       });
@@ -18722,6 +19363,20 @@ export class GnumarusCanvasEngine {
     }
     this.modelCounter = Math.max(maxModel, (data.models3d ?? []).length + 1, 1);
     this.modelNameCounter = Math.max(maxModelName, (data.models3d ?? []).length + 1, 1);
+    let maxHdri = 0;
+    let maxHdriName = 0;
+    for (const hdri of data.hdris ?? []) {
+      const idMatch = /^hdri(\d+)$/.exec(hdri.id);
+      if (idMatch?.[1] !== undefined) {
+        maxHdri = Math.max(maxHdri, Number.parseInt(idMatch[1], 10) + 1);
+      }
+      const nameMatch = /^H(\d+)$/.exec(hdri.name);
+      if (nameMatch?.[1] !== undefined) {
+        maxHdriName = Math.max(maxHdriName, Number.parseInt(nameMatch[1], 10) + 1);
+      }
+    }
+    this.hdriCounter = Math.max(maxHdri, (data.hdris ?? []).length + 1, 1);
+    this.hdriNameCounter = Math.max(maxHdriName, (data.hdris ?? []).length + 1, 1);
     let maxTilemap = 0;
     let maxTilemapName = 0;
     for (const tilemap of data.tilemaps ?? []) {
@@ -18878,6 +19533,13 @@ export class GnumarusCanvasEngine {
     this.modelPending.clear();
     this.modelRenderer?.dispose();
     this.modelRenderer = null;
+    this.hdriCounter = 1;
+    this.hdriNameCounter = 1;
+    this.hdris.clear();
+    this.hdriDecoded.clear();
+    this.hdriRasters.clear();
+    this.hdriPending.clear();
+    this.hdriFailed.clear();
     this.tilemapCounter = 1;
     this.tilemapNameCounter = 1;
     this.tilemaps.clear();
@@ -21027,7 +21689,10 @@ export class GnumarusCanvasEngine {
         content.textId !== null ||
         content.svgId !== null ||
         content.model3dId !== null ||
-        content.tilemapId !== null
+        content.tilemapId !== null ||
+        content.atlasId !== null ||
+        content.panelId !== null ||
+        content.hdriId !== null
       ) {
         return true;
       }

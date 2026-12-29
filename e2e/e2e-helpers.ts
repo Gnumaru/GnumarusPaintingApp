@@ -2596,6 +2596,82 @@ export async function stubModelPicker(page: import("@playwright/test").Page, fil
   );
 }
 
+export async function stubHdriPicker(page: import("@playwright/test").Page, fileName: string, data: number[]): Promise<void> {
+  await page.evaluate(
+    ([name, payload]: [string, number[]]) => {
+      const root = window as unknown as {
+        showOpenFilePicker?: () => Promise<Array<{ getFile(): Promise<File> }>>;
+      };
+      const bytes = new Uint8Array(payload);
+      root.showOpenFilePicker = async () => [
+        {
+          getFile: async () => new File([bytes], name, { type: "application/octet-stream" }),
+        },
+      ];
+    },
+    [fileName, data] as [string, number[]],
+  );
+}
+
+export async function cellHdriId(page: import("@playwright/test").Page, layerId: string, frame: number): Promise<string | null> {
+  return page.evaluate(([layer, targetFrame]: [string, number]) => {
+    const root = window as unknown as {
+      __gnumarus?: { engine?: { getCellHdriId(layerId: string, frame: number): string | null } };
+    };
+    return root.__gnumarus?.engine?.getCellHdriId(layer, targetFrame) ?? null;
+  }, [layerId, frame] as [string, number]);
+}
+
+export async function getHdriBytes(page: import("@playwright/test").Page, hdriId: string): Promise<number[] | null> {
+  return page.evaluate((id: string) => {
+    const engine = (window as unknown as { __gnumarus?: { engine?: unknown } }).__gnumarus?.engine as unknown as
+      | { getHdriBytes(hdriId: string): Uint8Array | null }
+      | undefined;
+    const bytes = engine?.getHdriBytes(id) ?? null;
+    return bytes === null ? null : Array.from(bytes);
+  }, hdriId);
+}
+
+export async function getHdriToneMapping(
+  page: import("@playwright/test").Page,
+  hdriId: string,
+): Promise<Record<string, number | string> | null> {
+  return page.evaluate((id: string) => {
+    const engine = (window as unknown as { __gnumarus?: { engine?: unknown } }).__gnumarus?.engine as unknown as
+      | { getHdriToneMapping(hdriId: string): Record<string, number | string> | null }
+      | undefined;
+    return engine?.getHdriToneMapping(id) ?? null;
+  }, hdriId);
+}
+
+export async function waitForHdriRaster(
+  page: import("@playwright/test").Page,
+  hdriId: string,
+): Promise<{ width: number; height: number; pixel: number[] }> {
+  return page.evaluate(async (id: string) => {
+    const engine = (window as unknown as { __gnumarus?: { engine?: unknown } }).__gnumarus?.engine as unknown as
+      | {
+          rasterizeHdri(hdriId: string): { width: number; height: number; buffer: Uint8ClampedArray } | null;
+          getCellHdriId(layerId: string, frame: number): string | null;
+        }
+      | undefined;
+    if (engine === undefined) {
+      throw new Error("missing engine");
+    }
+    const deadline = Date.now() + 10000;
+    for (;;) {
+      const raster = engine.rasterizeHdri(id);
+      if (raster !== null) {
+        return { width: raster.width, height: raster.height, pixel: Array.from(raster.buffer.slice(0, 4)) };
+      }
+      if (Date.now() > deadline) {
+        throw new Error("HDRI raster never decoded");
+      }
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    }
+  }, hdriId);
+}
+
 export async function cellModel3dId(page: import("@playwright/test").Page, layerId: string, frame: number): Promise<string | null> {
   return page.evaluate(([layer, targetFrame]: [string, number]) => {
     const root = window as unknown as {

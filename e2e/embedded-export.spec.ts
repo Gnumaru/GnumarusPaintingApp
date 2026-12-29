@@ -10,7 +10,7 @@ test("saving a project creates every content directory even when empty @recent",
   await page.keyboard.press("Control+s");
   await expect(page.locator("gnumarus-shell")).toContainText("Saved to MockProject");
   const dirs = await fs.dirs();
-  for (const expected of ["textures", "texts", "svgs", "3dmodels"]) {
+  for (const expected of ["textures", "texts", "svgs", "3dmodels", "hdri"]) {
     expect(dirs).toContain(expected);
   }
 });
@@ -46,6 +46,8 @@ test("content manager discovers only correctly-typed files and imports them @rec
     "texts/packed.zip": packedZip,
     "3dmodels/part.obj": [111, 32, 112, 97, 114, 116, 10, 118, 32, 48, 32, 48, 32, 49, 10],
     "3dmodels/junk.png": [7, 8, 9],
+    "hdri/env.hdr": [35, 63, 82, 65, 68, 73, 65, 78, 67, 69],
+    "hdri/junk.png": [11, 12],
   });
   await loadBlankProject(page, 64);
   await page.keyboard.press("Control+s");
@@ -55,21 +57,22 @@ test("content manager discovers only correctly-typed files and imports them @rec
   const dialog = page.locator("gnumarus-shell dialog#contentManagerDialog");
   await expect(dialog).toBeVisible();
   const discovered = dialog.locator('[data-testid="content-manager-discovered-item"]');
-  await expect(discovered).toHaveCount(5);
+  await expect(discovered).toHaveCount(6);
   const listed = await discovered.evaluateAll((elements) =>
     elements.map((element) => element.getAttribute("data-file")),
   );
   expect(listed).toEqual([
     "3dmodels/part.obj",
+    "hdri/env.hdr",
     "svgs/art.svg",
     "texts/doc.html",
     "texts/packed.zip",
     "textures/extra.png",
   ]);
-  const managerCounts = (): Promise<{ textures: number; texts: number; svgs: number; models: number }> =>
+  const managerCounts = (): Promise<{ textures: number; texts: number; svgs: number; models: number; hdris: number }> =>
     page.evaluate(() => {
       const engine = (window as unknown as { __gnumarus?: { engine?: unknown } }).__gnumarus?.engine as unknown as
-        | { getContentManagerData(): { textures: unknown[]; texts: unknown[]; svgs: unknown[]; models: unknown[] } }
+        | { getContentManagerData(): { textures: unknown[]; texts: unknown[]; svgs: unknown[]; models: unknown[]; hdris: unknown[] } }
         | undefined;
       const data = engine?.getContentManagerData();
       return {
@@ -77,20 +80,22 @@ test("content manager discovers only correctly-typed files and imports them @rec
         texts: data?.texts.length ?? -1,
         svgs: data?.svgs.length ?? -1,
         models: data?.models.length ?? -1,
+        hdris: data?.hdris.length ?? -1,
       };
     });
-  await expect.poll(managerCounts).toEqual({ textures: 0, texts: 0, svgs: 0, models: 0 });
+  await expect.poll(managerCounts).toEqual({ textures: 0, texts: 0, svgs: 0, models: 0, hdris: 0 });
   const importFile = async (file: string): Promise<void> => {
     await dialog.locator(`[data-testid="content-manager-discovered-import"][data-file="${file}"]`).click();
   };
   await importFile("textures/extra.png");
-  await expect.poll(managerCounts).toEqual({ textures: 1, texts: 0, svgs: 0, models: 0 });
+  await expect.poll(managerCounts).toEqual({ textures: 1, texts: 0, svgs: 0, models: 0, hdris: 0 });
   await expect(page.locator("gnumarus-shell")).toContainText('Imported "extra"');
   await importFile("texts/doc.html");
   await importFile("texts/packed.zip");
   await importFile("svgs/art.svg");
   await importFile("3dmodels/part.obj");
-  await expect.poll(managerCounts).toEqual({ textures: 1, texts: 2, svgs: 1, models: 1 });
+  await importFile("hdri/env.hdr");
+  await expect.poll(managerCounts).toEqual({ textures: 1, texts: 2, svgs: 1, models: 1, hdris: 1 });
   await expect(dialog.locator('[data-testid="content-manager-discovered-item"]')).toHaveCount(0);
   expect(await fs.files()).toContain("project.gpa");
 });

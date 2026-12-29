@@ -337,6 +337,30 @@ export async function pickModel3dFile(): Promise<GnumarusFileHandle | null> {
 }
 
 /**
+ * Open the operating system file dialog to pick a raw HDRI image
+ * (Radiance `.hdr` or OpenEXR `.exr`). Returns null when the picker API
+ * is missing; throws AbortError when the user cancels.
+ */
+export async function pickHdriFile(): Promise<GnumarusFileHandle | null> {
+  const showPicker = pickerWindow().showOpenFilePicker;
+  if (showPicker === undefined) {
+    return null;
+  }
+  const handles = await showPicker.call(window, {
+    multiple: false,
+    types: [
+      {
+        description: tr("picker.hdri"),
+        accept: {
+          "application/octet-stream": [".hdr", ".exr"],
+        },
+      },
+    ],
+  });
+  return handles[0] ?? null;
+}
+
+/**
  * Raster extensions accepted both by the image file picker and by
  * drag-and-drop onto the app: formats the browser decodes natively plus
  * AVIF and JPEG XL (decoded through the bundled WASM codecs when needed).
@@ -467,6 +491,15 @@ export function isTextDropFile(fileName: string, mimeType: string): boolean {
 /** True for dropped files the app can import as 3D models. */
 export function isModel3dDropFile(fileName: string): boolean {
   return parseModel3dExtension(fileName) !== null;
+}
+
+/** HDRI image extensions imported as raw HDRI cell content. */
+export const GNUMARUS_HDRI_DROP_EXTENSIONS = [".hdr", ".exr"];
+
+/** True for dropped files the app can import as HDRI content. */
+export function isHdriDropFile(fileName: string): boolean {
+  const lower = dropFileNameForExtension(fileName);
+  return GNUMARUS_HDRI_DROP_EXTENSIONS.some((extension) => lower.endsWith(extension));
 }
 export type GnumarusProjectDropKind = "psd" | "xcf" | "kra" | "ase";
 
@@ -763,6 +796,14 @@ export async function readProjectFiles(root: GnumarusDirectoryHandle): Promise<{
     const handle = await resolveFile(root, model.file, false);
     const buffer = await (await handle.getFile()).arrayBuffer();
     fileBlobs.set(model.file, new Blob([buffer], { type: "application/octet-stream" }));
+  }
+  for (const hdri of project.animation.hdris ?? []) {
+    if (fileBlobs.has(hdri.file)) {
+      continue;
+    }
+    const handle = await resolveFile(root, hdri.file, false);
+    const buffer = await (await handle.getFile()).arrayBuffer();
+    fileBlobs.set(hdri.file, new Blob([buffer], { type: "application/octet-stream" }));
   }
   for (const layer of project.layers) {
     for (const cell of layer.cells ?? []) {

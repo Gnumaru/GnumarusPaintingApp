@@ -21,7 +21,7 @@ export interface GnumarusManagedUsage {
 
 /** One row of the content-manager dialog (thumbnails resolve in the shell). */
 export interface GnumarusManagedItem {
-  kind: "texture" | "content" | "text" | "svg" | "model3d" | "tilemap" | "atlas" | "panel" | "layer" | "frame";
+  kind: "texture" | "content" | "text" | "svg" | "model3d" | "hdri" | "tilemap" | "atlas" | "panel" | "layer" | "frame";
   id: string;
   name: string;
   sizeBytes: number;
@@ -39,6 +39,7 @@ export interface GnumarusContentSnapshot {
   texts: Array<{ id: string; name: string; sizeBytes: number; charCount: number }>;
   svgs: Array<{ id: string; name: string; sizeBytes: number; elementCount: number }>;
   models: Array<{ id: string; name: string; ext: string; sizeBytes: number }>;
+  hdris: Array<{ id: string; name: string; ext: string; width: number; height: number; sizeBytes: number }>;
   tilemaps: Array<{
     id: string;
     name: string;
@@ -64,6 +65,7 @@ export interface GnumarusContentSnapshot {
     texts: Record<string, GnumarusManagedUsageCell[]>;
     svgs: Record<string, GnumarusManagedUsageCell[]>;
     models: Record<string, GnumarusManagedUsageCell[]>;
+    hdris: Record<string, GnumarusManagedUsageCell[]>;
     tilemaps: Record<string, GnumarusManagedUsageCell[]>;
     atlases: Record<string, GnumarusManagedUsageCell[]>;
     panels: Record<string, GnumarusManagedUsageCell[]>;
@@ -74,6 +76,7 @@ export interface GnumarusContentSnapshot {
     texts: Record<string, string[]>;
     svgs: Record<string, string[]>;
     models: Record<string, string[]>;
+    hdris: Record<string, string[]>;
     tilemaps: Record<string, string[]>;
     atlases: Record<string, string[]>;
     panels: Record<string, string[]>;
@@ -145,6 +148,7 @@ export function cellsInLayer(
     usage.texts,
     usage.svgs,
     usage.models,
+    usage.hdris,
     usage.tilemaps,
     usage.atlases,
     usage.panels,
@@ -179,6 +183,7 @@ export function cellsAtFrame(
     usage.texts,
     usage.svgs,
     usage.models,
+    usage.hdris,
     usage.tilemaps,
     usage.atlases,
     usage.panels,
