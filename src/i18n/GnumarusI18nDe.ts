@@ -841,7 +841,7 @@ export const DE_STRINGS: Record<GnumarusMessageKey, string> = {
   "tool.line": "Linie",
   "tool.lineHint": "N: Linie (zum Hinzufügen von Punkten klicken, Enter oder Esc zum Beenden)",
   "tool.curve": "Kurve",
-  "tool.curveHint": "C: Kurve (Endpunkte ziehen, dann zwei Kontrollklicks)",
+  "tool.curveHint": "C: Kurve (vier Klicks: Start, Ende und zwei Kontrollpunkte; Segmente verketten, Enter oder Esc zum Beenden)",
   "tool.rectangle": "Rechteck",
   "tool.rectangleHint": "D: Rechteck (zum Zeichnen ziehen; Alt sperrt ein Quadrat; gefüllt oder Umriss in den Optionen)",
   "tool.ellipseShape": "Ellipse",

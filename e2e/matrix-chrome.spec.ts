@@ -265,10 +265,8 @@ test("raster preview matches the committed curve @recent", async ({ page }) => {
   await selectTool(page, "Curve");
   const p0 = await layerToScreen(page, 20, 32);
   const p3 = await layerToScreen(page, 44, 32);
-  await page.mouse.move(p0.x, p0.y);
-  await page.mouse.down();
-  await page.mouse.move(p3.x, p3.y, { steps: 5 });
-  await page.mouse.up();
+  await page.mouse.click(p0.x, p0.y);
+  await page.mouse.click(p3.x, p3.y);
   const c1 = await layerToScreen(page, 32, 20);
   await page.mouse.click(c1.x, c1.y);
   const c2 = await layerToScreen(page, 32, 44);
@@ -280,6 +278,9 @@ test("raster preview matches the committed curve @recent", async ({ page }) => {
   }
   await page.mouse.click(c2.x, c2.y);
   expect(await readBox(page, 0, 0, 63, 63)).toEqual(preview.buffer);
+  // The committed segment starts a new one from its end point; Esc ends it.
+  await expect.poll(() => shapePreviewVisible(page)).toBe(true);
+  await page.keyboard.press("Escape");
   await expect.poll(() => shapePreviewVisible(page)).toBe(false);
 });
 

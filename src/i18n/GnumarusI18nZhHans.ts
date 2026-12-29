@@ -841,7 +841,7 @@ export const ZH_HANS_STRINGS: Record<GnumarusMessageKey, string> = {
   "tool.line": "直线",
   "tool.lineHint": "N: 直线（单击添加点，按 Enter 或 Esc 完成）",
   "tool.curve": "曲线",
-  "tool.curveHint": "C: 曲线（拖动端点，然后进行两次控制单击）",
+  "tool.curveHint": "C: 曲线（四次单击：起点、终点和两个控制点；连续绘制各段，Enter 或 Esc 结束）",
   "tool.rectangle": "矩形",
   "tool.rectangleHint": "D: 矩形（拖动绘制；Alt 锁定正方形；在选项中设置填充或轮廓）",
   "tool.ellipseShape": "椭圆",

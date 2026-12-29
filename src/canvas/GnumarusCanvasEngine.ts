@@ -1968,7 +1968,7 @@ export class GnumarusCanvasEngine {
   private stabilizerTarget: { x: number; y: number } | null = null;
   private followLoopId: number | null = null;
   private lineAnchor: { x: number; y: number; clientX: number; clientY: number } | null = null;
-  private curvePhase: "idle" | "dragging" | "awaitC1" | "awaitC2" = "idle";
+  private curvePhase: "idle" | "awaitP3" | "awaitC1" | "awaitC2" = "idle";
   /** Outline/fill width for the shape paint tools (always the max; no pressure). */
   private shapeWidth = 1;
   /** Filled interiors for rectangle/ellipse/polygon (false draws outlines). */
@@ -2046,7 +2046,6 @@ export class GnumarusCanvasEngine {
   private curveP0: { x: number; y: number; clientX: number; clientY: number } | null = null;
   private curveP3: { x: number; y: number; clientX: number; clientY: number } | null = null;
   private curveC1: { x: number; y: number; clientX: number; clientY: number } | null = null;
-  private curveDragCurrent: { x: number; y: number; clientX: number; clientY: number } | null = null;
   private lastMouseClient: { x: number; y: number } | null = null;
   private readonly previewTip: HTMLDivElement;
   /** Eraser glyph riding above the brush-size preview while blend is eraser. */
@@ -21974,7 +21973,7 @@ export class GnumarusCanvasEngine {
   }
 
   /** Current curve phase for tests and UI. */
-  getCurvePhase(): "idle" | "dragging" | "awaitC1" | "awaitC2" {
+  getCurvePhase(): "idle" | "awaitP3" | "awaitC1" | "awaitC2" {
     return this.curvePhase;
   }
 
@@ -21982,11 +21981,7 @@ export class GnumarusCanvasEngine {
     if (this.curvePhase === "idle") {
       return false;
     }
-    this.curvePhase = "idle";
-    this.curveP0 = null;
-    this.curveP3 = null;
-    this.curveC1 = null;
-    this.curveDragCurrent = null;
+    this.resetCurveState();
     this.updatePreviews();
     return true;
   }
@@ -22020,7 +22015,6 @@ export class GnumarusCanvasEngine {
     this.curveP0 = null;
     this.curveP3 = null;
     this.curveC1 = null;
-    this.curveDragCurrent = null;
   }
 
   /**
@@ -31696,7 +31690,12 @@ export class GnumarusCanvasEngine {
       samples.map((point) => ({ x: quantize(point.x), y: quantize(point.y) })),
     );
     const painted = this.finishCommittedBrushStroke(tex);
-    this.resetCurveState();
+    // Chained curve segments: the segment's end point immediately arms the
+    // next segment's start point; Esc/Enter ends the chain.
+    this.curveP0 = { x: p3.x, y: p3.y, clientX: p3.clientX, clientY: p3.clientY };
+    this.curveP3 = null;
+    this.curveC1 = null;
+    this.curvePhase = "awaitP3";
     if (!painted) {
       this.syncAllLayerRenders();
       this.refreshLayerStacking();
@@ -32831,16 +32830,16 @@ export class GnumarusCanvasEngine {
             );
           };
         };
-        if (this.curvePhase === "dragging" && this.curveP0 !== null) {
+        if (this.curvePhase === "awaitP3" && this.curveP0 !== null) {
           const p0 = this.curveP0;
-          // Before the first move event the drag cursor is unset: anchor the
-          // rubber line on the start point, like the old overlay did.
-          const current = this.curveDragCurrent ?? { x: p0.x, y: p0.y };
-          key = `curve-drag|${p0.x}|${p0.y}|${current.x}|${current.y}|${brushKey}`;
-          previewCurve([
-            { x: p0.x, y: p0.y },
-            { x: current.x, y: current.y },
-          ]);
+          const pixel = mapCursor();
+          if (pixel !== null) {
+            key = `curve-p3|${p0.x}|${p0.y}|${pixel.x}|${pixel.y}|${brushKey}`;
+            previewCurve([
+              { x: p0.x, y: p0.y },
+              { x: pixel.x, y: pixel.y },
+            ]);
+          }
         } else if (this.curvePhase === "awaitC1" && this.curveP0 !== null && this.curveP3 !== null) {
           const control = this.clientToLayerImageFloat(mouse.x, mouse.y);
           if (control !== null) {
@@ -33552,13 +33551,10 @@ export class GnumarusCanvasEngine {
       this.hidePreviewSvgIfIdle();
       return;
     }
-    if (this.curvePhase === "dragging" && this.curveP0 !== null) {
-      const current = this.curveDragCurrent;
-      const endX = current === null ? mouse.x : current.clientX;
-      const endY = current === null ? mouse.y : current.clientY;
+    if (this.curvePhase === "awaitP3" && this.curveP0 !== null) {
       this.previewSvg.style.display = "block";
       placeMarker(0, this.curveP0.clientX, this.curveP0.clientY);
-      placeMarker(3, endX, endY);
+      placeMarker(3, mouse.x, mouse.y);
       return;
     }
     if (this.curvePhase === "awaitC1" && this.curveP0 !== null && this.curveP3 !== null) {
@@ -36665,32 +36661,6 @@ export class GnumarusCanvasEngine {
         if (layer === null) {
           return;
         }
-        if (this.curvePhase === "awaitC2") {
-          const control = this.clientToLayerImageFloat(event.clientX, event.clientY);
-          if (control === null) {
-            return;
-          }
-          this.lastMouseClient = { x: event.clientX, y: event.clientY };
-          const ensured = this.ensureCellContent(layer.id, this.currentFrame);
-          if (ensured === null) {
-            return;
-          }
-          this.syncLayerRender(layer);
-          this.refreshLayerStacking();
-          this.commitCurveTo(control.x, control.y, this.pointerStrokePressure(event, true));
-          return;
-        }
-        if (this.curvePhase === "awaitC1") {
-          const control = this.clientToLayerImageFloat(event.clientX, event.clientY);
-          if (control === null) {
-            return;
-          }
-          this.curveC1 = { x: control.x, y: control.y, clientX: event.clientX, clientY: event.clientY };
-          this.lastMouseClient = { x: event.clientX, y: event.clientY };
-          this.curvePhase = "awaitC2";
-          this.updatePreviews();
-          return;
-        }
         if (this.curvePhase === "idle") {
           if (this.denyPaintOnDerived()) {
             return;
@@ -36706,13 +36676,51 @@ export class GnumarusCanvasEngine {
             return;
           }
           this.curveP0 = { x: pixel.x, y: pixel.y, clientX: event.clientX, clientY: event.clientY };
-          this.curveDragCurrent = { x: pixel.x, y: pixel.y, clientX: event.clientX, clientY: event.clientY };
           this.curveP3 = null;
           this.curveC1 = null;
-          this.curvePhase = "dragging";
+          this.curvePhase = "awaitP3";
           this.lastMouseClient = { x: event.clientX, y: event.clientY };
-          canvas.setPointerCapture(event.pointerId);
           this.updatePreviews();
+          return;
+        }
+        if (this.denyPaintOnDerived()) {
+          return;
+        }
+        if (this.curvePhase === "awaitP3") {
+          const pixel = this.wrapMode === "off" ? this.toImagePixel(event.clientX, event.clientY) : this.toPaintPixel(event.clientX, event.clientY);
+          if (pixel === null) {
+            return;
+          }
+          this.curveP3 = { x: pixel.x, y: pixel.y, clientX: event.clientX, clientY: event.clientY };
+          this.curvePhase = "awaitC1";
+          this.lastMouseClient = { x: event.clientX, y: event.clientY };
+          this.updatePreviews();
+          return;
+        }
+        if (this.curvePhase === "awaitC1") {
+          const control = this.clientToLayerImageFloat(event.clientX, event.clientY);
+          if (control === null) {
+            return;
+          }
+          this.curveC1 = { x: control.x, y: control.y, clientX: event.clientX, clientY: event.clientY };
+          this.lastMouseClient = { x: event.clientX, y: event.clientY };
+          this.curvePhase = "awaitC2";
+          this.updatePreviews();
+          return;
+        }
+        if (this.curvePhase === "awaitC2") {
+          const control = this.clientToLayerImageFloat(event.clientX, event.clientY);
+          if (control === null) {
+            return;
+          }
+          this.lastMouseClient = { x: event.clientX, y: event.clientY };
+          const ensured = this.ensureCellContent(layer.id, this.currentFrame);
+          if (ensured === null) {
+            return;
+          }
+          this.syncLayerRender(layer);
+          this.refreshLayerStacking();
+          this.commitCurveTo(control.x, control.y, this.pointerStrokePressure(event, true));
           return;
         }
         return;
@@ -37010,14 +37018,6 @@ export class GnumarusCanvasEngine {
       this.lastMouseClient = { x: event.clientX, y: event.clientY };
       this.tileModShift = event.shiftKey;
       this.tileModCtrl = event.ctrlKey || event.metaKey;
-      if (this.tool === "curve" && this.curvePhase === "dragging" && pixel !== null) {
-        this.curveDragCurrent = {
-          x: pixel.x,
-          y: pixel.y,
-          clientX: event.clientX,
-          clientY: event.clientY,
-        };
-      }
       this.updatePreviews();
       if (this.trackballDrag !== null || this.axisDrag !== null) {
         this.updateRot3DGesture(event.clientX, event.clientY);
@@ -37984,21 +37984,7 @@ export class GnumarusCanvasEngine {
         }
         return;
       }
-      if (this.tool !== "curve" || this.curvePhase !== "dragging" || event.button !== 0) {
-        return;
-      }
-      const pixel = this.wrapMode === "off" ? this.toImagePixel(event.clientX, event.clientY) : this.toPaintPixel(event.clientX, event.clientY);
-      if (pixel !== null) {
-        this.curveP3 = { x: pixel.x, y: pixel.y, clientX: event.clientX, clientY: event.clientY };
-      } else if (this.curveDragCurrent !== null) {
-        this.curveP3 = { ...this.curveDragCurrent };
-      } else {
-        return;
-      }
-      this.curvePhase = "awaitC1";
-      this.curveDragCurrent = null;
-      this.lastMouseClient = { x: event.clientX, y: event.clientY };
-      this.updatePreviews();
+      return;
     });
     canvas.addEventListener("pointercancel", endStroke);
     canvas.addEventListener("pointercancel", () => {
@@ -38031,7 +38017,7 @@ export class GnumarusCanvasEngine {
       if (statsChanged) {
         this.emitStats();
       }
-      if (this.tool === "curve" && this.curvePhase === "dragging") {
+      if (this.tool === "curve" && this.curvePhase !== "idle") {
         this.resetCurveState();
         this.updatePreviews();
       }
@@ -38187,6 +38173,16 @@ export class GnumarusCanvasEngine {
           // End the chained polyline (painted segments already committed
           // their own undo entries, so ending never discards paint).
           this.lineAnchor = null;
+          this.updatePreviews();
+          return;
+        }
+        if (
+          (this.matchesShortcut("edit-confirm", event) || event.key === "Return") &&
+          this.tool === "curve" &&
+          this.curvePhase !== "idle"
+        ) {
+          // End the chained curve segments; already-painted segments stay.
+          this.resetCurveState();
           this.updatePreviews();
           return;
         }

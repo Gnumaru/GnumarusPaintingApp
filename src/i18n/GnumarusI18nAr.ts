@@ -843,7 +843,7 @@ export const AR_STRINGS: Record<GnumarusMessageKey, string> = {
   "tool.line": "خط",
   "tool.lineHint": "N: خط (انقر لإضافة نقاط، Enter أو Esc للإنهاء)",
   "tool.curve": "منحنى",
-  "tool.curveHint": "C: منحنى (اسحب نقطتي النهاية، ثم نقرتان للتحكم)",
+  "tool.curveHint": "C: منحنى (أربع نقرات: البداية والنهاية ونقطتا تحكم؛ يربط المقاطع، Enter أو Esc للإنهاء)",
   "tool.rectangle": "مستطيل",
   "tool.rectangleHint": "D: مستطيل (اسحب للرسم؛ Alt يقفل مربعًا؛ ممتلئ أو إطار في الخيارات)",
   "tool.ellipseShape": "قطع ناقص",

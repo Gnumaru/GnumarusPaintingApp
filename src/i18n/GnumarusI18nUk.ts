@@ -841,7 +841,7 @@ export const UK_STRINGS: Record<GnumarusMessageKey, string> = {
   "tool.line": "Лінія",
   "tool.lineHint": "N: Лінія (клікайте, щоб додавати точки, Enter або Esc — завершити)",
   "tool.curve": "Крива",
-  "tool.curveHint": "C: Крива (перетягніть кінці, потім два кліки для контрольних точок)",
+  "tool.curveHint": "C: Крива (чотири кліки: початок, кінець і дві контрольні точки; з'єднує сегменти, Enter або Esc для завершення)",
   "tool.rectangle": "Прямокутник",
   "tool.rectangleHint": "D: Прямокутник (перетягніть, щоб намалювати; Alt фіксує квадрат; заливка або контур — у параметрах)",
   "tool.ellipseShape": "Еліпс",

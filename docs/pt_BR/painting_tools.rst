@@ -118,17 +118,20 @@ enquanto pinta.
 Linha, curva, formas, balde
 ---------------------------
 
-**Linha** (segmentos encadeados) e **curva** (extremidades
-arrastadas mais dois controles Bézier) pintam com o preset ativo do
-pincel — tamanho, ponta, texturas, dinâmicas, cola e simetria valem;
-a pressão final vem do clique que confirma. Cada clique da linha
-pinta o segmento anterior e já arma o próximo; ``Enter`` ou ``Esc``
-encerra o encadeamento (segmentos pintados já confirmaram seus
-próprios desfazer, então encerrar nunca descarta tinta). Segurar
-``Shift`` no próximo clique fixa o segmento em passos de 15 graus ao
-redor da âncora (a elástica e a confirmação concordam; com um segmento
-armado, ``Shift`` significa cola, não redimensionar o pincel). As barras
-delas mostram as mesmas opções de pincel (menos o estabilizador).
+**Linha** (segmentos encadeados) e **curva** (quatro cliques por
+segmento Bézier cúbico: ponto inicial, ponto final, ponto de controle
+inicial e ponto de controle final) pintam com o preset ativo do pincel —
+tamanho, ponta, texturas, dinâmicas, cola e simetria valem; a pressão
+final vem do clique que confirma. Cada clique da linha pinta o segmento
+anterior e já arma o próximo; depois que um segmento de curva é
+confirmado, um novo segmento começa automaticamente no ponto final
+anterior. ``Enter``/``Return`` ou ``Esc`` encerra qualquer uma das
+cadeias (segmentos pintados já confirmaram seus próprios desfazer, então
+encerrar nunca descarta tinta). Segurar ``Shift`` no próximo clique de
+linha fixa o segmento em passos de 15 graus ao redor da âncora (a
+elástica e a confirmação concordam; com um segmento de linha armado,
+``Shift`` significa cola, não redimensionar o pincel). As barras delas
+mostram as mesmas opções de pincel (menos o estabilizador).
 Os contornos de **retângulo/elipse/polígono** também pintam com o
 preset ativo do pincel (mesmas linhas menos o estabilizador, mais um
 interruptor de preenchimento; formas preenchidas somam o

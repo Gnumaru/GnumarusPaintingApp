@@ -504,12 +504,11 @@ test("curve pixel perfect snaps brush size to 1 and keeps curves thin @recent", 
     layerPixelToScreen(lx, ly, rect, 16, 16, view, layer);
   const start = at(2, 8);
   const end = at(13, 8);
-  await page.mouse.move(start.x, start.y);
-  await page.mouse.down();
-  await page.mouse.move(end.x, end.y, { steps: 8 });
-  await page.mouse.up();
+  await page.mouse.click(start.x, start.y);
+  await page.mouse.click(end.x, end.y);
   await page.mouse.click(at(4, 2).x, at(4, 2).y);
   await page.mouse.click(at(11, 14).x, at(11, 14).y);
+  await page.keyboard.press("Escape");
   const stats = await paintedNeighborStats(page, 16);
   expect(stats.painted).toBeGreaterThan(0);
   expect(stats.max).toBeLessThanOrEqual(2);

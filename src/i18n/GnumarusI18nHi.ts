@@ -841,7 +841,7 @@ export const HI_STRINGS: Record<GnumarusMessageKey, string> = {
   "tool.line": "रेखा",
   "tool.lineHint": "N: रेखा (बिंदु जोड़ने के लिए क्लिक करें, समाप्त करने के लिए Enter या Esc)",
   "tool.curve": "वक्र",
-  "tool.curveHint": "C: वक्र (सिरों को खींचें, फिर दो नियंत्रण क्लिक करें)",
+  "tool.curveHint": "C: वक्र (चार क्लिक: प्रारंभ, अंत और दो नियंत्रण बिंदु; खंडों को श्रृंखलित करता है, Enter या Esc से समाप्त करें)",
   "tool.rectangle": "आयत",
   "tool.rectangleHint": "D: आयत (बनाने के लिए खींचें; Alt वर्ग लॉक करता है; विकल्पों में भरा या रूपरेखा)",
   "tool.ellipseShape": "दीर्घवृत्त",

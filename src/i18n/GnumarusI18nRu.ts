@@ -841,7 +841,7 @@ export const RU_STRINGS: Record<GnumarusMessageKey, string> = {
   "tool.line": "Линия",
   "tool.lineHint": "N: Линия (щелчками добавляйте точки, Enter или Esc — завершить)",
   "tool.curve": "Кривая",
-  "tool.curveHint": "C: Кривая (перетащите конечные точки, затем два щелчка для контрольных точек)",
+  "tool.curveHint": "C: Кривая (четыре щелчка: начало, конец и две контрольные точки; соединяет сегменты, Enter или Esc для завершения)",
   "tool.rectangle": "Прямоугольник",
   "tool.rectangleHint": "D: Прямоугольник (перетащите для рисования; Alt фиксирует квадрат; заливка или контур в параметрах)",
   "tool.ellipseShape": "Эллипс",

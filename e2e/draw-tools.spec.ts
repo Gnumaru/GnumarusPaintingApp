@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { layerPixelToScreen } from "../src/canvas/GnumarusViewportMath";
-import { getViewState, layerScreenTarget, loadBlankProject, openPicker, paintedPixelCount, readPixel, selectTool, setBrushColor, shapePreviewPixels, shapePreviewVisible, stubProjectDirectory } from "./e2e-helpers";
+import { getViewState, layerScreenTarget, layerToScreen, loadBlankProject, openPicker, paintedPixelCount, readPixel, selectTool, setBrushColor, shapePreviewPixels, shapePreviewVisible, stubProjectDirectory } from "./e2e-helpers";
 
 test("line tool draws two-click segments with the active brush", async ({ page }) => {
   await page.goto("/");
@@ -456,7 +456,7 @@ test("Delete resets the current cell texture to zeros", async ({ page }) => {
   expect(await readPixel(page, 32, 32)).toEqual({ r: 0, g: 0, b: 0, a: 255 });
 });
 
-test("curve tool draws cubic beziers with two control clicks", async ({ page }) => {
+test("curve tool draws cubic beziers with four clicks", async ({ page }) => {
   await page.goto("/");
   await page.waitForSelector("gnumarus-shell canvas");
   await page.evaluate(() => {
@@ -530,33 +530,37 @@ test("curve tool draws cubic beziers with two control clicks", async ({ page }) 
   expect(await phaseOf()).toBe("idle");
   const start = await toScreen(1, 4);
   const end = await toScreen(6, 4);
-  await page.mouse.move(start.x, start.y);
-  await page.mouse.down();
-  await page.mouse.move(end.x, end.y, { steps: 8 });
-  await page.mouse.up();
+  const c1 = await toScreen(2, 1);
+  const c2 = await toScreen(5, 6);
+  await page.mouse.click(start.x, start.y);
+  expect(await phaseOf()).toBe("awaitP3");
+  await page.mouse.click(end.x, end.y);
   expect(await phaseOf()).toBe("awaitC1");
   expect(await rasterVisible()).toBe(true);
-  const c1 = await toScreen(2, 1);
   await page.mouse.click(c1.x, c1.y);
   expect(await phaseOf()).toBe("awaitC2");
-  const c2 = await toScreen(5, 6);
   await page.mouse.click(c2.x, c2.y);
-  expect(await phaseOf()).toBe("idle");
-  expect(await rasterVisible()).toBe(false);
+  // After committing, the next segment immediately starts at the old end.
+  expect(await phaseOf()).toBe("awaitP3");
+  expect(await rasterVisible()).toBe(true);
   expect(await readPixel(page, 1, 4)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
   expect(await readPixel(page, 6, 4)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
   const apex = [await readPixel(page, 3, 3), await readPixel(page, 4, 3)];
   expect(apex.some((pixel) => pixel !== null && pixel.r === 255 && pixel.a === 255)).toBe(true);
   expect(await readPixel(page, 0, 0)).toEqual({ r: 0, g: 0, b: 0, a: 0 });
+  await page.keyboard.press("Escape");
+  expect(await phaseOf()).toBe("idle");
+  expect(await rasterVisible()).toBe(false);
   await page.keyboard.press("Control+z");
   expect(await readPixel(page, 1, 4)).toEqual({ r: 0, g: 0, b: 0, a: 0 });
+
+  // Cancelling mid-segment discards the pending curve without painting.
   const restart = await toScreen(1, 1);
   const reend = await toScreen(6, 1);
-  await page.mouse.move(restart.x, restart.y);
-  await page.mouse.down();
-  await page.mouse.move(reend.x, reend.y, { steps: 4 });
-  await page.mouse.up();
-  expect(await phaseOf()).toBe("awaitC1");
+  await page.mouse.click(restart.x, restart.y);
+  await page.mouse.click(reend.x, reend.y);
+  await page.mouse.click(c1.x, c1.y);
+  expect(await phaseOf()).toBe("awaitC2");
   await page.keyboard.press("Escape");
   expect(await phaseOf()).toBe("idle");
   expect(await readPixel(page, 1, 1)).toEqual({ r: 0, g: 0, b: 0, a: 0 });
@@ -948,4 +952,72 @@ test("line tool snaps to 15-degree steps while Shift is held @recent", async ({ 
   await page.keyboard.press("Escape");
   expect((await readPixel(page, 40, 32))?.a ?? 0).toBeGreaterThan(100);
   expect((await readPixel(page, 54, 43))?.a ?? 255).toBe(0);
+});
+
+test("curve tool chains four-click segments and ends with Escape or Enter @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  await setBrushColor(page, "#ff0000");
+  await selectTool(page, "Curve");
+  await page.locator('gnumarus-shell [aria-label="Curve options"] select#brushPreset').selectOption("Pixel Hard");
+  await page.locator("gnumarus-shell input#brushSize").fill("1");
+  const phaseOf = (): Promise<string> =>
+    page.evaluate(() => {
+      const root = window as unknown as { __gnumarus?: { engine?: { getCurvePhase(): string } } };
+      return root.__gnumarus?.engine?.getCurvePhase() ?? "missing";
+    });
+  const clickLayer = async (x: number, y: number): Promise<void> => {
+    const point = await layerToScreen(page, x, y);
+    await page.mouse.click(point.x, point.y);
+  };
+  const clickSegment = async (
+    start: [number, number],
+    end: [number, number],
+    c1: [number, number],
+    c2: [number, number],
+  ): Promise<void> => {
+    await clickLayer(...start);
+    expect(await phaseOf()).toBe("awaitP3");
+    await clickLayer(...end);
+    expect(await phaseOf()).toBe("awaitC1");
+    await clickLayer(...c1);
+    expect(await phaseOf()).toBe("awaitC2");
+    await clickLayer(...c2);
+    expect(await phaseOf()).toBe("awaitP3");
+  };
+
+  await clickSegment([10, 32], [30, 32], [15, 20], [25, 44]);
+  expect(await readPixel(page, 10, 32)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
+  expect(await readPixel(page, 30, 32)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
+  // The next segment starts automatically at the previous end point.
+  await clickLayer(50, 32);
+  expect(await phaseOf()).toBe("awaitC1");
+  await clickLayer(35, 32);
+  expect(await phaseOf()).toBe("awaitC2");
+  await clickLayer(45, 32);
+  expect(await phaseOf()).toBe("awaitP3");
+  expect(await readPixel(page, 40, 32)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
+  expect(await readPixel(page, 50, 32)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
+  expect(await shapePreviewVisible(page)).toBe(true);
+  await page.keyboard.press("Enter");
+  expect(await phaseOf()).toBe("idle");
+  expect(await shapePreviewVisible(page)).toBe(false);
+  // Committed segments survive ending the chain and undo one segment at a time.
+  await page.keyboard.press("Control+z");
+  expect(await readPixel(page, 40, 32)).toEqual({ r: 0, g: 0, b: 0, a: 0 });
+  expect(await readPixel(page, 50, 32)).toEqual({ r: 0, g: 0, b: 0, a: 0 });
+  expect(await readPixel(page, 10, 32)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
+  await page.keyboard.press("Control+z");
+  expect(await readPixel(page, 10, 32)).toEqual({ r: 0, g: 0, b: 0, a: 0 });
+
+  // A partial segment cancelled with Escape paints nothing and clears the chain.
+  await clickLayer(10, 10);
+  await clickLayer(30, 10);
+  await clickLayer(20, 5);
+  expect(await phaseOf()).toBe("awaitC2");
+  await page.keyboard.press("Escape");
+  expect(await phaseOf()).toBe("idle");
+  expect(await shapePreviewVisible(page)).toBe(false);
+  expect(await readPixel(page, 10, 10)).toEqual({ r: 0, g: 0, b: 0, a: 0 });
 });
