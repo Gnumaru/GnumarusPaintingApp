@@ -42,6 +42,13 @@ export interface GnumarusRgbaBytes {
   a: number;
 }
 
+/** Floating-point sRGB channels, each nominally 0..1 (double precision). */
+export interface GnumarusRgb01 {
+  r: number;
+  g: number;
+  b: number;
+}
+
 const PERCENT_AXIS = (key: string, label: string): GnumarusColorAxis => ({
   key,
   label,
@@ -207,6 +214,15 @@ export function clampByte(value: number): number {
   return Math.round(clamp(value, 0, 255));
 }
 
+/** Clamp floating-point sRGB channels to 0..1 (non-finite channels become 0). */
+export function clampRgb01(color: GnumarusRgb01): GnumarusRgb01 {
+  return {
+    r: clamp(color.r, 0, 1),
+    g: clamp(color.g, 0, 1),
+    b: clamp(color.b, 0, 1),
+  };
+}
+
 export function clampPercent(value: number): number {
   return clamp(value, 0, 100);
 }
@@ -309,17 +325,46 @@ export function parseHexToRgbaBytes(hex: string): GnumarusRgbaBytes | null {
   return null;
 }
 
+/** sRGB channel (0..1) to linear light (0..1). */
+function srgb01ToLinear(value: number): number {
+  const v = clamp(value, 0, 1);
+  return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+}
+
+/** Linear light (0..1) to sRGB channel (0..1). */
+function linearToSrgb01(linear: number): number {
+  const v = clamp(linear, 0, 1);
+  const srgb = v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055;
+  return clamp(srgb, 0, 1);
+}
+
 /** sRGB byte (0..255) to linear light (0..1). */
 export function srgbByteToLinear(byte: number): number {
-  const v = clamp(byte, 0, 255) / 255;
-  return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  return srgb01ToLinear(clamp(byte, 0, 255) / 255);
 }
 
 /** Linear light (0..1) to sRGB byte (0..255). */
 export function linearToSrgbByte(linear: number): number {
-  const v = clamp(linear, 0, 1);
-  const srgb = v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055;
-  return clampByte(srgb * 255);
+  return clampByte(linearToSrgb01(linear) * 255);
+}
+
+/** Convert sRGB bytes to unquantized floating-point channels in 0..1. */
+export function rgbBytesToRgb01(color: GnumarusRgbaBytes): GnumarusRgb01 {
+  return {
+    r: clamp(color.r, 0, 255) / 255,
+    g: clamp(color.g, 0, 255) / 255,
+    b: clamp(color.b, 0, 255) / 255,
+  };
+}
+
+/** Round floating-point sRGB channels to bytes (alpha defaults to opaque). */
+export function rgb01ToRgbaBytes(color: GnumarusRgb01, alpha = 255): GnumarusRgbaBytes {
+  return {
+    r: clampByte(color.r * 255),
+    g: clampByte(color.g * 255),
+    b: clampByte(color.b * 255),
+    a: clampByte(alpha),
+  };
 }
 
 /** Grayscale preview mode of the global grayscale dropdown. */
@@ -1467,6 +1512,72 @@ export function ypbprToRgb(y: number, pb: number, pr: number): { r: number; g: n
 /* Model <-> sRGB bytes in display units.                              */
 /* ------------------------------------------------------------------ */
 
+/** Convert unquantized sRGB channels (0..1) to display-unit model axes. */
+export function rgb01ToModelAxes(color: GnumarusRgb01, alpha: number, model: GnumarusColorModelId): number[] {
+  const r = clamp(color.r, 0, 1);
+  const g = clamp(color.g, 0, 1);
+  const b = clamp(color.b, 0, 1);
+  const a = clampByte(alpha);
+  switch (model) {
+    case "rgb":
+      return [clampByte(r * 255), clampByte(g * 255), clampByte(b * 255), a];
+    case "cmyk": {
+      const cmyk = rgb01ToCmyk(r, g, b);
+      return [cmyk.c * 100, cmyk.m * 100, cmyk.y * 100, cmyk.k * 100, a];
+    }
+    case "hsv": {
+      const hsv = rgb01ToHsv(r, g, b);
+      return [hsv.h, hsv.s * 100, hsv.v * 100, a];
+    }
+    case "hsl": {
+      const hsl = rgb01ToHsl(r, g, b);
+      return [hsl.h, hsl.s * 100, hsl.l * 100, a];
+    }
+    case "okhsl": {
+      const lin = { r: srgb01ToLinear(r), g: srgb01ToLinear(g), b: srgb01ToLinear(b) };
+      const ok = linearSrgbToOkhsl(lin.r, lin.g, lin.b);
+      return [clampHue(ok.h), clampPercent(ok.s * 100), clampPercent(ok.l * 100), a];
+    }
+    case "okhsv": {
+      const lin = { r: srgb01ToLinear(r), g: srgb01ToLinear(g), b: srgb01ToLinear(b) };
+      const ok = linearSrgbToOkhsv(lin.r, lin.g, lin.b);
+      return [clampHue(ok.h), clampPercent(ok.s * 100), clampPercent(ok.v * 100), a];
+    }
+    case "ard": {
+      const ard = rgb01ToArd(r, g, b);
+      return [clampHue(ard.a), clamp(ard.r * 255, 0, 255), clamp(ard.d * 360, 0, 360), a];
+    }
+    case "lab": {
+      const lin = { r: srgb01ToLinear(r), g: srgb01ToLinear(g), b: srgb01ToLinear(b) };
+      const lab = linearSrgbToCielab(lin.r, lin.g, lin.b);
+      return [clamp(lab.l, 0, 100), clamp(lab.a, -128, 128), clamp(lab.b, -128, 128), a];
+    }
+    case "lch": {
+      const lin = { r: srgb01ToLinear(r), g: srgb01ToLinear(g), b: srgb01ToLinear(b) };
+      const lch = linearSrgbToCielch(lin.r, lin.g, lin.b);
+      return [clamp(lch.l, 0, 100), clamp(lch.c, 0, 181), clampHue(lch.h), a];
+    }
+    case "oklab": {
+      const lin = { r: srgb01ToLinear(r), g: srgb01ToLinear(g), b: srgb01ToLinear(b) };
+      const ok = linearSrgbToOklab(lin.r, lin.g, lin.b);
+      return [clamp(ok.l, 0, 1), clamp(ok.a, -0.4, 0.4), clamp(ok.b, -0.4, 0.4), a];
+    }
+    case "oklch": {
+      const lin = { r: srgb01ToLinear(r), g: srgb01ToLinear(g), b: srgb01ToLinear(b) };
+      const ok = linearSrgbToOklch(lin.r, lin.g, lin.b);
+      return [clamp(ok.l, 0, 1), clamp(ok.c, 0, 0.566), clampHue(ok.h), a];
+    }
+    case "ypbpr": {
+      const ypbpr = rgbToYpbpr(r, g, b);
+      return [clamp(ypbpr.y, 0, 1), clamp(ypbpr.pb, -0.5, 0.5), clamp(ypbpr.pr, -0.5, 0.5), a];
+    }
+    case "hwb": {
+      const hwb = rgb01ToHwb(r, g, b);
+      return [clampHue(hwb.h), clampPercent(hwb.w * 100), clampPercent(hwb.b * 100), a];
+    }
+  }
+}
+
 /** Convert bytes to display-unit axis values for a model. */
 export function rgbBytesToModelAxes(color: GnumarusRgbaBytes, model: GnumarusColorModelId): number[] {
   const r = clamp(color.r, 0, 255) / 255;
@@ -1546,86 +1657,74 @@ function clampDisplayValues(model: GnumarusColorModelId, values: number[]): numb
   });
 }
 
-/** Convert display-unit axis values back to sRGB bytes (alpha handled separately). */
-export function modelAxesToRgbBytes(model: GnumarusColorModelId, values: number[]): { r: number; g: number; b: number } {
+/** Convert display-unit axis values back to unquantized sRGB channels (0..1). */
+export function modelAxesToRgb01(model: GnumarusColorModelId, values: number[]): GnumarusRgb01 {
   const v = clampDisplayValues(model, values);
+  let rgb: GnumarusRgb01;
   switch (model) {
     case "rgb":
-      return { r: clampByte(v[0] ?? 0), g: clampByte(v[1] ?? 0), b: clampByte(v[2] ?? 0) };
-    case "cmyk": {
-      const rgb = cmykToRgb01((v[0] ?? 0) / 100, (v[1] ?? 0) / 100, (v[2] ?? 0) / 100, (v[3] ?? 0) / 100);
-      return { r: clampByte(rgb.r * 255), g: clampByte(rgb.g * 255), b: clampByte(rgb.b * 255) };
-    }
-    case "hsv": {
-      const rgb = hsvToRgb01(v[0] ?? 0, (v[1] ?? 0) / 100, (v[2] ?? 0) / 100);
-      return { r: clampByte(rgb.r * 255), g: clampByte(rgb.g * 255), b: clampByte(rgb.b * 255) };
-    }
-    case "hsl": {
-      const rgb = hslToRgb01(v[0] ?? 0, (v[1] ?? 0) / 100, (v[2] ?? 0) / 100);
-      return { r: clampByte(rgb.r * 255), g: clampByte(rgb.g * 255), b: clampByte(rgb.b * 255) };
-    }
+      rgb = { r: (v[0] ?? 0) / 255, g: (v[1] ?? 0) / 255, b: (v[2] ?? 0) / 255 };
+      break;
+    case "cmyk":
+      rgb = cmykToRgb01((v[0] ?? 0) / 100, (v[1] ?? 0) / 100, (v[2] ?? 0) / 100, (v[3] ?? 0) / 100);
+      break;
+    case "hsv":
+      rgb = hsvToRgb01(v[0] ?? 0, (v[1] ?? 0) / 100, (v[2] ?? 0) / 100);
+      break;
+    case "hsl":
+      rgb = hslToRgb01(v[0] ?? 0, (v[1] ?? 0) / 100, (v[2] ?? 0) / 100);
+      break;
     case "okhsl": {
       const lin = okhslToLinearSrgb(v[0] ?? 0, (v[1] ?? 0) / 100, (v[2] ?? 0) / 100);
-      return {
-        r: linearToSrgbByte(lin.r),
-        g: linearToSrgbByte(lin.g),
-        b: linearToSrgbByte(lin.b),
-      };
+      rgb = { r: linearToSrgb01(lin.r), g: linearToSrgb01(lin.g), b: linearToSrgb01(lin.b) };
+      break;
     }
     case "okhsv": {
       const lin = okhsvToLinearSrgb(v[0] ?? 0, (v[1] ?? 0) / 100, (v[2] ?? 0) / 100);
-      return {
-        r: linearToSrgbByte(lin.r),
-        g: linearToSrgbByte(lin.g),
-        b: linearToSrgbByte(lin.b),
-      };
+      rgb = { r: linearToSrgb01(lin.r), g: linearToSrgb01(lin.g), b: linearToSrgb01(lin.b) };
+      break;
     }
-    case "ard": {
-      const rgb = ardToRgb01(v[0] ?? 0, (v[1] ?? 0) / 255, (v[2] ?? 0) / 360);
-      return { r: clampByte(rgb.r * 255), g: clampByte(rgb.g * 255), b: clampByte(rgb.b * 255) };
-    }
+    case "ard":
+      rgb = ardToRgb01(v[0] ?? 0, (v[1] ?? 0) / 255, (v[2] ?? 0) / 360);
+      break;
     case "lab": {
       const lin = cielabToLinearSrgb(v[0] ?? 0, v[1] ?? 0, v[2] ?? 0);
-      return {
-        r: linearToSrgbByte(lin.r),
-        g: linearToSrgbByte(lin.g),
-        b: linearToSrgbByte(lin.b),
-      };
+      rgb = { r: linearToSrgb01(lin.r), g: linearToSrgb01(lin.g), b: linearToSrgb01(lin.b) };
+      break;
     }
     case "lch": {
       const lin = cielchToLinearSrgb(v[0] ?? 0, v[1] ?? 0, v[2] ?? 0);
-      return {
-        r: linearToSrgbByte(lin.r),
-        g: linearToSrgbByte(lin.g),
-        b: linearToSrgbByte(lin.b),
-      };
+      rgb = { r: linearToSrgb01(lin.r), g: linearToSrgb01(lin.g), b: linearToSrgb01(lin.b) };
+      break;
     }
     case "oklab": {
       const lin = oklabToLinearSrgb({ l: v[0] ?? 0, a: v[1] ?? 0, b: v[2] ?? 0 });
-      return {
-        r: linearToSrgbByte(lin.r),
-        g: linearToSrgbByte(lin.g),
-        b: linearToSrgbByte(lin.b),
-      };
+      rgb = { r: linearToSrgb01(lin.r), g: linearToSrgb01(lin.g), b: linearToSrgb01(lin.b) };
+      break;
     }
     case "oklch": {
       const lin = oklchToLinearSrgb(v[0] ?? 0, v[1] ?? 0, v[2] ?? 0);
-      return {
-        r: linearToSrgbByte(lin.r),
-        g: linearToSrgbByte(lin.g),
-        b: linearToSrgbByte(lin.b),
-      };
+      rgb = { r: linearToSrgb01(lin.r), g: linearToSrgb01(lin.g), b: linearToSrgb01(lin.b) };
+      break;
     }
-    case "ypbpr": {
-      const rgb = ypbprToRgb(v[0] ?? 0, v[1] ?? 0, v[2] ?? 0);
-      const byte = (channel: number): number => clampByte(clamp(channel, 0, 1) * 255);
-      return { r: byte(rgb.r), g: byte(rgb.g), b: byte(rgb.b) };
-    }
-    case "hwb": {
-      const rgb = hwbToRgb01(v[0] ?? 0, (v[1] ?? 0) / 100, (v[2] ?? 0) / 100);
-      return { r: clampByte(rgb.r * 255), g: clampByte(rgb.g * 255), b: clampByte(rgb.b * 255) };
-    }
+    case "ypbpr":
+      rgb = ypbprToRgb(v[0] ?? 0, v[1] ?? 0, v[2] ?? 0);
+      break;
+    case "hwb":
+      rgb = hwbToRgb01(v[0] ?? 0, (v[1] ?? 0) / 100, (v[2] ?? 0) / 100);
+      break;
   }
+  return clampRgb01(rgb);
+}
+
+/** Convert display-unit axis values back to sRGB bytes (alpha handled separately). */
+export function modelAxesToRgbBytes(model: GnumarusColorModelId, values: number[]): { r: number; g: number; b: number } {
+  const rgb = modelAxesToRgb01(model, values);
+  return {
+    r: clampByte(rgb.r * 255),
+    g: clampByte(rgb.g * 255),
+    b: clampByte(rgb.b * 255),
+  };
 }
 
 /** Read the Alpha axis value of any model (all models carry alpha). */

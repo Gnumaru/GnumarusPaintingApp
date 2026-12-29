@@ -1073,7 +1073,7 @@ test("hsl rectangle sampler edits hue/lightness with a saturation bar @recent", 
   await expect(hueInput).toHaveValue("180.0");
   await dragRect(1.1, 0.5);
   await expect(hexInput).toHaveValue("#ff000080");
-  await expect(hueInput).toHaveValue("0.0");
+  await expect(hueInput).toHaveValue("359.9");
 
   // Keyboard: Left/Right change hue, Up/Down change lightness; Shift is coarse.
   await hexInput.fill("#ff000080");
@@ -1809,5 +1809,92 @@ test("harmony markers show on multi-hue samplers and stay display-only @recent",
   expect(Number(await satInput.inputValue())).toBeGreaterThan(73);
   expect(Number(await satInput.inputValue())).toBeLessThan(77);
   await expect(valInput).toHaveValue("80.0");
+  await page.keyboard.press("Escape");
+});
+
+test("value sliders keep hue and saturation stable on non-max colors @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  const picker = await openPicker(page, "brushColor");
+  const modelSelect = picker.locator("select#modelSelect");
+  const samplerSelect = picker.locator("select#samplerSelect");
+  const hexInput = picker.locator("#hexInput");
+  await hexInput.fill("#808080");
+  await modelSelect.selectOption("hsv");
+  const hueInput = picker.locator("input.axis-input[data-axis='h']");
+  const satInput = picker.locator("input.axis-input[data-axis='s']");
+  const valInput = picker.locator("input.axis-input[data-axis='v']");
+  const setAxis = async (locator: import("@playwright/test").Locator, text: string): Promise<void> => {
+    await locator.fill(text);
+    await locator.dispatchEvent("change");
+  };
+
+  const samplers = [
+    { sampler: "circle", bar: "hsv-value-bar", thumb: "hsv-disc-thumb" },
+    { sampler: "rybCircle", bar: "ryb-value-bar", thumb: "ryb-disc-thumb" },
+    { sampler: "hsvRect", bar: "hsv-rect-value-bar", thumb: "hsv-rect-thumb" },
+  ] as const;
+
+  for (const entry of samplers) {
+    await samplerSelect.selectOption(entry.sampler);
+    await setAxis(hueInput, "210");
+    await setAxis(satInput, "37.5");
+    await setAxis(valInput, "80");
+    await expect(hueInput).toHaveValue("210.0");
+    await expect(satInput).toHaveValue("37.5");
+    await expect(valInput).toHaveValue("80.0");
+    await expect(hexInput).toHaveValue("#80a6cc");
+
+    const valueBar = picker.getByTestId(entry.bar);
+    const thumb = picker.getByTestId(entry.thumb);
+    await expect(valueBar).toBeVisible();
+    const barBox = await valueBar.boundingBox();
+    if (barBox === null) {
+      throw new Error(`${entry.bar} has no bounding box`);
+    }
+    const thumbPosition = async (): Promise<{ left: number; top: number }> => {
+      const style = (await thumb.getAttribute("style")) ?? "";
+      const left = /left:\s*([-0-9.eE]+)%/.exec(style)?.[1];
+      const top = /top:\s*([-0-9.eE]+)%/.exec(style)?.[1];
+      if (left === undefined || top === undefined) {
+        throw new Error(`unexpected thumb style: ${style}`);
+      }
+      return { left: Number.parseFloat(left), top: Number.parseFloat(top) };
+    };
+    const initialThumb = await thumbPosition();
+    const expectSameThumb = async (): Promise<void> => {
+      const currentThumb = await thumbPosition();
+      expect(currentThumb.left).toBeCloseTo(initialThumb.left, 6);
+      expect(currentThumb.top).toBeCloseTo(initialThumb.top, 6);
+    };
+    const barX = barBox.x + barBox.width / 2;
+
+    await page.mouse.move(barX, barBox.y + barBox.height * 0.2);
+    await page.mouse.down();
+    for (const value of [0.6, 0.4, 0.2, 0.1, 0.05, 0.02]) {
+      await page.mouse.move(barX, barBox.y + barBox.height * (1 - value));
+      await expect(hueInput).toHaveValue("210.0");
+      await expect(satInput).toHaveValue("37.5");
+      await expectSameThumb();
+    }
+
+    // At the bottom the output is pure black, but the tracked hue/saturation
+    // keep the sampler marker fixed instead of jumping to full saturation.
+    await page.mouse.move(barX, barBox.y + barBox.height + 4);
+    await expect(valInput).toHaveValue("0.0");
+    await expect(hexInput).toHaveValue("#000000");
+    expect(Number(await satInput.inputValue())).toBeLessThan(99);
+    await expectSameThumb();
+    await page.mouse.up();
+
+    // Raising value back restores the exact hue/saturation color.
+    await valueBar.focus();
+    await page.keyboard.press("Home");
+    await expect(hueInput).toHaveValue("210.0");
+    await expect(satInput).toHaveValue("37.5");
+    await expect(valInput).toHaveValue("100.0");
+    await expect(hexInput).toHaveValue("#9fcfff");
+    await expectSameThumb();
+  }
   await page.keyboard.press("Escape");
 });

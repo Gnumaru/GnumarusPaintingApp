@@ -149,7 +149,12 @@ Retângulo HSV, as cores derivadas da harmonia também aparecem como
 pequenos marcadores em losango não interativos sobre o amostrador,
 diferentes do marcador circular da cor atual e ignorados pela entrada
 de ponteiro; os amostradores Triângulo HSV e Quadrado HSV não mostram
-marcadores de harmonia. Com "Sair do preto" ligado, trocar
+marcadores de harmonia. O seletor mantém uma cor de trabalho em ponto
+flutuante sem quantização e arredonda apenas a cor de saída/hex, então
+mover uma barra de Valor mantém matiz e saturação estáveis em cores que
+não estão na saturação máxima; no Valor mínimo a saída é preta enquanto
+a matiz e a saturação guardadas permanecem fixas e são restauradas
+quando o Valor sobe. Com "Sair do preto" ligado, trocar
 de modelo no preto
 salta para uma cor viva em vez de ficar no preto.
 

@@ -139,7 +139,11 @@ circle, RYB circle, HSL rectangle and HSV rectangle samplers, the
 derived harmony colors are also shown as small non-interactive diamond
 markers over the sampler, distinct from the circular current-color
 marker and ignored by pointer input; the triangle and HSV square
-samplers show no harmony markers.
+samplers show no harmony markers. The picker keeps an unquantized
+floating-point working color and rounds only the output/hex color, so
+moving a Value slider keeps hue and saturation stable on
+non-max-saturation colors; at minimum Value the output is black while
+the tracked hue and saturation stay fixed and restore when Value rises.
 When "Switch out of black" is on, switching models on
 black jumps to a vivid color instead of staying black.
 

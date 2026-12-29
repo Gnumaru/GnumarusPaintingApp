@@ -4,6 +4,7 @@ import {
   ardToRgb01,
   blackSwitchModelValues,
   cielchToLinearSrgb,
+  clampRgb01,
   colorHarmonyColors,
   GNUMARUS_COLOR_HARMONY_IDS,
   isColorHarmonyId,
@@ -36,6 +37,7 @@ import {
   linearSrgbToOkhsl,
   linearSrgbToOkhsv,
   modelAlphaFromValues,
+  modelAxesToRgb01,
   modelAxesToRgbBytes,
   modelAxisGradientCss,
   normalizeModelValues,
@@ -51,9 +53,12 @@ import {
   rgb01ToHsl,
   rgb01ToHsv,
   rgb01ToHwb,
+  rgb01ToModelAxes,
+  rgb01ToRgbaBytes,
   rgbBytesToHsl,
   rgbBytesToHsv,
   rgbBytesToModelAxes,
+  rgbBytesToRgb01,
   rgbToYpbpr,
   rgbaBytesToHex,
   rybDiscHueSat,
@@ -1319,6 +1324,47 @@ describe("GnumarusColorModels black switch", () => {
       expect(values).not.toBeNull();
       const rgb = modelAxesToRgbBytes(model, values ?? []);
       expect(rgb.r + rgb.g + rgb.b).toBeGreaterThan(0);
+    }
+  });
+});
+
+describe("GnumarusColorModels floating-point rgb", () => {
+  it("round-trips bytes through unquantized 0..1 channels", () => {
+    const bytes = { r: 128, g: 64, b: 255, a: 128 };
+    const color = rgbBytesToRgb01(bytes);
+    expect(color).toEqual({ r: 128 / 255, g: 64 / 255, b: 1 });
+    expect(rgb01ToRgbaBytes(color, 128)).toEqual(bytes);
+    expect(rgb01ToRgbaBytes({ r: 0.5, g: 0.25, b: 1 }, 128)).toEqual({ r: 128, g: 64, b: 255, a: 128 });
+    expect(clampRgb01({ r: -0.5, g: 2, b: Number.NaN })).toEqual({ r: 0, g: 1, b: 0 });
+  });
+
+  it("converts model axes to unquantized channels and back", () => {
+    const rgb = modelAxesToRgb01("hsv", [210, 37.5, 42.3, 128]);
+    expect(rgb.r).toBeCloseTo(0.264375, 12);
+    expect(rgb.g).toBeCloseTo(0.3436875, 12);
+    expect(rgb.b).toBeCloseTo(0.423, 12);
+    expect(rgb01ToRgbaBytes(rgb, 128)).toEqual({ r: 67, g: 88, b: 108, a: 128 });
+    expect(modelAxesToRgbBytes("hsv", [210, 37.5, 42.3, 128])).toEqual({ r: 67, g: 88, b: 108 });
+    const axes = rgb01ToModelAxes(rgb, 128, "hsv");
+    expect(axes[0]).toBeCloseTo(210, 9);
+    expect(axes[1]).toBeCloseTo(37.5, 9);
+    expect(axes[2]).toBeCloseTo(42.3, 9);
+    expect(axes[3]).toBe(128);
+    expect(rgb01ToModelAxes(rgb, 128, "rgb")).toEqual([67, 88, 108, 128]);
+    expect(rgb01ToModelAxes({ r: 1, g: 0, b: 0 }, 128, "hsl")).toEqual([0, 100, 50, 128]);
+  });
+
+  it("keeps hue and saturation stable across values without byte quantization", () => {
+    const rgb = modelAxesToRgb01("hsv", [210, 37.5, 0.1, 255]);
+    const hsv = rgb01ToHsv(rgb.r, rgb.g, rgb.b);
+    expect(hsv.h).toBeCloseTo(210, 5);
+    expect(hsv.s).toBeCloseTo(0.375, 5);
+    expect(hsv.v).toBeCloseTo(0.001, 8);
+    for (const value of [100, 50, 10, 1, 0.1]) {
+      const rgbValue = modelAxesToRgb01("hsv", [210, 37.5, value, 255]);
+      const back = rgb01ToHsv(rgbValue.r, rgbValue.g, rgbValue.b);
+      expect(back.h).toBeCloseTo(210, 6);
+      expect(back.s).toBeCloseTo(0.375, 6);
     }
   });
 });

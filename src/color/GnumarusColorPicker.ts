@@ -1,13 +1,16 @@
 import { LitElement, css, html } from "lit";
 import {
   blackSwitchModelValues,
+  clampRgb01,
   colorHarmonyColors,
   defaultHslPalette,
   formatAxisValue,
   getColorModelDef,
   GNUMARUS_PALETTE_MAX_COLORS,
   hslRectangleHueLight,
+  hslToRgb01,
   hslToRgbBytes,
+  hsvToRgb01,
   hsvToRgbBytes,
   hsvDiscHueSat,
   hsvHueToRybWheelAngle,
@@ -26,13 +29,17 @@ import {
   isColorHarmonyId,
   isColorModelId,
   modelAlphaFromValues,
-  modelAxesToRgbBytes,
+  modelAxesToRgb01,
   modelAxisGradientCss,
   parseAxisInput,
   parseHexToRgbaBytes,
+  rgb01ToHsl,
+  rgb01ToHsv,
+  rgb01ToModelAxes,
+  rgb01ToRgbaBytes,
   rgbBytesToHsl,
   rgbBytesToHsv,
-  rgbBytesToModelAxes,
+  rgbBytesToRgb01,
   rgbaBytesToHex,
   rybDiscHueSat,
   rybWheelToHsvHue,
@@ -40,6 +47,7 @@ import {
   GNUMARUS_COLOR_MODELS,
   type GnumarusColorModelDef,
   type GnumarusColorModelId,
+  type GnumarusRgb01,
   type GnumarusRgbaBytes,
 } from "./GnumarusColorModels";
 import { tr, type GnumarusMessageKey } from "../i18n/GnumarusI18n";
@@ -104,6 +112,9 @@ const RYB_DISC_GRADIENT_STOPS = Array.from({ length: 25 }, (_, index) => {
   const hex = rgbaBytesToHex(hsvToRgbBytes(rybWheelToHsvHue(wheel), 1, 1));
   return `${hex} ${wheel}deg`;
 }).join(", ");
+
+/** Below this component magnitude hue/saturation is treated as achromatic and tracked values are used. */
+const COLOR_ACHROMATIC_EPSILON = 1e-9;
 
 /** Top sampler formats: triangle+ring, RGB/RYB discs+value bar, HSV square+hue bar, HSL rectangle+saturation bar, or HSV rectangle+value bar. */
 export type GnumarusColorSamplerId = "triangle" | "circle" | "rybCircle" | "square" | "rectangle" | "hsvRect";
@@ -640,7 +651,10 @@ export class GnumarusColorPicker extends LitElement {
   /** Optional tooltip shown on the color swatch instead of the default pick text. */
   declare hint: string;
 
+  /** Rounded output color used for hex/CSS/events (and alpha). */
   private rgba: GnumarusRgbaBytes = { r: 0, g: 0, b: 0, a: 255 };
+  /** Unquantized working sRGB channels (0..1) so edits do not feed rounded bytes back into hue/saturation. */
+  private rgb01: GnumarusRgb01 = { r: 0, g: 0, b: 0 };
   private modelValues: number[] = [0, 0, 0];
   /** Tracked hue for the HSV triangle, kept across achromatic colors. */
   private hsvHue = 0;
@@ -701,13 +715,19 @@ export class GnumarusColorPicker extends LitElement {
     return getColorModelDef(this.model);
   }
 
+  /** Set the working color from rounded bytes (external hex, swatch, palette, typed hex). */
+  private setRgbBytes(color: GnumarusRgbaBytes, model: GnumarusColorModelId = this.model): void {
+    this.rgba = { r: color.r, g: color.g, b: color.b, a: color.a };
+    this.rgb01 = rgbBytesToRgb01(color);
+    this.modelValues = rgb01ToModelAxes(this.rgb01, this.rgba.a, model);
+  }
+
   private syncFromValue(hex: string, model: GnumarusColorModelId): void {
     const parsed = parseHexToRgbaBytes(hex);
     if (parsed === null) {
       return;
     }
-    this.rgba = parsed;
-    this.modelValues = rgbBytesToModelAxes(parsed, model);
+    this.setRgbBytes(parsed, model);
     this.trackHsvHue();
   }
 
@@ -736,7 +756,7 @@ export class GnumarusColorPicker extends LitElement {
         if (!same) {
           this.syncFromValue(this.value, this.model);
         } else if (changed.has("model")) {
-          this.modelValues = rgbBytesToModelAxes(this.rgba, this.model);
+          this.modelValues = rgb01ToModelAxes(this.rgb01, this.rgba.a, this.model);
         }
       }
     }
@@ -747,8 +767,7 @@ export class GnumarusColorPicker extends LitElement {
     if (parsed === null) {
       return;
     }
-    this.rgba = parsed;
-    this.modelValues = rgbBytesToModelAxes(parsed, this.model);
+    this.setRgbBytes(parsed);
     this.trackHsvHue();
     this.emitChange();
     this.emitCommit();
@@ -787,8 +806,10 @@ export class GnumarusColorPicker extends LitElement {
   }
 
   private applyModelValues(values: number[]): void {
-    const rgb = modelAxesToRgbBytes(this.model, values);
-    this.rgba = { r: rgb.r, g: rgb.g, b: rgb.b, a: modelAlphaFromValues(this.model, values, this.rgba.a) };
+    const rgb = clampRgb01(modelAxesToRgb01(this.model, values));
+    const alpha = modelAlphaFromValues(this.model, values, this.rgba.a);
+    this.rgb01 = rgb;
+    this.rgba = rgb01ToRgbaBytes(rgb, alpha);
     this.modelValues = [...values];
     this.trackHsvHue();
     this.emitChange();
@@ -800,10 +821,10 @@ export class GnumarusColorPicker extends LitElement {
 
   /** Keep the triangle hue across achromatic colors (where hue is undefined). */
   private trackHsvHue(): void {
-    const hsv = rgbBytesToHsv(this.rgba);
-    if (hsv.v > 0.001) {
+    const hsv = rgb01ToHsv(this.rgb01.r, this.rgb01.g, this.rgb01.b);
+    if (hsv.v > COLOR_ACHROMATIC_EPSILON) {
       this.hsvSat = hsv.s;
-      if (hsv.s > 0.001) {
+      if (hsv.s > COLOR_ACHROMATIC_EPSILON) {
         this.hsvHue = ((hsv.h % 360) + 360) % 360;
       }
     }
@@ -812,8 +833,8 @@ export class GnumarusColorPicker extends LitElement {
 
   /** Keep HSL saturation across white/black/gray where it is undefined. */
   private trackHslSat(): void {
-    const hsl = rgbBytesToHsl(this.rgba);
-    if (hsl.l > 0.001 && hsl.l < 0.999) {
+    const hsl = rgb01ToHsl(this.rgb01.r, this.rgb01.g, this.rgb01.b);
+    if (hsl.l > COLOR_ACHROMATIC_EPSILON && hsl.l < 1 - COLOR_ACHROMATIC_EPSILON) {
       this.hslSat = hsl.s;
     }
   }
@@ -825,10 +846,11 @@ export class GnumarusColorPicker extends LitElement {
     const val = Math.min(1, Math.max(0, v));
     this.hsvHue = hue;
     this.hsvSat = sat;
-    const rgb = hsvToRgbBytes(hue, sat, val);
-    this.rgba = { r: rgb.r, g: rgb.g, b: rgb.b, a: this.rgba.a };
+    const rgb = clampRgb01(hsvToRgb01(hue, sat, val));
+    this.rgb01 = rgb;
+    this.rgba = rgb01ToRgbaBytes(rgb, this.rgba.a);
     this.trackHslSat();
-    this.modelValues = rgbBytesToModelAxes(this.rgba, this.model);
+    this.modelValues = rgb01ToModelAxes(rgb, this.rgba.a, this.model);
     this.emitChange();
     this.requestUpdate();
   }
@@ -840,33 +862,44 @@ export class GnumarusColorPicker extends LitElement {
     const light = Math.min(1, Math.max(0, l));
     this.hsvHue = hue;
     this.hslSat = sat;
-    const rgb = hslToRgbBytes(hue, sat, light);
-    this.rgba = { r: rgb.r, g: rgb.g, b: rgb.b, a: this.rgba.a };
-    const hsv = rgbBytesToHsv(this.rgba);
-    if (hsv.v > 0.001) {
+    const rgb = clampRgb01(hslToRgb01(hue, sat, light));
+    this.rgb01 = rgb;
+    this.rgba = rgb01ToRgbaBytes(rgb, this.rgba.a);
+    const hsv = rgb01ToHsv(rgb.r, rgb.g, rgb.b);
+    if (hsv.v > COLOR_ACHROMATIC_EPSILON) {
       this.hsvSat = hsv.s;
     }
-    this.modelValues = rgbBytesToModelAxes(this.rgba, this.model);
+    this.modelValues = rgb01ToModelAxes(rgb, this.rgba.a, this.model);
     this.emitChange();
     this.requestUpdate();
   }
 
   private currentHsv(): { h: number; s: number; v: number } {
-    const hsv = rgbBytesToHsv(this.rgba);
+    const hsv = rgb01ToHsv(this.rgb01.r, this.rgb01.g, this.rgb01.b);
     return { h: this.hsvHue, s: hsv.s, v: hsv.v };
   }
 
   /** Circle/square sampler HSV: keeps saturation across black for bars and square. */
   private currentTrackedHsv(): { h: number; s: number; v: number } {
     const current = this.currentHsv();
-    return { h: current.h, s: current.v > 0.001 ? current.s : this.hsvSat, v: current.v };
+    return {
+      h: current.h,
+      s: current.v > COLOR_ACHROMATIC_EPSILON ? current.s : this.hsvSat,
+      v: current.v,
+    };
   }
 
   /** Rectangle sampler HSL: keeps saturation across white/black/gray. */
   private currentHsl(): { h: number; s: number; l: number } {
-    const hsl = rgbBytesToHsl(this.rgba);
-    const s = hsl.l > 0.001 && hsl.l < 0.999 ? hsl.s : this.hslSat;
+    const hsl = rgb01ToHsl(this.rgb01.r, this.rgb01.g, this.rgb01.b);
+    const s =
+      hsl.l > COLOR_ACHROMATIC_EPSILON && hsl.l < 1 - COLOR_ACHROMATIC_EPSILON ? hsl.s : this.hslSat;
     return { h: this.hsvHue, s, l: hsl.l };
+  }
+
+  /** Current HSV without tracked achromatic fallbacks (for hue edits and pointer handlers). */
+  private actualHsv(): { h: number; s: number; v: number } {
+    return rgb01ToHsv(this.rgb01.r, this.rgb01.g, this.rgb01.b);
   }
 
   private onHsvRingPointerDown(event: PointerEvent): void {
@@ -882,7 +915,7 @@ export class GnumarusColorPicker extends LitElement {
         return;
       }
       const hue = hsvWheelHue(clientX - (rect.left + rect.width / 2), clientY - (rect.top + rect.height / 2));
-      const current = rgbBytesToHsv(this.rgba);
+      const current = this.actualHsv();
       this.applyHsv(hue, current.s, current.v);
     };
     apply(event.clientX, event.clientY);
@@ -947,7 +980,7 @@ export class GnumarusColorPicker extends LitElement {
       const dx = (clientX - (rect.left + rect.width / 2)) / (rect.width / 2);
       const dy = (clientY - (rect.top + rect.height / 2)) / (rect.height / 2);
       const point = hsvDiscHueSat(dx, dy);
-      const current = rgbBytesToHsv(this.rgba);
+      const current = this.actualHsv();
       const hue = Math.hypot(dx, dy) < 1e-6 ? this.hsvHue : point.h;
       this.applyHsv(hue, point.s, current.v);
     };
@@ -1003,7 +1036,7 @@ export class GnumarusColorPicker extends LitElement {
       const dx = (clientX - (rect.left + rect.width / 2)) / (rect.width / 2);
       const dy = (clientY - (rect.top + rect.height / 2)) / (rect.height / 2);
       const point = rybDiscHueSat(dx, dy);
-      const current = rgbBytesToHsv(this.rgba);
+      const current = this.actualHsv();
       const hue = Math.hypot(dx, dy) < 1e-6 ? this.hsvHue : point.h;
       this.applyHsv(hue, point.s, current.v);
     };
@@ -1340,13 +1373,13 @@ export class GnumarusColorPicker extends LitElement {
     } else if (event.key === "ArrowRight" || event.key === "ArrowUp") {
       delta = event.shiftKey ? 10 : 1;
     } else if (event.key === "Home") {
-      const current = rgbBytesToHsv(this.rgba);
+      const current = this.actualHsv();
       this.applyHsv(0, current.s, current.v);
       event.preventDefault();
       this.emitCommit();
       return;
     } else if (event.key === "End") {
-      const currentEnd = rgbBytesToHsv(this.rgba);
+      const currentEnd = this.actualHsv();
       this.applyHsv(359.9, currentEnd.s, currentEnd.v);
       event.preventDefault();
       this.emitCommit();
@@ -1355,7 +1388,7 @@ export class GnumarusColorPicker extends LitElement {
       return;
     }
     event.preventDefault();
-    const current = rgbBytesToHsv(this.rgba);
+    const current = this.actualHsv();
     this.applyHsv(this.hsvHue + delta, current.s, current.v);
     this.emitCommit();
   }
@@ -1462,7 +1495,7 @@ export class GnumarusColorPicker extends LitElement {
         return;
       }
     }
-    this.modelValues = rgbBytesToModelAxes(this.rgba, next);
+    this.modelValues = rgb01ToModelAxes(this.rgb01, this.rgba.a, next);
   }
 
   private onAxisInput(axisIndex: number, event: Event): void {
@@ -1625,8 +1658,7 @@ export class GnumarusColorPicker extends LitElement {
     if (parsed === null) {
       return;
     }
-    this.rgba = parsed;
-    this.modelValues = rgbBytesToModelAxes(parsed, this.model);
+    this.setRgbBytes(parsed);
     this.trackHsvHue();
     this.emitChange();
   }
@@ -1865,8 +1897,7 @@ export class GnumarusColorPicker extends LitElement {
     if (parsed === null) {
       return;
     }
-    this.rgba = parsed;
-    this.modelValues = rgbBytesToModelAxes(parsed, this.model);
+    this.setRgbBytes(parsed);
     this.trackHsvHue();
     this.emitChange();
     this.emitCommit();
