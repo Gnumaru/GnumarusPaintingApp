@@ -18,11 +18,17 @@ Filtragem de exibição com zoom reduzido
 ---------------------------------------
 
 Em 100% e acima cada texel é desenhado com amostragem nearest-neighbor
-exata, mantendo a arte de pixels nítida e alinhada. Abaixo de 100%, o
-shader de exibição filtra texturas de camada e máscara em alfa
-pré-multiplicado sobre toda a pegada do pixel de tela: bilinear de 4 taps
-entre 50–100%, filtro de área de 16 taps com baixa discrepância entre
-25–50% e filtro de área de 64 taps abaixo de 25%. Padrões finos são
+exata, mantendo a arte de pixels nítida e alinhada. Em exatamente 100%
+de zoom, quando a visualização está girada por um múltiplo exato de 90°
+(0°, 90°, 180° ou 270°), independente de espelhamento horizontal e/ou
+vertical, as bordas da imagem fazem snap com a grade de pixels física da
+tela e o buffer de desenho do canvas é dimensionado e posicionado em
+pixels físicos, evitando que o compositor misture cores por reamostragem
+subpixel. Outros níveis de zoom e rotações inclinadas mantêm o pan livre.
+Abaixo de 100%, o shader de exibição filtra texturas de camada e máscara
+em alfa pré-multiplicado sobre toda a pegada do pixel de tela: bilinear
+de 4 taps entre 50–100%, filtro de área de 16 taps com baixa discrepância
+entre 25–50% e filtro de área de 64 taps abaixo de 25%. Padrões finos são
 mediados em vez de virar moire, as bordas ficam suaves sem halos escuros,
 e nada nos pixels da camada, histórico de desfazer, exportações ou
 texturas (ainda nearest, sem mipmaps) é alterado.

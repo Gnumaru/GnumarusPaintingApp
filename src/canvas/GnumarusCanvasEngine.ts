@@ -35206,7 +35206,7 @@ export class GnumarusCanvasEngine {
     if (!this.pixelSnapActive()) {
       return segments;
     }
-    // Same outward nudge as the canvas border: at snapped integer zooms the
+    // Same outward nudge as the canvas border: at snapped 100% views the
     // 1px axis lines sit exactly on texel boundaries and would tint the
     // edge texels of the active cell.
     const amount = 0.5 / this.viewDpr;
@@ -35235,9 +35235,9 @@ export class GnumarusCanvasEngine {
     let baseY = segment.by;
     let wingX = 0;
     let wingY = 0;
-    // At snapped integer zooms the 1px lines sit exactly on texel
-    // boundaries and the arrowhead wings (up to ~4px tall) would spill
-    // over edge texels: draw the plain shaft so every texel stays exact.
+    // At snapped 100% views the 1px lines sit exactly on texel boundaries
+    // and the arrowhead wings (up to ~4px tall) would spill over edge
+    // texels: draw the plain shaft so every texel stays exact.
     const head = this.pixelSnapActive() ? 0 : Math.min(9, length / 3);
     if (length > 1e-9 && head > 0) {
       const ux = dx / length;
@@ -35310,7 +35310,7 @@ export class GnumarusCanvasEngine {
     if (!this.pixelSnapActive()) {
       return corners;
     }
-    // At snapped integer zooms the 1px outline sits exactly on texel
+    // At snapped 100% views the 1px outline sits exactly on texel
     // boundaries and would tint the edge texels: push it half a device
     // pixel outward so every texel keeps its exact color.
     const amount = 0.5 / this.viewDpr;
@@ -38836,21 +38836,30 @@ export class GnumarusCanvasEngine {
   }
 
   private layout(): void {
-    // Size from the container, but snap the canvas element itself to whole
-    // CSS pixels: otherwise a fractional element box (flex layout) against
-    // an integer drawing buffer makes the compositor resample every frame,
-    // and no view snap can be pixel-exact. The canvas stays top-left
-    // anchored (inset:0), so only a sub-pixel strip may show through.
+    // Snap the canvas element's CSS box to integer physical pixels and
+    // size its backing store to exactly that many device pixels: otherwise
+    // a fractional element origin/size (flex layout or fractional DPR)
+    // makes the compositor resample the whole bitmap, blurring 100% pixels
+    // regardless of any view-pan snap. Style width/height may be fractional
+    // CSS px (deviceSize / dpr) so the bitmap maps 1:1 to screen pixels.
     const containerRect = this.container.getBoundingClientRect();
-    const width = Math.max(1, Math.floor(containerRect.width));
-    const height = Math.max(1, Math.floor(containerRect.height));
     const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const widthDev = Math.max(1, Math.floor(containerRect.width * dpr));
+    const heightDev = Math.max(1, Math.floor(containerRect.height * dpr));
+    const leftDev = Math.round(containerRect.left * dpr);
+    const topDev = Math.round(containerRect.top * dpr);
+    const cssWidth = widthDev / dpr;
+    const cssHeight = heightDev / dpr;
+    const style = this.renderer.domElement.style;
+    style.left = `${leftDev / dpr - containerRect.left}px`;
+    style.top = `${topDev / dpr - containerRect.top}px`;
+    style.width = `${cssWidth}px`;
+    style.height = `${cssHeight}px`;
     this.renderer.setPixelRatio(dpr);
     this.backgroundMaterial.uniforms["uPixelRatio"]!.value = dpr;
-    this.renderer.setSize(width, height, false);
-    const style = this.renderer.domElement.style;
-    style.width = `${width}px`;
-    style.height = `${height}px`;
+    // A hair over the exact device size keeps three's Math.floor(width *
+    // pixelRatio) at widthDev/heightDev; CSS still uses cssWidth/cssHeight.
+    this.renderer.setSize((widthDev + 0.25) / dpr, (heightDev + 0.25) / dpr, false);
     this.layoutScene();
     this.render();
     this.updatePreviews();
@@ -38875,10 +38884,10 @@ export class GnumarusCanvasEngine {
   }
 
   private viewTransform(): GnumarusViewTransform {
-    // Snap the image edges to the device-pixel grid at integer zooms
-    // (axis-aligned views only): texel edges land exactly on device pixels,
-    // so the 100% render is history-independent and matches a CPU composite.
-    // Render and picking share this transform, so both stay consistent.
+    // At exactly 100% zoom with a 90-degree-multiple rotation (any flips),
+    // snap the image edges to the physical screen pixel grid so texel edges
+    // land exactly on device pixels. Render and picking share this
+    // transform, so both stay consistent.
     const snapped = snapPanToPixelGrid(
       this.panX,
       this.panY,
@@ -38899,7 +38908,7 @@ export class GnumarusCanvasEngine {
     };
   }
 
-  /** True when the current view renders texel-exact (integer zoom, aligned). */
+  /** True when the current view snaps to the screen pixel grid (exact 100%, axis-aligned). */
   private pixelSnapActive(): boolean {
     return pixelSnapGrid(this.zoom, this.rotation, this.viewDpr) !== null;
   }

@@ -1050,24 +1050,20 @@ export function clipPolylineToRect(
 }
 
 /**
- * Device-pixel size of one texture texel when the view can render
- * pixel-exact, or null when it cannot. Exactness needs an integer zoom, an
- * integer number of device pixels per texel (zoom * dpr) and an
- * axis-aligned view (rotation within 1e-9 of a 90-degree multiple; flips
- * only mirror, so they stay exact). Anything else (fractional zoom or
- * rotation, fractional-dpr texels) cannot land every texel on device
- * pixels, so the renderer keeps the raw pan.
+ * Device-pixel size of one image texel when the view snaps to the screen
+ * pixel grid, or null when it does not. Snapping applies only at exactly
+ * 100% zoom (zoom === 1 within 1e-6) and an axis-aligned view (rotation
+ * within 1e-9 of a 90-degree multiple). View flips only mirror the image
+ * around its center, so they never change its bounding edges and stay
+ * exact in every flip combination. Any positive DPR is accepted: the
+ * canvas box is aligned to physical device pixels and each texel covers
+ * zoom * dpr device pixels.
  */
 export function pixelSnapGrid(zoom: number, rotation: number, dpr: number): number | null {
   if (!Number.isFinite(zoom) || !Number.isFinite(rotation) || !Number.isFinite(dpr) || dpr <= 0) {
     return null;
   }
-  if (Math.abs(zoom - Math.round(zoom)) > 1e-6) {
-    return null;
-  }
-  const step = zoom * dpr;
-  const snapped = Math.round(step);
-  if (snapped < 1 || Math.abs(step - snapped) > 1e-6) {
+  if (Math.abs(zoom - 1) > 1e-6) {
     return null;
   }
   const quarter = Math.PI / 2;
@@ -1076,28 +1072,29 @@ export function pixelSnapGrid(zoom: number, rotation: number, dpr: number): numb
   if (Math.abs(normalized - nearest) > 1e-9) {
     return null;
   }
-  return snapped;
+  const step = zoom * dpr;
+  return step > 0 ? step : null;
 }
 
 /**
- * Canonical pan for pixel-exact rendering: shifts the view so the image
- * edges (not the project origin) land on device-pixel boundaries. With
- * NearestFilter this makes every device pixel sample exactly one texel, so
- * a 100% view is history-independent and matches a CPU composite (up to
- * translation). Returns the input unchanged when `pixelSnapGrid` says
- * exactness is impossible. Rotation only gates the snap and swaps the
- * half-extents at 90/270 degrees; flips only mirror, so they stay exact.
+ * Canonical pan for the screen pixel grid: shifts the view so the image
+ * edges (not the project origin) land on physical device-pixel boundaries
+ * relative to the screen/client origin. Snapping only happens when
+ * `pixelSnapGrid` accepts the view: exactly 100% zoom and a rotation that
+ * is an exact multiple of 90 degrees; flips only mirror the centered image
+ * so every flip combination shares the same bounding edges.
  *
  * The project origin (image center) is the wrong anchor for odd image sizes:
  * with W=33, zoom=1, dpr=1 the half-extent is 16.5, so a grid-aligned center
  * leaves both edges half a device pixel off and Nearest eats/duplicates
  * rows and columns. Aligning L=cx-hx / T=cy-hy instead fixes even and odd
- * sizes alike with at most half a device pixel of shift.
+ * sizes alike with at most half a device pixel of shift. Rotation swaps the
+ * half-extents at 90/270 degrees.
  *
  * `imageWidth`/`imageHeight` are the project (canvas) size in texels. When
- * absent or invalid the legacy center-to-step-grid snap applies (exact for
- * even sizes, kept for backward compatibility with callers that do not know
- * the image size).
+ * absent or invalid, the legacy fallback snaps the project center to the
+ * nearest physical device pixel (kept for callers that do not know the
+ * image size).
  */
 export function snapPanToPixelGrid(
   panX: number,
@@ -1132,14 +1129,13 @@ export function snapPanToPixelGrid(
     const halfY = (effectiveHeight * zoom) / 2;
     const centerX = rect.left + rect.width / 2 + panX;
     const centerY = rect.top + rect.height / 2 + panY;
-    // Image edges in the same (global) coordinates as rect: snapping them
-    // relative to rect.left/top aligns them to the canvas backing-store
-    // device grid (which coincides with the screen grid when the canvas
-    // itself sits on a device pixel, the common integer-layout case).
+    // Snap the image edges in global client coordinates to the physical
+    // screen/device-pixel grid (screenX * dpr integer), independent of
+    // where the canvas element itself sits.
     const edgeLeft = centerX - halfX;
     const edgeTop = centerY - halfY;
-    const relX = (edgeLeft - rect.left) * dpr;
-    const relY = (edgeTop - rect.top) * dpr;
+    const relX = edgeLeft * dpr;
+    const relY = edgeTop * dpr;
     if (!Number.isFinite(relX) || !Number.isFinite(relY)) {
       return { panX, panY };
     }
@@ -1154,19 +1150,19 @@ export function snapPanToPixelGrid(
   }
   const centerX = rect.left + rect.width / 2 + panX;
   const centerY = rect.top + rect.height / 2 + panY;
-  const shiftX = -(((centerX * dpr) % step + step) % step);
-  const shiftY = -(((centerY * dpr) % step + step) % step);
+  const shiftX = (Math.round(centerX * dpr) - centerX * dpr) / dpr;
+  const shiftY = (Math.round(centerY * dpr) - centerY * dpr) / dpr;
   if (shiftX === 0 && shiftY === 0) {
     return { panX, panY };
   }
-  return { panX: panX + shiftX / dpr, panY: panY + shiftY / dpr };
+  return { panX: panX + shiftX, panY: panY + shiftY };
 }
 
 /**
  * Push a point away from a rectangle center by `amount` CSS pixels along
  * each axis (sign-preserving, zero stays). Used to slide 1px outline
  * segments (canvas border, cell axes) just outside the artwork at snapped
- * integer zooms, so the lines never cover texel interiors while staying
+ * 100% views, so the lines never cover texel interiors while staying
  * glued to the edges.
  */
 export function nudgePointOutward(

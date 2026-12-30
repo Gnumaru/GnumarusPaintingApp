@@ -797,19 +797,30 @@ describe("orbitPanForRotation", () => {
 });
 
 describe("pixelSnapGrid", () => {
-  it("accepts integer zooms with integer device-pixel texels", () => {
+  it("accepts only exact 100% zoom with 90-degree rotation multiples at any DPR", () => {
     expect(pixelSnapGrid(1, 0, 1)).toBe(1);
-    expect(pixelSnapGrid(4, 0, 2)).toBe(8);
-    expect(pixelSnapGrid(2, Math.PI / 2, 1)).toBe(2);
-    expect(pixelSnapGrid(3, Math.PI, 2)).toBe(6);
+    expect(pixelSnapGrid(1, Math.PI / 2, 1)).toBe(1);
+    expect(pixelSnapGrid(1, Math.PI, 2)).toBe(2);
+    expect(pixelSnapGrid(1, (3 * Math.PI) / 2, 1)).toBe(1);
+    expect(pixelSnapGrid(1, -Math.PI / 2, 1)).toBe(1);
+    expect(pixelSnapGrid(1, 0, 1.25)).toBeCloseTo(1.25, 9);
+    expect(pixelSnapGrid(1, 0, 1.5)).toBeCloseTo(1.5, 9);
+    // Floating-point 100% (e.g. 1.25 * 0.8) is accepted.
+    expect(pixelSnapGrid(0.8 * 1.25, 0, 1)).toBeCloseTo(1, 9);
   });
 
-  it("rejects fractional zooms, fractional device texels and tilted views", () => {
+  it("rejects other zooms, tilted rotations and invalid inputs", () => {
+    expect(pixelSnapGrid(2, 0, 1)).toBeNull();
+    expect(pixelSnapGrid(4, Math.PI / 2, 2)).toBeNull();
+    expect(pixelSnapGrid(3, Math.PI, 2)).toBeNull();
     expect(pixelSnapGrid(1.5, 0, 1)).toBeNull();
-    expect(pixelSnapGrid(1, 0, 1.25)).toBeNull();
+    expect(pixelSnapGrid(0.999, 0, 1)).toBeNull();
+    expect(pixelSnapGrid(1.001, 0, 1)).toBeNull();
     expect(pixelSnapGrid(1, 0.3, 1)).toBeNull();
+    expect(pixelSnapGrid(1, Math.PI / 4, 1)).toBeNull();
     expect(pixelSnapGrid(1, Math.PI / 2 + 1e-6, 1)).toBeNull();
     expect(pixelSnapGrid(Number.NaN, 0, 1)).toBeNull();
+    expect(pixelSnapGrid(1, 0, 0)).toBeNull();
   });
 });
 
@@ -825,16 +836,36 @@ describe("snapPanToPixelGrid", () => {
     expect(snapped.panY).toBeCloseTo(39, 9);
   });
 
-  it("snaps to whole texels, not just whole pixels, when zoomed in", () => {
-    // k = 2*2 = 4 device px per texel: center 557.3*2 = 1114.6 -> shift -2.6 device px -> 1112 (0 mod 4).
-    const snapped = snapPanToPixelGrid(0.3, 0, rect, 2, 0, 2);
-    expect(snapped.panX).toBeCloseTo(-1, 9);
+  it("snaps edges to the global screen pixel grid, not the canvas-local grid", () => {
+    const shifted = { left: 57.4, top: 103.25, width: 1000, height: 500 };
+    // centerX=557.4, left edge=525.4 -> 525 (-0.4); centerY=353.25, top edge=321.25 -> 321 (-0.25).
+    const snapped = snapPanToPixelGrid(0, 0, shifted, 1, 0, 1, 64, 64);
+    expect(snapped.panX).toBeCloseTo(-0.4, 9);
+    expect(snapped.panY).toBeCloseTo(-0.25, 9);
   });
 
-  it("leaves the pan alone when exactness is impossible", () => {
-    expect(snapPanToPixelGrid(7.4, 39.1, rect, 1.5, 0, 1)).toEqual({ panX: 7.4, panY: 39.1 });
-    expect(snapPanToPixelGrid(7.4, 39.1, rect, 1, 0, 1.25)).toEqual({ panX: 7.4, panY: 39.1 });
-    expect(snapPanToPixelGrid(7.4, 39.1, rect, 1, 0.5, 1)).toEqual({ panX: 7.4, panY: 39.1 });
+  it("snaps to the physical device grid at fractional DPR", () => {
+    // centerX=557.3, edge=525.3; 525.3*1.25=656.625 -> 657 => edge 525.6 -> +0.3.
+    const snapped = snapPanToPixelGrid(0.3, 0, rect, 1, 0, 1.25, 64, 64);
+    expect(snapped.panX).toBeCloseTo(0.6, 9);
+    // Edge top 321 * 1.25 = 401.25 -> 401 => 320.8 -> -0.2.
+    expect(snapped.panY).toBeCloseTo(-0.2, 9);
+  });
+
+  it("snaps the legacy center fallback to the physical device grid", () => {
+    // centerX=557.3*1.25=696.625 -> 697 => +0.375 device px = +0.3 CSS px.
+    // centerY=353*1.25=441.25 -> 441 => -0.25 device px = -0.2 CSS px.
+    const snapped = snapPanToPixelGrid(0.3, 0, rect, 1, 0, 1.25);
+    expect(snapped.panX).toBeCloseTo(0.6, 9);
+    expect(snapped.panY).toBeCloseTo(-0.2, 9);
+  });
+
+  it("leaves the pan alone outside exact 100% or 90-degree rotations", () => {
+    expect(snapPanToPixelGrid(7.4, 39.1, rect, 2, 0, 2, 64, 64)).toEqual({ panX: 7.4, panY: 39.1 });
+    expect(snapPanToPixelGrid(7.4, 39.1, rect, 1.5, 0, 1, 64, 64)).toEqual({ panX: 7.4, panY: 39.1 });
+    expect(snapPanToPixelGrid(7.4, 39.1, rect, 0.999, 0, 1, 64, 64)).toEqual({ panX: 7.4, panY: 39.1 });
+    expect(snapPanToPixelGrid(7.4, 39.1, rect, 1, 0.5, 1, 64, 64)).toEqual({ panX: 7.4, panY: 39.1 });
+    expect(snapPanToPixelGrid(7.4, 39.1, rect, 1, Math.PI / 4, 1, 64, 64)).toEqual({ panX: 7.4, panY: 39.1 });
   });
 
   it("aligns odd-canvas edges (not the center) to device pixels at 100 percent", () => {
@@ -849,12 +880,18 @@ describe("snapPanToPixelGrid", () => {
     expect(snapPanToPixelGrid(0, 0, rect, 1, 0, 1, 64, 64)).toEqual({ panX: 0, panY: 0 });
   });
 
-  it("swaps half-extents at 90 degrees for odd canvases", () => {
+  it("swaps half-extents at 90/270 degrees for odd canvases", () => {
     // 33x49 at 90deg: effective width 49 (odd) needs +0.5 x-shift,
     // effective height 33 (odd) needs +0.5 y-shift.
     const turned = snapPanToPixelGrid(0, 0, rect, 1, Math.PI / 2, 1, 33, 49);
     expect(turned.panX).toBeCloseTo(0.5, 9);
     expect(turned.panY).toBeCloseTo(0.5, 9);
+    const turned270 = snapPanToPixelGrid(0, 0, rect, 1, (3 * Math.PI) / 2, 1, 33, 49);
+    expect(turned270.panX).toBeCloseTo(0.5, 9);
+    expect(turned270.panY).toBeCloseTo(0.5, 9);
+    const flipped180 = snapPanToPixelGrid(0, 0, rect, 1, Math.PI, 1, 33, 49);
+    expect(flipped180.panX).toBeCloseTo(0.5, 9);
+    expect(flipped180.panY).toBeCloseTo(0.5, 9);
   });
 });
 
