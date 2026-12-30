@@ -125,7 +125,11 @@ tamanho, ponta, texturas, dinâmicas, cola e simetria valem; a pressão
 final vem do clique que confirma. Cada clique da linha pinta o segmento
 anterior e já arma o próximo; depois que um segmento de curva é
 confirmado, um novo segmento começa automaticamente no ponto final
-anterior. ``Enter``/``Return`` ou ``Esc`` encerra qualquer uma das
+anterior. Na linha, ``Enter`` encerra a cadeia. Nas curvas,
+``Enter``/``Return`` finaliza o segmento pendente com padrões e já inicia
+o próximo segmento: um ponto final indefinido usa a posição atual do
+mouse, a primeira alça indefinida usa o ponto inicial e a segunda alça
+indefinida usa o ponto final. ``Esc`` cancela/encerra qualquer uma das
 cadeias (segmentos pintados já confirmaram seus próprios desfazer, então
 encerrar nunca descarta tinta). Segurar ``Shift`` no próximo clique de
 linha fixa o segmento em passos de 15 graus ao redor da âncora (a

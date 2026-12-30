@@ -954,7 +954,7 @@ test("line tool snaps to 15-degree steps while Shift is held @recent", async ({ 
   expect((await readPixel(page, 54, 43))?.a ?? 255).toBe(0);
 });
 
-test("curve tool chains four-click segments and ends with Escape or Enter @recent", async ({ page }) => {
+test("curve tool chains four-click segments and ends with Escape @recent", async ({ page }) => {
   await page.goto("/");
   await page.waitForSelector("gnumarus-shell canvas");
   await loadBlankProject(page, 64);
@@ -1000,7 +1000,7 @@ test("curve tool chains four-click segments and ends with Escape or Enter @recen
   expect(await readPixel(page, 40, 32)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
   expect(await readPixel(page, 50, 32)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
   expect(await shapePreviewVisible(page)).toBe(true);
-  await page.keyboard.press("Enter");
+  await page.keyboard.press("Escape");
   expect(await phaseOf()).toBe("idle");
   expect(await shapePreviewVisible(page)).toBe(false);
   // Committed segments survive ending the chain and undo one segment at a time.
@@ -1020,4 +1020,69 @@ test("curve tool chains four-click segments and ends with Escape or Enter @recen
   expect(await phaseOf()).toBe("idle");
   expect(await shapePreviewVisible(page)).toBe(false);
   expect(await readPixel(page, 10, 10)).toEqual({ r: 0, g: 0, b: 0, a: 0 });
+});
+
+
+test("curve Enter and Return finish pending segments with defaults @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  await setBrushColor(page, "#ff0000");
+  await selectTool(page, "Curve");
+  await page.locator('gnumarus-shell [aria-label="Curve options"] select#brushPreset').selectOption("Pixel Hard");
+  await page.locator("gnumarus-shell input#brushSize").fill("1");
+  const phaseOf = (): Promise<string> =>
+    page.evaluate(() => {
+      const root = window as unknown as { __gnumarus?: { engine?: { getCurvePhase(): string } } };
+      return root.__gnumarus?.engine?.getCurvePhase() ?? "missing";
+    });
+  const clickLayer = async (x: number, y: number): Promise<void> => {
+    const point = await layerToScreen(page, x, y);
+    await page.mouse.click(point.x, point.y);
+  };
+  const moveLayer = async (x: number, y: number): Promise<void> => {
+    const point = await layerToScreen(page, x, y);
+    await page.mouse.move(point.x, point.y);
+  };
+  const pressReturnKey = async (): Promise<void> => {
+    await page.evaluate(() => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "Return", bubbles: true, cancelable: true }));
+    });
+  };
+
+  // awaitP3: Enter sets the endpoint to the current mouse position and
+  // defaults both handles to the segment endpoints (straight line).
+  await clickLayer(10, 10);
+  expect(await phaseOf()).toBe("awaitP3");
+  await moveLayer(30, 10);
+  await page.keyboard.press("Enter");
+  expect(await phaseOf()).toBe("awaitP3");
+  expect(await readPixel(page, 10, 10)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
+  expect(await readPixel(page, 20, 10)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
+  expect(await readPixel(page, 30, 10)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
+
+  // awaitC1: Enter defaults the first handle to P0 and second handle to P3.
+  // The next segment auto-started at the previous endpoint (30,10).
+  await clickLayer(50, 10);
+  expect(await phaseOf()).toBe("awaitC1");
+  await page.keyboard.press("Enter");
+  expect(await phaseOf()).toBe("awaitP3");
+  expect(await readPixel(page, 40, 10)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
+
+  // awaitC2: Return defaults only the missing second handle to P3 and commits.
+  // P0=(50,10), P3=(50,40), C1=(40,10), C2 defaults to P3; the mouse at
+  // (10,50) must not be used as C2. The curve midpoint is about (46,25).
+  // The chain already starts at P0=(50,10) from the previous segment.
+  expect(await phaseOf()).toBe("awaitP3");
+  await clickLayer(50, 40);
+  expect(await phaseOf()).toBe("awaitC1");
+  await clickLayer(40, 10);
+  expect(await phaseOf()).toBe("awaitC2");
+  await moveLayer(10, 50);
+  await pressReturnKey();
+  expect(await phaseOf()).toBe("awaitP3");
+  expect(await readPixel(page, 46, 25)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
+  expect(await readPixel(page, 20, 30)).toEqual({ r: 0, g: 0, b: 0, a: 0 });
+  await page.keyboard.press("Escape");
+  expect(await phaseOf()).toBe("idle");
 });

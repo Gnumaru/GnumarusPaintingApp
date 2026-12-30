@@ -21986,6 +21986,45 @@ export class GnumarusCanvasEngine {
     return true;
   }
 
+  /**
+   * Finish the pending curve segment with defaults for any undefined parts
+   * (Enter/Return): endpoint = current mouse position, start handle = start
+   * point, end handle = endpoint. Committing chains the next segment.
+   */
+  private completeCurveSegmentWithDefaults(): boolean {
+    if (this.tool !== "curve" || this.curvePhase === "idle") {
+      return false;
+    }
+    if (this.denyEditsLocked() || this.denyPaintOnDerived()) {
+      return false;
+    }
+    const p0 = this.curveP0;
+    if (p0 === null) {
+      return false;
+    }
+    if (this.curvePhase === "awaitP3") {
+      const mouse = this.lastMouseClient ?? { x: p0.clientX, y: p0.clientY };
+      const pixel =
+        this.wrapMode === "off"
+          ? this.toImagePixel(mouse.x, mouse.y)
+          : this.toPaintPixel(mouse.x, mouse.y);
+      this.curveP3 =
+        pixel === null
+          ? { x: p0.x, y: p0.y, clientX: p0.clientX, clientY: p0.clientY }
+          : { x: pixel.x, y: pixel.y, clientX: mouse.x, clientY: mouse.y };
+    }
+    const p3 = this.curveP3;
+    if (p3 === null) {
+      return false;
+    }
+    if (this.curveC1 === null) {
+      this.curveC1 = { x: p0.x, y: p0.y, clientX: p0.clientX, clientY: p0.clientY };
+    }
+    this.curvePhase = "awaitC2";
+    this.commitCurveTo(p3.x, p3.y, 1);
+    return true;
+  }
+
   /** Map a client point to continuous layer image coordinates (unbounded, may be fractional). */
   private clientToLayerImageFloat(clientX: number, clientY: number): { x: number; y: number } | null {
     const layer = this.activeLayer();
@@ -31691,7 +31730,8 @@ export class GnumarusCanvasEngine {
     );
     const painted = this.finishCommittedBrushStroke(tex);
     // Chained curve segments: the segment's end point immediately arms the
-    // next segment's start point; Esc/Enter ends the chain.
+    // next segment's start point; Esc cancels the chain and Enter/Return completes
+    // the pending segment with defaults.
     this.curveP0 = { x: p3.x, y: p3.y, clientX: p3.clientX, clientY: p3.clientY };
     this.curveP3 = null;
     this.curveC1 = null;
@@ -38181,9 +38221,10 @@ export class GnumarusCanvasEngine {
           this.tool === "curve" &&
           this.curvePhase !== "idle"
         ) {
-          // End the chained curve segments; already-painted segments stay.
-          this.resetCurveState();
-          this.updatePreviews();
+          // Complete the pending segment using defaults and continue chain.
+          if (this.completeCurveSegmentWithDefaults()) {
+            event.preventDefault();
+          }
           return;
         }
         if (this.tool === "tilebrush") {

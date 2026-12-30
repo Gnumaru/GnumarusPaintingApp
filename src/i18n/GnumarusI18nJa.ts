@@ -841,7 +841,7 @@ export const JA_STRINGS: Record<GnumarusMessageKey, string> = {
   "tool.line": "直線",
   "tool.lineHint": "N: 直線（クリックで点を追加、EnterまたはEscで終了）",
   "tool.curve": "曲線",
-  "tool.curveHint": "C: 曲線（4回クリック：始点、終点、2つの制御点。連続してセグメントを描画し、Enter または Esc で終了）",
+  "tool.curveHint": "C: 曲線（始点、終点、2つの制御点をクリック。Enter で現在のセグメントを既定値で確定、Esc で連続曲線をキャンセル）",
   "tool.rectangle": "長方形",
   "tool.rectangleHint": "D: 長方形（ドラッグして描画、Altで正方形に固定、塗りつぶしまたは輪郭はオプションで選択）",
   "tool.ellipseShape": "楕円",

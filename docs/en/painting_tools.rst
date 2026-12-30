@@ -117,11 +117,15 @@ paint with the active brush preset — size, tip, textures, dynamics,
 snap and symmetry all apply; the committed pressure comes from the
 final click. Every line click paints the previous segment and arms the
 next one; after a curve segment commits, a new segment automatically
-starts at the previous end point. ``Enter``/``Return`` or ``Esc`` ends
-either chain (painted segments already committed their own undo
-entries, so ending never discards paint). Holding ``Shift`` for the next
-line click snaps the segment to 15-degree steps around the anchor (the
-rubber band and the commit agree; once a line segment is armed,
+starts at the previous end point. For lines, ``Enter`` ends the chain.
+For curves, ``Enter``/``Return`` finishes the pending segment with
+defaults and immediately starts the next segment: an undefined end point
+uses the current mouse position, an undefined first handle uses the
+start point, and an undefined second handle uses the end point. ``Esc``
+cancels/ends either chain (painted segments already committed their own
+undo entries, so ending never discards paint). Holding ``Shift`` for the
+next line click snaps the segment to 15-degree steps around the anchor
+(the rubber band and the commit agree; once a line segment is armed,
 ``Shift`` means snap, not brush-size resize). Their bars show the same
 brush options as the brush tool (minus the stabilizer).
 **Rectangle/ellipse/polygon** outlines paint with the active brush
