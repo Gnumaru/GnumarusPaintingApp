@@ -21987,11 +21987,13 @@ export class GnumarusCanvasEngine {
   }
 
   /**
-   * Finish the pending curve segment with defaults for any undefined parts
-   * (Enter/Return): endpoint = current mouse position, start handle = start
-   * point, end handle = endpoint. Committing chains the next segment.
+   * Advance the curve state machine one click step using defaults
+   * (Enter/Return): awaiting the endpoint, use the current mouse position
+   * and move on to the start handle; awaiting the start handle, set it to
+   * the start point and move on to the end handle; awaiting the end handle,
+   * set it to the endpoint, commit and stay chained on the next segment.
    */
-  private completeCurveSegmentWithDefaults(): boolean {
+  private advanceCurveStepWithDefaults(): boolean {
     if (this.tool !== "curve" || this.curvePhase === "idle") {
       return false;
     }
@@ -22003,15 +22005,27 @@ export class GnumarusCanvasEngine {
       return false;
     }
     if (this.curvePhase === "awaitP3") {
-      const mouse = this.lastMouseClient ?? { x: p0.clientX, y: p0.clientY };
+      const mouse = this.lastMouseClient;
+      if (mouse === null) {
+        return false;
+      }
       const pixel =
         this.wrapMode === "off"
           ? this.toImagePixel(mouse.x, mouse.y)
           : this.toPaintPixel(mouse.x, mouse.y);
-      this.curveP3 =
-        pixel === null
-          ? { x: p0.x, y: p0.y, clientX: p0.clientX, clientY: p0.clientY }
-          : { x: pixel.x, y: pixel.y, clientX: mouse.x, clientY: mouse.y };
+      if (pixel === null) {
+        return false;
+      }
+      this.curveP3 = { x: pixel.x, y: pixel.y, clientX: mouse.x, clientY: mouse.y };
+      this.curvePhase = "awaitC1";
+      this.updatePreviews();
+      return true;
+    }
+    if (this.curvePhase === "awaitC1") {
+      this.curveC1 = { x: p0.x, y: p0.y, clientX: p0.clientX, clientY: p0.clientY };
+      this.curvePhase = "awaitC2";
+      this.updatePreviews();
+      return true;
     }
     const p3 = this.curveP3;
     if (p3 === null) {
@@ -22020,7 +22034,6 @@ export class GnumarusCanvasEngine {
     if (this.curveC1 === null) {
       this.curveC1 = { x: p0.x, y: p0.y, clientX: p0.clientX, clientY: p0.clientY };
     }
-    this.curvePhase = "awaitC2";
     this.commitCurveTo(p3.x, p3.y, 1);
     return true;
   }
@@ -38221,8 +38234,8 @@ export class GnumarusCanvasEngine {
           this.tool === "curve" &&
           this.curvePhase !== "idle"
         ) {
-          // Complete the pending segment using defaults and continue chain.
-          if (this.completeCurveSegmentWithDefaults()) {
+          // Advance the curve state machine one step using defaults.
+          if (this.advanceCurveStepWithDefaults()) {
             event.preventDefault();
           }
           return;

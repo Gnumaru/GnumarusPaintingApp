@@ -1023,7 +1023,7 @@ test("curve tool chains four-click segments and ends with Escape @recent", async
 });
 
 
-test("curve Enter and Return finish pending segments with defaults @recent", async ({ page }) => {
+test("curve Enter and Return advance one state step with defaults @recent", async ({ page }) => {
   await page.goto("/");
   await page.waitForSelector("gnumarus-shell canvas");
   await loadBlankProject(page, 64);
@@ -1050,30 +1050,39 @@ test("curve Enter and Return finish pending segments with defaults @recent", asy
     });
   };
 
-  // awaitP3: Enter sets the endpoint to the current mouse position and
-  // defaults both handles to the segment endpoints (straight line).
+  // Enter advances exactly one state per press:
+  // awaitP3 -> awaitC1 (endpoint at current mouse, no paint yet),
+  // awaitC1 -> awaitC2 (C1 = P0, no paint yet),
+  // awaitC2 -> awaitP3 (C2 = P3, commit and chain from P3).
   await clickLayer(10, 10);
   expect(await phaseOf()).toBe("awaitP3");
   await moveLayer(30, 10);
+  await page.keyboard.press("Enter");
+  expect(await phaseOf()).toBe("awaitC1");
+  expect(await readPixel(page, 20, 10)).toEqual({ r: 0, g: 0, b: 0, a: 0 });
+  await page.keyboard.press("Enter");
+  expect(await phaseOf()).toBe("awaitC2");
+  expect(await readPixel(page, 20, 10)).toEqual({ r: 0, g: 0, b: 0, a: 0 });
   await page.keyboard.press("Enter");
   expect(await phaseOf()).toBe("awaitP3");
   expect(await readPixel(page, 10, 10)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
   expect(await readPixel(page, 20, 10)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
   expect(await readPixel(page, 30, 10)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
 
-  // awaitC1: Enter defaults the first handle to P0 and second handle to P3.
-  // The next segment auto-started at the previous endpoint (30,10).
+  // Return behaves the same as Enter at awaitC1 then awaitC2. The chain
+  // started at P3=(30,10); clicking (50,10) sets P3 and awaits C1.
   await clickLayer(50, 10);
   expect(await phaseOf()).toBe("awaitC1");
-  await page.keyboard.press("Enter");
+  await pressReturnKey();
+  expect(await phaseOf()).toBe("awaitC2");
+  expect(await readPixel(page, 40, 10)).toEqual({ r: 0, g: 0, b: 0, a: 0 });
+  await pressReturnKey();
   expect(await phaseOf()).toBe("awaitP3");
   expect(await readPixel(page, 40, 10)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
 
-  // awaitC2: Return defaults only the missing second handle to P3 and commits.
-  // P0=(50,10), P3=(50,40), C1=(40,10), C2 defaults to P3; the mouse at
-  // (10,50) must not be used as C2. The curve midpoint is about (46,25).
-  // The chain already starts at P0=(50,10) from the previous segment.
-  expect(await phaseOf()).toBe("awaitP3");
+  // Return at awaitC2 defaults only the missing second handle to P3 and
+  // commits. P0=(50,10), P3=(50,40), C1=(40,10), C2 defaults to P3; the
+  // mouse at (10,50) must not be used as C2. The curve midpoint is (46,25).
   await clickLayer(50, 40);
   expect(await phaseOf()).toBe("awaitC1");
   await clickLayer(40, 10);
@@ -1083,6 +1092,14 @@ test("curve Enter and Return finish pending segments with defaults @recent", asy
   expect(await phaseOf()).toBe("awaitP3");
   expect(await readPixel(page, 46, 25)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
   expect(await readPixel(page, 20, 30)).toEqual({ r: 0, g: 0, b: 0, a: 0 });
+
+  // Return at awaitP3 uses the current mouse position as P3, advances to
+  // awaitC1 without painting yet, and Esc still cancels the chain.
+  await moveLayer(50, 60);
+  await pressReturnKey();
+  expect(await phaseOf()).toBe("awaitC1");
+  expect(await readPixel(page, 50, 50)).toEqual({ r: 0, g: 0, b: 0, a: 0 });
   await page.keyboard.press("Escape");
   expect(await phaseOf()).toBe("idle");
+  expect(await readPixel(page, 46, 25)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
 });

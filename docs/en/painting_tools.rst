@@ -118,10 +118,13 @@ snap and symmetry all apply; the committed pressure comes from the
 final click. Every line click paints the previous segment and arms the
 next one; after a curve segment commits, a new segment automatically
 starts at the previous end point. For lines, ``Enter`` ends the chain.
-For curves, ``Enter``/``Return`` finishes the pending segment with
-defaults and immediately starts the next segment: an undefined end point
-uses the current mouse position, an undefined first handle uses the
-start point, and an undefined second handle uses the end point. ``Esc``
+For curves, each ``Enter``/``Return`` press acts like a click with
+defaults and advances the state machine one step: while awaiting the end
+point it sets it to the current mouse position and moves on to the start
+handle; while awaiting the start handle it sets it to the start point and
+moves on to the end handle; while awaiting the end handle it sets it to
+the end point, commits the segment and starts the next chained segment.
+``Esc``
 cancels/ends either chain (painted segments already committed their own
 undo entries, so ending never discards paint). Holding ``Shift`` for the
 next line click snaps the segment to 15-degree steps around the anchor
