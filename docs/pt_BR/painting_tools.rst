@@ -136,8 +136,14 @@ cadeias (segmentos pintados já confirmaram seus próprios desfazer, então
 encerrar nunca descarta tinta). Segurar ``Shift`` no próximo clique de
 linha fixa o segmento em passos de 15 graus ao redor da âncora (a
 elástica e a confirmação concordam; com um segmento de linha armado,
-``Shift`` significa cola, não redimensionar o pincel). As barras delas
-mostram as mesmas opções de pincel (menos o estabilizador).
+``Shift`` significa cola, não redimensionar o pincel). Nas curvas,
+``Shift`` também fixa o ponto final pendente ao redor do ponto inicial
+e cada alça ao redor da sua âncora (a primeira alça ao redor do ponto
+inicial, a segunda ao redor do ponto final) em passos de 15 graus, com a
+prévia ao vivo e a confirmação do clique concordando; enquanto uma
+cadeia de curva estiver ativa, ``Shift`` significa cola, não
+redimensionar o pincel. As barras delas mostram as mesmas opções de
+pincel (menos o estabilizador).
 Os contornos de **retângulo/elipse/polígono** também pintam com o
 preset ativo do pincel (mesmas linhas menos o estabilizador, mais um
 interruptor de preenchimento; formas preenchidas somam o
@@ -172,8 +178,9 @@ Resposta ao vivo
 A prévia da ponta segue o mouse, as prévias de forma são pixel a pixel
 iguais ao resultado, e ``Shift+arrastar esquerdo`` redimensiona a
 ferramenta ativa ao vivo para ferramentas de pintura/retoque/forma
-baseadas no pincel (exceção: com um segmento de linha armado, ``Shift``
-fixa o segmento em 15 graus em vez de redimensionar). ``Esc``
+baseadas no pincel (exceção: com um segmento de linha armado ou uma
+cadeia de curva ativa, ``Shift`` fixa em passos de 15 graus em vez de
+redimensionar). ``Esc``
 cancela/encerra gestos em andamento — cadeias armadas de linha/curva,
 caminhos de laço poligonal/polígono, arrastos de forma, corte, caixa de
 expandir-ou-cortar, buracos/faca de painel, regiões, assistentes, traço/

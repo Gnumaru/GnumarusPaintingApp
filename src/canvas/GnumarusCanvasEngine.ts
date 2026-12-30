@@ -21993,7 +21993,7 @@ export class GnumarusCanvasEngine {
    * the start point and move on to the end handle; awaiting the end handle,
    * set it to the endpoint, commit and stay chained on the next segment.
    */
-  private advanceCurveStepWithDefaults(): boolean {
+  private advanceCurveStepWithDefaults(snapAngle: boolean): boolean {
     if (this.tool !== "curve" || this.curvePhase === "idle") {
       return false;
     }
@@ -22016,7 +22016,14 @@ export class GnumarusCanvasEngine {
       if (pixel === null) {
         return false;
       }
-      this.curveP3 = { x: pixel.x, y: pixel.y, clientX: mouse.x, clientY: mouse.y };
+      const end = this.snapCurvePixel(p0.x, p0.y, pixel, snapAngle);
+      const client = snapAngle ? this.layerImagePointToClient(end) : null;
+      this.curveP3 = {
+        x: end.x,
+        y: end.y,
+        clientX: client?.x ?? mouse.x,
+        clientY: client?.y ?? mouse.y,
+      };
       this.curvePhase = "awaitC1";
       this.updatePreviews();
       return true;
@@ -22036,6 +22043,33 @@ export class GnumarusCanvasEngine {
     }
     this.commitCurveTo(p3.x, p3.y, 1);
     return true;
+  }
+
+  /** Snap a curve endpoint pixel to 15-degree steps around an origin. */
+  private snapCurvePixel(
+    originX: number,
+    originY: number,
+    pixel: { x: number; y: number },
+    snapAngle: boolean,
+  ): { x: number; y: number } {
+    if (!snapAngle) {
+      return { x: pixel.x, y: pixel.y };
+    }
+    const snapped = snapToAngleStep(originX, originY, pixel.x, pixel.y);
+    return { x: Math.round(snapped.x), y: Math.round(snapped.y) };
+  }
+
+  /** Snap a curve handle point to 15-degree steps around its anchor point. */
+  private snapCurveControl(
+    originX: number,
+    originY: number,
+    control: { x: number; y: number },
+    snapAngle: boolean,
+  ): { x: number; y: number } {
+    if (!snapAngle) {
+      return { x: control.x, y: control.y };
+    }
+    return snapToAngleStep(originX, originY, control.x, control.y);
   }
 
   /** Map a client point to continuous layer image coordinates (unbounded, may be fractional). */
@@ -28288,10 +28322,10 @@ export class GnumarusCanvasEngine {
   }
 
   /**
-   * Map a layer-image point back to client coordinates for the stabilizer
-   * overlay. Returns null when the layer or view is unavailable.
+   * Map a layer-image point to client coordinates (overlays and curve
+   * snapping). Returns null when the layer or view is unavailable.
    */
-  private stabilizerPosToClient(point: { x: number; y: number }): { x: number; y: number } | null {
+  private layerImagePointToClient(point: { x: number; y: number }): { x: number; y: number } | null {
     const layer = this.activeLayer();
     if (layer === null || layer.width < 1 || layer.height < 1) {
       return null;
@@ -28307,6 +28341,14 @@ export class GnumarusCanvasEngine {
       { left: rect.left, top: rect.top, width: rect.width, height: rect.height },
       this.viewTransform(),
     );
+  }
+
+  /**
+   * Map a layer-image point back to client coordinates for the stabilizer
+   * overlay. Returns null when the layer or view is unavailable.
+   */
+  private stabilizerPosToClient(point: { x: number; y: number }): { x: number; y: number } | null {
+    return this.layerImagePointToClient(point);
   }
 
   /**
@@ -32871,6 +32913,7 @@ export class GnumarusCanvasEngine {
         }
       } else if (this.tool === "curve") {
         const brushKey = this.brushStrokePreviewKey();
+        const snapAngle = this.shortcutHeldKeys.has("Shift");
         // Quantize like the commit path (floored when not anti-aliased).
         const brushQuantize = (value: number): number => (this.brushAntialias ? value : Math.floor(value));
         const previewCurve = (points: Array<{ x: number; y: number }>): void => {
@@ -32887,10 +32930,11 @@ export class GnumarusCanvasEngine {
           const p0 = this.curveP0;
           const pixel = mapCursor();
           if (pixel !== null) {
-            key = `curve-p3|${p0.x}|${p0.y}|${pixel.x}|${pixel.y}|${brushKey}`;
+            const end = this.snapCurvePixel(p0.x, p0.y, pixel, snapAngle);
+            key = `curve-p3|${p0.x}|${p0.y}|${end.x}|${end.y}|${brushKey}`;
             previewCurve([
               { x: p0.x, y: p0.y },
-              { x: pixel.x, y: pixel.y },
+              { x: end.x, y: end.y },
             ]);
           }
         } else if (this.curvePhase === "awaitC1" && this.curveP0 !== null && this.curveP3 !== null) {
@@ -32898,14 +32942,14 @@ export class GnumarusCanvasEngine {
           if (control !== null) {
             const p0 = this.curveP0;
             const p3 = this.curveP3;
+            const snapped = this.snapCurveControl(p0.x, p0.y, control, snapAngle);
             key =
-              `curve-c1|${p0.x}|${p0.y}|${quantize(control.x)}|${quantize(control.y)}|${p3.x}|${p3.y}` +
+              `curve-c1|${p0.x}|${p0.y}|${quantize(snapped.x)}|${quantize(snapped.y)}|${p3.x}|${p3.y}` +
               `|${brushKey}`;
-            const frozen = { x: control.x, y: control.y };
             previewCurve(
               this.flattenCubicForBrush(
                 { x: p0.x, y: p0.y },
-                { x: frozen.x, y: frozen.y },
+                { x: snapped.x, y: snapped.y },
                 { x: p3.x, y: p3.y },
                 { x: p3.x, y: p3.y },
               ),
@@ -32922,15 +32966,15 @@ export class GnumarusCanvasEngine {
             const p0 = this.curveP0;
             const c1 = this.curveC1;
             const p3 = this.curveP3;
+            const snapped = this.snapCurveControl(p3.x, p3.y, control, snapAngle);
             key =
-              `curve-c2|${p0.x}|${p0.y}|${c1.x}|${c1.y}|${quantize(control.x)}|${quantize(control.y)}|${p3.x}|${p3.y}` +
+              `curve-c2|${p0.x}|${p0.y}|${c1.x}|${c1.y}|${quantize(snapped.x)}|${quantize(snapped.y)}|${p3.x}|${p3.y}` +
               `|${brushKey}`;
-            const frozen = { x: control.x, y: control.y };
             previewCurve(
               this.flattenCubicForBrush(
                 { x: p0.x, y: p0.y },
                 { x: c1.x, y: c1.y },
-                { x: frozen.x, y: frozen.y },
+                { x: snapped.x, y: snapped.y },
                 { x: p3.x, y: p3.y },
               ),
             );
@@ -33604,23 +33648,47 @@ export class GnumarusCanvasEngine {
       this.hidePreviewSvgIfIdle();
       return;
     }
+    const curveSnap = this.shortcutHeldKeys.has("Shift");
     if (this.curvePhase === "awaitP3" && this.curveP0 !== null) {
       this.previewSvg.style.display = "block";
-      placeMarker(0, this.curveP0.clientX, this.curveP0.clientY);
-      placeMarker(3, mouse.x, mouse.y);
+      const p0 = this.curveP0;
+      let marker3 = { x: mouse.x, y: mouse.y };
+      if (curveSnap) {
+        const pixel = this.wrapMode === "off" ? this.toImagePixel(mouse.x, mouse.y) : this.toPaintPixel(mouse.x, mouse.y);
+        if (pixel !== null) {
+          const snapped = this.snapCurvePixel(p0.x, p0.y, pixel, true);
+          const client = this.layerImagePointToClient(snapped);
+          if (client !== null) {
+            marker3 = client;
+          }
+        }
+      }
+      placeMarker(0, p0.clientX, p0.clientY);
+      placeMarker(3, marker3.x, marker3.y);
       return;
     }
     if (this.curvePhase === "awaitC1" && this.curveP0 !== null && this.curveP3 !== null) {
       this.previewSvg.style.display = "block";
       const p0 = rel(this.curveP0.clientX, this.curveP0.clientY);
-      const p1 = rel(mouse.x, mouse.y);
+      let handleA = { x: mouse.x, y: mouse.y };
+      if (curveSnap) {
+        const control = this.clientToLayerImageFloat(mouse.x, mouse.y);
+        if (control !== null) {
+          const snapped = this.snapCurveControl(this.curveP0.x, this.curveP0.y, control, true);
+          const client = this.layerImagePointToClient(snapped);
+          if (client !== null) {
+            handleA = client;
+          }
+        }
+      }
+      const p1 = rel(handleA.x, handleA.y);
       this.previewHandleA.style.display = "block";
       this.previewHandleA.setAttribute("x1", String(p0.x));
       this.previewHandleA.setAttribute("y1", String(p0.y));
       this.previewHandleA.setAttribute("x2", String(p1.x));
       this.previewHandleA.setAttribute("y2", String(p1.y));
       placeMarker(0, this.curveP0.clientX, this.curveP0.clientY);
-      placeMarker(1, mouse.x, mouse.y);
+      placeMarker(1, handleA.x, handleA.y);
       placeMarker(3, this.curveP3.clientX, this.curveP3.clientY);
       return;
     }
@@ -33634,7 +33702,18 @@ export class GnumarusCanvasEngine {
       const p0 = rel(this.curveP0.clientX, this.curveP0.clientY);
       const p3 = rel(this.curveP3.clientX, this.curveP3.clientY);
       const p1 = rel(this.curveC1.clientX, this.curveC1.clientY);
-      const p2 = rel(mouse.x, mouse.y);
+      let handleB = { x: mouse.x, y: mouse.y };
+      if (curveSnap) {
+        const control = this.clientToLayerImageFloat(mouse.x, mouse.y);
+        if (control !== null) {
+          const snapped = this.snapCurveControl(this.curveP3.x, this.curveP3.y, control, true);
+          const client = this.layerImagePointToClient(snapped);
+          if (client !== null) {
+            handleB = client;
+          }
+        }
+      }
+      const p2 = rel(handleB.x, handleB.y);
       this.previewHandleA.style.display = "block";
       this.previewHandleA.setAttribute("x1", String(p0.x));
       this.previewHandleA.setAttribute("y1", String(p0.y));
@@ -33647,7 +33726,7 @@ export class GnumarusCanvasEngine {
       this.previewHandleB.setAttribute("y2", String(p2.y));
       placeMarker(0, this.curveP0.clientX, this.curveP0.clientY);
       placeMarker(1, this.curveC1.clientX, this.curveC1.clientY);
-      placeMarker(2, mouse.x, mouse.y);
+      placeMarker(2, handleB.x, handleB.y);
       placeMarker(3, this.curveP3.clientX, this.curveP3.clientY);
       return;
     }
@@ -35901,6 +35980,7 @@ export class GnumarusCanvasEngine {
         event.button === 0 &&
         (this.tool === "brush" || this.tool === "line" || this.tool === "curve" || this.tool === "shading" || this.tool === "blur" || this.tool === "clone" || this.tool === "recolor" || this.tool === "jumble" || this.tool === "rectangle" || this.tool === "ellipseShape" || this.tool === "polygon") &&
         !(this.tool === "line" && this.lineAnchor !== null) &&
+        !(this.tool === "curve" && this.curvePhase !== "idle") &&
         this.gestureModifiersSatisfied("view-live-resize", event)
       ) {
         // Shift+Left-drag resizes the active paint tool's brush size from
@@ -35910,7 +35990,8 @@ export class GnumarusCanvasEngine {
         // capture. Absolute positioning stays.)
         // Line, curve, shading, blur, clone, recolor, jumble and shapes paint with the brush engine, so they resize the
         // brush size just like the brush tool. Exception: once a line segment
-        // is armed, Shift means 15° angle snap (like the panel knife), not resize.
+        // is armed or a curve chain is active, Shift means 15° angle snap
+        // (like the panel knife), not resize.
         const startSize = this.brushSize;
         this.sizeDrag = { tool: this.tool, startClientX: event.clientX, startSize };
         canvas.setPointerCapture(event.pointerId);
@@ -36740,32 +36821,59 @@ export class GnumarusCanvasEngine {
           return;
         }
         if (this.curvePhase === "awaitP3") {
+          const p0 = this.curveP0;
+          if (p0 === null) {
+            return;
+          }
           const pixel = this.wrapMode === "off" ? this.toImagePixel(event.clientX, event.clientY) : this.toPaintPixel(event.clientX, event.clientY);
           if (pixel === null) {
             return;
           }
-          this.curveP3 = { x: pixel.x, y: pixel.y, clientX: event.clientX, clientY: event.clientY };
+          const end = this.snapCurvePixel(p0.x, p0.y, pixel, event.shiftKey);
+          const client = event.shiftKey ? this.layerImagePointToClient(end) : null;
+          this.curveP3 = {
+            x: end.x,
+            y: end.y,
+            clientX: client?.x ?? event.clientX,
+            clientY: client?.y ?? event.clientY,
+          };
           this.curvePhase = "awaitC1";
           this.lastMouseClient = { x: event.clientX, y: event.clientY };
           this.updatePreviews();
           return;
         }
         if (this.curvePhase === "awaitC1") {
+          const p0 = this.curveP0;
+          if (p0 === null) {
+            return;
+          }
           const control = this.clientToLayerImageFloat(event.clientX, event.clientY);
           if (control === null) {
             return;
           }
-          this.curveC1 = { x: control.x, y: control.y, clientX: event.clientX, clientY: event.clientY };
+          const snapped = this.snapCurveControl(p0.x, p0.y, control, event.shiftKey);
+          const client = event.shiftKey ? this.layerImagePointToClient(snapped) : null;
+          this.curveC1 = {
+            x: snapped.x,
+            y: snapped.y,
+            clientX: client?.x ?? event.clientX,
+            clientY: client?.y ?? event.clientY,
+          };
           this.lastMouseClient = { x: event.clientX, y: event.clientY };
           this.curvePhase = "awaitC2";
           this.updatePreviews();
           return;
         }
         if (this.curvePhase === "awaitC2") {
+          const p3 = this.curveP3;
+          if (p3 === null) {
+            return;
+          }
           const control = this.clientToLayerImageFloat(event.clientX, event.clientY);
           if (control === null) {
             return;
           }
+          const snapped = this.snapCurveControl(p3.x, p3.y, control, event.shiftKey);
           this.lastMouseClient = { x: event.clientX, y: event.clientY };
           const ensured = this.ensureCellContent(layer.id, this.currentFrame);
           if (ensured === null) {
@@ -36773,7 +36881,7 @@ export class GnumarusCanvasEngine {
           }
           this.syncLayerRender(layer);
           this.refreshLayerStacking();
-          this.commitCurveTo(control.x, control.y, this.pointerStrokePressure(event, true));
+          this.commitCurveTo(snapped.x, snapped.y, this.pointerStrokePressure(event, true));
           return;
         }
         return;
@@ -38193,9 +38301,10 @@ export class GnumarusCanvasEngine {
         return;
       }
       if (event.key === "Shift" && !event.repeat && !inField) {
-        // Shift alone toggles 15° snapping previews (line, polygonal lasso,
-        // comic-panel knife): refresh the rubber band without moving the mouse.
-        if (this.tool === "line" || this.tool === "polylasso" || this.tool === "panel") {
+        // Shift alone toggles 15° snapping previews (line, curve, polygonal
+        // lasso, comic-panel knife): refresh the rubber band without moving
+        // the mouse.
+        if (this.tool === "line" || this.tool === "curve" || this.tool === "polylasso" || this.tool === "panel") {
           this.updatePreviews();
         }
       }
@@ -38230,12 +38339,14 @@ export class GnumarusCanvasEngine {
           return;
         }
         if (
-          (this.matchesShortcut("edit-confirm", event) || event.key === "Return") &&
+          (this.matchesShortcut("edit-confirm", event) ||
+            event.key === "Enter" ||
+            event.key === "Return") &&
           this.tool === "curve" &&
           this.curvePhase !== "idle"
         ) {
           // Advance the curve state machine one step using defaults.
-          if (this.advanceCurveStepWithDefaults()) {
+          if (this.advanceCurveStepWithDefaults(event.shiftKey)) {
             event.preventDefault();
           }
           return;
@@ -38602,7 +38713,10 @@ export class GnumarusCanvasEngine {
         if (this.tool === "tilebrush") {
           this.updatePreviews();
         }
-        if (event.key === "Shift" && (this.tool === "line" || this.tool === "polylasso" || this.tool === "panel")) {
+        if (
+          event.key === "Shift" &&
+          (this.tool === "line" || this.tool === "curve" || this.tool === "polylasso" || this.tool === "panel")
+        ) {
           this.updatePreviews();
         }
       }

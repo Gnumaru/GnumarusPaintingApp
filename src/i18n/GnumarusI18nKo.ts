@@ -841,7 +841,7 @@ export const KO_STRINGS: Record<GnumarusMessageKey, string> = {
   "tool.line": "선",
   "tool.lineHint": "N: 선 (클릭하여 점 추가, Enter 또는 Esc로 완료)",
   "tool.curve": "곡선",
-  "tool.curveHint": "C: 곡선(시작, 끝, 제어점 두 개 클릭; Enter는 기본값으로 한 단계 진행 — 끝점은 마우스 위치, 핸들은 양 끝점 — Esc는 체인 취소)",
+  "tool.curveHint": "C: 곡선(시작, 끝, 제어점 두 개 클릭; Enter는 기본값으로 한 단계 진행 — 끝점은 마우스 위치, 핸들은 양 끝점 — Shift는 끝점/핸들을 15° 간격으로 스냅; Esc는 체인 취소)",
   "tool.rectangle": "직사각형",
   "tool.rectangleHint": "D: 직사각형 (드래그하여 그리기, Alt로 정사각형 고정, 옵션에서 채우기 또는 윤곽선)",
   "tool.ellipseShape": "타원",

@@ -129,8 +129,13 @@ cancels/ends either chain (painted segments already committed their own
 undo entries, so ending never discards paint). Holding ``Shift`` for the
 next line click snaps the segment to 15-degree steps around the anchor
 (the rubber band and the commit agree; once a line segment is armed,
-``Shift`` means snap, not brush-size resize). Their bars show the same
-brush options as the brush tool (minus the stabilizer).
+``Shift`` means snap, not brush-size resize). For curves, ``Shift``
+likewise snaps the pending end point around the start point and each
+handle around its anchor (the first handle around the start point, the
+second around the end point) to 15-degree steps, with the live preview
+and the click commit agreeing; while a curve chain is active, ``Shift``
+means snap, not brush-size resize. Their bars show the same brush options
+as the brush tool (minus the stabilizer).
 **Rectangle/ellipse/polygon** outlines paint with the active brush
 preset too (same rows minus the stabilizer, plus a fill toggle;
 filled shapes add the solid fill under the brush outline). While a
@@ -163,8 +168,8 @@ Live feedback
 The tip preview follows the mouse, raster shape previews match the
 commit pixel-for-pixel, and ``Shift+Left-drag`` resizes the active tool
 live for brush-engine paint/retouch/shape tools (exception: once a line
-segment is armed, ``Shift`` snaps the segment to 15 degrees instead of
-resizing). ``Esc`` cancels/ends in-progress gestures — armed line/curve
+segment is armed or a curve chain is active, ``Shift`` snaps to
+15-degree steps instead of resizing). ``Esc`` cancels/ends in-progress gestures — armed line/curve
 chains, polygonal lasso/polygon paths, shape drags, crop, the
 grow-or-crop box, panel holes/knife, regions, assistants, tile-brush
 stroke/anchor and uncommitted model views. Ordinary brush, line, curve,

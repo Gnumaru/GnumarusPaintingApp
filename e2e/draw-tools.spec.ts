@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { layerPixelToScreen } from "../src/canvas/GnumarusViewportMath";
-import { getViewState, layerScreenTarget, layerToScreen, loadBlankProject, openPicker, paintedPixelCount, readPixel, selectTool, setBrushColor, shapePreviewPixels, shapePreviewVisible, stubProjectDirectory } from "./e2e-helpers";
+import { getViewState, layerScreenTarget, layerToScreen, loadBlankProject, openPicker, paintedPixelCount, readBox, readPixel, selectTool, setBrushColor, shapePreviewPixels, shapePreviewVisible, stubProjectDirectory } from "./e2e-helpers";
 
 test("line tool draws two-click segments with the active brush", async ({ page }) => {
   await page.goto("/");
@@ -1102,4 +1102,131 @@ test("curve Enter and Return advance one state step with defaults @recent", asyn
   await page.keyboard.press("Escape");
   expect(await phaseOf()).toBe("idle");
   expect(await readPixel(page, 46, 25)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
+});
+
+
+test("curve tool snaps endpoints and handles to 15-degree steps while Shift is held @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  await setBrushColor(page, "#ff0000");
+  await selectTool(page, "Curve");
+  await page.locator('gnumarus-shell [aria-label="Curve options"] select#brushPreset').selectOption("Pixel Hard");
+  await page.locator("gnumarus-shell input#brushSize").fill("1");
+  const phaseOf = (): Promise<string> =>
+    page.evaluate(() => {
+      const root = window as unknown as { __gnumarus?: { engine?: { getCurvePhase(): string } } };
+      return root.__gnumarus?.engine?.getCurvePhase() ?? "missing";
+    });
+  const clickLayer = async (x: number, y: number): Promise<void> => {
+    const point = await layerToScreen(page, x, y);
+    await page.mouse.click(point.x, point.y);
+  };
+  const moveLayer = async (x: number, y: number): Promise<void> => {
+    const point = await layerToScreen(page, x, y);
+    await page.mouse.move(point.x, point.y);
+  };
+  const previewRowBounds = async (): Promise<{ minY: number; maxY: number; count: number } | null> => {
+    const preview = await shapePreviewPixels(page);
+    if (preview === null) {
+      return null;
+    }
+    let minY = Infinity;
+    let maxY = -Infinity;
+    let count = 0;
+    for (let y = 0; y < preview.height; y += 1) {
+      for (let x = 0; x < preview.width; x += 1) {
+        if ((preview.buffer[(y * preview.width + x) * 4 + 3] ?? 0) > 10) {
+          count += 1;
+          minY = Math.min(minY, y);
+          maxY = Math.max(maxY, y);
+        }
+      }
+    }
+    return count === 0 ? null : { minY, maxY, count };
+  };
+
+  // Endpoint snap: P0=(4,12), cursor at (56,18) would slope downward, but
+  // Shift snaps it to the horizontal 0-degree step around P0.
+  await clickLayer(4, 12);
+  expect(await phaseOf()).toBe("awaitP3");
+  await moveLayer(56, 18);
+  await page.keyboard.down("Shift");
+  await expect.poll(async () => (await previewRowBounds())?.count ?? 0).toBeGreaterThan(10);
+  await expect.poll(async () => (await previewRowBounds())?.maxY ?? 99).toBeLessThanOrEqual(13);
+  await clickLayer(56, 18);
+  expect(await phaseOf()).toBe("awaitC1");
+  await page.keyboard.up("Shift");
+  // Default handles (C1=P0, C2=P3) commit a straight snapped horizontal line.
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Enter");
+  expect(await phaseOf()).toBe("awaitP3");
+  expect(await readPixel(page, 30, 12)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
+  expect(await readPixel(page, 30, 18)).toEqual({ r: 0, g: 0, b: 0, a: 0 });
+  await page.keyboard.press("Escape");
+
+  // Shift+Enter at awaitP3 snaps the endpoint that Enter places at the mouse.
+  await clickLayer(4, 50);
+  expect(await phaseOf()).toBe("awaitP3");
+  await moveLayer(40, 54);
+  await page.keyboard.down("Shift");
+  await page.keyboard.press("Enter");
+  expect(await phaseOf()).toBe("awaitC1");
+  await page.keyboard.up("Shift");
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Enter");
+  expect(await readPixel(page, 20, 50)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
+  expect(await readPixel(page, 20, 54)).toEqual({ r: 0, g: 0, b: 0, a: 0 });
+  await page.keyboard.press("Escape");
+
+  // Handle snap at awaitC1: P0=(4,32), P3=(56,32), cursor at (58,38) would
+  // bulge down, but Shift snaps the C1 handle to the horizontal 0-degree step
+  // around P0. The preview snaps live on Shift down/up without mouse movement.
+  await clickLayer(4, 32);
+  expect(await phaseOf()).toBe("awaitP3");
+  await clickLayer(56, 32);
+  expect(await phaseOf()).toBe("awaitC1");
+  await moveLayer(58, 38);
+  await expect.poll(async () => (await previewRowBounds())?.maxY ?? 0).toBeGreaterThan(33);
+  await page.keyboard.down("Shift");
+  await expect.poll(async () => (await previewRowBounds())?.maxY ?? 99).toBeLessThanOrEqual(33);
+  const snappedC1 = await previewRowBounds();
+  expect(snappedC1?.count ?? 0).toBeGreaterThan(10);
+  await clickLayer(58, 38);
+  expect(await phaseOf()).toBe("awaitC2");
+
+  // Handle snap at awaitC2: cursor at (6,37) would bulge down around P3, but
+  // Shift snaps the C2 handle to the horizontal 180-degree step around P3.
+  await moveLayer(6, 37);
+  await expect.poll(async () => (await previewRowBounds())?.maxY ?? 99).toBeLessThanOrEqual(33);
+  // Releasing Shift restores the unsnapped preview, pressing it snaps again.
+  await page.keyboard.up("Shift");
+  await expect.poll(async () => (await previewRowBounds())?.maxY ?? 0).toBeGreaterThan(33);
+  await page.keyboard.down("Shift");
+  await expect.poll(async () => (await previewRowBounds())?.maxY ?? 99).toBeLessThanOrEqual(33);
+  const snappedPreview = await shapePreviewPixels(page);
+  if (snappedPreview === null) {
+    throw new Error("snapped curve preview is missing before the second handle click");
+  }
+  const beforeSnapCommit = await readBox(page, 0, 0, 63, 63);
+  await clickLayer(6, 37);
+  expect(await phaseOf()).toBe("awaitP3");
+  await page.keyboard.up("Shift");
+  const afterSnapCommit = await readBox(page, 0, 0, 63, 63);
+  // Preview and commit must match pixel-for-pixel for the new snapped curve
+  // (pixels untouched by the preview keep the earlier segments' paint).
+  const expectedAfterCommit = beforeSnapCommit.slice();
+  for (let i = 0; i < expectedAfterCommit.length; i += 4) {
+    if ((snappedPreview.buffer[i + 3] ?? 0) > 0) {
+      expectedAfterCommit[i] = snappedPreview.buffer[i] ?? 0;
+      expectedAfterCommit[i + 1] = snappedPreview.buffer[i + 1] ?? 0;
+      expectedAfterCommit[i + 2] = snappedPreview.buffer[i + 2] ?? 0;
+      expectedAfterCommit[i + 3] = snappedPreview.buffer[i + 3] ?? 0;
+    }
+  }
+  expect(afterSnapCommit).toEqual(expectedAfterCommit);
+  expect(await readPixel(page, 30, 32)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
+  expect(await readPixel(page, 30, 37)).toEqual({ r: 0, g: 0, b: 0, a: 0 });
+  await page.keyboard.press("Escape");
+  expect(await phaseOf()).toBe("idle");
 });
