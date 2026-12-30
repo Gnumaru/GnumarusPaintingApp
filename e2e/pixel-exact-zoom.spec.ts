@@ -346,17 +346,17 @@ test("100 percent pixel-grid snap covers every 90-degree rotation and flip combi
   }
 });
 
-test("pixel-grid snap is disabled outside exact 100% and 90-degree rotations @recent", async ({ page }) => {
+test("general pan snap aligns image edges at every zoom and 90-degree rotation @recent", async ({ page }) => {
   await page.goto("/");
   await page.waitForSelector("gnumarus-shell canvas");
-  await loadBlankProject(page, 64);
-  const results = await page.evaluate(() => {
+  await loadBlankProject(page, 33, 49);
+  const failures = await page.evaluate(() => {
     const root = window as unknown as {
       __gnumarus?: {
         engine?: {
+          resetViewTransform(): void;
           setRotation(r: number): void;
           setFlip(x: boolean, y: boolean): void;
-          zoomToFit(): void;
           setZoom(z: number): void;
           panBy(dx: number, dy: number): void;
           getViewState(): { zoom: number; rotation: number; flipX: boolean; flipY: boolean; panX: number; panY: number };
@@ -367,41 +367,200 @@ test("pixel-grid snap is disabled outside exact 100% and 90-degree rotations @re
     if (engine === undefined) {
       throw new Error("missing engine");
     }
-    const sample = (zoom: number, rotation: number, flipX: boolean, flipY: boolean): { panX: number; panY: number } => {
-      engine.setRotation(0);
-      engine.setFlip(false, false);
-      engine.zoomToFit();
-      engine.setRotation(rotation);
+    const canvas = document.querySelector("gnumarus-shell")?.shadowRoot?.querySelector("canvas");
+    if (!(canvas instanceof HTMLCanvasElement)) {
+      throw new Error("missing canvas");
+    }
+    const rect = canvas.getBoundingClientRect();
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const closeToInt = (value: number): boolean => Math.abs(value - Math.round(value)) < 1e-4;
+    const out: string[] = [];
+    for (const zoom of [0.5, 0.75, 1.5, 2, 3.5]) {
+      for (const rotation of [0, Math.PI / 2, Math.PI, (3 * Math.PI) / 2]) {
+        engine.resetViewTransform();
+        engine.setRotation(rotation);
+        engine.setZoom(zoom);
+        engine.panBy(7.4, 39.1);
+        const state = engine.getViewState();
+        const centered = Math.abs(Math.abs(state.rotation) - Math.PI / 2) < 1e-6;
+        const effectiveWidth = centered ? 49 : 33;
+        const effectiveHeight = centered ? 33 : 49;
+        const edgeLeft = (rect.left + rect.width / 2 + state.panX - (effectiveWidth * zoom) / 2) * dpr;
+        const edgeTop = (rect.top + rect.height / 2 + state.panY - (effectiveHeight * zoom) / 2) * dpr;
+        if (!closeToInt(edgeLeft) || !closeToInt(edgeTop)) {
+          out.push(`zoom=${zoom} rotation=${rotation} edges=${edgeLeft},${edgeTop}`);
+        }
+      }
+    }
+    // Flips mirror around the same bounds, so they share the snapped pan.
+    engine.resetViewTransform();
+    engine.setRotation(Math.PI / 2);
+    engine.setZoom(1.5);
+    engine.panBy(7.4, 39.1);
+    const base = engine.getViewState();
+    for (const [flipX, flipY] of [[true, false], [false, true], [true, true]] as Array<[boolean, boolean]>) {
       engine.setFlip(flipX, flipY);
-      engine.setZoom(zoom);
-      engine.panBy(7.4, 39.1);
-      const state = engine.getViewState();
-      return { panX: state.panX, panY: state.panY };
+      const flipped = engine.getViewState();
+      if (
+        Math.abs(flipped.panX - base.panX) > 1e-9 ||
+        Math.abs(flipped.panY - base.panY) > 1e-9
+      ) {
+        out.push(`flips=${flipX},${flipY} pan=${flipped.panX},${flipped.panY} base=${base.panX},${base.panY}`);
+      }
+    }
+    return out;
+  });
+  expect(failures).toEqual([]);
+});
+
+test("general pan snap centers tilted rotations and keeps pan rendering stable @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 33, 49);
+  const setup = await page.evaluate(() => {
+    const root = window as unknown as {
+      __gnumarus?: {
+        engine?: {
+          resetViewTransform(): void;
+          setRotation(r: number): void;
+          setZoom(z: number): void;
+          panBy(dx: number, dy: number): void;
+          getViewState(): { zoom: number; rotation: number; panX: number; panY: number };
+        };
+      };
     };
+    const engine = root.__gnumarus?.engine;
+    if (engine === undefined) {
+      throw new Error("missing engine");
+    }
+    const canvas = document.querySelector("gnumarus-shell")?.shadowRoot?.querySelector("canvas");
+    if (!(canvas instanceof HTMLCanvasElement)) {
+      throw new Error("missing canvas");
+    }
+    const rect = canvas.getBoundingClientRect();
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const results: Array<{ zoom: number; rotation: number; centerX: number; centerY: number }> = [];
+    for (const rotation of [0.3, Math.PI / 4]) {
+      for (const zoom of [0.5, 1.7]) {
+        engine.resetViewTransform();
+        engine.setRotation(rotation);
+        engine.setZoom(zoom);
+        engine.panBy(7.4, 39.1);
+        const state = engine.getViewState();
+        results.push({
+          zoom,
+          rotation,
+          centerX: (rect.left + rect.width / 2 + state.panX) * dpr,
+          centerY: (rect.top + rect.height / 2 + state.panY) * dpr,
+        });
+      }
+    }
+    // Leave the view at the last config (0.785 rad, 1.7x) for the stability check.
+    const state = engine.getViewState();
+    const rawCenterX = rect.left + rect.width / 2 + 7.4;
+    const rawCenterY = rect.top + rect.height / 2 + 39.1;
+    const snappedCenterX = Math.round(rawCenterX * dpr) / dpr;
+    const snappedCenterY = Math.round(rawCenterY * dpr) / dpr;
     return {
-      base: sample(1, 0, false, false),
-      flipX: sample(1, 0, true, false),
-      flipY: sample(1, 0, false, true),
-      flipBoth: sample(1, 0, true, true),
-      rot90: sample(1, Math.PI / 2, false, false),
-      rot180: sample(1, Math.PI, true, false),
-      rot270: sample(1, (3 * Math.PI) / 2, false, true),
-      zoom200: sample(2, 0, false, false),
-      zoomFitNear: sample(0.999, 0, false, false),
-      zoomAbove: sample(1.001, 0, false, false),
-      rot45: sample(1, Math.PI / 4, false, false),
+      results,
+      dpr,
+      state,
+      perturbX: snappedCenterX + 0.01 / dpr - rawCenterX,
+      perturbY: snappedCenterY + 0.01 / dpr - rawCenterY,
     };
   });
-  for (const key of ["flipX", "flipY", "flipBoth"] as const) {
-    expect(results[key].panX).toBeCloseTo(results.base.panX, 9);
-    expect(results[key].panY).toBeCloseTo(results.base.panY, 9);
+  const closeToInt = (value: number): boolean => Math.abs(value - Math.round(value)) < 1e-4;
+  for (const row of setup.results) {
+    expect(closeToInt(row.centerX), `zoom=${row.zoom} rotation=${row.rotation}`).toBe(true);
+    expect(closeToInt(row.centerY), `zoom=${row.zoom} rotation=${row.rotation}`).toBe(true);
   }
-  // At 100% a fractional pan is snapped away.
-  expect(Math.abs(results.base.panX - 7.4) > 1e-3 || Math.abs(results.base.panY - 39.1) > 1e-3).toBe(true);
-  for (const key of ["zoom200", "zoomFitNear", "zoomAbove", "rot45"] as const) {
-    expect(results[key].panX).toBeCloseTo(7.4, 3);
-    expect(results[key].panY).toBeCloseTo(39.1, 3);
-  }
+  const canvas = page.locator("gnumarus-shell canvas");
+  const shotBefore = Array.from(await canvas.screenshot());
+  const afterPerturb = await page.evaluate(
+    ([dx, dy]: [number, number]) => {
+      const root = window as unknown as {
+        __gnumarus?: {
+          engine?: {
+            panBy(dx: number, dy: number): void;
+            getViewState(): { zoom: number; rotation: number; panX: number; panY: number };
+          };
+        };
+      };
+      const engine = root.__gnumarus?.engine;
+      if (engine === undefined) {
+        throw new Error("missing engine");
+      }
+      engine.panBy(dx, dy);
+      return engine.getViewState();
+    },
+    [setup.perturbX, setup.perturbY] as [number, number],
+  );
+  // Fractional raw pan inside the same snap cell keeps the exact same view
+  // and produces an identical rendered canvas.
+  expect(afterPerturb.panX).toBeCloseTo(setup.state.panX, 9);
+  expect(afterPerturb.panY).toBeCloseTo(setup.state.panY, 9);
+  const shotAfter = Array.from(await canvas.screenshot());
+  const identical = await page.evaluate(
+    async ([first, second]: [number[], number[]]) => {
+      const decode = async (bytes: number[]): Promise<{ width: number; height: number; data: Uint8ClampedArray }> => {
+        const bitmap = await createImageBitmap(new Blob([new Uint8Array(bytes)], { type: "image/png" }));
+        const probe = document.createElement("canvas");
+        probe.width = bitmap.width;
+        probe.height = bitmap.height;
+        const context = probe.getContext("2d");
+        if (context === null) {
+          throw new Error("missing 2D context");
+        }
+        context.drawImage(bitmap, 0, 0);
+        bitmap.close();
+        const image = context.getImageData(0, 0, probe.width, probe.height);
+        return { width: probe.width, height: probe.height, data: image.data };
+      };
+      const a = await decode(first);
+      const b = await decode(second);
+      if (a.width !== b.width || a.height !== b.height || a.data.length !== b.data.length) {
+        return false;
+      }
+      for (let i = 0; i < a.data.length; i += 1) {
+        if (a.data[i] !== b.data[i]) {
+          return false;
+        }
+      }
+      return true;
+    },
+    [shotBefore, shotAfter] as [number[], number[]],
+  );
+  expect(identical).toBe(true);
+  // Shifting raw pan by whole device pixels shifts the snapped pan by that
+  // same whole-pixel delta.
+  const moved = await page.evaluate(() => {
+    const root = window as unknown as {
+      __gnumarus?: {
+        engine?: {
+          resetViewTransform(): void;
+          setRotation(r: number): void;
+          setZoom(z: number): void;
+          panBy(dx: number, dy: number): void;
+          getViewState(): { zoom: number; rotation: number; panX: number; panY: number };
+        };
+      };
+    };
+    const engine = root.__gnumarus?.engine;
+    if (engine === undefined) {
+      throw new Error("missing engine");
+    }
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    engine.resetViewTransform();
+    engine.setRotation(0.6);
+    engine.setZoom(1.7);
+    engine.panBy(7.4, 39.1);
+    const before = engine.getViewState();
+    engine.panBy(3 / dpr, -2 / dpr);
+    const after = engine.getViewState();
+    return { dpr, before, after };
+  });
+  expect(moved.after.panX - moved.before.panX).toBeCloseTo(3 / moved.dpr, 9);
+  expect(moved.after.panY - moved.before.panY).toBeCloseTo(-2 / moved.dpr, 9);
 });
 
 test("100 percent pixel-grid snap aligns canvas backing store at fractional DPR @recent", async ({ browser }) => {

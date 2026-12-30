@@ -353,7 +353,7 @@ import {
   normalizeRotation,
   nudgePointOutward,
   orbitPanForRotation,
-  pixelSnapGrid,
+  pixelExactSnapGrid,
   proportionalResizeScale,
   projectToLayerImageFloat,
   projectToLayerPixel,
@@ -35203,12 +35203,12 @@ export class GnumarusCanvasEngine {
       right: { ax: xEnd.x, ay: xEnd.y, bx: far.x, by: far.y },
       bottom: { ax: yEnd.x, ay: yEnd.y, bx: far.x, by: far.y },
     };
-    if (!this.pixelSnapActive()) {
+    if (!this.pixelExactSnapActive()) {
       return segments;
     }
-    // Same outward nudge as the canvas border: at snapped 100% views the
-    // 1px axis lines sit exactly on texel boundaries and would tint the
-    // edge texels of the active cell.
+    // Same outward nudge as the canvas border: at exact 100% pixel-aligned
+    // views the 1px axis lines sit exactly on texel boundaries and would
+    // tint the edge texels of the active cell.
     const amount = 0.5 / this.viewDpr;
     const cx = (origin.x + far.x) / 2;
     const cy = (origin.y + far.y) / 2;
@@ -35235,10 +35235,10 @@ export class GnumarusCanvasEngine {
     let baseY = segment.by;
     let wingX = 0;
     let wingY = 0;
-    // At snapped 100% views the 1px lines sit exactly on texel boundaries
-    // and the arrowhead wings (up to ~4px tall) would spill over edge
-    // texels: draw the plain shaft so every texel stays exact.
-    const head = this.pixelSnapActive() ? 0 : Math.min(9, length / 3);
+    // At exact 100% pixel-aligned views the 1px lines sit exactly on texel
+    // boundaries and the arrowhead wings (up to ~4px tall) would spill over
+    // edge texels: draw the plain shaft so every texel stays exact.
+    const head = this.pixelExactSnapActive() ? 0 : Math.min(9, length / 3);
     if (length > 1e-9 && head > 0) {
       const ux = dx / length;
       const uy = dy / length;
@@ -35307,12 +35307,12 @@ export class GnumarusCanvasEngine {
       toLocal(this.imageWidth, this.imageHeight),
       toLocal(0, this.imageHeight),
     ];
-    if (!this.pixelSnapActive()) {
+    if (!this.pixelExactSnapActive()) {
       return corners;
     }
-    // At snapped 100% views the 1px outline sits exactly on texel
-    // boundaries and would tint the edge texels: push it half a device
-    // pixel outward so every texel keeps its exact color.
+    // At exact 100% pixel-aligned views the 1px outline sits exactly on
+    // texel boundaries and would tint the edge texels: push it half a
+    // device pixel outward so every texel keeps its exact color.
     const amount = 0.5 / this.viewDpr;
     const cx = (corners[0]!.x + corners[2]!.x) / 2;
     const cy = (corners[0]!.y + corners[2]!.y) / 2;
@@ -38884,10 +38884,11 @@ export class GnumarusCanvasEngine {
   }
 
   private viewTransform(): GnumarusViewTransform {
-    // At exactly 100% zoom with a 90-degree-multiple rotation (any flips),
-    // snap the image edges to the physical screen pixel grid so texel edges
-    // land exactly on device pixels. Render and picking share this
-    // transform, so both stay consistent.
+    // Always snap the pan to the physical screen pixel grid: 90-degree-
+    // multiple rotations align the image edges at any zoom (exact texels at
+    // 100%), while tilted rotations align the project center so panning
+    // translates the raster pattern in whole device-pixel steps. Render and
+    // picking share this transform, so both stay consistent.
     const snapped = snapPanToPixelGrid(
       this.panX,
       this.panY,
@@ -38908,9 +38909,9 @@ export class GnumarusCanvasEngine {
     };
   }
 
-  /** True when the current view snaps to the screen pixel grid (exact 100%, axis-aligned). */
-  private pixelSnapActive(): boolean {
-    return pixelSnapGrid(this.zoom, this.rotation, this.viewDpr) !== null;
+  /** True when the view is pixel-exact (exact 100% zoom, 90-degree-aligned). */
+  private pixelExactSnapActive(): boolean {
+    return pixelExactSnapGrid(this.zoom, this.rotation, this.viewDpr) !== null;
   }
 
   /**

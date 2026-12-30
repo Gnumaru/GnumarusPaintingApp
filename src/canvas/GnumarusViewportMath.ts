@@ -1049,27 +1049,40 @@ export function clipPolylineToRect(
   return runs;
 }
 
+/** Quadrant (0..3) of an exact 90-degree-multiple rotation, or null when tilted. */
+function quarterTurnQuadrant(rotation: number): number | null {
+  const quarter = Math.PI / 2;
+  const full = quarter * 4;
+  const normalized = ((rotation % full) + full) % full;
+  const nearest = Math.round(normalized / quarter) * quarter;
+  if (Math.abs(normalized - nearest) > 1e-9) {
+    return null;
+  }
+  return Math.round(normalized / quarter) % 4;
+}
+
 /**
- * Device-pixel size of one image texel when the view snaps to the screen
- * pixel grid, or null when it does not. Snapping applies only at exactly
- * 100% zoom (zoom === 1 within 1e-6) and an axis-aligned view (rotation
- * within 1e-9 of a 90-degree multiple). View flips only mirror the image
- * around its center, so they never change its bounding edges and stay
- * exact in every flip combination. Any positive DPR is accepted: the
- * canvas box is aligned to physical device pixels and each texel covers
- * zoom * dpr device pixels.
+ * Device-pixel size of one image texel when the view is pixel-exact, or
+ * null otherwise. Pixel-exact alignment applies only at exactly 100% zoom
+ * (zoom === 1 within 1e-6) and an axis-aligned view (rotation within 1e-9
+ * of a 90-degree multiple). View flips only mirror the image around its
+ * center, so they never change its bounding edges and stay exact in every
+ * flip combination. Any positive DPR is accepted: the canvas box is
+ * aligned to physical device pixels and each texel covers zoom * dpr device
+ * pixels.
+ *
+ * This predicate is also what gates the exact-100% overlay treatment
+ * (axis-arrow suppression and 0.5-device-pixel outward border nudges), as
+ * distinct from the general pan snap that applies at every view.
  */
-export function pixelSnapGrid(zoom: number, rotation: number, dpr: number): number | null {
+export function pixelExactSnapGrid(zoom: number, rotation: number, dpr: number): number | null {
   if (!Number.isFinite(zoom) || !Number.isFinite(rotation) || !Number.isFinite(dpr) || dpr <= 0) {
     return null;
   }
   if (Math.abs(zoom - 1) > 1e-6) {
     return null;
   }
-  const quarter = Math.PI / 2;
-  const normalized = ((rotation % (quarter * 4)) + quarter * 4) % (quarter * 4);
-  const nearest = Math.round(normalized / quarter) * quarter;
-  if (Math.abs(normalized - nearest) > 1e-9) {
+  if (quarterTurnQuadrant(rotation) === null) {
     return null;
   }
   const step = zoom * dpr;
@@ -1077,24 +1090,24 @@ export function pixelSnapGrid(zoom: number, rotation: number, dpr: number): numb
 }
 
 /**
- * Canonical pan for the screen pixel grid: shifts the view so the image
- * edges (not the project origin) land on physical device-pixel boundaries
- * relative to the screen/client origin. Snapping only happens when
- * `pixelSnapGrid` accepts the view: exactly 100% zoom and a rotation that
- * is an exact multiple of 90 degrees; flips only mirror the centered image
- * so every flip combination shares the same bounding edges.
+ * Canonical pan for the physical screen pixel grid. The view pan always
+ * snaps so panning translates the rendered image in whole device-pixel
+ * steps (stable sampling phase) instead of sliding through subpixel
+ * offsets.
  *
- * The project origin (image center) is the wrong anchor for odd image sizes:
- * with W=33, zoom=1, dpr=1 the half-extent is 16.5, so a grid-aligned center
- * leaves both edges half a device pixel off and Nearest eats/duplicates
- * rows and columns. Aligning L=cx-hx / T=cy-hy instead fixes even and odd
- * sizes alike with at most half a device pixel of shift. Rotation swaps the
- * half-extents at 90/270 degrees.
+ * At 90-degree-multiple rotations (including 0/180) with valid image
+ * dimensions, the image's bounding edges land on physical device-pixel
+ * boundaries. At exactly 100% zoom that makes every texel align to the
+ * device grid (even and odd canvas sizes alike); at other zooms the edges
+ * and sampling phase still snap, though fractional texel widths remain
+ * inherent to the zoom.
  *
- * `imageWidth`/`imageHeight` are the project (canvas) size in texels. When
- * absent or invalid, the legacy fallback snaps the project center to the
- * nearest physical device pixel (kept for callers that do not know the
- * image size).
+ * At tilted rotations, bounding edges are not axis-aligned, so instead the
+ * project origin (image center) snaps to the physical device-pixel grid.
+ * With a fixed rotation this makes pan translate the whole raster pattern
+ * by whole device pixels, keeping the nearest/area sampling phase stable.
+ * The same center anchor is the fallback when image dimensions are absent
+ * or invalid.
  */
 export function snapPanToPixelGrid(
   panX: number,
@@ -1106,11 +1119,31 @@ export function snapPanToPixelGrid(
   imageWidth?: number,
   imageHeight?: number,
 ): { panX: number; panY: number } {
-  const step = pixelSnapGrid(zoom, rotation, dpr);
-  if (step === null || rect.width <= 0 || rect.height <= 0) {
+  if (
+    !Number.isFinite(panX) ||
+    !Number.isFinite(panY) ||
+    !Number.isFinite(zoom) ||
+    !Number.isFinite(rotation) ||
+    !Number.isFinite(dpr) ||
+    !Number.isFinite(rect.left) ||
+    !Number.isFinite(rect.top) ||
+    !Number.isFinite(rect.width) ||
+    !Number.isFinite(rect.height) ||
+    zoom <= 0 ||
+    dpr <= 0 ||
+    rect.width <= 0 ||
+    rect.height <= 0
+  ) {
     return { panX, panY };
   }
+  const centerX = rect.left + rect.width / 2 + panX;
+  const centerY = rect.top + rect.height / 2 + panY;
+  if (!Number.isFinite(centerX) || !Number.isFinite(centerY)) {
+    return { panX, panY };
+  }
+  const quadrant = quarterTurnQuadrant(rotation);
   if (
+    quadrant !== null &&
     imageWidth !== undefined &&
     imageHeight !== undefined &&
     Number.isFinite(imageWidth) &&
@@ -1118,17 +1151,11 @@ export function snapPanToPixelGrid(
     imageWidth >= 1 &&
     imageHeight >= 1
   ) {
-    const quarter = Math.PI / 2;
-    const full = quarter * 4;
-    const normalized = ((rotation % full) + full) % full;
-    const quadrant = Math.round(normalized / quarter) % 4;
     const swapped = quadrant === 1 || quadrant === 3;
     const effectiveWidth = swapped ? imageHeight : imageWidth;
     const effectiveHeight = swapped ? imageWidth : imageHeight;
     const halfX = (effectiveWidth * zoom) / 2;
     const halfY = (effectiveHeight * zoom) / 2;
-    const centerX = rect.left + rect.width / 2 + panX;
-    const centerY = rect.top + rect.height / 2 + panY;
     // Snap the image edges in global client coordinates to the physical
     // screen/device-pixel grid (screenX * dpr integer), independent of
     // where the canvas element itself sits.
@@ -1148,8 +1175,8 @@ export function snapPanToPixelGrid(
     }
     return { panX: panX + shiftX, panY: panY + shiftY };
   }
-  const centerX = rect.left + rect.width / 2 + panX;
-  const centerY = rect.top + rect.height / 2 + panY;
+  // Tilted rotation or missing image dimensions: snap the project origin
+  // (image center) to the physical device grid instead.
   const shiftX = (Math.round(centerX * dpr) - centerX * dpr) / dpr;
   const shiftY = (Math.round(centerY * dpr) - centerY * dpr) / dpr;
   if (shiftX === 0 && shiftY === 0) {
@@ -1161,9 +1188,9 @@ export function snapPanToPixelGrid(
 /**
  * Push a point away from a rectangle center by `amount` CSS pixels along
  * each axis (sign-preserving, zero stays). Used to slide 1px outline
- * segments (canvas border, cell axes) just outside the artwork at snapped
- * 100% views, so the lines never cover texel interiors while staying
- * glued to the edges.
+ * segments (canvas border, cell axes) just outside the artwork at exact
+ * 100% pixel-aligned views, so the lines never cover texel interiors while
+ * staying glued to the edges.
  */
 export function nudgePointOutward(
   x: number,

@@ -23,14 +23,22 @@ when the view is rotated by an exact multiple of 90° (0°, 90°, 180° or
 270°), regardless of horizontal/vertical flips, the image edges snap to
 the physical screen pixel grid and the canvas backing store is sized and
 positioned on device pixels, so screen colors never get blended by
-subpixel resampling. Other zoom levels and tilted rotations keep the free
-pan position. Below 100%, the display shader filters layer and mask
-textures in premultiplied alpha over the whole screen-pixel footprint:
-4-tap bilinear from 50–100%, a 16-tap low-discrepancy area filter from
-25–50% and a 64-tap area filter below 25%. Fine patterns average instead
-of breaking into moire, edges stay smooth without dark fringes, and no
-layer pixels, undo history, exports or textures (still nearest, no
-mipmaps) are modified.
+subpixel resampling and every texel maps exactly 1:1. More generally, the
+pan always snaps to the physical screen pixel grid: at any zoom with
+90°-multiple rotations the image edges align to physical device pixels,
+and at tilted rotations the project origin aligns to the device pixel
+grid. Panning therefore moves the rendered pattern in whole device-pixel
+steps, keeping the sampling pattern stable independent of the pan
+position. Snapping does not make fractional zoom pixel-exact: at zoom
+levels other than 100%, texel widths still vary with the zoom, tilted
+rotations still use rotated nearest-neighbor sampling, and only exactly
+100% with 90° rotations aligns every texel 1:1. Below 100%, the display
+shader filters layer and mask textures in premultiplied alpha over the
+whole screen-pixel footprint: 4-tap bilinear from 50–100%, a 16-tap
+low-discrepancy area filter from 25–50% and a 64-tap area filter below
+25%. Fine patterns average instead of breaking into moire, edges stay
+smooth without dark fringes, and no layer pixels, undo history, exports
+or textures (still nearest, no mipmaps) are modified.
 
 Browser zoom warning
 --------------------

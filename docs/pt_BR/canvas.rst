@@ -24,14 +24,24 @@ de zoom, quando a visualização está girada por um múltiplo exato de 90°
 vertical, as bordas da imagem fazem snap com a grade de pixels física da
 tela e o buffer de desenho do canvas é dimensionado e posicionado em
 pixels físicos, evitando que o compositor misture cores por reamostragem
-subpixel. Outros níveis de zoom e rotações inclinadas mantêm o pan livre.
-Abaixo de 100%, o shader de exibição filtra texturas de camada e máscara
-em alfa pré-multiplicado sobre toda a pegada do pixel de tela: bilinear
-de 4 taps entre 50–100%, filtro de área de 16 taps com baixa discrepância
-entre 25–50% e filtro de área de 64 taps abaixo de 25%. Padrões finos são
-mediados em vez de virar moire, as bordas ficam suaves sem halos escuros,
-e nada nos pixels da camada, histórico de desfazer, exportações ou
-texturas (ainda nearest, sem mipmaps) é alterado.
+subpixel e fazendo cada texel mapear exatamente 1:1. De forma mais geral,
+o pan sempre faz snap com a grade de pixels física da tela: em qualquer
+zoom com rotações múltiplas de 90° as bordas da imagem se alinham aos
+pixels físicos do dispositivo, e em rotações inclinadas a origem do
+projeto se alinha à grade de pixels do dispositivo. Assim o pan desloca o
+padrão renderizado em passos inteiros de pixels do dispositivo, mantendo
+o padrão de amostragem estável independente da posição do pan. O snap
+não torna zoom fracionário pixel-exato: em níveis de zoom diferentes de
+100%, as larguras dos texels ainda variam com o zoom, rotações inclinadas
+ainda usam amostragem nearest-neighbor rotacionada, e somente exatamente
+100% com rotações de 90° alinha cada texel 1:1. Abaixo de 100%, o shader
+de exibição filtra texturas de camada e máscara em alfa pré-multiplicado
+sobre toda a pegada do pixel de tela: bilinear de 4 taps entre 50–100%,
+filtro de área de 16 taps com baixa discrepância entre 25–50% e filtro de
+área de 64 taps abaixo de 25%. Padrões finos são mediados em vez de virar
+moire, as bordas ficam suaves sem halos escuros, e nada nos pixels da
+camada, histórico de desfazer, exportações ou texturas (ainda nearest,
+sem mipmaps) é alterado.
 
 Aviso de zoom do navegador
 --------------------------

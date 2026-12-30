@@ -26,7 +26,7 @@ import {
   nudgePointOutward,
   orbitPanForRotation,
   parseWrapMode,
-  pixelSnapGrid,
+  pixelExactSnapGrid,
   proportionalResizeScale,
   wrapLayerPixel,
   wrapTileOffsets,
@@ -796,36 +796,37 @@ describe("orbitPanForRotation", () => {
   });
 });
 
-describe("pixelSnapGrid", () => {
+describe("pixelExactSnapGrid", () => {
   it("accepts only exact 100% zoom with 90-degree rotation multiples at any DPR", () => {
-    expect(pixelSnapGrid(1, 0, 1)).toBe(1);
-    expect(pixelSnapGrid(1, Math.PI / 2, 1)).toBe(1);
-    expect(pixelSnapGrid(1, Math.PI, 2)).toBe(2);
-    expect(pixelSnapGrid(1, (3 * Math.PI) / 2, 1)).toBe(1);
-    expect(pixelSnapGrid(1, -Math.PI / 2, 1)).toBe(1);
-    expect(pixelSnapGrid(1, 0, 1.25)).toBeCloseTo(1.25, 9);
-    expect(pixelSnapGrid(1, 0, 1.5)).toBeCloseTo(1.5, 9);
+    expect(pixelExactSnapGrid(1, 0, 1)).toBe(1);
+    expect(pixelExactSnapGrid(1, Math.PI / 2, 1)).toBe(1);
+    expect(pixelExactSnapGrid(1, Math.PI, 2)).toBe(2);
+    expect(pixelExactSnapGrid(1, (3 * Math.PI) / 2, 1)).toBe(1);
+    expect(pixelExactSnapGrid(1, -Math.PI / 2, 1)).toBe(1);
+    expect(pixelExactSnapGrid(1, 0, 1.25)).toBeCloseTo(1.25, 9);
+    expect(pixelExactSnapGrid(1, 0, 1.5)).toBeCloseTo(1.5, 9);
     // Floating-point 100% (e.g. 1.25 * 0.8) is accepted.
-    expect(pixelSnapGrid(0.8 * 1.25, 0, 1)).toBeCloseTo(1, 9);
+    expect(pixelExactSnapGrid(0.8 * 1.25, 0, 1)).toBeCloseTo(1, 9);
   });
 
   it("rejects other zooms, tilted rotations and invalid inputs", () => {
-    expect(pixelSnapGrid(2, 0, 1)).toBeNull();
-    expect(pixelSnapGrid(4, Math.PI / 2, 2)).toBeNull();
-    expect(pixelSnapGrid(3, Math.PI, 2)).toBeNull();
-    expect(pixelSnapGrid(1.5, 0, 1)).toBeNull();
-    expect(pixelSnapGrid(0.999, 0, 1)).toBeNull();
-    expect(pixelSnapGrid(1.001, 0, 1)).toBeNull();
-    expect(pixelSnapGrid(1, 0.3, 1)).toBeNull();
-    expect(pixelSnapGrid(1, Math.PI / 4, 1)).toBeNull();
-    expect(pixelSnapGrid(1, Math.PI / 2 + 1e-6, 1)).toBeNull();
-    expect(pixelSnapGrid(Number.NaN, 0, 1)).toBeNull();
-    expect(pixelSnapGrid(1, 0, 0)).toBeNull();
+    expect(pixelExactSnapGrid(2, 0, 1)).toBeNull();
+    expect(pixelExactSnapGrid(4, Math.PI / 2, 2)).toBeNull();
+    expect(pixelExactSnapGrid(3, Math.PI, 2)).toBeNull();
+    expect(pixelExactSnapGrid(1.5, 0, 1)).toBeNull();
+    expect(pixelExactSnapGrid(0.999, 0, 1)).toBeNull();
+    expect(pixelExactSnapGrid(1.001, 0, 1)).toBeNull();
+    expect(pixelExactSnapGrid(1, 0.3, 1)).toBeNull();
+    expect(pixelExactSnapGrid(1, Math.PI / 4, 1)).toBeNull();
+    expect(pixelExactSnapGrid(1, Math.PI / 2 + 1e-6, 1)).toBeNull();
+    expect(pixelExactSnapGrid(Number.NaN, 0, 1)).toBeNull();
+    expect(pixelExactSnapGrid(1, 0, 0)).toBeNull();
   });
 });
 
 describe("snapPanToPixelGrid", () => {
   const rect = { left: 57, top: 103, width: 1000, height: 500 };
+  const closeToInteger = (value: number): boolean => Math.abs(value - Math.round(value)) < 1e-6;
 
   it("snaps fractional pans to device pixels at 100 percent", () => {
     // Center (557, 353) is already integral: no shift.
@@ -860,12 +861,98 @@ describe("snapPanToPixelGrid", () => {
     expect(snapped.panY).toBeCloseTo(-0.2, 9);
   });
 
-  it("leaves the pan alone outside exact 100% or 90-degree rotations", () => {
-    expect(snapPanToPixelGrid(7.4, 39.1, rect, 2, 0, 2, 64, 64)).toEqual({ panX: 7.4, panY: 39.1 });
-    expect(snapPanToPixelGrid(7.4, 39.1, rect, 1.5, 0, 1, 64, 64)).toEqual({ panX: 7.4, panY: 39.1 });
-    expect(snapPanToPixelGrid(7.4, 39.1, rect, 0.999, 0, 1, 64, 64)).toEqual({ panX: 7.4, panY: 39.1 });
-    expect(snapPanToPixelGrid(7.4, 39.1, rect, 1, 0.5, 1, 64, 64)).toEqual({ panX: 7.4, panY: 39.1 });
-    expect(snapPanToPixelGrid(7.4, 39.1, rect, 1, Math.PI / 4, 1, 64, 64)).toEqual({ panX: 7.4, panY: 39.1 });
+  it("snaps axis-aligned image edges at every zoom and fractional DPR", () => {
+    for (const zoom of [0.5, 0.75, 0.999, 1, 1.001, 1.5, 2, 3.5]) {
+      for (const dpr of [1, 1.25, 2]) {
+        const snapped = snapPanToPixelGrid(7.4, 39.1, rect, zoom, 0, dpr, 64, 64);
+        const centerX = rect.left + rect.width / 2 + snapped.panX;
+        const centerY = rect.top + rect.height / 2 + snapped.panY;
+        const edgeLeft = (centerX - (64 * zoom) / 2) * dpr;
+        const edgeTop = (centerY - (64 * zoom) / 2) * dpr;
+        expect(closeToInteger(edgeLeft)).toBe(true);
+        expect(closeToInteger(edgeTop)).toBe(true);
+        expect(Math.abs(snapped.panX - 7.4)).toBeLessThanOrEqual(0.5 / dpr + 1e-9);
+        expect(Math.abs(snapped.panY - 39.1)).toBeLessThanOrEqual(0.5 / dpr + 1e-9);
+      }
+    }
+  });
+
+  it("edge-snaps every 90-degree rotation at any zoom with swapped odd extents", () => {
+    for (const rotation of [0, Math.PI / 2, Math.PI, (3 * Math.PI) / 2, -Math.PI / 2]) {
+      for (const zoom of [0.5, 1, 1.5, 2.3]) {
+        const snapped = snapPanToPixelGrid(1.7, -4.3, rect, zoom, rotation, 1.25, 33, 49);
+        const centered = rotation === Math.PI / 2 || rotation === (3 * Math.PI) / 2 || rotation === -Math.PI / 2;
+        const effectiveWidth = centered ? 49 : 33;
+        const effectiveHeight = centered ? 33 : 49;
+        const centerX = rect.left + rect.width / 2 + snapped.panX;
+        const centerY = rect.top + rect.height / 2 + snapped.panY;
+        const edgeLeft = (centerX - (effectiveWidth * zoom) / 2) * 1.25;
+        const edgeTop = (centerY - (effectiveHeight * zoom) / 2) * 1.25;
+        expect(closeToInteger(edgeLeft)).toBe(true);
+        expect(closeToInteger(edgeTop)).toBe(true);
+      }
+    }
+  });
+
+  it("center-snaps tilted rotations and translates by whole device pixels", () => {
+    for (const rotation of [0.3, Math.PI / 4, Math.PI / 2 + 1e-6]) {
+      for (const zoom of [0.5, 1.5, 2]) {
+        for (const dpr of [1, 1.25]) {
+          const first = snapPanToPixelGrid(7.4, 39.1, rect, zoom, rotation, dpr, 33, 49);
+          const centerX = (rect.left + rect.width / 2 + first.panX) * dpr;
+          const centerY = (rect.top + rect.height / 2 + first.panY) * dpr;
+          expect(closeToInteger(centerX)).toBe(true);
+          expect(closeToInteger(centerY)).toBe(true);
+          expect(Math.abs(first.panX - 7.4)).toBeLessThanOrEqual(0.5 / dpr + 1e-9);
+          expect(Math.abs(first.panY - 39.1)).toBeLessThanOrEqual(0.5 / dpr + 1e-9);
+          // A different raw pan in the same rounding cell produces the same
+          // snapped pan (stable sampling phase).
+          const nearby = snapPanToPixelGrid(7.41, 39.11, rect, zoom, rotation, dpr, 33, 49);
+          expect(nearby.panX).toBeCloseTo(first.panX, 9);
+          expect(nearby.panY).toBeCloseTo(first.panY, 9);
+          // Shifting raw pan by whole device pixels shifts the snapped pan
+          // by exactly the same whole-pixel delta.
+          const shifted = snapPanToPixelGrid(
+            7.4 + 3 / dpr,
+            39.1 - 2 / dpr,
+            rect,
+            zoom,
+            rotation,
+            dpr,
+            33,
+            49,
+          );
+          expect(shifted.panX - first.panX).toBeCloseTo(3 / dpr, 9);
+          expect(shifted.panY - first.panY).toBeCloseTo(-2 / dpr, 9);
+        }
+      }
+    }
+  });
+
+  it("keeps the exact-rotation tolerance for quarter turns", () => {
+    const nearExact = snapPanToPixelGrid(7.4, 39.1, rect, 1.5, Math.PI / 2 + 1e-10, 1, 33, 49);
+    const exact = snapPanToPixelGrid(7.4, 39.1, rect, 1.5, Math.PI / 2, 1, 33, 49);
+    expect(nearExact.panX).toBeCloseTo(exact.panX, 9);
+    expect(nearExact.panY).toBeCloseTo(exact.panY, 9);
+    const tilted = snapPanToPixelGrid(7.4, 39.1, rect, 1.5, Math.PI / 2 + 1e-6, 1, 33, 49);
+    const centerX = (rect.left + rect.width / 2 + tilted.panX) * 1;
+    const centerY = (rect.top + rect.height / 2 + tilted.panY) * 1;
+    expect(closeToInteger(centerX)).toBe(true);
+    expect(closeToInteger(centerY)).toBe(true);
+  });
+
+  it("leaves invalid metrics and non-finite inputs unchanged", () => {
+    expect(snapPanToPixelGrid(Number.NaN, 39.1, rect, 1, 0, 1, 64, 64)).toEqual({ panX: Number.NaN, panY: 39.1 });
+    expect(snapPanToPixelGrid(7.4, Infinity, rect, 1, 0, 1, 64, 64)).toEqual({ panX: 7.4, panY: Infinity });
+    expect(snapPanToPixelGrid(7.4, 39.1, rect, Number.NaN, 0, 1, 64, 64)).toEqual({ panX: 7.4, panY: 39.1 });
+    expect(snapPanToPixelGrid(7.4, 39.1, rect, 1, Number.NaN, 1, 64, 64)).toEqual({ panX: 7.4, panY: 39.1 });
+    expect(snapPanToPixelGrid(7.4, 39.1, rect, 1, 0, 0, 64, 64)).toEqual({ panX: 7.4, panY: 39.1 });
+    expect(snapPanToPixelGrid(7.4, 39.1, { ...rect, width: 0 }, 1, 0, 1, 64, 64)).toEqual({ panX: 7.4, panY: 39.1 });
+    expect(snapPanToPixelGrid(7.4, 39.1, { ...rect, left: Number.NaN }, 1, 0, 1, 64, 64)).toEqual({ panX: 7.4, panY: 39.1 });
+    // Invalid image dimensions still snap with the center fallback.
+    const fallback = snapPanToPixelGrid(7.4, 39.1, rect, 1.5, 0, 1, 0, Number.NaN);
+    expect(fallback.panX).toBeCloseTo(7.0, 9);
+    expect(fallback.panY).toBeCloseTo(39.0, 9);
   });
 
   it("aligns odd-canvas edges (not the center) to device pixels at 100 percent", () => {

@@ -81,7 +81,7 @@ export interface GnumarusViewState {
   rotation: number;
   flipX: boolean;
   flipY: boolean;
-  /** Effective pan in CSS pixels (device-grid snapped at integer zooms). */
+  /** Effective pan in CSS pixels (device-grid snapped at every zoom/rotation). */
   panX: number;
   panY: number;
 }
@@ -2999,8 +2999,9 @@ export async function layerToScreen(page: import("@playwright/test").Page, x: nu
   });
   const size = await layerSize(page);
   // Corner mapping (like the selection-rect corners dragLayerBox targets),
-  // including the effective pan: integer-zoom views snap the pan so image
-  // edges land on device pixels, and ignoring it shifts drags by half a texel.
+  // including the effective pan: views snap the pan to the physical device
+  // grid (edges at 90° rotations, center at tilted rotations), and ignoring
+  // it shifts drags by up to half a pixel.
   const zoom = state?.zoom ?? 1;
   const panX = state?.panX ?? 0;
   const panY = state?.panY ?? 0;
