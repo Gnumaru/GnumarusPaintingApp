@@ -2471,4 +2471,9 @@ export const FR_STRINGS: Record<GnumarusMessageKey, string> = {
   "status.browserZoomWarning": "Le zoom du navigateur n'est pas \u00e0 100 %. Les niveaux de zoom autres que 100 % peuvent affecter la qualit\u00e9 du canevas. R\u00e9tablissez le zoom du navigateur \u00e0 100 % pour un affichage net.",
   "btn.browserZoomAck": "Je suis conscient des cons\u00e9quences",
 
+  "setting.appZoom": "Zoom",
+  "setting.appZoomHint": "Met \u00e0 l'\u00e9chelle toute l'interface de 50 % \u00e0 500 % (100 % est la valeur normale).",
+  "status.appZoom": "Zoom : {value}%",
+  "a11y.resetAppZoom": "R\u00e9tablir le zoom par d\u00e9faut",
+
 };

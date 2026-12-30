@@ -2471,4 +2471,9 @@ export const ZH_HANS_STRINGS: Record<GnumarusMessageKey, string> = {
   "status.browserZoomWarning": "\u6d4f\u89c8\u5668\u7f29\u653e\u4e0d\u662f 100%\u3002\u4e0d\u662f 100% \u7684\u7f29\u653e\u7ea7\u522b\u53ef\u80fd\u4f1a\u5f71\u54cd\u753b\u5e03\u8d28\u91cf\u3002\u8bf7\u5c06\u6d4f\u89c8\u5668\u7f29\u653e\u6062\u590d\u4e3a 100% \u4ee5\u83b7\u5f97\u6e05\u6670\u663e\u793a\u3002",
   "btn.browserZoomAck": "\u6211\u5df2\u77e5\u6653\u540e\u679c",
 
+  "setting.appZoom": "\u7f29\u653e",
+  "setting.appZoomHint": "\u5c06\u6574\u4e2a\u754c\u9762\u7f29\u653e\u5230 50% \u81f3 500%\uff08100% \u4e3a\u6b63\u5e38\uff09\u3002",
+  "status.appZoom": "\u7f29\u653e\uff1a{value}%",
+  "a11y.resetAppZoom": "\u5c06\u7f29\u653e\u91cd\u7f6e\u4e3a\u9ed8\u8ba4\u503c",
+
 };

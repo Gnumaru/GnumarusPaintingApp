@@ -68,6 +68,10 @@ the mobile settings sheet):
   editor options bar. The application layout stays strictly left-to-right
   in every language: Arabic labels and texts use right-to-left text
   direction only, without mirroring the interface.
+* Zoom (50..500, default ``100``): scales the whole interface through CSS
+  ``zoom`` (the value divided by 100, so ``120`` sets ``zoom: 1.2``). It
+  is persisted in the browser and mirrored in the global editor options
+  bar next to the Tool options button and the language dropdown.
 
 Each storage row's reset arrow resets **only that row's value** back to
 its default (texture format, lossy quality, PNG compression, JXL effort,
@@ -76,7 +80,7 @@ the other storage rows keep their values.
 
 **Reset defaults** restores the checkerboard, canvas background, pixel
 grid, rotation step, minimum zoom, toast time, onion skin, language,
-texture format/lossless-quality/JXL effort/AVIF speed/WebP
+interface zoom, texture format/lossless-quality/JXL effort/AVIF speed/WebP
 method/effort/near-lossless/brush-tip quality, import cleanup and
 history rows; the fit threshold, empty-cell, playback-lock, pack,
 black-switch, expand-step, max-brush-size, duration/FPS, PNG

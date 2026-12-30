@@ -202,6 +202,17 @@ import {
   serializeZoomSettings,
 } from "../settings/GnumarusZoomSettings";
 import {
+  APP_ZOOM_SETTINGS_STORAGE_KEY,
+  DEFAULT_APP_ZOOM_SETTINGS,
+  GNUMARUS_APP_ZOOM_MAX_PERCENT,
+  GNUMARUS_APP_ZOOM_MIN_PERCENT,
+  appZoomCssValue,
+  clampAppZoomPercent,
+  parseAppZoomSettings,
+  serializeAppZoomSettings,
+  type GnumarusAppZoomSettings,
+} from "../settings/GnumarusAppZoomSettings";
+import {
   DEFAULT_TOAST_SETTINGS,
   TOAST_SETTINGS_STORAGE_KEY,
   clampToastDurationSec,
@@ -2984,6 +2995,7 @@ export class GnumarusShell extends LitElement {
     onionTint: { type: Boolean },
     colorSwitchOutOfBlack: { type: Boolean },
     locale: { type: String },
+    appZoomPercent: { type: Number },
     fitDefaultThreshold: { type: Number },
     storageLossless: { type: Boolean },
     storageQuality: { type: Number },
@@ -3382,6 +3394,7 @@ export class GnumarusShell extends LitElement {
   declare swatches: string[];
   declare recentColors: string[];
   declare locale: GnumarusLocaleSetting;
+  declare appZoomPercent: number;
   declare fitDefaultThreshold: number;
   declare storageLossless: boolean;
   declare storageQuality: number;
@@ -3832,6 +3845,7 @@ export class GnumarusShell extends LitElement {
     this.swatches = [];
     this.recentColors = [];
     this.locale = DEFAULT_LOCALE_SETTINGS.locale;
+    this.appZoomPercent = DEFAULT_APP_ZOOM_SETTINGS.percent;
     this.fitDefaultThreshold = DEFAULT_FIT_SETTINGS.alphaThreshold;
     this.storageLossless = DEFAULT_STORAGE_SETTINGS.lossless;
     this.storageQuality = DEFAULT_STORAGE_SETTINGS.quality;
@@ -6407,6 +6421,32 @@ export class GnumarusShell extends LitElement {
                 aria-label=${tr("a11y.resetLanguage")}
                 title=${tr("a11y.resetToDefault")}
                 @click=${(): void => this.resetLocaleToDefault()}
+              >
+                ↻
+              </button>`
+            : html``}
+        </div>
+        <div class="setting-row">
+          <label title=${tr("setting.appZoomHint")}
+            >${tr("setting.appZoom")}
+            <input
+              type="number"
+              title=${tr("setting.appZoomHint")}
+              id="appZoom"
+              data-testid="app-zoom"
+              min=${String(GNUMARUS_APP_ZOOM_MIN_PERCENT)}
+              max=${String(GNUMARUS_APP_ZOOM_MAX_PERCENT)}
+              step="1"
+              .value=${String(this.appZoomPercent)}
+              @input=${(): void => this.applyAppZoomFromInput("appZoom")}
+            />
+          </label>
+          ${this.appZoomPercent !== DEFAULT_APP_ZOOM_SETTINGS.percent
+            ? html`<button
+                class="reset-btn"
+                aria-label=${tr("a11y.resetAppZoom")}
+                title=${tr("a11y.resetToDefault")}
+                @click=${(): void => this.resetAppZoomToDefault()}
               >
                 ↻
               </button>`
@@ -8994,6 +9034,20 @@ export class GnumarusShell extends LitElement {
         >
           ${tr("opt.toolOptions")}
         </button>
+        <label title=${tr("setting.appZoomHint")}
+          >${tr("setting.appZoom")}
+          <input
+            type="number"
+            id="editorAppZoom"
+            data-testid="editor-app-zoom"
+            title=${tr("setting.appZoomHint")}
+            min=${String(GNUMARUS_APP_ZOOM_MIN_PERCENT)}
+            max=${String(GNUMARUS_APP_ZOOM_MAX_PERCENT)}
+            step="1"
+            .value=${String(this.appZoomPercent)}
+            @input=${(): void => this.applyAppZoomFromInput("editorAppZoom")}
+          />
+        </label>
         <label title=${tr("opt.wrapHint")}
           >${tr("opt.wrap")}
           <select id="wrapMode" .value=${this.wrapMode} @change=${(): void => this.applyWrapModeFromDialog()}>
@@ -10976,6 +11030,9 @@ export class GnumarusShell extends LitElement {
     this.onionTint = storedOnion.tint;
     const storedBlackSwitch = this.loadBlackSwitchSettings();
     this.colorSwitchOutOfBlack = storedBlackSwitch.switchOutOfBlack;
+    const storedAppZoom = this.loadAppZoomSettings();
+    this.appZoomPercent = storedAppZoom.percent;
+    this.applyAppZoom();
     const storedLocale = this.loadLocaleSettings();
     this.locale = storedLocale.locale;
     this.applyActiveLocale();
@@ -14843,6 +14900,62 @@ export class GnumarusShell extends LitElement {
     return { ...DEFAULT_LOCALE_SETTINGS };
   }
 
+  private loadAppZoomSettings(): GnumarusAppZoomSettings {
+    try {
+      const stored = window.localStorage.getItem(APP_ZOOM_SETTINGS_STORAGE_KEY);
+      if (stored !== null) {
+        return parseAppZoomSettings(stored);
+      }
+    } catch {
+      // Corrupt or unavailable storage falls back to defaults.
+    }
+    return { ...DEFAULT_APP_ZOOM_SETTINGS };
+  }
+
+  private persistAppZoom(): void {
+    try {
+      window.localStorage.setItem(
+        APP_ZOOM_SETTINGS_STORAGE_KEY,
+        serializeAppZoomSettings({ percent: this.appZoomPercent }),
+      );
+    } catch {
+      // Storage failures must not break the settings flow.
+    }
+  }
+
+  private applyAppZoom(): void {
+    try {
+      document.documentElement.style.setProperty("zoom", appZoomCssValue(this.appZoomPercent));
+    } catch {
+      // Non-DOM environments (unit tests) have no document.
+    }
+  }
+
+  private applyAppZoomFromInput(inputId: "appZoom" | "editorAppZoom"): void {
+    const input = this.shadowRoot?.getElementById(inputId) as HTMLInputElement | null;
+    const raw = Number.parseFloat(input?.value ?? "");
+    const next = clampAppZoomPercent(Number.isFinite(raw) ? raw : this.appZoomPercent);
+    this.appZoomPercent = next;
+    this.applyAppZoom();
+    this.persistAppZoom();
+    this.statusMessage = tr("status.appZoom", { value: next });
+  }
+
+  private resetAppZoomToDefault(): void {
+    this.appZoomPercent = DEFAULT_APP_ZOOM_SETTINGS.percent;
+    this.applyAppZoom();
+    this.persistAppZoom();
+    this.statusMessage = tr("status.appZoom", { value: this.appZoomPercent });
+  }
+
+  /** Test hook: set the application CSS zoom percent (50..500, clamped). */
+  setAppZoomPercent(value: number): void {
+    this.appZoomPercent = clampAppZoomPercent(value);
+    this.applyAppZoom();
+    this.persistAppZoom();
+    this.statusMessage = tr("status.appZoom", { value: this.appZoomPercent });
+  }
+
   private persistLocale(): void {
     try {
       window.localStorage.setItem(
@@ -18374,6 +18487,9 @@ export class GnumarusShell extends LitElement {
     this.locale = DEFAULT_LOCALE_SETTINGS.locale;
     this.persistLocale();
     this.applyActiveLocale();
+    this.appZoomPercent = DEFAULT_APP_ZOOM_SETTINGS.percent;
+    this.applyAppZoom();
+    this.persistAppZoom();
     const storageSettings = { ...DEFAULT_STORAGE_SETTINGS };
     this.storageFormat = storageSettings.format;
     this.storageLossless = storageSettings.lossless;

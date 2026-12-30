@@ -72,6 +72,10 @@ de configurações móvel):
   global de opções do editor. O layout do aplicativo permanece
   estritamente left-to-right em todos os idiomas: labels e textos em
   árabe usam direção de texto RTL apenas, sem espelhar a interface.
+* Zoom (50..500, padrão ``100``): escala a interface inteira via CSS
+  ``zoom`` (o valor dividido por 100, então ``120`` define ``zoom: 1.2``).
+  Fica persistido no navegador e espelhado na barra global de opções do
+  editor, ao lado do botão de opções da ferramenta e do dropdown de idioma.
 
 A seta de redefinição de cada linha de armazenamento redefine **apenas
 o valor daquela linha** para o padrão (formato da textura, qualidade com
@@ -81,7 +85,7 @@ armazenamento mantêm seus valores.
 
 **Redefinir padrões** restaura o quadriculado, o fundo do canvas, a
 grade de pixels, o passo de rotação, o zoom mínimo, o tempo do aviso, o
-onion skin, o idioma, formato/qualidade sem perdas/qualidade com
+onion skin, o idioma, o zoom da interface, formato/qualidade sem perdas/qualidade com
 perdas/esforço JXL/velocidade AVIF/método, esforço e quase sem perdas
 WebP/qualidade JXL da ponta do pincel, limpeza de importação e
 histórico; as linhas de limiar de ajuste, célula vazia, trava de

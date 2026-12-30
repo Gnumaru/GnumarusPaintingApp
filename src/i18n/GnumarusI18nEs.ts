@@ -2473,4 +2473,9 @@ export const ES_STRINGS: Record<GnumarusMessageKey, string> = {
   "status.browserZoomWarning": "El zoom del navegador no est\u00e1 al 100%. Los niveles de zoom distintos del 100% pueden afectar la calidad del lienzo. Vuelve a poner el zoom del navegador en 100% para una visualizaci\u00f3n n\u00edtida.",
   "btn.browserZoomAck": "Estoy consciente de las consecuencias",
 
+  "setting.appZoom": "Zoom",
+  "setting.appZoomHint": "Escala toda la interfaz de 50 % a 500 % (100 % es lo normal).",
+  "status.appZoom": "Zoom: {value}%",
+  "a11y.resetAppZoom": "Restablecer zoom al valor predeterminado",
+
 };
