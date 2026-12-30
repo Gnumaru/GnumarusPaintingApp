@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  numberPopupLayout,
   parseSliderNumber,
   resolveSliderBounds,
   roundToStep,
@@ -17,6 +18,49 @@ describe("parseSliderNumber", () => {
     expect(parseSliderNumber("Infinity")).toBeNull();
     expect(parseSliderNumber(null)).toBeNull();
     expect(parseSliderNumber(undefined)).toBeNull();
+  });
+});
+
+describe("numberPopupLayout", () => {
+  const rect = { left: 100, bottom: 130, width: 90 };
+
+  it("keeps the original visual layout at 100% zoom", () => {
+    expect(numberPopupLayout(rect, 1280, 1)).toEqual({
+      width: 140,
+      left: 100,
+      top: 134,
+    });
+  });
+
+  it("divides input and viewport coordinates by root CSS zoom", () => {
+    // 90%: visual rect(100, bottom 130) -> local left 111.11, top 148.44;
+    // local width = max(90/0.9, 140) = 140.
+    const zoomedOut = numberPopupLayout(rect, 1280, 0.9);
+    expect(zoomedOut.width).toBeCloseTo(140, 9);
+    expect(zoomedOut.left).toBeCloseTo(100 / 0.9, 9);
+    expect(zoomedOut.top).toBeCloseTo(130 / 0.9 + 4, 9);
+
+    const zoomedIn = numberPopupLayout(rect, 1280, 1.2);
+    expect(zoomedIn.width).toBeCloseTo(140, 9);
+    expect(zoomedIn.left).toBeCloseTo(100 / 1.2, 9);
+    expect(zoomedIn.top).toBeCloseTo(130 / 1.2 + 4, 9);
+  });
+
+  it("uses the input width when wider than the minimum popup width", () => {
+    const wide = numberPopupLayout({ left: 10, bottom: 20, width: 360 }, 1280, 1.2);
+    expect(wide.width).toBeCloseTo(300, 9);
+    expect(wide.left).toBeCloseTo(10 / 1.2, 9);
+  });
+
+  it("clamps to the right viewport edge in local coordinates and handles invalid inputs", () => {
+    const clamped = numberPopupLayout({ left: 1200, bottom: 100, width: 90 }, 1280, 1.2);
+    const localViewport = 1280 / 1.2;
+    expect(clamped.left).toBeCloseTo(localViewport - clamped.width - 8, 9);
+    expect(numberPopupLayout({ left: Number.NaN, bottom: Number.NaN, width: Number.NaN }, Number.NaN, Number.NaN)).toEqual({
+      width: 140,
+      left: -148,
+      top: 4,
+    });
   });
 });
 

@@ -338,7 +338,7 @@ import {
   parseExpandSettings,
   serializeExpandSettings,
 } from "../settings/GnumarusExpandSettings";
-import { installNumberInputHelpers } from "../settings/GnumarusNumberSlider";
+import { installNumberInputHelpers, repositionNumberPopups } from "../settings/GnumarusNumberSlider";
 import { eventInTextField } from "../focus/GnumarusFocus";
 import {
   BRUSH_SETTINGS_STORAGE_KEY,
@@ -14928,6 +14928,7 @@ export class GnumarusShell extends LitElement {
       document.documentElement.style.setProperty("zoom", cssZoom);
       document.documentElement.style.setProperty("--gnumarus-app-zoom", cssZoom);
       this.engine?.refreshLayout();
+      repositionNumberPopups();
     } catch {
       // Non-DOM environments (unit tests) have no document.
     }

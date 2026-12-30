@@ -42,6 +42,61 @@ export interface GnumarusSliderBounds {
   step: number;
 }
 
+export interface GnumarusNumberPopupLayout {
+  left: number;
+  top: number;
+  width: number;
+}
+
+/**
+ * Local CSS layout for the fixed-position number slider popup. Input rect
+ * and viewport width are visual CSS pixels from getBoundingClientRect /
+ * innerWidth; under a root CSS zoom the popup's local coordinates must be
+ * divided by that same zoom so it stays anchored under the input.
+ */
+export function numberPopupLayout(
+  rect: { left: number; bottom: number; width: number },
+  viewportWidth: number,
+  zoom = 1,
+): GnumarusNumberPopupLayout {
+  const factor = Number.isFinite(zoom) && zoom > 0 ? zoom : 1;
+  const viewport = Number.isFinite(viewportWidth) ? viewportWidth : 0;
+  const inputWidth = Number.isFinite(rect.width) ? rect.width : 0;
+  const inputLeft = Number.isFinite(rect.left) ? rect.left : 0;
+  const inputBottom = Number.isFinite(rect.bottom) ? rect.bottom : 0;
+  const width = Math.max(inputWidth / factor, 140);
+  const maxLeft = viewport / factor - width - 8;
+  return {
+    width,
+    left: Math.min(inputLeft / factor, maxLeft),
+    top: inputBottom / factor + 4,
+  };
+}
+
+/** Current root CSS app zoom factor, falling back to 1. */
+function readRootAppZoom(): number {
+  try {
+    const inline = Number.parseFloat(document.documentElement.style.zoom);
+    if (Number.isFinite(inline) && inline > 0) {
+      return inline;
+    }
+    const computed = Number.parseFloat(getComputedStyle(document.documentElement).zoom);
+    if (Number.isFinite(computed) && computed > 0) {
+      return computed;
+    }
+  } catch {
+    // Non-DOM environments: treat as unzoomed.
+  }
+  return 1;
+}
+
+function positionPopup(popup: NumberPopup, input: HTMLInputElement): void {
+  const layout = numberPopupLayout(input.getBoundingClientRect(), window.innerWidth, readRootAppZoom());
+  popup.box.style.width = `${layout.width}px`;
+  popup.box.style.left = `${layout.left}px`;
+  popup.box.style.top = `${layout.top}px`;
+}
+
 /** Effective slider bounds from the input attributes, with sane fallbacks. */
 export function resolveSliderBounds(
   minText: string | null | undefined,
@@ -300,13 +355,18 @@ function showFor(input: HTMLInputElement): void {
   popup.range.max = String(bounds.max);
   popup.range.step = String(bounds.step);
   popup.input = input;
-  const rect = input.getBoundingClientRect();
-  const width = Math.max(rect.width, 140);
-  popup.box.style.width = `${width}px`;
-  popup.box.style.left = `${Math.min(rect.left, window.innerWidth - width - 8)}px`;
-  popup.box.style.top = `${rect.bottom + 4}px`;
+  positionPopup(popup, input);
   popup.box.hidden = false;
   syncRange(input);
+}
+
+/** Re-anchor every open slider popup (e.g. after the root app zoom changes). */
+export function repositionNumberPopups(): void {
+  for (const popup of popups.values()) {
+    if (!popup.box.hidden && popup.input !== null && popup.input.isConnected) {
+      positionPopup(popup, popup.input);
+    }
+  }
 }
 
 function focusedNumber(path: EventTarget[]): HTMLInputElement | null {
@@ -440,11 +500,9 @@ function onInput(event: Event): void {
   const container = containerFor(target);
   if (container !== null) {
     const popup = popups.get(container);
-    if (popup !== undefined && !popup.box.hidden && popup.input !== target) {
+    if (popup !== undefined && !popup.box.hidden) {
       popup.input = target;
-      const rect = target.getBoundingClientRect();
-      popup.box.style.left = `${Math.min(rect.left, window.innerWidth - 160)}px`;
-      popup.box.style.top = `${rect.bottom + 4}px`;
+      positionPopup(popup, target);
     }
   }
   syncRange(target);

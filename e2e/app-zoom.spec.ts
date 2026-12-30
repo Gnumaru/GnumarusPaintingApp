@@ -217,6 +217,83 @@ test("app zoom keeps brush cursor preview aligned with the pointer @recent", asy
   }
 });
 
+test("number slider popup stays anchored below its input under app zoom @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  const readPopup = (inputSelector: string): Promise<{
+    zoom: number;
+    inputLeft: number;
+    inputBottom: number;
+    inputWidth: number;
+    popupLeft: number;
+    popupTop: number;
+    popupWidth: number;
+  } | null> =>
+    page.evaluate((selector) => {
+      const root = document.querySelector("gnumarus-shell")?.shadowRoot ?? null;
+      const input = root?.querySelector(selector) ?? null;
+      if (!(input instanceof HTMLInputElement)) {
+        return null;
+      }
+      const popup = Array.from(root?.querySelectorAll(".gnumarus-number-popup") ?? []).find(
+        (node): node is HTMLElement => node instanceof HTMLElement && !node.hidden,
+      );
+      if (popup === undefined) {
+        return null;
+      }
+      const inputRect = input.getBoundingClientRect();
+      const popupRect = popup.getBoundingClientRect();
+      const zoom = Number.parseFloat(document.documentElement.style.zoom) || 1;
+      return {
+        zoom,
+        inputLeft: inputRect.left,
+        inputBottom: inputRect.bottom,
+        inputWidth: inputRect.width,
+        popupLeft: popupRect.left,
+        popupTop: popupRect.top,
+        popupWidth: popupRect.width,
+      };
+    }, inputSelector);
+  const expectAnchored = async (inputSelector: string, expectedZoom: number): Promise<void> => {
+    await expect
+      .poll(async () => {
+        const metrics = await readPopup(inputSelector);
+        if (metrics === null) {
+          return false;
+        }
+        const close = (a: number, b: number): boolean => Math.abs(a - b) < 1;
+        const expectedWidth = Math.max(metrics.inputWidth, 140 * expectedZoom) + 22 * expectedZoom;
+        return (
+          Math.abs(metrics.zoom - expectedZoom) < 1e-6 &&
+          close(metrics.popupLeft, metrics.inputLeft) &&
+          close(metrics.popupTop, metrics.inputBottom + 4 * expectedZoom) &&
+          close(metrics.popupWidth, expectedWidth)
+        );
+      })
+      .toBe(true);
+  };
+
+  const editorInput = page.locator('gnumarus-shell [data-testid="editor-options"] [data-testid="editor-app-zoom"]');
+  await editorInput.click();
+  await expectAnchored("#editorAppZoom", 1);
+  await editorInput.fill("90");
+  await expectAnchored("#editorAppZoom", 0.9);
+  await editorInput.fill("120");
+  await expectAnchored("#editorAppZoom", 1.2);
+
+  await page.keyboard.press("Escape");
+  let dialog = await openSettings(page);
+  await dialog.locator("#toastDuration").click();
+  await expectAnchored("#toastDuration", 1.2);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  // Change zoom from inside the Settings dialog while its slider is open.
+  dialog = await openSettings(page);
+  await dialog.locator("#appZoom").click();
+  await dialog.locator("#appZoom").fill("80");
+  await expectAnchored("#appZoom", 0.8);
+});
+
 test("app zoom setting clamps 50..500, resets to 100, and localizes its tooltip @recent", async ({ page }) => {
   await page.goto("/");
   await page.waitForSelector("gnumarus-shell canvas");
