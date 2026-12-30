@@ -69,9 +69,11 @@ the mobile settings sheet):
   in every language: Arabic labels and texts use right-to-left text
   direction only, without mirroring the interface.
 * Zoom (50..500, default ``100``): scales the whole interface through CSS
-  ``zoom`` (the value divided by 100, so ``120`` sets ``zoom: 1.2``). It
-  is persisted in the browser and mirrored in the global editor options
-  bar next to the Tool options button and the language dropdown.
+  ``zoom`` (the value divided by 100, so ``120`` sets ``zoom: 1.2``). The
+  layout stays full-viewport at every zoom level like browser zoom (the
+  status bar stays on the bottom edge and the layers panel on the right
+  edge). It is persisted in the browser and mirrored in the global editor
+  options bar next to the Tool options button and the language dropdown.
 
 Each storage row's reset arrow resets **only that row's value** back to
 its default (texture format, lossy quality, PNG compression, JXL effort,

@@ -62,6 +62,76 @@ test("app zoom setting defaults to 100, mirrors between editor bar and Settings,
   await expect(dialog.locator('[data-testid="app-zoom"]')).toHaveValue("150");
 });
 
+test("app zoom below and above 100 keeps the shell filling the viewport @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  const editorInput = page.locator('gnumarus-shell [data-testid="editor-options"] [data-testid="editor-app-zoom"]');
+  for (const percent of ["90", "120"]) {
+    await editorInput.fill(percent);
+    await expect(editorInput).toHaveValue(percent);
+    const readLayout = (): Promise<{
+      width: number;
+      height: number;
+      left: number;
+      top: number;
+      statusBottom: number;
+      layersRight: number;
+      viewportWidth: number;
+      viewportHeight: number;
+    } | null> =>
+      page.evaluate(() => {
+        const shell = document.querySelector("gnumarus-shell");
+        const root = shell?.shadowRoot ?? null;
+        if (shell === null || root === null) {
+          return null;
+        }
+        const shellRect = shell.getBoundingClientRect();
+        const status = root.querySelector(".statusbar");
+        const layers = root.querySelector(".layers-panel");
+        if (status === null || layers === null) {
+          return null;
+        }
+        const statusRect = status.getBoundingClientRect();
+        const layersRect = layers.getBoundingClientRect();
+        return {
+          width: shellRect.width,
+          height: shellRect.height,
+          left: shellRect.left,
+          top: shellRect.top,
+          statusBottom: statusRect.bottom,
+          layersRight: layersRect.right,
+          viewportWidth: window.innerWidth,
+          viewportHeight: window.innerHeight,
+        };
+      });
+    await expect
+      .poll(async () => {
+        const layout = await readLayout();
+        if (layout === null) {
+          return false;
+        }
+        const close = (a: number, b: number): boolean => Math.abs(a - b) < 0.5;
+        return (
+          close(layout.width, layout.viewportWidth) &&
+          close(layout.height, layout.viewportHeight) &&
+          close(layout.left, 0) &&
+          close(layout.top, 0) &&
+          close(layout.statusBottom, layout.viewportHeight) &&
+          close(layout.layersRight, layout.viewportWidth)
+        );
+      })
+      .toBe(true);
+    const layout = await readLayout();
+    if (layout === null) {
+      throw new Error("layout unavailable");
+    }
+    expect(layout.width).toBeCloseTo(layout.viewportWidth, 0);
+    expect(layout.height).toBeCloseTo(layout.viewportHeight, 0);
+    expect(layout.statusBottom).toBeCloseTo(layout.viewportHeight, 0);
+    expect(layout.layersRight).toBeCloseTo(layout.viewportWidth, 0);
+  }
+});
+
 test("app zoom setting clamps 50..500, resets to 100, and localizes its tooltip @recent", async ({ page }) => {
   await page.goto("/");
   await page.waitForSelector("gnumarus-shell canvas");

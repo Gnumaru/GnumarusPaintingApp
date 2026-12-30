@@ -786,9 +786,9 @@ export class GnumarusShell extends LitElement {
     :host {
       display: flex;
       flex-direction: column;
-      height: 100vh;
-      height: 100dvh;
-      width: 100vw;
+      height: calc(100vh / var(--gnumarus-app-zoom, 1));
+      height: calc(100dvh / var(--gnumarus-app-zoom, 1));
+      width: calc(100vw / var(--gnumarus-app-zoom, 1));
       background: #1e1e1e;
       color: #e6e6e6;
       font-size: 13px;
@@ -1972,7 +1972,7 @@ export class GnumarusShell extends LitElement {
       pointer-events: none;
       white-space: normal;
       width: max-content;
-      max-width: min(560px, calc(100vw - 32px));
+      max-width: min(560px, calc((100vw - 32px) / var(--gnumarus-app-zoom, 1)));
       box-sizing: border-box;
       line-height: 1.35;
       text-align: center;
@@ -2521,7 +2521,6 @@ export class GnumarusShell extends LitElement {
       display: flex;
       flex-direction: column;
       height: 100%;
-      height: 100dvh;
       overflow: hidden;
       background: #1e1e1e;
       color: #e6e6e6;
@@ -14925,7 +14924,9 @@ export class GnumarusShell extends LitElement {
 
   private applyAppZoom(): void {
     try {
-      document.documentElement.style.setProperty("zoom", appZoomCssValue(this.appZoomPercent));
+      const cssZoom = appZoomCssValue(this.appZoomPercent);
+      document.documentElement.style.setProperty("zoom", cssZoom);
+      document.documentElement.style.setProperty("--gnumarus-app-zoom", cssZoom);
     } catch {
       // Non-DOM environments (unit tests) have no document.
     }
