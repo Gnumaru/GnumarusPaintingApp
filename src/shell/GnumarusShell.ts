@@ -3561,8 +3561,8 @@ export class GnumarusShell extends LitElement {
   private toastTimer: number | null = null;
   /** Last observed devicePixelRatio for detecting browser zoom changes. */
   private lastBrowserZoomDpr: number | null = null;
-  /** Native mobile-zoom guards installed on window / shadow root. */
-  private mobileZoomWindowGuard = false;
+  /** Native mobile-zoom guards installed on document-level event targets. */
+  private mobileZoomGestureTargets: EventTarget[] = [];
   private mobileZoomShadowGuard: ShadowRoot | null = null;
 
   private actionRegistry = new GnumarusActionRegistry();
@@ -10571,11 +10571,23 @@ export class GnumarusShell extends LitElement {
    */
   private installMobileZoomGuards(): void {
     const gestureOptions: AddEventListenerOptions = { capture: true, passive: false };
-    if (!this.mobileZoomWindowGuard) {
-      window.addEventListener("gesturestart", this.onMobileNativeZoomGesture, gestureOptions);
-      window.addEventListener("gesturechange", this.onMobileNativeZoomGesture, gestureOptions);
-      window.addEventListener("gestureend", this.onMobileNativeZoomGesture, gestureOptions);
-      this.mobileZoomWindowGuard = true;
+    // iOS Safari ignores user-scalable=no; cancel WebKit gesture events on
+    // every document-level target (kept to mobile mode via the handler).
+    const targets: EventTarget[] = [window, document, this];
+    if (document.documentElement !== null) {
+      targets.push(document.documentElement);
+    }
+    if (document.body !== null) {
+      targets.push(document.body);
+    }
+    for (const target of targets) {
+      if (this.mobileZoomGestureTargets.includes(target)) {
+        continue;
+      }
+      target.addEventListener("gesturestart", this.onMobileNativeZoomGesture, gestureOptions);
+      target.addEventListener("gesturechange", this.onMobileNativeZoomGesture, gestureOptions);
+      target.addEventListener("gestureend", this.onMobileNativeZoomGesture, gestureOptions);
+      this.mobileZoomGestureTargets.push(target);
     }
     const root = this.shadowRoot;
     if (root !== null && this.mobileZoomShadowGuard !== root) {
@@ -10589,12 +10601,12 @@ export class GnumarusShell extends LitElement {
 
   private removeMobileZoomGuards(): void {
     const gestureOptions: EventListenerOptions = { capture: true };
-    if (this.mobileZoomWindowGuard) {
-      window.removeEventListener("gesturestart", this.onMobileNativeZoomGesture, gestureOptions);
-      window.removeEventListener("gesturechange", this.onMobileNativeZoomGesture, gestureOptions);
-      window.removeEventListener("gestureend", this.onMobileNativeZoomGesture, gestureOptions);
-      this.mobileZoomWindowGuard = false;
+    for (const target of this.mobileZoomGestureTargets) {
+      target.removeEventListener("gesturestart", this.onMobileNativeZoomGesture, gestureOptions);
+      target.removeEventListener("gesturechange", this.onMobileNativeZoomGesture, gestureOptions);
+      target.removeEventListener("gestureend", this.onMobileNativeZoomGesture, gestureOptions);
     }
+    this.mobileZoomGestureTargets = [];
     if (this.mobileZoomShadowGuard !== null) {
       const root = this.mobileZoomShadowGuard;
       root.removeEventListener("gesturestart", this.onMobileNativeZoomGesture, gestureOptions);

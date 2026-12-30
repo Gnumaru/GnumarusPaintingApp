@@ -213,12 +213,18 @@ test.describe("mobile shell", () => {
         return getComputedStyle(element).touchAction;
       };
       return {
+        html: getComputedStyle(document.documentElement).touchAction,
+        body: getComputedStyle(document.body).touchAction,
+        shellHost: getComputedStyle(document.querySelector("gnumarus-shell")!).touchAction,
         shell: touchAction('[data-testid="mobile-shell"]'),
         toolbar: touchAction('[data-testid="mobile-toolbar"]'),
         button: touchAction('[data-testid="mobile-brush"]'),
         canvasHost: touchAction(".mobile-canvas-host"),
       };
     });
+    expect(styles.html).toBe("manipulation");
+    expect(styles.body).toBe("manipulation");
+    expect(styles.shellHost).toBe("manipulation");
     expect(styles.shell).toBe("manipulation");
     expect(styles.toolbar).toBe("manipulation");
     expect(styles.button).toBe("manipulation");
@@ -236,6 +242,10 @@ test.describe("mobile shell", () => {
       }
       const gesture = new Event("gesturestart", { bubbles: true, cancelable: true, composed: true });
       const gestureAllowed = button.dispatchEvent(gesture);
+      const documentGesture = new Event("gesturestart", { bubbles: true, cancelable: true, composed: true });
+      const documentGestureAllowed = document.dispatchEvent(documentGesture);
+      const bodyGesture = new Event("gesturestart", { bubbles: true, cancelable: true, composed: true });
+      const bodyGestureAllowed = document.body.dispatchEvent(bodyGesture);
       const makeMove = (target: Element): TouchEvent => {
         const first = new Touch({ identifier: 1, target, clientX: 10, clientY: 10 });
         const second = new Touch({ identifier: 2, target, clientX: 30, clientY: 10 });
@@ -255,6 +265,10 @@ test.describe("mobile shell", () => {
       return {
         gestureAllowed,
         gesturePrevented: gesture.defaultPrevented,
+        documentGestureAllowed,
+        documentGesturePrevented: documentGesture.defaultPrevented,
+        bodyGestureAllowed,
+        bodyGesturePrevented: bodyGesture.defaultPrevented,
         barMoveAllowed,
         barMovePrevented: barMove.defaultPrevented,
         canvasMoveAllowed,
@@ -263,6 +277,10 @@ test.describe("mobile shell", () => {
     });
     expect(events.gesturePrevented).toBe(true);
     expect(events.gestureAllowed).toBe(false);
+    expect(events.documentGesturePrevented).toBe(true);
+    expect(events.documentGestureAllowed).toBe(false);
+    expect(events.bodyGesturePrevented).toBe(true);
+    expect(events.bodyGestureAllowed).toBe(false);
     expect(events.barMovePrevented).toBe(true);
     expect(events.barMoveAllowed).toBe(false);
     expect(events.canvasMovePrevented).toBe(false);

@@ -21,6 +21,12 @@
         color: #e6e6e6;
         font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
         overflow: hidden;
+        /* iOS Safari ignores user-scalable=no; root touch-action disables
+           double-tap page zoom (pinch is canceled via gesture events). */
+        touch-action: manipulation;
+      }
+      gnumarus-shell {
+        touch-action: manipulation;
       }
     </style>
   </head>
