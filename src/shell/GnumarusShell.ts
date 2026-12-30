@@ -14927,6 +14927,7 @@ export class GnumarusShell extends LitElement {
       const cssZoom = appZoomCssValue(this.appZoomPercent);
       document.documentElement.style.setProperty("zoom", cssZoom);
       document.documentElement.style.setProperty("--gnumarus-app-zoom", cssZoom);
+      this.engine?.refreshLayout();
     } catch {
       // Non-DOM environments (unit tests) have no document.
     }

@@ -1630,6 +1630,8 @@ export class GnumarusCanvasEngine {
   private viewRectWidth = 0;
   private viewRectHeight = 0;
   private viewDpr = 1;
+  /** Root CSS app zoom factor (1 when unzoomed); DOM overlays live in pre-zoom CSS px. */
+  private rootZoom = 1;
   private rotationStepDeg = DEFAULT_ROTATION_SETTINGS.stepDeg;
   private flipX = false;
   private flipY = false;
@@ -2547,6 +2549,7 @@ export class GnumarusCanvasEngine {
     // rotated quads, grow boxes) must not paint over the cell matrix,
     // the menus or the sidebars.
     this.previewSvg.style.overflow = "hidden";
+    this.previewSvg.setAttribute("preserveAspectRatio", "none");
     this.previewShapeRect = document.createElementNS("http://www.w3.org/2000/svg", "polygon");
     this.previewShapeRect.setAttribute("data-testid", "box-preview");
     this.previewShapeRect.setAttribute("fill", "none");
@@ -2836,6 +2839,7 @@ export class GnumarusCanvasEngine {
     this.symmetrySvg.style.pointerEvents = "none";
     this.symmetrySvg.style.zIndex = "7";
     this.symmetrySvg.style.overflow = "visible";
+    this.symmetrySvg.setAttribute("preserveAspectRatio", "none");
     container.appendChild(this.symmetrySvg);
     (["sym-x-min", "sym-x-max", "sym-y-min", "sym-y-max", "sym-center"] as const).forEach((id) => {
       const circle = document.createElementNS("http://www.w3.org/2000/svg", "circle") as SVGCircleElement;
@@ -16787,8 +16791,8 @@ export class GnumarusCanvasEngine {
       entry = { wrap, input, del };
       this.regionInputs.set(region.id, entry);
     }
-    entry.wrap.style.left = `${Math.max(2, box.minX)}px`;
-    entry.wrap.style.top = `${Math.max(2, box.minY - 26)}px`;
+    entry.wrap.style.left = `${Math.max(2, box.minX / this.rootZoom)}px`;
+    entry.wrap.style.top = `${Math.max(2, box.minY / this.rootZoom - 26)}px`;
     entry.input.setAttribute("aria-label", tr("region.nameLabel"));
     entry.del.title = tr("region.deleteNamed", { name: region.name });
     entry.input.disabled = locked;
@@ -31825,10 +31829,11 @@ export class GnumarusCanvasEngine {
       return;
     }
     const rect = this.renderer.domElement.getBoundingClientRect();
+    const scale = this.rootZoom;
     const dotSize = 10;
     this.previewStabilizer.style.display = "block";
-    this.previewStabilizer.style.left = `${focusClient.x - rect.left - dotSize / 2}px`;
-    this.previewStabilizer.style.top = `${focusClient.y - rect.top - dotSize / 2}px`;
+    this.previewStabilizer.style.left = `${(focusClient.x - rect.left) / scale - dotSize / 2}px`;
+    this.previewStabilizer.style.top = `${(focusClient.y - rect.top) / scale - dotSize / 2}px`;
     // Rope line from the raw cursor to the paint focus; also useful for
     // follow mode as a lag indicator.
     this.previewSvg.style.display = "block";
@@ -32561,13 +32566,14 @@ export class GnumarusCanvasEngine {
       this.tileTipKey = key;
     }
     const rect = this.renderer.domElement.getBoundingClientRect();
+    const scale = this.rootZoom;
     const width = tw * this.zoom;
     const height = th * this.zoom;
     this.tileTip.style.display = "block";
-    this.tileTip.style.left = `${mouse.x - rect.left - width / 2}px`;
-    this.tileTip.style.top = `${mouse.y - rect.top - height / 2}px`;
-    this.tileTip.style.width = `${Math.max(1, width)}px`;
-    this.tileTip.style.height = `${Math.max(1, height)}px`;
+    this.tileTip.style.left = `${(mouse.x - rect.left - width / 2) / scale}px`;
+    this.tileTip.style.top = `${(mouse.y - rect.top - height / 2) / scale}px`;
+    this.tileTip.style.width = `${Math.max(1, width) / scale}px`;
+    this.tileTip.style.height = `${Math.max(1, height) / scale}px`;
   }
 
   /** Bake one transformed tile into a data URL for the cursor preview. */
@@ -33120,6 +33126,7 @@ export class GnumarusCanvasEngine {
       this.eraserBadge.style.display = "none";
     } else {
       const rect = this.renderer.domElement.getBoundingClientRect();
+      const scale = this.rootZoom;
       const tipSize = this.brushSize * this.zoom;
       const tipShape = this.brushShape;
       // A captured brush stamps its whole bbox: outline it instead of the
@@ -33135,24 +33142,24 @@ export class GnumarusCanvasEngine {
       if (stampBox !== null) {
         const stampW = Math.max(2, stampBox.width * this.zoom);
         const stampH = Math.max(2, stampBox.height * this.zoom);
-        this.previewTip.style.width = `${stampW}px`;
-        this.previewTip.style.height = `${stampH}px`;
-        this.previewTip.style.left = `${mouse.x - rect.left - stampW / 2}px`;
-        this.previewTip.style.top = `${mouse.y - rect.top - stampH / 2}px`;
+        this.previewTip.style.width = `${stampW / scale}px`;
+        this.previewTip.style.height = `${stampH / scale}px`;
+        this.previewTip.style.left = `${(mouse.x - rect.left - stampW / 2) / scale}px`;
+        this.previewTip.style.top = `${(mouse.y - rect.top - stampH / 2) / scale}px`;
         this.previewTip.style.borderRadius = "0";
         this.previewTip.style.transform = "";
       } else {
-        this.previewTip.style.width = `${size}px`;
-        this.previewTip.style.height = `${size}px`;
-        this.previewTip.style.left = `${mouse.x - rect.left - size / 2}px`;
-        this.previewTip.style.top = `${mouse.y - rect.top - size / 2}px`;
+        this.previewTip.style.width = `${size / scale}px`;
+        this.previewTip.style.height = `${size / scale}px`;
+        this.previewTip.style.left = `${(mouse.x - rect.left - size / 2) / scale}px`;
+        this.previewTip.style.top = `${(mouse.y - rect.top - size / 2) / scale}px`;
         this.previewTip.style.borderRadius = tipShape === "circle" ? "50%" : "0";
         // The line tip previews as a rotated bar (positive angles clockwise,
         // matching the stamp); a rotated square shows its own rotation.
         const paintTool = this.tool === "brush" || this.tool === "line" || this.tool === "curve" || this.tool === "shading" || this.tool === "blur" || this.tool === "clone" || this.tool === "recolor" || this.tool === "jumble" || this.tool === "rectangle" || this.tool === "ellipseShape" || this.tool === "polygon";
         if (paintTool && tipShape === "line") {
           this.previewTip.style.height = "2px";
-          this.previewTip.style.top = `${mouse.y - rect.top - 1}px`;
+          this.previewTip.style.top = `${(mouse.y - rect.top) / scale - 1}px`;
           this.previewTip.style.transform = `rotate(${this.brushAngle}deg)`;
         } else if (paintTool && tipShape === "square" && this.brushAngle !== 0) {
           this.previewTip.style.transform = `rotate(${this.brushAngle}deg)`;
@@ -33433,8 +33440,8 @@ export class GnumarusCanvasEngine {
           this.viewTransform(),
         );
         this.cloneTip.style.display = "block";
-        this.cloneTip.style.left = `${client.x - rect.left}px`;
-        this.cloneTip.style.top = `${client.y - rect.top}px`;
+        this.cloneTip.style.left = `${(client.x - rect.left) / this.rootZoom}px`;
+        this.cloneTip.style.top = `${(client.y - rect.top) / this.rootZoom}px`;
       }
     }
     if (this.tool === "ellipse" && this.ellipseDrag !== null) {
@@ -38835,6 +38842,28 @@ export class GnumarusCanvasEngine {
     return Math.atan2(dy, dx);
   }
 
+  /** Re-run canvas layout after a root CSS app-zoom change. */
+  refreshLayout(): void {
+    this.layout();
+  }
+
+  /** Current root CSS app zoom (1 when unset/unavailable). */
+  private readRootAppZoom(): number {
+    try {
+      const inline = Number.parseFloat(document.documentElement.style.zoom);
+      if (Number.isFinite(inline) && inline > 0) {
+        return inline;
+      }
+      const computed = Number.parseFloat(getComputedStyle(document.documentElement).zoom);
+      if (Number.isFinite(computed) && computed > 0) {
+        return computed;
+      }
+    } catch {
+      // Non-DOM environments: treat as unzoomed.
+    }
+    return 1;
+  }
+
   private layout(): void {
     // Snap the canvas element's CSS box to integer physical pixels and
     // size its backing store to exactly that many device pixels: otherwise
@@ -38842,19 +38871,39 @@ export class GnumarusCanvasEngine {
     // makes the compositor resample the whole bitmap, blurring 100% pixels
     // regardless of any view-pan snap. Style width/height may be fractional
     // CSS px (deviceSize / dpr) so the bitmap maps 1:1 to screen pixels.
+    // Under a root CSS app zoom, getBoundingClientRect reports visual CSS
+    // pixels while canvas inline styles use pre-zoom CSS pixels, so the
+    // style box (and its device-snap offset) is divided by the root zoom.
     const containerRect = this.container.getBoundingClientRect();
     const dpr = Math.min(2, window.devicePixelRatio || 1);
-    const widthDev = Math.max(1, Math.floor(containerRect.width * dpr));
-    const heightDev = Math.max(1, Math.floor(containerRect.height * dpr));
+    const rootZoom = this.readRootAppZoom();
+    this.rootZoom = rootZoom;
+    // Under a root CSS zoom the container's visual size is fractional CSS
+    // pixels; round the backing size up so the canvas covers every physical
+    // pixel of the host box instead of leaving a subpixel host-background
+    // strip on the right/bottom edges. Unzoomed layouts keep the original
+    // floor behavior for pixel-exact existing geometry.
     const leftDev = Math.round(containerRect.left * dpr);
     const topDev = Math.round(containerRect.top * dpr);
+    let widthDev: number;
+    let heightDev: number;
+    if (rootZoom === 1) {
+      widthDev = Math.max(1, Math.floor(containerRect.width * dpr));
+      heightDev = Math.max(1, Math.floor(containerRect.height * dpr));
+    } else {
+      // Cover through the container's right/bottom physical-pixel boundary
+      // so root zoom fractional layout never exposes the host background as
+      // a gray strip on those edges; adjacent panels paint after the canvas.
+      widthDev = Math.max(1, Math.ceil(containerRect.right * dpr - 1e-6) - leftDev);
+      heightDev = Math.max(1, Math.ceil(containerRect.bottom * dpr - 1e-6) - topDev);
+    }
     const cssWidth = widthDev / dpr;
     const cssHeight = heightDev / dpr;
     const style = this.renderer.domElement.style;
-    style.left = `${leftDev / dpr - containerRect.left}px`;
-    style.top = `${topDev / dpr - containerRect.top}px`;
-    style.width = `${cssWidth}px`;
-    style.height = `${cssHeight}px`;
+    style.left = `${(leftDev / dpr - containerRect.left) / rootZoom}px`;
+    style.top = `${(topDev / dpr - containerRect.top) / rootZoom}px`;
+    style.width = `${cssWidth / rootZoom}px`;
+    style.height = `${cssHeight / rootZoom}px`;
     this.renderer.setPixelRatio(dpr);
     this.backgroundMaterial.uniforms["uPixelRatio"]!.value = dpr;
     // A hair over the exact device size keeps three's Math.floor(width *
@@ -38874,6 +38923,27 @@ export class GnumarusCanvasEngine {
     this.viewRectWidth = width;
     this.viewRectHeight = height;
     this.viewDpr = Math.min(2, window.devicePixelRatio || 1);
+    // With no root app zoom, SVG user units already equal CSS pixels (keep
+    // the original no-viewBox behavior). Under a root CSS zoom, coordinates
+    // are canvas-relative visual CSS pixels; a visual viewBox maps them
+    // through the pre-zoom CSS size (1 unit = 1 visual pixel), so overlays
+    // stay aligned with the pointer and canvas.
+    if (this.rootZoom === 1) {
+      if (this.previewSvg.hasAttribute("viewBox")) {
+        this.previewSvg.removeAttribute("viewBox");
+      }
+      if (this.symmetrySvg.hasAttribute("viewBox")) {
+        this.symmetrySvg.removeAttribute("viewBox");
+      }
+    } else {
+      const viewBox = `0 0 ${width} ${height}`;
+      if (this.previewSvg.getAttribute("viewBox") !== viewBox) {
+        this.previewSvg.setAttribute("viewBox", viewBox);
+      }
+      if (this.symmetrySvg.getAttribute("viewBox") !== viewBox) {
+        this.symmetrySvg.setAttribute("viewBox", viewBox);
+      }
+    }
     this.syncDisplaySampling();
     this.camera.left = -width / 2;
     this.camera.right = width / 2;

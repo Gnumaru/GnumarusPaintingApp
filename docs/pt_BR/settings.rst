@@ -76,9 +76,11 @@ de configurações móvel):
   ``zoom`` (o valor dividido por 100, então ``120`` define ``zoom: 1.2``).
   O layout continua preenchendo toda a viewport em qualquer nível de zoom
   como o zoom do navegador (a barra de status fica na borda inferior e o
-  painel de camadas na borda direita). Fica persistido no navegador e
-  espelhado na barra global de opções do editor, ao lado do botão de
-  opções da ferramenta e do dropdown de idioma.
+  painel de camadas na borda direita), e o canvas com suas prévias de
+  pincel e sobreposições continua alinhado ao ponteiro e preenchendo a
+  área central. Fica persistido no navegador e espelhado na barra global de
+  opções do editor, ao lado do botão de opções da ferramenta e do dropdown
+  de idioma.
 
 A seta de redefinição de cada linha de armazenamento redefine **apenas
 o valor daquela linha** para o padrão (formato da textura, qualidade com

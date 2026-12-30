@@ -72,8 +72,10 @@ the mobile settings sheet):
   ``zoom`` (the value divided by 100, so ``120`` sets ``zoom: 1.2``). The
   layout stays full-viewport at every zoom level like browser zoom (the
   status bar stays on the bottom edge and the layers panel on the right
-  edge). It is persisted in the browser and mirrored in the global editor
-  options bar next to the Tool options button and the language dropdown.
+  edge), and the canvas plus its brush previews and overlays remain
+  aligned with the pointer and fill the central host. It is persisted in
+  the browser and mirrored in the global editor options bar next to the
+  Tool options button and the language dropdown.
 
 Each storage row's reset arrow resets **only that row's value** back to
 its default (texture format, lossy quality, PNG compression, JXL effort,

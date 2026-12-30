@@ -76,6 +76,17 @@ test("app zoom below and above 100 keeps the shell filling the viewport @recent"
       top: number;
       statusBottom: number;
       layersRight: number;
+      hostLeft: number;
+      hostTop: number;
+      hostWidth: number;
+      hostHeight: number;
+      canvasWidth: number;
+      canvasHeight: number;
+      canvasLeft: number;
+      canvasTop: number;
+      backingWidth: number;
+      backingHeight: number;
+      dpr: number;
       viewportWidth: number;
       viewportHeight: number;
     } | null> =>
@@ -88,11 +99,15 @@ test("app zoom below and above 100 keeps the shell filling the viewport @recent"
         const shellRect = shell.getBoundingClientRect();
         const status = root.querySelector(".statusbar");
         const layers = root.querySelector(".layers-panel");
-        if (status === null || layers === null) {
+        const host = root.getElementById("canvasHost");
+        const canvas = host?.querySelector("canvas") ?? null;
+        if (status === null || layers === null || host === null || canvas === null) {
           return null;
         }
         const statusRect = status.getBoundingClientRect();
         const layersRect = layers.getBoundingClientRect();
+        const hostRect = host.getBoundingClientRect();
+        const canvasRect = canvas.getBoundingClientRect();
         return {
           width: shellRect.width,
           height: shellRect.height,
@@ -100,6 +115,17 @@ test("app zoom below and above 100 keeps the shell filling the viewport @recent"
           top: shellRect.top,
           statusBottom: statusRect.bottom,
           layersRight: layersRect.right,
+          hostLeft: hostRect.left,
+          hostTop: hostRect.top,
+          hostWidth: hostRect.width,
+          hostHeight: hostRect.height,
+          canvasWidth: canvasRect.width,
+          canvasHeight: canvasRect.height,
+          canvasLeft: canvasRect.left,
+          canvasTop: canvasRect.top,
+          backingWidth: canvas.width,
+          backingHeight: canvas.height,
+          dpr: Math.min(2, window.devicePixelRatio || 1),
           viewportWidth: window.innerWidth,
           viewportHeight: window.innerHeight,
         };
@@ -110,14 +136,24 @@ test("app zoom below and above 100 keeps the shell filling the viewport @recent"
         if (layout === null) {
           return false;
         }
-        const close = (a: number, b: number): boolean => Math.abs(a - b) < 0.5;
+        const close = (a: number, b: number): boolean => Math.abs(a - b) < 1;
         return (
           close(layout.width, layout.viewportWidth) &&
           close(layout.height, layout.viewportHeight) &&
           close(layout.left, 0) &&
           close(layout.top, 0) &&
           close(layout.statusBottom, layout.viewportHeight) &&
-          close(layout.layersRight, layout.viewportWidth)
+          close(layout.layersRight, layout.viewportWidth) &&
+          close(layout.canvasWidth, layout.hostWidth) &&
+          close(layout.canvasHeight, layout.hostHeight) &&
+          close(layout.canvasLeft, layout.hostLeft) &&
+          close(layout.canvasTop, layout.hostTop) &&
+          layout.canvasLeft <= layout.hostLeft + 0.5 &&
+          layout.canvasTop <= layout.hostTop + 0.5 &&
+          layout.canvasLeft + layout.canvasWidth >= layout.hostLeft + layout.hostWidth - 0.01 &&
+          layout.canvasTop + layout.canvasHeight >= layout.hostTop + layout.hostHeight - 0.01 &&
+          close(layout.backingWidth, layout.canvasWidth * layout.dpr) &&
+          close(layout.backingHeight, layout.canvasHeight * layout.dpr)
         );
       })
       .toBe(true);
@@ -129,6 +165,55 @@ test("app zoom below and above 100 keeps the shell filling the viewport @recent"
     expect(layout.height).toBeCloseTo(layout.viewportHeight, 0);
     expect(layout.statusBottom).toBeCloseTo(layout.viewportHeight, 0);
     expect(layout.layersRight).toBeCloseTo(layout.viewportWidth, 0);
+    expect(Math.abs(layout.canvasWidth - layout.hostWidth)).toBeLessThan(1);
+    expect(Math.abs(layout.canvasHeight - layout.hostHeight)).toBeLessThan(1);
+    expect(Math.abs(layout.canvasLeft - layout.hostLeft)).toBeLessThan(1);
+    expect(Math.abs(layout.canvasTop - layout.hostTop)).toBeLessThan(1);
+    expect(layout.canvasLeft).toBeLessThanOrEqual(layout.hostLeft + 0.5);
+    expect(layout.canvasTop).toBeLessThanOrEqual(layout.hostTop + 0.5);
+    expect(layout.canvasLeft + layout.canvasWidth).toBeGreaterThanOrEqual(layout.hostLeft + layout.hostWidth - 0.01);
+    expect(layout.canvasTop + layout.canvasHeight).toBeGreaterThanOrEqual(layout.hostTop + layout.hostHeight - 0.01);
+    expect(Math.abs(layout.backingWidth - layout.canvasWidth * layout.dpr)).toBeLessThan(1);
+    expect(Math.abs(layout.backingHeight - layout.canvasHeight * layout.dpr)).toBeLessThan(1);
+  }
+});
+
+test("app zoom keeps brush cursor preview aligned with the pointer @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  const editorInput = page.locator('gnumarus-shell [data-testid="editor-options"] [data-testid="editor-app-zoom"]');
+  for (const percent of ["90", "120"]) {
+    await editorInput.fill(percent);
+    await expect(editorInput).toHaveValue(percent);
+    const canvas = page.locator("gnumarus-shell canvas");
+    const box = await canvas.boundingBox();
+    if (box === null) {
+      throw new Error("canvas has no bounding box");
+    }
+    const px = box.x + box.width * 0.61;
+    const py = box.y + box.height * 0.43;
+    await page.mouse.move(px, py);
+    await expect
+      .poll(async () =>
+        page.evaluate(
+          ([x, y]: [number, number]) => {
+            const root = document.querySelector("gnumarus-shell")?.shadowRoot ?? null;
+            const preview = root?.querySelector('[data-testid="brush-preview"]');
+            if (!(preview instanceof HTMLElement)) {
+              return false;
+            }
+            const rect = preview.getBoundingClientRect();
+            if (rect.width <= 0 || rect.height <= 0) {
+              return false;
+            }
+            const cx = rect.left + rect.width / 2;
+            const cy = rect.top + rect.height / 2;
+            return Math.abs(cx - x) < 1 && Math.abs(cy - y) < 1;
+          },
+          [px, py] as [number, number],
+        ),
+      )
+      .toBe(true);
   }
 });
 
