@@ -2467,4 +2467,8 @@ export const DE_STRINGS: Record<GnumarusMessageKey, string> = {
   "actionSummary.import-hdri-image": "Importiert ein rohes .hdr- oder .exr-HDRI-Bild in die aktuelle leere Zelle.",
   "actionSummary.edit-hdri-tonemapping": "Bearbeitet das Tonemapping der aktiven HDRI-Zelle mit einem verschiebbaren Vorschaufenster.",
 
+  "dialog.browserZoomTitle": "Warnung zum Browser-Zoom",
+  "status.browserZoomWarning": "Der Browser-Zoom ist nicht auf 100 %. Andere Zoomstufen als 100 % k\u00f6nnen die Canvas-Qualit\u00e4t beeintr\u00e4chtigen. Setze den Browser-Zoom f\u00fcr eine scharfe Darstellung auf 100 % zur\u00fcck.",
+  "btn.browserZoomAck": "Mir sind die Konsequenzen bewusst",
+
 };

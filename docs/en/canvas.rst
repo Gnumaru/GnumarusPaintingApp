@@ -32,6 +32,22 @@ of breaking into moire, edges stay smooth without dark fringes, and no
 layer pixels, undo history, exports or textures (still nearest, no
 mipmaps) are modified.
 
+Browser zoom warning
+--------------------
+
+The canvas is designed for browser zoom at 100%. Because the browser
+zooms the whole page, any other zoom level changes the CSS-to-device
+pixel mapping and can make the canvas look soft. When browser zoom
+changes to a level other than 100%, the app shows a toast explaining
+that zoom levels other than 100% can affect canvas quality. Loading or
+reloading the app, creating a new project, opening an existing project,
+or importing a layered project at a zoom other than 100% shows a modal
+with the same message and a single localized acknowledgment button
+(``I'm aware of the consequences``). Browser zoom is detected from the
+window's outer/inner width ratio together with ``devicePixelRatio``, so
+OS display scaling (HiDPI) and plain window resizes do not trigger
+warnings.
+
 Project size
 ------------
 

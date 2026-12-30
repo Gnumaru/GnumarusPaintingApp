@@ -446,6 +446,10 @@ import {
   gnumarusManualPath,
   isGitHubPagesDeploy,
 } from "./GnumarusDeploy";
+import {
+  isBrowserZoomDifferentFrom100,
+  readBrowserZoomMetrics,
+} from "./GnumarusBrowserZoom";
 import { parseHexColor } from "../canvas/GnumarusPixelBuffer";
 import {
   applyAlphaPlane,
@@ -1955,7 +1959,19 @@ export class GnumarusShell extends LitElement {
       font-size: 13px;
       z-index: 20;
       pointer-events: none;
-      white-space: nowrap;
+      white-space: normal;
+      width: max-content;
+      max-width: min(560px, calc(100vw - 32px));
+      box-sizing: border-box;
+      line-height: 1.35;
+      text-align: center;
+    }
+    #browserZoomDialog {
+      max-width: min(460px, 90vw);
+    }
+    #browserZoomDialog p {
+      margin: 8px 0 0 0;
+      line-height: 1.45;
     }
     .dialog-actions {
       display: flex;
@@ -2490,6 +2506,7 @@ export class GnumarusShell extends LitElement {
     }
     /* ---- Mobile interface (touch-first bar layout) ---- */
     .mobile-shell {
+      position: relative;
       display: flex;
       flex-direction: column;
       height: 100%;
@@ -3526,6 +3543,8 @@ export class GnumarusShell extends LitElement {
   /** Onion state to restore when playback stops; null when not suspended. */
   private onionBeforePlayback: boolean | null = null;
   private toastTimer: number | null = null;
+  /** Last observed devicePixelRatio for detecting browser zoom changes. */
+  private lastBrowserZoomDpr: number | null = null;
 
   private actionRegistry = new GnumarusActionRegistry();
   /** Discovered files already imported this session (stay hidden from discovery). */
@@ -4510,6 +4529,10 @@ export class GnumarusShell extends LitElement {
             `
           : html``}
         ${this.embeddedOpenList !== null ? this.renderEmbeddedOpenDialog() : html``}
+        ${this.toastMessage !== ""
+          ? html`<div class="toast" data-testid="toast">${this.toastMessage}</div>`
+          : html``}
+        ${this.renderBrowserZoomDialog()}
       </div>
     `;
   }
@@ -7756,6 +7779,7 @@ export class GnumarusShell extends LitElement {
       ${this.textPickerTarget !== null ? this.renderTextPickerDialog() : html``}
       ${this.hdriPickerTarget !== null ? this.renderHdriPickerDialog() : html``}
       ${this.textEditor !== null ? this.renderTextEditorDialog() : html``}
+      ${this.renderBrowserZoomDialog()}
     `;
   }
 
@@ -10503,6 +10527,8 @@ export class GnumarusShell extends LitElement {
     this.addEventListener("dragover", this.handleAppDragOver);
     this.addEventListener("drop", this.handleAppDrop);
     this.addEventListener("pointerdown", this.onFloatPointerDown);
+    window.addEventListener("resize", this.onBrowserZoomMetricsChanged);
+    window.visualViewport?.addEventListener("resize", this.onBrowserZoomMetricsChanged);
   }
 
   override disconnectedCallback(): void {
@@ -10512,6 +10538,67 @@ export class GnumarusShell extends LitElement {
     this.removeEventListener("dragover", this.handleAppDragOver);
     this.removeEventListener("drop", this.handleAppDrop);
     this.removeEventListener("pointerdown", this.onFloatPointerDown);
+    window.removeEventListener("resize", this.onBrowserZoomMetricsChanged);
+    window.visualViewport?.removeEventListener("resize", this.onBrowserZoomMetricsChanged);
+  }
+
+  /**
+   * Toast on live browser zoom changes away from 100%. Window resizes do not
+   * change devicePixelRatio, so checking it avoids toasting for ordinary
+   * window size changes; returning to 100% stays silent.
+   */
+  private onBrowserZoomMetricsChanged = (): void => {
+    const metrics = readBrowserZoomMetrics();
+    const previousDpr = this.lastBrowserZoomDpr;
+    this.lastBrowserZoomDpr = metrics.devicePixelRatio;
+    if (previousDpr === null || previousDpr === metrics.devicePixelRatio) {
+      return;
+    }
+    if (!isBrowserZoomDifferentFrom100(metrics)) {
+      return;
+    }
+    this.showToast(tr("status.browserZoomWarning"));
+  };
+
+  /** Show the browser-zoom warning modal when page zoom is not 100%. */
+  private showBrowserZoomWarningIfNeeded(): void {
+    if (!isBrowserZoomDifferentFrom100(readBrowserZoomMetrics())) {
+      return;
+    }
+    void this.updateComplete.then(() => {
+      if (!this.isConnected) {
+        return;
+      }
+      if (!isBrowserZoomDifferentFrom100(readBrowserZoomMetrics())) {
+        return;
+      }
+      const dialog = this.shadowRoot?.getElementById("browserZoomDialog") as HTMLDialogElement | null;
+      if (dialog === null || dialog.open) {
+        return;
+      }
+      dialog.showModal();
+    });
+  }
+
+  private closeBrowserZoomWarning(): void {
+    const dialog = this.shadowRoot?.getElementById("browserZoomDialog") as HTMLDialogElement | null;
+    if (dialog?.open === true) {
+      dialog.close();
+    }
+  }
+
+  private renderBrowserZoomDialog() {
+    return html`
+      <dialog id="browserZoomDialog" data-testid="browser-zoom-dialog">
+        <h3>${tr("dialog.browserZoomTitle")}</h3>
+        <p>${tr("status.browserZoomWarning")}</p>
+        <div class="dialog-actions">
+          <button data-testid="browser-zoom-ack" @click=${(): void => this.closeBrowserZoomWarning()}>
+            ${tr("btn.browserZoomAck")}
+          </button>
+        </div>
+      </dialog>
+    `;
   }
 
   /** Keep file drags alive over the app without disturbing inner drags. */
@@ -11043,6 +11130,8 @@ export class GnumarusShell extends LitElement {
         engine: this.engine,
       };
       this.startUpdateChecker();
+      this.lastBrowserZoomDpr = readBrowserZoomMetrics().devicePixelRatio;
+      this.showBrowserZoomWarningIfNeeded();
     } catch (error) {
       if (error instanceof GnumarusWebGlError) {
         this.webglError = error.message;
@@ -27594,6 +27683,7 @@ export class GnumarusShell extends LitElement {
     this.dirty = true;
     this.statusMessage = tr("status.newCanvas", { width: this.newWidth, height: this.newHeight });
     this.closeNewDialog();
+    this.showBrowserZoomWarningIfNeeded();
   }
 
   /**
@@ -28165,6 +28255,7 @@ export class GnumarusShell extends LitElement {
       }
       this.projectLoading = false;
     }
+    this.showBrowserZoomWarningIfNeeded();
   }
 
   /**
@@ -28940,6 +29031,7 @@ export class GnumarusShell extends LitElement {
     this.dirty = true;
     this.statusMessage = tr("status.imageOpenedAsProject", { name });
     this.showToast(this.statusMessage);
+    this.showBrowserZoomWarningIfNeeded();
   }
 
   /** True when the current cell can receive a drop (empty, no content). */
@@ -29228,6 +29320,7 @@ export class GnumarusShell extends LitElement {
         }) + this.applyImportCleanup();
       this.statusMessage = summary;
       this.showToast(summary);
+      this.showBrowserZoomWarningIfNeeded();
   }
 
   private async loadPsdDocument(fileName: string, dot: number, bytes: Uint8Array): Promise<void> {
@@ -29280,6 +29373,7 @@ export class GnumarusShell extends LitElement {
         : tr("import.layersMany", { file: fileName, count: psd.layers.length })) + this.applyImportCleanup();
     this.statusMessage = summary;
     this.showToast(summary);
+    this.showBrowserZoomWarningIfNeeded();
   }
 
   private async loadXcfDocument(fileName: string, dot: number, bytes: Uint8Array): Promise<void> {
@@ -29331,6 +29425,7 @@ export class GnumarusShell extends LitElement {
         : tr("import.layersMany", { file: fileName, count: xcf.layers.length })) + this.applyImportCleanup();
     this.statusMessage = summary;
     this.showToast(summary);
+    this.showBrowserZoomWarningIfNeeded();
   }
 
   private async loadKraDocument(fileName: string, dot: number, bytes: Uint8Array): Promise<void> {
@@ -29389,6 +29484,7 @@ export class GnumarusShell extends LitElement {
       }) + this.applyImportCleanup();
     this.statusMessage = summary;
     this.showToast(summary);
+    this.showBrowserZoomWarningIfNeeded();
   }
 
   private async saveProject(pickNewDirectory = false): Promise<void> {

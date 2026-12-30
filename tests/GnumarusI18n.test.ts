@@ -134,6 +134,14 @@ describe("GnumarusI18n", () => {
     }
   });
 
+  it("provides the browser zoom warning strings with the exact English acknowledgment label", () => {
+    expect(EN_STRINGS["dialog.browserZoomTitle"]).toBe("Browser zoom warning");
+    expect(EN_STRINGS["status.browserZoomWarning"]).toContain("100%");
+    expect(EN_STRINGS["status.browserZoomWarning"]).toContain("canvas quality");
+    expect(EN_STRINGS["btn.browserZoomAck"]).toBe("I'm aware of the consequences");
+    expect(PT_BR_STRINGS["btn.browserZoomAck"]).toBe("Estou ciente das consequências");
+  });
+
   it("translates the active locale with interpolation", () => {
     setActiveLocale("en");
     expect(tr("locale.language")).toBe("Language");

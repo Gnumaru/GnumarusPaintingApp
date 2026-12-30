@@ -2595,6 +2595,10 @@ export const EN_STRINGS = {
   "actionSummary.import-hdri-image": "Import a raw .hdr or .exr HDRI image into the current empty cell.",
   "actionSummary.edit-hdri-tonemapping": "Edit the tone mapping of the active HDRI cell with a draggable preview window.",
 
+  "dialog.browserZoomTitle": "Browser zoom warning",
+  "status.browserZoomWarning": "Browser zoom is not at 100%. Zoom levels other than 100% can affect canvas quality. Reset it to 100% for crisp rendering.",
+  "btn.browserZoomAck": "I'm aware of the consequences",
+
 } as const;
 
 export type GnumarusMessageKey = keyof typeof EN_STRINGS;
@@ -5061,7 +5065,9 @@ export const PT_BR_STRINGS: Record<GnumarusMessageKey, string> = {
   "status.missingHdriFile": "Arquivo HDRI ausente: {file}",
   "actionSummary.import-hdri-image": "Importa uma imagem HDRI .hdr ou .exr bruta para a c\u00e9lula atual vazia.",
   "actionSummary.edit-hdri-tonemapping": "Edita o tonemapping da c\u00e9lula HDRI ativa com uma janela de pr\u00e9-visualiza\u00e7\u00e3o arrast\u00e1vel.",
-
+  "dialog.browserZoomTitle": "Aviso de zoom do navegador",
+  "status.browserZoomWarning": "O zoom do navegador n\u00e3o est\u00e1 em 100%. N\u00edveis de zoom diferentes de 100% podem afetar a qualidade do canvas. Volte o zoom do navegador para 100% para uma exibi\u00e7\u00e3o n\u00edtida.",
+  "btn.browserZoomAck": "Estou ciente das consequ\u00eancias",
 };
 
 const CATALOG: Record<GnumarusLocale, Record<GnumarusMessageKey, string>> = {

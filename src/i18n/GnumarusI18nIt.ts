@@ -2467,4 +2467,8 @@ export const IT_STRINGS: Record<GnumarusMessageKey, string> = {
   "actionSummary.import-hdri-image": "Importa un'immagine HDRI grezza .hdr o .exr nella cella vuota corrente.",
   "actionSummary.edit-hdri-tonemapping": "Modifica il tonemapping della cella HDRI attiva con una finestra di anteprima trascinabile.",
 
+  "dialog.browserZoomTitle": "Avviso sullo zoom del browser",
+  "status.browserZoomWarning": "Lo zoom del browser non \u00e8 al 100%. Livelli di zoom diversi dal 100% possono influire sulla qualit\u00e0 della tela. Riporta lo zoom del browser al 100% per una resa nitida.",
+  "btn.browserZoomAck": "Sono consapevole delle conseguenze",
+
 };

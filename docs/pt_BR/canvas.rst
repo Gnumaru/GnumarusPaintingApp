@@ -33,6 +33,23 @@ mediados em vez de virar moire, as bordas ficam suaves sem halos escuros,
 e nada nos pixels da camada, histórico de desfazer, exportações ou
 texturas (ainda nearest, sem mipmaps) é alterado.
 
+Aviso de zoom do navegador
+--------------------------
+
+O canvas foi projetado para zoom do navegador em 100%. Como o
+navegador aplica zoom à página inteira, qualquer outro nível de zoom
+altera o mapeamento de pixels CSS para pixels do dispositivo e pode
+deixar o canvas borrado. Quando o zoom do navegador muda para um nível
+diferente de 100%, o app mostra um toast explicando que níveis
+diferentes de 100% podem afetar a qualidade do canvas. Carregar ou
+recarregar o app, criar um novo projeto, abrir um projeto existente ou
+importar um projeto em camadas com o zoom diferente de 100% mostra um
+modal com a mesma mensagem e um único botão de ciência localizado
+(``Estou ciente das consequências``). O zoom do navegador é detectado
+pela razão entre as larguras externa e interna da janela junto com o
+``devicePixelRatio``, separando-o da escala de exibição do sistema
+(HiDPI); redimensionar a janela não dispara avisos.
+
 Tamanho do projeto
 ------------------
 
