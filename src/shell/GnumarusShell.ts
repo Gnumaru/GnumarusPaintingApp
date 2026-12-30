@@ -2515,6 +2515,22 @@ export class GnumarusShell extends LitElement {
       background: #1e1e1e;
       color: #e6e6e6;
       overscroll-behavior: none;
+      touch-action: manipulation;
+    }
+    .mobile-sheet,
+    .mobile-strip,
+    .mobile-toolbar,
+    .mobile-tools,
+    .mobile-menu-sheet,
+    .mobile-ctxmenu,
+    .mobile-tools button,
+    .mobile-hamburger,
+    .mobile-strip-add,
+    .mobile-menu-sheet button,
+    .mobile-ctxmenu button,
+    .mobile-sheet label,
+    .mobile-sheet input {
+      touch-action: manipulation;
     }
     .mobile-canvas-host {
       flex: 1 1 auto;
@@ -3545,6 +3561,9 @@ export class GnumarusShell extends LitElement {
   private toastTimer: number | null = null;
   /** Last observed devicePixelRatio for detecting browser zoom changes. */
   private lastBrowserZoomDpr: number | null = null;
+  /** Native mobile-zoom guards installed on window / shadow root. */
+  private mobileZoomWindowGuard = false;
+  private mobileZoomShadowGuard: ShadowRoot | null = null;
 
   private actionRegistry = new GnumarusActionRegistry();
   /** Discovered files already imported this session (stay hidden from discovery). */
@@ -10529,6 +10548,7 @@ export class GnumarusShell extends LitElement {
     this.addEventListener("pointerdown", this.onFloatPointerDown);
     window.addEventListener("resize", this.onBrowserZoomMetricsChanged);
     window.visualViewport?.addEventListener("resize", this.onBrowserZoomMetricsChanged);
+    this.installMobileZoomGuards();
   }
 
   override disconnectedCallback(): void {
@@ -10540,7 +10560,69 @@ export class GnumarusShell extends LitElement {
     this.removeEventListener("pointerdown", this.onFloatPointerDown);
     window.removeEventListener("resize", this.onBrowserZoomMetricsChanged);
     window.visualViewport?.removeEventListener("resize", this.onBrowserZoomMetricsChanged);
+    this.removeMobileZoomGuards();
   }
+
+  /**
+   * Block native page zoom in the mobile shell. iOS Safari ignores
+   * user-scalable=no for accessibility, so WebKit gesture events and
+   * multi-touch moves outside the canvas are canceled explicitly; the
+   * canvas keeps its own two-finger pinch/pan/rotate engine gestures.
+   */
+  private installMobileZoomGuards(): void {
+    const gestureOptions: AddEventListenerOptions = { capture: true, passive: false };
+    if (!this.mobileZoomWindowGuard) {
+      window.addEventListener("gesturestart", this.onMobileNativeZoomGesture, gestureOptions);
+      window.addEventListener("gesturechange", this.onMobileNativeZoomGesture, gestureOptions);
+      window.addEventListener("gestureend", this.onMobileNativeZoomGesture, gestureOptions);
+      this.mobileZoomWindowGuard = true;
+    }
+    const root = this.shadowRoot;
+    if (root !== null && this.mobileZoomShadowGuard !== root) {
+      root.addEventListener("gesturestart", this.onMobileNativeZoomGesture, gestureOptions);
+      root.addEventListener("gesturechange", this.onMobileNativeZoomGesture, gestureOptions);
+      root.addEventListener("gestureend", this.onMobileNativeZoomGesture, gestureOptions);
+      root.addEventListener("touchmove", this.onMobileShellTouchMove, { passive: false });
+      this.mobileZoomShadowGuard = root;
+    }
+  }
+
+  private removeMobileZoomGuards(): void {
+    const gestureOptions: EventListenerOptions = { capture: true };
+    if (this.mobileZoomWindowGuard) {
+      window.removeEventListener("gesturestart", this.onMobileNativeZoomGesture, gestureOptions);
+      window.removeEventListener("gesturechange", this.onMobileNativeZoomGesture, gestureOptions);
+      window.removeEventListener("gestureend", this.onMobileNativeZoomGesture, gestureOptions);
+      this.mobileZoomWindowGuard = false;
+    }
+    if (this.mobileZoomShadowGuard !== null) {
+      const root = this.mobileZoomShadowGuard;
+      root.removeEventListener("gesturestart", this.onMobileNativeZoomGesture, gestureOptions);
+      root.removeEventListener("gesturechange", this.onMobileNativeZoomGesture, gestureOptions);
+      root.removeEventListener("gestureend", this.onMobileNativeZoomGesture, gestureOptions);
+      root.removeEventListener("touchmove", this.onMobileShellTouchMove);
+      this.mobileZoomShadowGuard = null;
+    }
+  }
+
+  private onMobileNativeZoomGesture = (event: Event): void => {
+    if (this.uiMode !== "mobile") {
+      return;
+    }
+    event.preventDefault();
+  };
+
+  private onMobileShellTouchMove = (event: Event): void => {
+    const touch = event as TouchEvent;
+    if (this.uiMode !== "mobile" || touch.touches.length < 2) {
+      return;
+    }
+    const target = event.target;
+    if (target instanceof Element && target.closest(".mobile-canvas-host") !== null) {
+      return;
+    }
+    event.preventDefault();
+  };
 
   /**
    * Toast on live browser zoom changes away from 100%. Window resizes do not
@@ -10822,6 +10904,7 @@ export class GnumarusShell extends LitElement {
     if (this.shadowRoot !== null) {
       installNumberInputHelpers(this.shadowRoot);
     }
+    this.installMobileZoomGuards();
     this.detectScrollbarStyle();
     window.addEventListener("keydown", this.onGlobalKeyDown);
     window.addEventListener("keyup", this.onGlobalKeyUp);

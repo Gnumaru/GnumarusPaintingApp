@@ -53,7 +53,9 @@ Mobile interface
   settings (default frame duration, the linked frames-per-second field
   and the background settings; pixel-grid settings stay desktop-only).
 * One finger paints; two fingers pinch-zoom and pan, and a two-finger
-  twist rotates the canvas. Layers, frames, playback and project
+  twist rotates the canvas. Native browser double-tap and pinch zoom are
+  blocked over the mobile shell and its toolbar (the canvas keeps its own
+  two-finger gestures). Layers, frames, playback and project
   settings all work; the mobile menu contains only Open, Save, Settings
   and the Desktop version switch — there is no New Project, Save As,
   import/export, content manager, action palette or tool-options window,

@@ -57,8 +57,10 @@ Interface móvel
   segundo e as opções de fundo; configurações de grade de pixels ficam
   só no desktop).
 * Um dedo pinta; dois dedos aproximam (pinça) e arrastam, e girar com
-  dois dedos rotaciona o canvas. Camadas, quadros, reprodução e
-  configurações funcionam; o menu móvel contém só Abrir, Salvar,
+  dois dedos rotaciona o canvas. O duplo toque e a pinça do navegador são
+  bloqueados sobre o shell móvel e sua barra de ferramentas (o canvas
+  mantém seus próprios gestos de dois dedos). Camadas, quadros,
+  reprodução e configurações funcionam; o menu móvel contém só Abrir, Salvar,
   Configurações e a troca para desktop — não há Novo projeto, Salvar
   como, importar/exportar, gerenciador de conteúdo, paleta de ações nem
   janela de opções da ferramenta, e gerenciar animações nomeadas e os

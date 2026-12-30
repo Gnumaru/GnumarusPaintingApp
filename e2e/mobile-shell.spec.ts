@@ -17,6 +17,22 @@ test("desktop UA boots the desktop shell (no mobile chrome)", async ({ page }) =
   expect({ width: layers[0].width, height: layers[0].height }).toEqual({ width: 1920, height: 1080 });
 });
 
+test("desktop shell leaves native browser zoom gestures unblocked", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  const result = await page.evaluate(() => {
+    const shell = document.querySelector("gnumarus-shell");
+    if (shell === null) {
+      throw new Error("missing shell");
+    }
+    const event = new Event("gesturestart", { bubbles: true, cancelable: true, composed: true });
+    const allowed = shell.dispatchEvent(event);
+    return { allowed, prevented: event.defaultPrevented };
+  });
+  expect(result.allowed).toBe(true);
+  expect(result.prevented).toBe(false);
+});
+
 test.describe("mobile shell", () => {
   test.use({
     userAgent: IPHONE_UA,
@@ -175,6 +191,105 @@ test.describe("mobile shell", () => {
         return root.__gnumarus?.shell?.brushSize ?? null;
       }),
     ).toBeCloseTo(12.5, 5);
+  });
+
+  test("mobile shell blocks native double-tap and pinch browser zoom without blocking canvas gestures @recent", async ({ page }) => {
+    await page.goto("/");
+    await page.waitForSelector('gnumarus-shell [data-testid="mobile-shell"]');
+    const meta = await page.locator('meta[name="viewport"]').getAttribute("content");
+    expect(meta).toContain("maximum-scale=1.0");
+    expect(meta).toContain("user-scalable=no");
+
+    const styles = await page.evaluate(() => {
+      const root = document.querySelector("gnumarus-shell")?.shadowRoot;
+      if (root === null || root === undefined) {
+        throw new Error("missing shell shadow root");
+      }
+      const touchAction = (selector: string): string => {
+        const element = root.querySelector(selector);
+        if (!(element instanceof HTMLElement)) {
+          throw new Error(`missing ${selector}`);
+        }
+        return getComputedStyle(element).touchAction;
+      };
+      return {
+        shell: touchAction('[data-testid="mobile-shell"]'),
+        toolbar: touchAction('[data-testid="mobile-toolbar"]'),
+        button: touchAction('[data-testid="mobile-brush"]'),
+        canvasHost: touchAction(".mobile-canvas-host"),
+      };
+    });
+    expect(styles.shell).toBe("manipulation");
+    expect(styles.toolbar).toBe("manipulation");
+    expect(styles.button).toBe("manipulation");
+    expect(styles.canvasHost).toBe("none");
+
+    const events = await page.evaluate(() => {
+      const root = document.querySelector("gnumarus-shell")?.shadowRoot;
+      if (root === null || root === undefined) {
+        throw new Error("missing shell shadow root");
+      }
+      const button = root.querySelector('[data-testid="mobile-brush"]');
+      const canvasHost = root.querySelector(".mobile-canvas-host");
+      if (!(button instanceof HTMLElement) || !(canvasHost instanceof HTMLElement)) {
+        throw new Error("missing mobile targets");
+      }
+      const gesture = new Event("gesturestart", { bubbles: true, cancelable: true, composed: true });
+      const gestureAllowed = button.dispatchEvent(gesture);
+      const makeMove = (target: Element): TouchEvent => {
+        const first = new Touch({ identifier: 1, target, clientX: 10, clientY: 10 });
+        const second = new Touch({ identifier: 2, target, clientX: 30, clientY: 10 });
+        return new TouchEvent("touchmove", {
+          touches: [first, second],
+          targetTouches: [first, second],
+          changedTouches: [first, second],
+          bubbles: true,
+          cancelable: true,
+          composed: true,
+        });
+      };
+      const barMove = makeMove(button);
+      const barMoveAllowed = button.dispatchEvent(barMove);
+      const canvasMove = makeMove(canvasHost);
+      const canvasMoveAllowed = canvasHost.dispatchEvent(canvasMove);
+      return {
+        gestureAllowed,
+        gesturePrevented: gesture.defaultPrevented,
+        barMoveAllowed,
+        barMovePrevented: barMove.defaultPrevented,
+        canvasMoveAllowed,
+        canvasMovePrevented: canvasMove.defaultPrevented,
+      };
+    });
+    expect(events.gesturePrevented).toBe(true);
+    expect(events.gestureAllowed).toBe(false);
+    expect(events.barMovePrevented).toBe(true);
+    expect(events.barMoveAllowed).toBe(false);
+    expect(events.canvasMovePrevented).toBe(false);
+    expect(events.canvasMoveAllowed).toBe(true);
+
+    const button = page.locator('gnumarus-shell [data-testid="mobile-brush"]');
+    const box = await button.boundingBox();
+    if (box === null) {
+      throw new Error("mobile toolbar button has no bounding box");
+    }
+    const cx = box.x + box.width / 2;
+    const cy = box.y + box.height / 2;
+    const scaleBefore = await page.evaluate(() => window.visualViewport?.scale ?? 1);
+    await page.touchscreen.tap(cx, cy);
+    await page.touchscreen.tap(cx, cy);
+    await page.waitForTimeout(150);
+    expect(await page.evaluate(() => window.visualViewport?.scale ?? 1)).toBeCloseTo(scaleBefore, 5);
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Input.synthesizePinchGesture", {
+      x: cx,
+      y: cy,
+      scaleFactor: 2,
+      relativeSpeed: 400,
+      gestureSourceType: "touch",
+    });
+    await page.waitForTimeout(150);
+    expect(await page.evaluate(() => window.visualViewport?.scale ?? 1)).toBeCloseTo(scaleBefore, 5);
   });
 
   test("pinch zooms without committing a paint dot", async ({ page }) => {

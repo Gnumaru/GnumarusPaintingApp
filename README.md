@@ -33,6 +33,7 @@ Whether you are sketching a pixel-art sprite, painting an illustration, animatin
 
 - A WebGL2-capable browser is required. A desktop Chromium-based browser is recommended for saving directly into folders; other browsers keep projects in browser storage.
 - Keep browser zoom at 100% for crisp canvas rendering. Other browser zoom levels can soften the canvas, so the app shows a toast when browser zoom changes away from 100% and a warning modal on load/reload, new project, or project open. OS display scaling (HiDPI) is handled normally and does not trigger the warning.
+- On phones, the mobile shell blocks native browser double-tap and pinch page zoom so the touch toolbar stays fixed and usable; the canvas still handles its own two-finger pinch/pan/rotate gestures.
 - SVG, 3D models and raw HDRIs are content you composite, transform, and animate (not a vector path editor, 3D sculpting suite or HDR lighting editor); HDRI tone mapping is display-only and never alters the original file.
 - In the app, **Help > Manual** opens the full manual — also available directly in [English](https://gnumaru.github.io/GnumarusPaintingApp/manual/en/index.html) and [Português (Brasil)](https://gnumaru.github.io/GnumarusPaintingApp/manual/pt_BR/index.html).
 
