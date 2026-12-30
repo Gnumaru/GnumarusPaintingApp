@@ -142,6 +142,28 @@ describe("GnumarusI18n", () => {
     expect(PT_BR_STRINGS["btn.browserZoomAck"]).toBe("Estou ciente das consequências");
   });
 
+  it("translates the entire browser zoom warning in every non-English catalog", () => {
+    const catalogs: Array<Record<GnumarusMessageKey, string>> = [
+      PT_BR_STRINGS,
+      ES_STRINGS,
+      FR_STRINGS,
+      DE_STRINGS,
+      IT_STRINGS,
+      UK_STRINGS,
+      RU_STRINGS,
+      ZH_HANS_STRINGS,
+      JA_STRINGS,
+      KO_STRINGS,
+      AR_STRINGS,
+      HI_STRINGS,
+    ];
+    for (const catalog of catalogs) {
+      expect(catalog["dialog.browserZoomTitle"]).not.toBe(EN_STRINGS["dialog.browserZoomTitle"]);
+      expect(catalog["status.browserZoomWarning"]).not.toBe(EN_STRINGS["status.browserZoomWarning"]);
+      expect(catalog["btn.browserZoomAck"]).not.toBe(EN_STRINGS["btn.browserZoomAck"]);
+    }
+  });
+
   it("translates the active locale with interpolation", () => {
     setActiveLocale("en");
     expect(tr("locale.language")).toBe("Language");

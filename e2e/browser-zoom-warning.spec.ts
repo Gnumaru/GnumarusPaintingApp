@@ -217,6 +217,7 @@ test("browser zoom warning modal and toast are localized in Brazilian Portuguese
   await expect(dialog.locator("h3")).toHaveText(PT_BR_STRINGS["dialog.browserZoomTitle"]);
   await expect(dialog.locator("p")).toHaveText(warningPt);
   await expect(dialog.getByRole("button")).toHaveCount(1);
+  await expect(dialog.getByRole("button", { name: ACK_EN, exact: true })).toHaveCount(0);
   const ack = dialog.getByRole("button", {
     name: PT_BR_STRINGS["btn.browserZoomAck"],
     exact: true,
