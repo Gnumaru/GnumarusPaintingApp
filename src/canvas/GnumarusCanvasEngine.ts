@@ -87,13 +87,19 @@ import {
   blendRecolorPixel,
   blurAverageColor,
   jumbleOffset,
+  createShadeHueDirectionMask,
   parseBlurMode,
+  parseShadeHuePath,
   parseShadeMode,
+  readShadeHueDirection,
   recolorTowardPaint,
-  shadePixelColor,
+  shadePixelColorDirected,
   swapJumblePixels,
+  writeShadeHueDirection,
   type GnumarusBlurMode,
+  type GnumarusShadeHuePath,
   type GnumarusShadeMode,
+  type GnumarusShadeHueDirection,
 } from "../retouch/GnumarusRetouch";
 import { layoutTextDocument, parseTextDocument } from "../text/GnumarusTextLayout";
 import { rasterizeLaidOutText } from "../text/GnumarusTextRaster";
@@ -2016,8 +2022,17 @@ export class GnumarusCanvasEngine {
   private retouchSize = 8;
   /** Shading dab mode. */
   private shadeMode: GnumarusShadeMode = "lighten";
+  /** Shading hue travel path around the color wheel. */
+  private shadeHuePath: GnumarusShadeHuePath = "shortest";
   /** Shading strength 0..1. */
   private shadeAmount = 0.2;
+  /**
+   * Ephemeral per-texture packed 2-bit shade hue direction masks. Lazily
+   * allocated on first shading touch and discarded whenever the shading
+   * context or the target pixels change outside shading.
+   */
+  private shadeHueMasks = new Map<string, { id: string; width: number; height: number; mask: Uint8Array }>();
+  private shadeHueMaskCache: { id: string; width: number; height: number; mask: Uint8Array } | null = null;
   /** Blur dab mode (blur or unsharp sharpen). */
   private blurMode: GnumarusBlurMode = "blur";
   /** Recolor similarity threshold 0..100 (0 = exact match). */
@@ -3589,6 +3604,7 @@ export class GnumarusCanvasEngine {
       return false;
     }
     this.currentFrame = frame;
+    this.invalidateShadeHueDirections();
     this.stabilizerPos = null;
     this.stabilizerTarget = null;
     this.stopFollowLoop();
@@ -3644,6 +3660,7 @@ export class GnumarusCanvasEngine {
       this.floating.frame += 1;
     }
     this.currentFrame = at;
+    this.invalidateShadeHueDirections();
     this.history.push({
       type: "addFrame",
       addFrame: { frame: at, name, frameCount: this.frameCount, prevFrame },
@@ -3699,6 +3716,7 @@ export class GnumarusCanvasEngine {
       }
     }
     this.currentFrame = target;
+    this.invalidateShadeHueDirections();
     this.stabilizerPos = null;
     this.stabilizerTarget = null;
     this.stopFollowLoop();
@@ -3767,6 +3785,7 @@ export class GnumarusCanvasEngine {
     } else if (this.currentFrame >= this.frameCount) {
       this.currentFrame = this.frameCount - 1;
     }
+    this.invalidateShadeHueDirections();
     this.stabilizerPos = null;
     this.stabilizerTarget = null;
     this.stopFollowLoop();
@@ -3820,6 +3839,7 @@ export class GnumarusCanvasEngine {
       frameIndexAfterRemoval(this.currentFrame, unique),
       this.frameCount - 1,
     );
+    this.invalidateShadeHueDirections();
     this.stabilizerPos = null;
     this.stabilizerTarget = null;
     this.stopFollowLoop();
@@ -5022,6 +5042,7 @@ export class GnumarusCanvasEngine {
       flyCam: null,
       transform: { ...IDENTITY_LAYER_TRANSFORM },
     });
+    this.invalidateShadeHueDirections();
     this.cells.set(animationCellKey(layerId, frame), contentId);
     this.syncAllLayerRenders();
     this.refreshLayerStacking();
@@ -5061,6 +5082,7 @@ export class GnumarusCanvasEngine {
       flyCam: null,
       transform: { ...IDENTITY_LAYER_TRANSFORM },
     });
+    this.invalidateShadeHueDirections();
     this.cells.set(animationCellKey(layerId, frame), contentId);
     this.syncAllLayerRenders();
     this.refreshLayerStacking();
@@ -5269,6 +5291,7 @@ export class GnumarusCanvasEngine {
     if (!this.cells.has(key)) {
       return false;
     }
+    this.invalidateShadeHueDirections();
     this.cells.delete(key);
     this.syncAllLayerRenders();
     this.refreshLayerStacking();
@@ -5293,6 +5316,7 @@ export class GnumarusCanvasEngine {
     if (this.cells.get(key) === contentId) {
       return false;
     }
+    this.invalidateShadeHueDirections();
     this.cells.set(key, contentId);
     this.syncAllLayerRenders();
     this.refreshLayerStacking();
@@ -5332,6 +5356,7 @@ export class GnumarusCanvasEngine {
     }
     const name = duplicateContentName(taken, source.name);
     const contentId = this.cloneContentEntry(source, name);
+    this.invalidateShadeHueDirections();
     this.cells.set(key, contentId);
     this.syncAllLayerRenders();
     this.refreshLayerStacking();
@@ -5381,6 +5406,7 @@ export class GnumarusCanvasEngine {
         }
         for (const key of [...this.cells.keys()]) {
           if (this.cells.get(key) === id) {
+            this.invalidateShadeHueDirections();
             this.cells.delete(key);
           }
         }
@@ -5389,6 +5415,7 @@ export class GnumarusCanvasEngine {
             this.pendingTextCreations.delete(textId);
           }
         }
+        this.invalidateShadeHueDirections();
         this.contents.delete(id);
         break;
       }
@@ -5857,6 +5884,7 @@ export class GnumarusCanvasEngine {
       flyCam: null,
       transform: { ...IDENTITY_LAYER_TRANSFORM },
     });
+    this.invalidateShadeHueDirections();
     this.cells.set(animationCellKey(layerId, frame), contentId);
     this.recordTextCreation(textId, contentId, true, layerId, frame);
     this.syncAllLayerRenders();
@@ -5934,6 +5962,7 @@ export class GnumarusCanvasEngine {
       flyCam: null,
       transform: { ...IDENTITY_LAYER_TRANSFORM },
     });
+    this.invalidateShadeHueDirections();
     this.cells.set(animationCellKey(layerId, frame), contentId);
     this.syncAllLayerRenders();
     this.refreshLayerStacking();
@@ -6121,6 +6150,7 @@ export class GnumarusCanvasEngine {
       flyCam: null,
       transform: { ...content.transform },
     });
+    this.invalidateShadeHueDirections();
     this.cells.set(key, bakedId);
     this.syncAllLayerRenders();
     this.refreshLayerStacking();
@@ -6325,6 +6355,7 @@ export class GnumarusCanvasEngine {
       hdriId: null,
       transform: { ...IDENTITY_LAYER_TRANSFORM },
     });
+    this.invalidateShadeHueDirections();
     this.cells.set(key, createdId);
     this.ensureSvgRaster(svgId);
     this.syncAllLayerRenders();
@@ -6437,6 +6468,7 @@ export class GnumarusCanvasEngine {
       hdriId: null,
       transform: { ...IDENTITY_LAYER_TRANSFORM },
     });
+    this.invalidateShadeHueDirections();
     this.cells.set(key, createdId);
     this.syncAllLayerRenders();
     this.refreshLayerStacking();
@@ -6500,6 +6532,7 @@ export class GnumarusCanvasEngine {
       hdriId: null,
       transform: { ...IDENTITY_LAYER_TRANSFORM },
     });
+    this.invalidateShadeHueDirections();
     this.cells.set(animationCellKey(layerId, frame), contentId);
     this.syncAllLayerRenders();
     this.refreshLayerStacking();
@@ -6717,6 +6750,7 @@ export class GnumarusCanvasEngine {
       flyCam: null,
       transform: { ...IDENTITY_LAYER_TRANSFORM },
     });
+    this.invalidateShadeHueDirections();
     this.cells.set(key, createdId);
     this.syncAllLayerRenders();
     this.refreshLayerStacking();
@@ -7087,6 +7121,7 @@ export class GnumarusCanvasEngine {
       flyCam: null,
       transform: { ...IDENTITY_LAYER_TRANSFORM },
     });
+    this.invalidateShadeHueDirections();
     this.cells.set(key, createdId);
     this.syncAllLayerRenders();
     this.refreshLayerStacking();
@@ -7178,6 +7213,7 @@ export class GnumarusCanvasEngine {
       flyCam: null,
       transform: { ...IDENTITY_LAYER_TRANSFORM },
     });
+    this.invalidateShadeHueDirections();
     this.cells.set(key, createdId);
     this.ensureHdriDecoded(hdriId);
     this.syncAllLayerRenders();
@@ -7337,6 +7373,7 @@ export class GnumarusCanvasEngine {
       this.emitStats();
       return "unchanged";
     }
+    this.invalidateShadeHueDirections();
     this.history.push({ type: "stroke", layerId: tex.id, diff });
     this.syncAllLayerRenders();
     this.markTextureViewsDirty(tex.id);
@@ -7642,6 +7679,7 @@ export class GnumarusCanvasEngine {
       this.emitStats();
       return "adjusted";
     }
+    this.invalidateShadeHueDirections();
     this.history.push({ type: "stroke", layerId: target.textureId, diff });
     this.syncAllLayerRenders();
     this.markTextureViewsDirty(target.textureId);
@@ -8610,6 +8648,7 @@ export class GnumarusCanvasEngine {
     entry.view = { ...orbit.view };
     this.modelOrbit = null;
     this.ensureModelRaster(orbit.modelId);
+    this.invalidateShadeHueDirections();
     this.history.push({ type: "model3d-view", view: { modelId: orbit.modelId, before, after: { ...entry.view } } });
     this.syncAllLayerRenders();
     this.refreshLayerStacking();
@@ -8797,6 +8836,7 @@ export class GnumarusCanvasEngine {
       flyCam: null,
       transform: { ...content.transform },
     });
+    this.invalidateShadeHueDirections();
     this.cells.set(key, bakedId);
     this.syncAllLayerRenders();
     this.refreshLayerStacking();
@@ -8882,6 +8922,7 @@ export class GnumarusCanvasEngine {
       }
       if (snapshot.createdContent && snapshot.contentId !== null) {
         if (this.cells.get(key) === snapshot.contentId) {
+          this.invalidateShadeHueDirections();
           this.cells.delete(key);
         }
         let referenced = false;
@@ -8892,6 +8933,7 @@ export class GnumarusCanvasEngine {
           }
         }
         if (!referenced) {
+          this.invalidateShadeHueDirections();
           this.contents.delete(snapshot.contentId);
         }
       }
@@ -8964,6 +9006,7 @@ export class GnumarusCanvasEngine {
         return false;
       }
       content.panelId = snapshot.panelId;
+      this.invalidateShadeHueDirections();
       this.cells.set(key, snapshot.contentId);
     }
     this.syncAllLayerRenders();
@@ -9054,6 +9097,7 @@ export class GnumarusCanvasEngine {
       flyCam: null,
       transform: { ...IDENTITY_LAYER_TRANSFORM },
     });
+    this.invalidateShadeHueDirections();
     this.cells.set(key, createdId);
     this.pushHistory({
       type: "addPanel",
@@ -9848,6 +9892,7 @@ export class GnumarusCanvasEngine {
       hdriId: null,
       transform: { ...IDENTITY_LAYER_TRANSFORM },
     });
+    this.invalidateShadeHueDirections();
     this.cells.set(key, createdId);
     const created = this.atlases.get(atlasId) ?? null;
     this.syncAllLayerRenders();
@@ -10073,7 +10118,7 @@ export class GnumarusCanvasEngine {
     if (lx < 0 || ly < 0 || lx >= tileSize || ly >= tileSize) {
       return;
     }
-    const tex = { buffer: ensured.tex.buffer, width: ensured.tex.width, height: ensured.tex.height } as GnumarusPaintTarget;
+    const tex = { id: ensured.tex.id, buffer: ensured.tex.buffer, width: ensured.tex.width, height: ensured.tex.height } as GnumarusPaintTarget;
     const at = (ly * tex.width + lx) * 4;
     const current: GnumarusRgba = {
       r: tex.buffer[at] as number,
@@ -10081,7 +10126,7 @@ export class GnumarusCanvasEngine {
       b: tex.buffer[at + 2] as number,
       a: tex.buffer[at + 3] as number,
     };
-    const out = shadePixelColor(current, this.color, this.shadeMode, effective);
+    const out = this.shadeTargetPixel(tex, ly * tex.width + lx, current, effective);
     if (locked === undefined) {
       tex.buffer[at] = out.r;
       tex.buffer[at + 1] = out.g;
@@ -12520,6 +12565,7 @@ export class GnumarusCanvasEngine {
     floating?: GnumarusFloatingSnapshot,
     cutSelection?: true,
     eraseSelection?: true,
+    preserveShadeDirections = false,
   ): boolean {
     const atlas = this.atlases.get(atlasId);
     if (atlas === undefined) {
@@ -12596,19 +12642,22 @@ export class GnumarusCanvasEngine {
       return false;
     }
     const layer = this.activeLayer();
-    this.pushHistory({
-      type: "atlas-stroke",
-      atlasStroke: {
-        atlasId,
-        ...(layer === null ? {} : { layerName: layer.name }),
-        ...(cutSelection === true ? { cutSelection: true as const } : {}),
-        ...(eraseSelection === true ? { eraseSelection: true as const } : {}),
-        diffs,
-        added,
-        removed,
-        ...(floating === undefined ? {} : { floating }),
+    this.pushHistory(
+      {
+        type: "atlas-stroke",
+        atlasStroke: {
+          atlasId,
+          ...(layer === null ? {} : { layerName: layer.name }),
+          ...(cutSelection === true ? { cutSelection: true as const } : {}),
+          ...(eraseSelection === true ? { eraseSelection: true as const } : {}),
+          diffs,
+          added,
+          removed,
+          ...(floating === undefined ? {} : { floating }),
+        },
       },
-    });
+      preserveShadeDirections,
+    );
     this.recomposeAtlasRaster(atlasId);
     this.syncAllLayerRenders();
     this.refreshLayerStacking();
@@ -12777,6 +12826,7 @@ export class GnumarusCanvasEngine {
       hdriId: null,
       transform: { ...IDENTITY_LAYER_TRANSFORM },
     });
+    this.invalidateShadeHueDirections();
     this.cells.set(key, createdId);
     const created = this.tilemaps.get(tilemapId);
     if (created === undefined) {
@@ -13016,6 +13066,7 @@ export class GnumarusCanvasEngine {
     if (entry === undefined) {
       return;
     }
+    this.invalidateShadeHueDirections();
     this.history.push({
       type: "tilemap",
       tilemap: { tilemapId: entry.id, before: drag.before, after: this.cloneTileTiles(entry.tiles) },
@@ -13100,6 +13151,7 @@ export class GnumarusCanvasEngine {
     this.refreshTilemap(entry);
     this.tileAnchor = { tilemapId: entry.id, x: end.x, y: end.y };
     if (!this.sameTileTiles(before, entry.tiles)) {
+      this.invalidateShadeHueDirections();
       this.history.push({
         type: "tilemap",
         tilemap: { tilemapId: entry.id, before, after: this.cloneTileTiles(entry.tiles) },
@@ -13906,6 +13958,7 @@ export class GnumarusCanvasEngine {
       transform: { ...IDENTITY_LAYER_TRANSFORM },
     };
     this.contents.set(createdId, created);
+    this.invalidateShadeHueDirections();
     this.cells.set(key, createdId);
     return created;
   }
@@ -13935,6 +13988,7 @@ export class GnumarusCanvasEngine {
         transform: { ...IDENTITY_LAYER_TRANSFORM },
       };
       this.contents.set(createdId, content);
+      this.invalidateShadeHueDirections();
       this.cells.set(key, createdId);
       contentId = createdId;
       createdContent = true;
@@ -14197,6 +14251,9 @@ export class GnumarusCanvasEngine {
   setActiveLayer(id: string): boolean {
     if (this.findLayer(id) === null) {
       return false;
+    }
+    if (this.activeLayerId !== id) {
+      this.invalidateShadeHueDirections();
     }
     this.activeLayerId = id;
     this.stabilizerPos = null;
@@ -14669,6 +14726,7 @@ export class GnumarusCanvasEngine {
     // and no texture is materialized until the user paints, resizes or picks
     // a content via the Select content menu.
     this.activeLayerId = id;
+    this.invalidateShadeHueDirections();
     this.history.push({
       type: "addLayer",
       addLayer: {
@@ -14756,6 +14814,7 @@ export class GnumarusCanvasEngine {
     }
     for (const key of [...this.cells.keys()]) {
       if (key.startsWith(`${id}\n`)) {
+        this.invalidateShadeHueDirections();
         this.cells.delete(key);
       }
     }
@@ -14828,6 +14887,7 @@ export class GnumarusCanvasEngine {
     this.layers.splice(at, 0, layer);
     for (const cell of snapshot.cells) {
       if (this.contents.has(cell.content)) {
+        this.invalidateShadeHueDirections();
         this.cells.set(animationCellKey(snapshot.id, cell.frame), cell.content);
       }
     }
@@ -14867,6 +14927,7 @@ export class GnumarusCanvasEngine {
       }
       if (snapshot.createdContent) {
         if (this.cells.get(key) === snapshot.contentId) {
+          this.invalidateShadeHueDirections();
           this.cells.delete(key);
         }
         let referenced = false;
@@ -14877,6 +14938,7 @@ export class GnumarusCanvasEngine {
           }
         }
         if (!referenced) {
+          this.invalidateShadeHueDirections();
           this.contents.delete(snapshot.contentId);
         }
       }
@@ -14929,6 +14991,7 @@ export class GnumarusCanvasEngine {
       });
       content.textureId = snapshot.textureId;
     }
+    this.invalidateShadeHueDirections();
     this.cells.set(key, snapshot.contentId);
     this.syncAllLayerRenders();
     return true;
@@ -14953,6 +15016,7 @@ export class GnumarusCanvasEngine {
       }
       if (snapshot.createdContent && snapshot.contentId !== null) {
         if (this.cells.get(key) === snapshot.contentId) {
+          this.invalidateShadeHueDirections();
           this.cells.delete(key);
         }
         let referenced = false;
@@ -14963,6 +15027,7 @@ export class GnumarusCanvasEngine {
           }
         }
         if (!referenced) {
+          this.invalidateShadeHueDirections();
           this.contents.delete(snapshot.contentId);
         }
       }
@@ -15030,6 +15095,7 @@ export class GnumarusCanvasEngine {
         return false;
       }
       content.textId = snapshot.textId;
+      this.invalidateShadeHueDirections();
       this.cells.set(key, snapshot.contentId);
     }
     this.syncAllLayerRenders();
@@ -15268,6 +15334,7 @@ export class GnumarusCanvasEngine {
       detachedContents: [],
     };
     if (keepLayer) {
+      this.invalidateShadeHueDirections();
       this.cells.delete(currentCellKey);
       this.activeLayerId = lower.id;
       this.pushHistory({
@@ -15401,6 +15468,7 @@ export class GnumarusCanvasEngine {
     let associatedCell: { layer: string; frame: number; content: string } | null = null;
     let textureLink: { contentId: string; before: string | null; after: string | null } | null = null;
     if (lowerContent === undefined) {
+      this.invalidateShadeHueDirections();
       this.cells.set(lowerCellKey, currentContentId);
       associatedCell = { layer: lowerId, frame, content: currentContentId };
     } else {
@@ -15409,6 +15477,7 @@ export class GnumarusCanvasEngine {
       textureLink = { contentId: lowerContent.id, before, after: upperTextureId };
     }
     if (this.mergeDownKeepsLayer(upperId)) {
+      this.invalidateShadeHueDirections();
       this.cells.delete(currentCellKey);
       this.activeLayerId = lowerId;
       this.pushHistory({
@@ -15473,6 +15542,7 @@ export class GnumarusCanvasEngine {
     if (!Number.isInteger(frame) || frame < 0 || frame >= this.frameCount) {
       return false;
     }
+    this.invalidateShadeHueDirections();
     this.cells.set(animationCellKey(layerId, frame), contentId);
     this.syncAllLayerRenders();
     return true;
@@ -15484,6 +15554,7 @@ export class GnumarusCanvasEngine {
     if (!this.cells.has(key)) {
       return false;
     }
+    this.invalidateShadeHueDirections();
     this.cells.delete(key);
     this.syncAllLayerRenders();
     return true;
@@ -16082,6 +16153,7 @@ export class GnumarusCanvasEngine {
     if (buffer.length !== width * height * 4) {
       return false;
     }
+    this.invalidateShadeHueDirections();
     entry.width = width;
     entry.height = height;
     entry.buffer = buffer;
@@ -18774,6 +18846,7 @@ export class GnumarusCanvasEngine {
       return;
     }
     this.projectEpoch += 1;
+    this.invalidateShadeHueDirections();
     if (inputs.length === 0) {
       throw new Error("Project has no layers.");
     }
@@ -18841,6 +18914,7 @@ export class GnumarusCanvasEngine {
           rotation: normalizeRotation(input.transform.rotation),
         },
       });
+      this.invalidateShadeHueDirections();
       this.cells.set(animationCellKey(input.id, 0), contentId);
     }
     this.sanitizeLayerTree();
@@ -18915,6 +18989,7 @@ export class GnumarusCanvasEngine {
       return;
     }
     this.projectEpoch += 1;
+    this.invalidateShadeHueDirections();
     if (data.layers.length === 0) {
       throw new Error("Project has no layers.");
     }
@@ -19238,6 +19313,7 @@ export class GnumarusCanvasEngine {
       });
     }
     for (const cell of data.cells) {
+      this.invalidateShadeHueDirections();
       this.cells.set(animationCellKey(cell.layer, cell.frame), cell.content);
     }
     this.frameCount = data.frames;
@@ -19458,6 +19534,7 @@ export class GnumarusCanvasEngine {
   }
 
   private clearAllLayers(): void {
+    this.invalidateShadeHueDirections();
     for (const layer of this.layers) {
       this.scene.remove(layer.plane);
       layer.material.dispose();
@@ -21503,6 +21580,64 @@ export class GnumarusCanvasEngine {
     return true;
   }
 
+  /** Drop every stored shade hue direction (ephemeral per-cell state). */
+  private invalidateShadeHueDirections(): void {
+    this.shadeHueMasks.clear();
+    this.shadeHueMaskCache = null;
+  }
+
+  /** Lazily allocate (or fetch) the packed direction mask for a texture. */
+  private shadeHueMaskFor(target: { id?: string; width: number; height: number }): Uint8Array | null {
+    const id = target.id;
+    if (id === undefined || id === "") {
+      return null;
+    }
+    const cached = this.shadeHueMaskCache;
+    if (
+      cached !== null &&
+      cached.id === id &&
+      cached.width === target.width &&
+      cached.height === target.height
+    ) {
+      return cached.mask;
+    }
+    let entry = this.shadeHueMasks.get(id);
+    if (entry === undefined || entry.width !== target.width || entry.height !== target.height) {
+      entry = {
+        id,
+        width: target.width,
+        height: target.height,
+        mask: createShadeHueDirectionMask(target.width * target.height),
+      };
+      this.shadeHueMasks.set(id, entry);
+    }
+    this.shadeHueMaskCache = entry;
+    return entry.mask;
+  }
+
+  /** Shade one pixel and persist the travel direction chosen for it. */
+  private shadeTargetPixel(
+    target: { id?: string; width: number; height: number },
+    pixelIndex: number,
+    current: { r: number; g: number; b: number; a: number },
+    effective: number,
+  ): { r: number; g: number; b: number; a: number } {
+    const mask = this.shadeHueMaskFor(target);
+    const stored: GnumarusShadeHueDirection = readShadeHueDirection(mask, pixelIndex);
+    const directed = shadePixelColorDirected(
+      current,
+      this.color,
+      this.shadeMode,
+      effective,
+      this.shadeHuePath,
+      stored,
+    );
+    if (mask !== null && directed.direction !== 0) {
+      writeShadeHueDirection(mask, pixelIndex, directed.direction);
+    }
+    return directed.color;
+  }
+
   getShadeMode(): GnumarusShadeMode {
     return this.shadeMode;
   }
@@ -21513,6 +21648,23 @@ export class GnumarusCanvasEngine {
       return false;
     }
     this.shadeMode = next;
+    this.invalidateShadeHueDirections();
+    this.emitStats();
+    this.updatePreviews();
+    return true;
+  }
+
+  getShadeHuePath(): GnumarusShadeHuePath {
+    return this.shadeHuePath;
+  }
+
+  setShadeHuePath(path: GnumarusShadeHuePath): boolean {
+    const next = parseShadeHuePath(path);
+    if (next === this.shadeHuePath) {
+      return false;
+    }
+    this.shadeHuePath = next;
+    this.invalidateShadeHueDirections();
     this.emitStats();
     this.updatePreviews();
     return true;
@@ -22953,8 +23105,13 @@ export class GnumarusCanvasEngine {
    * evictions shift the recorded cut depth, and a detached (undo-deactivated)
    * floating selection is discarded since its redo chain is gone.
    */
-  private pushHistory(entry: GnumarusHistoryEntry): void {
+  private pushHistory(entry: GnumarusHistoryEntry, preserveShadeDirections = false): void {
     this.pixelsVersion += 1;
+    // Shading strokes keep their per-pixel direction across commits; any
+    // other content edit invalidates the ephemeral direction buffer.
+    if (!preserveShadeDirections) {
+      this.invalidateShadeHueDirections();
+    }
     // Stroke entries paint the active layer's cell: freeze its name now so
     // the history row keeps naming the layer even after later merges,
     // renames or deletions orphan the texture.
@@ -23003,6 +23160,7 @@ export class GnumarusCanvasEngine {
       return;
     }
     this.pixelsVersion += 1;
+    this.invalidateShadeHueDirections();
     const pending = this.pendingContentCreation;
     this.pendingContentCreation = null;
     let evicted = 0;
@@ -23261,6 +23419,7 @@ export class GnumarusCanvasEngine {
       return;
     }
     this.pixelsVersion += 1;
+    this.invalidateShadeHueDirections();
     const pending = this.pendingContentCreation;
     this.pendingContentCreation = null;
     let evicted = 0;
@@ -28989,7 +29148,7 @@ export class GnumarusCanvasEngine {
           b: base[baseAt + 2]!,
           a: base[baseAt + 3]!,
         };
-        const out = shadePixelColor(current, this.color, this.shadeMode, effective);
+        const out = this.shadeTargetPixel(tex, at, current, effective);
         setPixel(tex.buffer, tex.width, tex.height, x, y, out, locked, "copy", undefined, undefined);
       }
     }
@@ -29029,7 +29188,7 @@ export class GnumarusCanvasEngine {
       b: tex.buffer[at + 2]!,
       a: tex.buffer[at + 3]!,
     };
-    const out = shadePixelColor(current, this.color, this.shadeMode, effective);
+    const out = this.shadeTargetPixel(tex, gy * tex.width + gx, current, effective);
     if (locked === undefined) {
       tex.buffer[at] = out.r;
       tex.buffer[at + 1] = out.g;
@@ -34369,6 +34528,7 @@ export class GnumarusCanvasEngine {
    * unaffected).
    */
   cancelStroke(): void {
+    this.invalidateShadeHueDirections();
     if (this.strokeAtlasId !== null) {
       const atlasId = this.strokeAtlasId;
       const atlas = this.atlases.get(atlasId);
@@ -34620,6 +34780,9 @@ export class GnumarusCanvasEngine {
       // Manual tool change cancels the Ctrl-held temporary eyedropper.
       this.tempEyedropper = false;
       this.toolBeforeEyedropper = null;
+    }
+    if (this.tool !== tool) {
+      this.invalidateShadeHueDirections();
     }
     this.tool = tool;
     if (tool !== "line") {
@@ -34902,6 +35065,7 @@ export class GnumarusCanvasEngine {
     if (!applied) {
       return false;
     }
+    this.invalidateShadeHueDirections();
     this.pixelsVersion += 1;
     this.recomposeAllAtlasRasters();
     this.syncAtlasTilePlanes();
@@ -34959,6 +35123,7 @@ export class GnumarusCanvasEngine {
     if (!applied) {
       return false;
     }
+    this.invalidateShadeHueDirections();
     this.pixelsVersion += 1;
     this.recomposeAllAtlasRasters();
     this.syncAtlasTilePlanes();
@@ -37710,7 +37875,13 @@ export class GnumarusCanvasEngine {
             }
           }
         }
-        this.commitAtlasStroke(atlasId);
+        this.commitAtlasStroke(
+          atlasId,
+          undefined,
+          undefined,
+          undefined,
+          this.tool === "shading",
+        );
       } else if (this.strokeBase !== null && this.strokeLayerId !== null) {
         const tex = this.textures.get(this.strokeLayerId);
         if (tex !== undefined) {
@@ -37735,7 +37906,10 @@ export class GnumarusCanvasEngine {
           }
           const diff = computeImageDiff(this.strokeBase, tex.buffer, tex.width, tex.height);
           if (diff !== null) {
-            this.pushHistory({ type: "stroke", layerId: tex.id, diff });
+            this.pushHistory(
+              { type: "stroke", layerId: tex.id, diff },
+              this.tool === "shading",
+            );
           }
         }
         this.strokeBase = null;

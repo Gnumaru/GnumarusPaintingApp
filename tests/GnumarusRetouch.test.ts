@@ -3,13 +3,23 @@ import {
   blendBlurPixel,
   blendRecolorPixel,
   blurAverageColor,
+  chooseShadeHueDirection,
+  createShadeHueDirectionMask,
   jumbleOffset,
   parseBlurMode,
+  parseShadeHuePath,
   parseShadeMode,
+  readShadeHueDirection,
   recolorTowardPaint,
   shadePixelColor,
+  shadePixelColorDirected,
   sharpenAround,
+  SHADE_HUE_CCW,
+  SHADE_HUE_CW,
+  SHADE_HUE_UNSET,
+  stepShadeHue,
   swapJumblePixels,
+  writeShadeHueDirection,
 } from "../src/retouch/GnumarusRetouch";
 
 describe("GnumarusRetouch", () => {
@@ -56,6 +66,108 @@ describe("GnumarusRetouch", () => {
     const satOf = (c: { r: number; g: number; b: number }): number => Math.max(c.r, c.g, c.b) - Math.min(c.r, c.g, c.b);
     expect(satOf(partial)).toBeGreaterThan(0);
     expect(satOf(partial)).toBeLessThan(satOf(full));
+  });
+
+  it("parses shading hue paths with a shortest default", () => {
+    expect(parseShadeHuePath("longest")).toBe("longest");
+    expect(parseShadeHuePath("shortest")).toBe("shortest");
+    expect(parseShadeHuePath("nope")).toBe("shortest");
+    expect(parseShadeHuePath(undefined)).toBe("shortest");
+  });
+
+  it("packs two-bit shade hue directions four pixels per byte", () => {
+    const mask = createShadeHueDirectionMask(10);
+    expect(mask.length).toBe(3);
+    expect(readShadeHueDirection(mask, 0)).toBe(SHADE_HUE_UNSET);
+    writeShadeHueDirection(mask, 0, SHADE_HUE_CW);
+    writeShadeHueDirection(mask, 3, SHADE_HUE_CCW);
+    writeShadeHueDirection(mask, 9, SHADE_HUE_CCW);
+    expect(mask[0]).toBe(SHADE_HUE_CW | (SHADE_HUE_CCW << 6));
+    expect(readShadeHueDirection(mask, 0)).toBe(SHADE_HUE_CW);
+    expect(readShadeHueDirection(mask, 1)).toBe(SHADE_HUE_UNSET);
+    expect(readShadeHueDirection(mask, 3)).toBe(SHADE_HUE_CCW);
+    expect(readShadeHueDirection(mask, 9)).toBe(SHADE_HUE_CCW);
+    writeShadeHueDirection(mask, 0, SHADE_HUE_CCW);
+    expect(readShadeHueDirection(mask, 0)).toBe(SHADE_HUE_CCW);
+    expect(readShadeHueDirection(mask, 3)).toBe(SHADE_HUE_CCW);
+    expect(readShadeHueDirection(mask, -1)).toBe(SHADE_HUE_UNSET);
+    expect(readShadeHueDirection(mask, 100)).toBe(SHADE_HUE_UNSET);
+    expect(readShadeHueDirection(null, 0)).toBe(SHADE_HUE_UNSET);
+    writeShadeHueDirection(mask, 100, SHADE_HUE_CW);
+    expect(readShadeHueDirection(mask, 100)).toBe(SHADE_HUE_UNSET);
+    expect(createShadeHueDirectionMask(Number.NaN).length).toBe(0);
+  });
+
+  it("chooses shortest/longest directions with a clockwise antipode tie", () => {
+    expect(chooseShadeHueDirection(350, 10, "shortest")).toBe(SHADE_HUE_CW);
+    expect(chooseShadeHueDirection(350, 10, "longest")).toBe(SHADE_HUE_CCW);
+    expect(chooseShadeHueDirection(10, 350, "shortest")).toBe(SHADE_HUE_CCW);
+    expect(chooseShadeHueDirection(10, 350, "longest")).toBe(SHADE_HUE_CW);
+    expect(chooseShadeHueDirection(0, 180, "shortest")).toBe(SHADE_HUE_CW);
+    expect(chooseShadeHueDirection(0, 180, "longest")).toBe(SHADE_HUE_CCW);
+    expect(chooseShadeHueDirection(-10, 10, "shortest")).toBe(SHADE_HUE_CW);
+  });
+
+  it("steps hue along shortest/longest arcs and clamps at the target", () => {
+    const short = stepShadeHue(350, 10, 0.5, "shortest");
+    expect(short.direction).toBe(SHADE_HUE_CW);
+    expect(short.hue).toBeCloseTo(0, 6);
+    expect(short.delta).toBeCloseTo(10, 6);
+    const long = stepShadeHue(350, 10, 0.5, "longest");
+    expect(long.direction).toBe(SHADE_HUE_CCW);
+    expect(long.hue).toBeCloseTo(180, 6);
+    expect(long.delta).toBeCloseTo(-170, 6);
+    const full = stepShadeHue(59, 60, 1, "shortest");
+    expect(full.hue).toBe(60);
+    expect(full.delta).toBeCloseTo(1, 6);
+    const atTarget = stepShadeHue(60, 60, 0.5, "shortest");
+    expect(atTarget.hue).toBe(60);
+    expect(atTarget.delta).toBe(0);
+    const zero = stepShadeHue(10, 50, 0, "longest");
+    expect(zero.hue).toBe(10);
+    expect(zero.delta).toBe(0);
+  });
+
+  it("keeps the stored direction across the antipode instead of flipping", () => {
+    const first = stepShadeHue(0, 60, 0.3, "longest");
+    expect(first.direction).toBe(SHADE_HUE_CCW);
+    expect(first.hue).toBeCloseTo(270, 6);
+    const second = stepShadeHue(first.hue, 60, 0.3, "longest", first.direction);
+    expect(second.direction).toBe(SHADE_HUE_CCW);
+    expect(second.hue).toBeCloseTo(207, 6);
+    // Past the antipode a fresh longest choice would flip clockwise.
+    expect(chooseShadeHueDirection(second.hue, 60, "longest")).toBe(SHADE_HUE_CW);
+    const third = stepShadeHue(second.hue, 60, 0.3, "longest", second.direction);
+    expect(third.direction).toBe(SHADE_HUE_CCW);
+    expect(third.hue).toBeCloseTo(162.9, 6);
+    // The stored orientation wins even if the path option is switched.
+    const kept = stepShadeHue(second.hue, 60, 0.3, "shortest", SHADE_HUE_CCW);
+    expect(kept.direction).toBe(SHADE_HUE_CCW);
+    expect(kept.hue).toBeCloseTo(162.9, 6);
+  });
+
+  it("snaps quantized overshoot near the target instead of circling", () => {
+    const snapped = stepShadeHue(60.2, 60, 0.5, "longest", SHADE_HUE_CW, 1);
+    expect(snapped.hue).toBe(60);
+    expect(snapped.delta).toBe(0);
+  });
+
+  it("directed shading rotates hue by chosen path and reports direction", () => {
+    const red = { r: 255, g: 0, b: 0, a: 255 };
+    const yellow = { r: 255, g: 255, b: 0, a: 255 };
+    const short = shadePixelColorDirected(red, yellow, "hue", 0.5, "shortest");
+    expect(short.direction).toBe(SHADE_HUE_CW);
+    expect(short.color.a).toBe(255);
+    expect(short.color.r).toBeGreaterThan(short.color.b);
+    const long = shadePixelColorDirected(red, yellow, "hue", 0.5, "longest");
+    expect(long.direction).toBe(SHADE_HUE_CCW);
+    expect(long.color.b).toBeGreaterThan(long.color.r);
+    const resumed = shadePixelColorDirected(long.color, yellow, "hue", 0.5, "shortest", long.direction);
+    expect(resumed.direction).toBe(SHADE_HUE_CCW);
+    expect(resumed.color.b).toBeGreaterThan(resumed.color.r);
+    const zero = shadePixelColorDirected(red, yellow, "hue", 0, "longest");
+    expect(zero.color).toEqual(red);
+    expect(zero.direction).toBe(SHADE_HUE_UNSET);
   });
 
   it("averages neighborhoods and sharpens away from the average", () => {

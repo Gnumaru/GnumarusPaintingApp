@@ -19,8 +19,16 @@ por canal.
 * **Sombreamento** (``S``): pinta para clarear em direção a um branco
   quente (matiz deriva para o amarelo 60), escurecer em direção a um
   preto frio (matiz deriva para o azul 240) ou mudar o matiz pelo valor
-  configurado. A barra de opções define o modo e a quantidade de
-  sombra (padrão 0,2). O sombreamento pinta com o motor completo do pincel
+  configurado. A barra de opções define o modo, o caminho de matiz
+  (Mais curto, o padrão, ou Mais longo até o matiz de destino) e a
+  quantidade de sombra (padrão 0,2). Cada pixel lembra para que lado do
+  círculo de matiz começou a viajar, então traços sucessivos de
+  sombreamento e dabs suaves acinzentados mantêm essa direção mesmo
+  depois de ultrapassar o matiz oposto; esse estado por pixel é efêmero e
+  é descartado ao trocar de ferramenta, modo de sombreamento ou caminho
+  de matiz, ao mudar de camada ou quadro, ao desfazer ou refazer e em
+  qualquer edição fora do sombreamento. O sombreamento pinta com o motor
+  completo do pincel
   (preset, tamanho, ponta incl. suave, espaçamento, pressão,
   estabilizador; mistura ignorada, captura de pincel de seleção cai para
   a ponta). Com a opção Acumular ligada (padrão), dabs sobrepostos

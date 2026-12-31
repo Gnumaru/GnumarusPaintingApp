@@ -1324,6 +1324,7 @@ describe("GnumarusToolOptions", () => {
       gradientDither: true,
       retouchSize: 12,
       shadeMode: "darken",
+      shadeHuePath: "longest",
       shadeAmount: 0.5,
       blurMode: "sharpen",
       recolorTolerance: 30,
@@ -1341,6 +1342,12 @@ describe("GnumarusToolOptions", () => {
   it("round-trips a complete snapshot through JSON", () => {
     const parsed = parseToolOptions(JSON.parse(JSON.stringify(validToolOptions())));
     expect(parsed).toEqual(validToolOptions());
+  });
+
+  it("defaults a legacy snapshot without shadeHuePath to shortest", () => {
+    const legacy = { ...validToolOptions(), shadeHuePath: undefined };
+    const parsed = parseToolOptions(JSON.parse(JSON.stringify(legacy)));
+    expect(parsed?.shadeHuePath).toBe("shortest");
   });
 
   it("treats a missing section as keep-current-settings", () => {

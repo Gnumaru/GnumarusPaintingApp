@@ -7,6 +7,7 @@ import {
   type GnumarusLayerInfo,
   type GnumarusRegion,
 } from "../canvas/GnumarusCanvasEngine";
+import { parseShadeHuePath, type GnumarusShadeHuePath } from "../retouch/GnumarusRetouch";
 import {
   clampAssistantSnapDistance,
   DEFAULT_ASSISTANT_SNAP_DISTANCE_PX,
@@ -3102,6 +3103,7 @@ export class GnumarusShell extends LitElement {
     shapeWidth: { type: Number },
     retouchSize: { type: Number },
     shadeMode: { type: String },
+    shadeHuePath: { type: String },
     shadeAmount: { type: Number },
     blurMode: { type: String },
     recolorTolerance: { type: Number },
@@ -3539,6 +3541,7 @@ export class GnumarusShell extends LitElement {
   declare shapeWidth: number;
   declare retouchSize: number;
   declare shadeMode: "lighten" | "darken" | "hue";
+  declare shadeHuePath: GnumarusShadeHuePath;
   declare shadeAmount: number;
   declare blurMode: "blur" | "sharpen";
   declare recolorTolerance: number;
@@ -3955,6 +3958,7 @@ export class GnumarusShell extends LitElement {
     this.shapeWidth = 1;
     this.retouchSize = 8;
     this.shadeMode = "lighten";
+    this.shadeHuePath = "shortest";
     this.shadeAmount = 0.2;
     this.blurMode = "blur";
     this.recolorTolerance = 30;
@@ -9953,6 +9957,13 @@ export class GnumarusShell extends LitElement {
               <option value="lighten">${tr("opt.shadeLighten")}</option>
               <option value="darken">${tr("opt.shadeDarken")}</option>
               <option value="hue">${tr("opt.shadeHue")}</option>
+            </select>
+          </label>
+          <label title=${tr("opt.shadeHuePathHint")}
+            >${tr("opt.shadeHuePath")}
+            <select id="shadeHuePath${sfx}" .value=${this.shadeHuePath} @change=${(): void => this.applyShadeHuePathFromDialog(sfx)}>
+              <option value="shortest">${tr("opt.shadeHuePathShortest")}</option>
+              <option value="longest">${tr("opt.shadeHuePathLongest")}</option>
             </select>
           </label>
           <label title=${tr("opt.shadeAmountHint")}
@@ -17384,6 +17395,7 @@ export class GnumarusShell extends LitElement {
       gradientDither: this.gradientDither,
       retouchSize: this.retouchSize,
       shadeMode: this.shadeMode,
+      shadeHuePath: this.shadeHuePath,
       shadeAmount: this.shadeAmount,
       blurMode: this.blurMode,
       recolorTolerance: this.recolorTolerance,
@@ -17511,6 +17523,8 @@ export class GnumarusShell extends LitElement {
     this.engine?.setRetouchSize(tools.retouchSize);
     this.shadeMode = tools.shadeMode;
     this.engine?.setShadeMode(tools.shadeMode);
+    this.shadeHuePath = tools.shadeHuePath;
+    this.engine?.setShadeHuePath(tools.shadeHuePath);
     this.shadeAmount = tools.shadeAmount;
     this.engine?.setShadeAmount(tools.shadeAmount);
     this.blurMode = tools.blurMode;
@@ -18153,6 +18167,14 @@ export class GnumarusShell extends LitElement {
     const mode = raw === "darken" ? "darken" : raw === "hue" ? "hue" : "lighten";
     this.shadeMode = mode;
     this.engine?.setShadeMode(mode);
+    this.refreshLayers();
+  }
+
+  private applyShadeHuePathFromDialog(scope = ""): void {
+    const select = this.shadowRoot?.getElementById(`shadeHuePath${scope}`) as HTMLSelectElement | null;
+    const path = parseShadeHuePath(select?.value);
+    this.shadeHuePath = path;
+    this.engine?.setShadeHuePath(path);
     this.refreshLayers();
   }
 

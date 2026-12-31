@@ -8,11 +8,150 @@ import { hslToRgb01, rgb01ToHsl } from "../color/GnumarusColorModels";
 import type { GnumarusChannelLock, GnumarusRgba } from "../canvas/GnumarusPixelBuffer";
 
 export type GnumarusShadeMode = "lighten" | "darken" | "hue";
+export type GnumarusShadeHuePath = "shortest" | "longest";
 export type GnumarusBlurMode = "blur" | "sharpen";
+
+/** Per-pixel hue travel direction code stored in the 2-bit shade mask. */
+export type GnumarusShadeHueDirection = 0 | 1 | 2;
+export const SHADE_HUE_UNSET: 0 = 0;
+/** Increasing hue degrees around the color wheel. */
+export const SHADE_HUE_CW: 1 = 1;
+/** Decreasing hue degrees around the color wheel. */
+export const SHADE_HUE_CCW: 2 = 2;
+
+/** Parse a shading hue path, defaulting to shortest. */
+export function parseShadeHuePath(value: unknown): GnumarusShadeHuePath {
+  return value === "longest" ? "longest" : "shortest";
+}
 
 /** Parse a shading mode, defaulting to lighten. */
 export function parseShadeMode(value: unknown): GnumarusShadeMode {
   return value === "darken" ? "darken" : value === "hue" ? "hue" : "lighten";
+}
+
+/** Allocate a packed 2-bit per-pixel shade direction mask (0 = unset). */
+export function createShadeHueDirectionMask(pixelCount: number): Uint8Array {
+  const count = Number.isFinite(pixelCount) ? Math.max(0, Math.floor(pixelCount)) : 0;
+  return new Uint8Array((count + 3) >>> 2);
+}
+
+/** Read one pixel's stored hue direction (0 unset, 1 CW, 2 CCW). */
+export function readShadeHueDirection(
+  mask: Uint8Array | null | undefined,
+  pixelIndex: number,
+): GnumarusShadeHueDirection {
+  if (mask === null || mask === undefined || !Number.isInteger(pixelIndex) || pixelIndex < 0) {
+    return SHADE_HUE_UNSET;
+  }
+  const byte = mask[pixelIndex >>> 2];
+  if (byte === undefined) {
+    return SHADE_HUE_UNSET;
+  }
+  const state = (byte >>> ((pixelIndex & 3) * 2)) & 3;
+  return state === SHADE_HUE_CW ? SHADE_HUE_CW : state === SHADE_HUE_CCW ? SHADE_HUE_CCW : SHADE_HUE_UNSET;
+}
+
+/** Store one pixel's hue direction in a packed 2-bit mask. */
+export function writeShadeHueDirection(
+  mask: Uint8Array,
+  pixelIndex: number,
+  direction: 1 | 2,
+): void {
+  if (!Number.isInteger(pixelIndex) || pixelIndex < 0) {
+    return;
+  }
+  const byteIndex = pixelIndex >>> 2;
+  if (byteIndex >= mask.length) {
+    return;
+  }
+  const shift = (pixelIndex & 3) * 2;
+  const current = mask[byteIndex] ?? 0;
+  mask[byteIndex] = (current & ~(3 << shift)) | (direction << shift);
+}
+
+function normalizeHue(hue: number): number {
+  if (!Number.isFinite(hue)) {
+    return 0;
+  }
+  const wrapped = hue % 360;
+  return wrapped < 0 ? wrapped + 360 : wrapped;
+}
+
+/**
+ * Choose a circular travel direction once for a pixel. The exact 180°
+ * tie takes increasing hue (CW) for shortest and decreasing hue (CCW)
+ * for longest; an already-equal hue clamps at the target either way.
+ */
+export function chooseShadeHueDirection(
+  fromHue: number,
+  targetHue: number,
+  path: GnumarusShadeHuePath,
+): 1 | 2 {
+  const from = normalizeHue(fromHue);
+  const target = normalizeHue(targetHue);
+  const ccwDistance = normalizeHue(from - target);
+  const shortestCw = ccwDistance === 0 || ccwDistance >= 180;
+  const cw = path === "longest" ? !shortestCw : shortestCw;
+  return cw ? SHADE_HUE_CW : SHADE_HUE_CCW;
+}
+
+export interface GnumarusShadeHueStep {
+  hue: number;
+  direction: 1 | 2;
+  delta: number;
+}
+
+/**
+ * Advance a hue along a fixed direction's remaining arc by `strength`,
+ * clamping at the target. Stored directions snap quantized near-target
+ * hues to the exact target so 8-bit RGB round-off cannot jump a full
+ * circle; `chroma` (HSL max-min) scales that tolerance.
+ */
+export function stepShadeHue(
+  fromHue: number,
+  targetHue: number,
+  strength: number,
+  path: GnumarusShadeHuePath,
+  storedDirection: GnumarusShadeHueDirection = SHADE_HUE_UNSET,
+  chroma = 1,
+): GnumarusShadeHueStep {
+  const from = normalizeHue(fromHue);
+  const target = normalizeHue(targetHue);
+  const amount = Number.isFinite(strength) ? Math.min(1, Math.max(0, strength)) : 0;
+  const direction: 1 | 2 =
+    storedDirection === SHADE_HUE_CW || storedDirection === SHADE_HUE_CCW
+      ? storedDirection
+      : chooseShadeHueDirection(from, target, path);
+  if (!(amount > 0)) {
+    return { hue: from, direction, delta: 0 };
+  }
+  const rawSpan = Math.abs(target - from);
+  const distance = Math.min(rawSpan, 360 - rawSpan);
+  if (storedDirection !== SHADE_HUE_UNSET && distance > 0) {
+    const c = Number.isFinite(chroma) ? Math.max(0, chroma) : 1;
+    const tolerance = Math.min(180, 0.5 / Math.max(c, 0.005));
+    if (distance <= tolerance) {
+      return { hue: target, direction, delta: 0 };
+    }
+  }
+  const span =
+    direction === SHADE_HUE_CW ? normalizeHue(target - from) : normalizeHue(from - target);
+  if (!(span > 0)) {
+    return { hue: target, direction, delta: 0 };
+  }
+  const step = span * amount;
+  const clamped = amount >= 1 || span - step <= 1e-9;
+  const hue = clamped
+    ? target
+    : normalizeHue(direction === SHADE_HUE_CW ? from + step : from - step);
+  const delta = clamped
+    ? direction === SHADE_HUE_CW
+      ? span
+      : -span
+    : direction === SHADE_HUE_CW
+      ? step
+      : -step;
+  return { hue, direction, delta };
 }
 
 /** Parse a blur mode, defaulting to blur. */
@@ -36,12 +175,26 @@ function clampByte(value: number): number {
  * lightness), so soft brush edges feather smoothly instead of jumping to
  * full saturation.
  */
-export function shadePixelColor(
+export interface GnumarusDirectedShade {
+  color: GnumarusRgba;
+  /** Direction chosen/stored for the pixel's hue travel (0 when untouched). */
+  direction: GnumarusShadeHueDirection;
+}
+
+/**
+ * Shade one pixel with an explicit hue path (`shortest`/`longest`) and
+ * optional per-pixel stored direction. Once a direction is stored the
+ * pixel keeps advancing that way across strokes instead of re-picking
+ * the shortest arc after crossing the hue antipode.
+ */
+export function shadePixelColorDirected(
   pixel: GnumarusRgba,
   paint: GnumarusRgba,
   mode: GnumarusShadeMode,
   amount: number,
-): GnumarusRgba {
+  huePath: GnumarusShadeHuePath = "shortest",
+  storedDirection: GnumarusShadeHueDirection = SHADE_HUE_UNSET,
+): GnumarusDirectedShade {
   const strength = Number.isFinite(amount) ? Math.min(1, Math.max(0, amount)) : 0;
   if (mode === "lighten" || mode === "darken") {
     const bright =
@@ -57,25 +210,30 @@ export function shadePixelColor(
             b: pixel.b * (1 - strength),
           };
     if (!(strength > 0)) {
-      return { r: clampByte(bright.r), g: clampByte(bright.g), b: clampByte(bright.b), a: pixel.a };
+      return {
+        color: { r: clampByte(bright.r), g: clampByte(bright.g), b: clampByte(bright.b), a: pixel.a },
+        direction: storedDirection,
+      };
     }
     const hsl = rgb01ToHsl(bright.r / 255, bright.g / 255, bright.b / 255);
     const targetHue = mode === "lighten" ? 60 : 240;
     // Achromatic bases have no hue: jump straight to the target so gray
     // highlights read warm yellow and gray shadows read cool blue from the
     // first dab instead of drifting through pink/green intermediates.
-    // Chromatic bases interpolate along the shortest arc for smooth morphs.
+    // Chromatic bases interpolate along the chosen arc for smooth morphs.
     let hue2: number;
+    let direction: GnumarusShadeHueDirection;
     if (hsl.s < 1e-3) {
       hue2 = targetHue;
+      direction =
+        storedDirection !== SHADE_HUE_UNSET
+          ? storedDirection
+          : chooseShadeHueDirection(hsl.h, targetHue, huePath);
     } else {
-      let delta = targetHue - hsl.h;
-      if (delta > 180) {
-        delta -= 360;
-      } else if (delta < -180) {
-        delta += 360;
-      }
-      hue2 = hsl.h + delta * strength;
+      const chroma = (1 - Math.abs(2 * hsl.l - 1)) * hsl.s;
+      const step = stepShadeHue(hsl.h, targetHue, strength, huePath, storedDirection, chroma);
+      hue2 = step.hue;
+      direction = step.direction;
     }
     const moved = hslToRgb01(
       hue2,
@@ -83,31 +241,49 @@ export function shadePixelColor(
       hsl.l,
     );
     return {
-      r: clampByte(moved.r * 255),
-      g: clampByte(moved.g * 255),
-      b: clampByte(moved.b * 255),
-      a: pixel.a,
+      color: {
+        r: clampByte(moved.r * 255),
+        g: clampByte(moved.g * 255),
+        b: clampByte(moved.b * 255),
+        a: pixel.a,
+      },
+      direction,
     };
+  }
+  if (!(strength > 0)) {
+    return { color: { ...pixel }, direction: storedDirection };
   }
   const from = rgb01ToHsl(pixel.r / 255, pixel.g / 255, pixel.b / 255);
   const target = rgb01ToHsl(paint.r / 255, paint.g / 255, paint.b / 255);
-  let delta = target.h - from.h;
-  if (delta > 180) {
-    delta -= 360;
-  } else if (delta < -180) {
-    delta += 360;
-  }
+  const chroma = (1 - Math.abs(2 * from.l - 1)) * from.s;
+  const step = stepShadeHue(from.h, target.h, strength, huePath, storedDirection, chroma);
   const moved = hslToRgb01(
-    from.h + delta * strength,
+    step.hue,
     from.s + (target.s - from.s) * strength,
     from.l,
   );
   return {
-    r: clampByte(moved.r * 255),
-    g: clampByte(moved.g * 255),
-    b: clampByte(moved.b * 255),
-    a: pixel.a,
+    color: {
+      r: clampByte(moved.r * 255),
+      g: clampByte(moved.g * 255),
+      b: clampByte(moved.b * 255),
+      a: pixel.a,
+    },
+    direction: step.direction,
   };
+}
+
+/**
+ * Backward-compatible stateless shading helper (shortest arc). Engine
+ * paths use shadePixelColorDirected with the per-pixel direction mask.
+ */
+export function shadePixelColor(
+  pixel: GnumarusRgba,
+  paint: GnumarusRgba,
+  mode: GnumarusShadeMode,
+  amount: number,
+): GnumarusRgba {
+  return shadePixelColorDirected(pixel, paint, mode, amount).color;
 }
 
 /** Box-average of the neighborhood (radius 0 reads the pixel itself). */

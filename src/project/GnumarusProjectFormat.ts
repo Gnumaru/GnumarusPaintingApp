@@ -58,7 +58,14 @@ import { parseHistoryManifest } from "../history/GnumarusHistoryPersist";
 import { parseBrushPreset, type GnumarusBrushPreset } from "../canvas/GnumarusBrushPresets";
 import { parseSelectionBrushMode, type GnumarusSelectionBrushMode } from "../canvas/GnumarusPixelBuffer";
 import { parseHdriToneMapping, type GnumarusHdriToneMapping } from "../hdri/GnumarusHdri";
-import { parseBlurMode, parseShadeMode, type GnumarusBlurMode, type GnumarusShadeMode } from "../retouch/GnumarusRetouch";
+import {
+  parseBlurMode,
+  parseShadeHuePath,
+  parseShadeMode,
+  type GnumarusBlurMode,
+  type GnumarusShadeHuePath,
+  type GnumarusShadeMode,
+} from "../retouch/GnumarusRetouch";
 import { sanitizeLayerMasks, sanitizeLayerParents } from "../canvas/GnumarusLayerTree";
 import {
   clampFrameDurationSec,
@@ -369,6 +376,7 @@ export interface GnumarusToolOptions {
   gradientDither: boolean;
   retouchSize: number;
   shadeMode: GnumarusShadeMode;
+  shadeHuePath: GnumarusShadeHuePath;
   shadeAmount: number;
   blurMode: GnumarusBlurMode;
   recolorTolerance: number;
@@ -1163,6 +1171,8 @@ export function parseToolOptions(value: unknown): GnumarusToolOptions | undefine
     gradientDither: parseBool(value.gradientDither, "gradientDither"),
     retouchSize: parseFinite(value.retouchSize, "retouchSize", 0.1, 2048),
     shadeMode: parseShadeMode(value.shadeMode),
+    // Lenient default for projects saved before the hue path option existed.
+    shadeHuePath: parseShadeHuePath(value.shadeHuePath),
     shadeAmount: parseFinite(value.shadeAmount, "shadeAmount", 0, 1),
     blurMode: parseBlurMode(value.blurMode),
     recolorTolerance: parseIntIn(value.recolorTolerance, "recolorTolerance", 0, 100),

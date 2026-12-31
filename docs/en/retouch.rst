@@ -17,7 +17,13 @@ tips — see :doc:`atlas`). All honor per-channel locks.
 * **Shading** (``S``): paint to lighten toward warm white (hue drifts to
   yellow 60), darken toward cool black (hue drifts to blue 240) or shift
   the hue by the configured amount. The options bar sets the shade
-  mode and amount (default 0.2). Shading paints with the full brush
+  mode, the hue path (Shortest, the default, or Longest arc toward the
+  target hue) and the amount (default 0.2). Each pixel remembers which
+  way around the hue circle it started travelling, so successive shading
+  strokes and soft feathered dabs keep that direction even after passing
+  the opposite hue; that per-pixel direction is ephemeral and resets on
+  tool, shading mode or hue-path changes, layer or frame changes, undo or
+  redo, and any edit outside shading. Shading paints with the full brush
   engine (preset, size, tip incl. soft, spacing, pressure, stabilizer;
   blend ignored, selection-brush captures fall back to the tip). With the
   Accumulate option on (default) overlapping dabs compound,
