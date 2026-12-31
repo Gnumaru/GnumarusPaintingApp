@@ -10640,6 +10640,10 @@ export class GnumarusShell extends LitElement {
       target.addEventListener("gesturestart", this.onMobileNativeZoomGesture, gestureOptions);
       target.addEventListener("gesturechange", this.onMobileNativeZoomGesture, gestureOptions);
       target.addEventListener("gestureend", this.onMobileNativeZoomGesture, gestureOptions);
+      // iOS 18 WebKit does not honor touch-action: manipulation for
+      // double-tap-to-zoom; a dblclick handler plus clickable guard blocks it.
+      target.addEventListener("dblclick", this.onMobileDoubleClick, gestureOptions);
+      target.addEventListener("click", this.onMobileClickGuard, { capture: true, passive: true });
       this.mobileZoomGestureTargets.push(target);
     }
     const root = this.shadowRoot;
@@ -10647,6 +10651,8 @@ export class GnumarusShell extends LitElement {
       root.addEventListener("gesturestart", this.onMobileNativeZoomGesture, gestureOptions);
       root.addEventListener("gesturechange", this.onMobileNativeZoomGesture, gestureOptions);
       root.addEventListener("gestureend", this.onMobileNativeZoomGesture, gestureOptions);
+      root.addEventListener("dblclick", this.onMobileDoubleClick, gestureOptions);
+      root.addEventListener("click", this.onMobileClickGuard, { capture: true, passive: true });
       root.addEventListener("touchmove", this.onMobileShellTouchMove, { passive: false });
       this.mobileZoomShadowGuard = root;
     }
@@ -10658,6 +10664,8 @@ export class GnumarusShell extends LitElement {
       target.removeEventListener("gesturestart", this.onMobileNativeZoomGesture, gestureOptions);
       target.removeEventListener("gesturechange", this.onMobileNativeZoomGesture, gestureOptions);
       target.removeEventListener("gestureend", this.onMobileNativeZoomGesture, gestureOptions);
+      target.removeEventListener("dblclick", this.onMobileDoubleClick, gestureOptions);
+      target.removeEventListener("click", this.onMobileClickGuard, gestureOptions);
     }
     this.mobileZoomGestureTargets = [];
     if (this.mobileZoomShadowGuard !== null) {
@@ -10665,6 +10673,8 @@ export class GnumarusShell extends LitElement {
       root.removeEventListener("gesturestart", this.onMobileNativeZoomGesture, gestureOptions);
       root.removeEventListener("gesturechange", this.onMobileNativeZoomGesture, gestureOptions);
       root.removeEventListener("gestureend", this.onMobileNativeZoomGesture, gestureOptions);
+      root.removeEventListener("dblclick", this.onMobileDoubleClick, gestureOptions);
+      root.removeEventListener("click", this.onMobileClickGuard, gestureOptions);
       root.removeEventListener("touchmove", this.onMobileShellTouchMove);
       this.mobileZoomShadowGuard = null;
     }
@@ -10675,6 +10685,18 @@ export class GnumarusShell extends LitElement {
       return;
     }
     event.preventDefault();
+  };
+
+  private onMobileDoubleClick = (event: Event): void => {
+    if (this.uiMode !== "mobile") {
+      return;
+    }
+    event.preventDefault();
+  };
+
+  private onMobileClickGuard = (): void => {
+    // Presence of a click listener marks elements tappable for WebKit's
+    // double-tap-to-zoom heuristic on older iOS Safari.
   };
 
   private onMobileShellTouchMove = (event: Event): void => {

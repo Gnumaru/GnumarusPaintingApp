@@ -27,10 +27,25 @@ test("desktop shell leaves native browser zoom gestures unblocked", async ({ pag
     }
     const event = new Event("gesturestart", { bubbles: true, cancelable: true, composed: true });
     const allowed = shell.dispatchEvent(event);
-    return { allowed, prevented: event.defaultPrevented };
+    const dblClick = new Event("dblclick", { bubbles: true, cancelable: true, composed: true });
+    const dblClickAllowed = shell.dispatchEvent(dblClick);
+    const documentDblClick = new Event("dblclick", { bubbles: true, cancelable: true, composed: true });
+    const documentDblClickAllowed = document.dispatchEvent(documentDblClick);
+    return {
+      allowed,
+      prevented: event.defaultPrevented,
+      dblClickAllowed,
+      dblClickPrevented: dblClick.defaultPrevented,
+      documentDblClickAllowed,
+      documentDblClickPrevented: documentDblClick.defaultPrevented,
+    };
   });
   expect(result.allowed).toBe(true);
   expect(result.prevented).toBe(false);
+  expect(result.dblClickAllowed).toBe(true);
+  expect(result.dblClickPrevented).toBe(false);
+  expect(result.documentDblClickAllowed).toBe(true);
+  expect(result.documentDblClickPrevented).toBe(false);
 });
 
 test.describe("mobile shell", () => {
@@ -246,6 +261,12 @@ test.describe("mobile shell", () => {
       const documentGestureAllowed = document.dispatchEvent(documentGesture);
       const bodyGesture = new Event("gesturestart", { bubbles: true, cancelable: true, composed: true });
       const bodyGestureAllowed = document.body.dispatchEvent(bodyGesture);
+      const dblClick = new Event("dblclick", { bubbles: true, cancelable: true, composed: true });
+      const dblClickAllowed = button.dispatchEvent(dblClick);
+      const documentDblClick = new Event("dblclick", { bubbles: true, cancelable: true, composed: true });
+      const documentDblClickAllowed = document.dispatchEvent(documentDblClick);
+      const bodyDblClick = new Event("dblclick", { bubbles: true, cancelable: true, composed: true });
+      const bodyDblClickAllowed = document.body.dispatchEvent(bodyDblClick);
       const makeMove = (target: Element): TouchEvent => {
         const first = new Touch({ identifier: 1, target, clientX: 10, clientY: 10 });
         const second = new Touch({ identifier: 2, target, clientX: 30, clientY: 10 });
@@ -269,6 +290,12 @@ test.describe("mobile shell", () => {
         documentGesturePrevented: documentGesture.defaultPrevented,
         bodyGestureAllowed,
         bodyGesturePrevented: bodyGesture.defaultPrevented,
+        dblClickAllowed,
+        dblClickPrevented: dblClick.defaultPrevented,
+        documentDblClickAllowed,
+        documentDblClickPrevented: documentDblClick.defaultPrevented,
+        bodyDblClickAllowed,
+        bodyDblClickPrevented: bodyDblClick.defaultPrevented,
         barMoveAllowed,
         barMovePrevented: barMove.defaultPrevented,
         canvasMoveAllowed,
@@ -281,6 +308,12 @@ test.describe("mobile shell", () => {
     expect(events.documentGestureAllowed).toBe(false);
     expect(events.bodyGesturePrevented).toBe(true);
     expect(events.bodyGestureAllowed).toBe(false);
+    expect(events.dblClickPrevented).toBe(true);
+    expect(events.dblClickAllowed).toBe(false);
+    expect(events.documentDblClickPrevented).toBe(true);
+    expect(events.documentDblClickAllowed).toBe(false);
+    expect(events.bodyDblClickPrevented).toBe(true);
+    expect(events.bodyDblClickAllowed).toBe(false);
     expect(events.barMovePrevented).toBe(true);
     expect(events.barMoveAllowed).toBe(false);
     expect(events.canvasMovePrevented).toBe(false);
