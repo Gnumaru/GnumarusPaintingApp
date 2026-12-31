@@ -139,22 +139,43 @@ function clampPreviewCheckerSize(value: number): number {
   return Math.min(128, Math.max(1, Math.floor(value)));
 }
 
-function paintPreviewBackground(
+/**
+ * Composite an opaque preview background underneath already-flattened
+ * straight-alpha layer pixels. Background must be applied after layer
+ * blending so blend modes see the actual layer alpha instead of an opaque
+ * checkerboard/backdrop color (matches the GPU composite pass and Krita).
+ */
+function compositePreviewBackground(
   dst: Uint8ClampedArray,
   width: number,
   height: number,
   background: GnumarusPreviewBackground,
 ): void {
+  const blendBackground = (i: number, r: number, g: number, b: number): void => {
+    const alpha = (dst[i + 3] as number) / 255;
+    if (alpha >= 1) {
+      return;
+    }
+    if (alpha <= 0) {
+      dst[i] = r;
+      dst[i + 1] = g;
+      dst[i + 2] = b;
+      dst[i + 3] = 255;
+      return;
+    }
+    const under = 1 - alpha;
+    dst[i] = Math.round((dst[i] as number) * alpha + r * under);
+    dst[i + 1] = Math.round((dst[i + 1] as number) * alpha + g * under);
+    dst[i + 2] = Math.round((dst[i + 2] as number) * alpha + b * under);
+    dst[i + 3] = 255;
+  };
   if (background.mode === "solid") {
     const parsed = parseHexColor(background.color);
     if (parsed === null) {
       return;
     }
     for (let i = 0; i < dst.length; i += 4) {
-      dst[i] = parsed.r;
-      dst[i + 1] = parsed.g;
-      dst[i + 2] = parsed.b;
-      dst[i + 3] = 255;
+      blendBackground(i, parsed.r, parsed.g, parsed.b);
     }
     return;
   }
@@ -171,11 +192,7 @@ function paintPreviewBackground(
     for (let x = 0; x < width; x += 1) {
       const useA = (Math.floor(x / sizeX) + rowParity) % 2 === 0;
       const parsed = useA ? parsedA : parsedB;
-      const i = row + x * 4;
-      dst[i] = parsed.r;
-      dst[i + 1] = parsed.g;
-      dst[i + 2] = parsed.b;
-      dst[i + 3] = 255;
+      blendBackground(row + x * 4, parsed.r, parsed.g, parsed.b);
     }
   }
 }
@@ -190,7 +207,8 @@ interface GnumarusPreparedLayer extends GnumarusFlattenLayerInput {
  * Composite visible layers bottom-to-top in project space.
  * The result is the flattened image as a single PNG export would look:
  * transparent background with all visible layers blended by opacity, or the
- * given canvas background painted underneath when provided.
+ * given canvas background composited underneath afterwards when provided
+ * (so layer blend modes operate on layer alpha, not the background color).
  * Only allocates the destination buffer.
  */
 export function compositeFinalImage(
@@ -202,15 +220,15 @@ export function compositeFinalImage(
   const width = Math.max(1, Math.floor(projectWidth));
   const height = Math.max(1, Math.floor(projectHeight));
   const dst = new Uint8ClampedArray(width * height * 4);
-  if (background !== undefined) {
-    paintPreviewBackground(dst, width, height, background);
-  }
   const prepared = prepareFlattenLayers(layers);
   for (let y = 0; y < height; y += 1) {
     for (let x = 0; x < width; x += 1) {
       const dstIndex = (y * width + x) * 4;
       compositePreparedAt(prepared, width, height, x, y, dst, dstIndex);
     }
+  }
+  if (background !== undefined) {
+    compositePreviewBackground(dst, width, height, background);
   }
   return dst;
 }

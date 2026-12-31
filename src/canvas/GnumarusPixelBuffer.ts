@@ -2685,9 +2685,23 @@ export function compositeBlendPixelOver(
     whole === null ? blendLayerChannel(blend, src[srcIndex + 1] as number, dst[dstIndex + 1] as number) : whole[1];
   const blendB =
     whole === null ? blendLayerChannel(blend, src[srcIndex + 2] as number, dst[dstIndex + 2] as number) : whole[2];
-  const outR = Math.round((blendR * srcA + (dst[dstIndex] as number) * inv) / outA);
-  const outG = Math.round((blendG * srcA + (dst[dstIndex + 1] as number) * inv) / outA);
-  const outB = Math.round((blendB * srcA + (dst[dstIndex + 2] as number) * inv) / outA);
+  const blendWeight = srcA * dstA;
+  const sourceWeight = srcA * (1 - dstA);
+  const outR = Math.round(
+    (blendR * blendWeight + (src[srcIndex] as number) * sourceWeight + (dst[dstIndex] as number) * inv) / outA,
+  );
+  const outG = Math.round(
+    (blendG * blendWeight +
+      (src[srcIndex + 1] as number) * sourceWeight +
+      (dst[dstIndex + 1] as number) * inv) /
+      outA,
+  );
+  const outB = Math.round(
+    (blendB * blendWeight +
+      (src[srcIndex + 2] as number) * sourceWeight +
+      (dst[dstIndex + 2] as number) * inv) /
+      outA,
+  );
   const outAlpha = Math.round(outA * 255);
   if (dstLocked === undefined || areAllChannelsUnlocked(dstLocked)) {
     dst[dstIndex] = outR;

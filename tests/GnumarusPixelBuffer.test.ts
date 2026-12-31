@@ -1085,6 +1085,12 @@ describe("GnumarusPixelBuffer", () => {
     const lighter = opaque(255, 0, 0);
     compositeBlendPixelOver(lighter, 0, opaque(0, 255, 0), 0, 1, "lighter-color");
     expect(Array.from(lighter)).toEqual([0, 255, 0, 255]);
+    // Partial transparent backdrop: raw source shows through where the
+    // backdrop is transparent (standard W3C/PDF/Krita blend composition).
+    // Darken(#808080 alpha 128, opaque #c8c8c8) = 128*(128/255) + 200*(127/255) = 164.
+    const partialBackdrop = new Uint8ClampedArray([128, 128, 128, 128]);
+    compositeBlendPixelOver(partialBackdrop, 0, opaque(200, 200, 200), 0, 1, "darken");
+    expect(Array.from(partialBackdrop)).toEqual([164, 164, 164, 255]);
   });
 
   it("maps pressure gain into a min/max size range", () => {

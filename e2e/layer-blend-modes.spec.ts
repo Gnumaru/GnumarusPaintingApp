@@ -84,6 +84,94 @@ test("layer color-dodge divides backdrop by inverted source like Krita/CPU @rece
   await expectBlend(page, "color-dodge", [171, 171, 171, 255]);
 });
 
+test("layer darken respects partial backdrop alpha without hard alpha edges @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await page.evaluate(() => {
+    const root = window as unknown as {
+      __gnumarus?: {
+        engine?: {
+          loadProject(
+            width: number,
+            height: number,
+            inputs: Array<{
+              id: string;
+              name: string;
+              visible: boolean;
+              opacity: number;
+              width: number;
+              height: number;
+              buffer: Uint8ClampedArray;
+              transform: {
+                x: number;
+                y: number;
+                rotation: number;
+                flipX: boolean;
+                flipY: boolean;
+                scaleX: number;
+                scaleY: number;
+                skewX: number;
+                skewY: number;
+                rotationX: number;
+                rotationY: number;
+              };
+              lockedChannels: { r: boolean; g: boolean; b: boolean; a: boolean };
+            }>,
+          ): void;
+        };
+      };
+    };
+    const w = 64;
+    const h = 64;
+    const solid = (r: number, g: number, b: number, a: number): Uint8ClampedArray => {
+      const buffer = new Uint8ClampedArray(w * h * 4);
+      for (let i = 0; i < w * h; i += 1) {
+        buffer[i * 4] = r;
+        buffer[i * 4 + 1] = g;
+        buffer[i * 4 + 2] = b;
+        buffer[i * 4 + 3] = a;
+      }
+      return buffer;
+    };
+    const transform = {
+      x: 0, y: 0, rotation: 0, flipX: false, flipY: false, scaleX: 1, scaleY: 1,
+      skewX: 0, skewY: 0, rotationX: 0, rotationY: 0,
+    };
+    const lockedChannels = { r: false, g: false, b: false, a: false };
+    root.__gnumarus?.engine?.loadProject(w, h, [
+      {
+        id: "layer0",
+        name: "Layer 1",
+        visible: true,
+        opacity: 1,
+        width: w,
+        height: h,
+        buffer: solid(128, 128, 128, 128),
+        transform,
+        lockedChannels,
+      },
+      {
+        id: "layer1",
+        name: "Layer 2",
+        visible: true,
+        opacity: 1,
+        width: w,
+        height: h,
+        buffer: solid(200, 200, 200, 255),
+        transform,
+        lockedChannels,
+      },
+    ]);
+  });
+  await page.getByRole("button", { name: "Final preview" }).click();
+  const preview = page.locator("gnumarus-shell canvas#previewCanvas");
+  await expect(preview).toBeVisible();
+  await expect.poll(async () => previewRgba(page, 32, 32), { timeout: 10000 }).toEqual([200, 200, 200, 255]);
+  // Darken picks the 128 backdrop over the 200 source; the partial-alpha
+  // backdrop lets the raw source show through: 128*(128/255)+200*(127/255)=164.
+  await expectBlend(page, "darken", [164, 164, 164, 255]);
+});
+
 test("layer color-burn blend darkens toward black @recent", async ({ page }) => {
   await redUnderGreen(page);
   await expectBlend(page, "color-burn", [0, 0, 0, 255]);

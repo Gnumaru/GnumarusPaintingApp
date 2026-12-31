@@ -1316,7 +1316,8 @@ const BLEND_COMPOSITE_FRAGMENT_SHADER = [
   "  else if (uBlend == 24) { blended = blendSetLum(sb, blendLumW(db)); }",
   "  else if (uBlend == 25) { blended = blendSetLum(db, blendLumW(sb)); }",
   "  float outA = sa + da * (1.0 - sa);",
-  "  vec3 outRGB = outA > 0.0 ? (blended * sa + db * (da * (1.0 - sa))) / outA : vec3(0.0);",
+  "  vec3 blendedPremul = blended * (sa * da) + sb * (sa * (1.0 - da)) + db * (da * (1.0 - sa));",
+  "  vec3 outRGB = outA > 0.0 ? blendedPremul / outA : vec3(0.0);",
   "  if (uBlend == 26) {",
   "    if (blendHash(floor(gl_FragCoord.xy)) > sa) { outA = da; outRGB = db; }",
   "  }",
@@ -15717,17 +15718,6 @@ export class GnumarusCanvasEngine {
     this.onLayersChanged?.();
     return true;
   }
-
-  /** Layer blends exactly expressible with fixed-function factors (rest fall back to normal in the direct GPU path). */
-  private static readonly gpuExactBlend: ReadonlySet<GnumarusLayerBlendMode> = new Set<GnumarusLayerBlendMode>([
-    "normal",
-    "multiply",
-    "screen",
-    "darken",
-    "lighten",
-    "add",
-    "subtract",
-  ]);
 
   /** Composite-shader mode index per layer blend (mirrors the uBlend chain). */
   private static readonly blendCompositeIndex: Record<GnumarusLayerBlendMode, number> = {
@@ -39062,17 +39052,18 @@ export class GnumarusCanvasEngine {
   }
 
   /**
-   * Whether any visible layer needs the GPU composite path: a blend mode
-   * that fixed-function factors cannot express. Wrap paint modes are
-   * excluded (tiles bypass the composite), falling back to approximate
-   * direct blending like before.
+   * Whether any visible layer needs the GPU composite path. Only plain
+   * normal layers are safe with direct fixed-function blending; every
+   * non-normal blend mode needs the composite shader for alpha-aware
+   * source-over blend math. Wrap paint modes are excluded (tiles bypass the
+   * composite), falling back to approximate direct blending like before.
    */
   private needsBlendComposite(): boolean {
     if (this.wrapMode !== "off") {
       return false;
     }
     for (const layer of this.layers) {
-      if (layer.plane.visible && !layer.isMask && !GnumarusCanvasEngine.gpuExactBlend.has(layer.blend)) {
+      if (layer.plane.visible && !layer.isMask && layer.blend !== "normal") {
         return true;
       }
     }

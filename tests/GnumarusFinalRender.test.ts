@@ -82,6 +82,29 @@ describe("GnumarusFinalRender", () => {
     expect(Array.from(flat.subarray(at(1, 1), at(1, 1) + 4))).toEqual([255, 0, 0, 255]);
   });
 
+  it("blends layers before compositing the background underneath", () => {
+    const bottom = new Uint8ClampedArray([128, 128, 128, 128]);
+    const top = new Uint8ClampedArray([200, 200, 200, 255]);
+    const layers = [
+      { width: 1, height: 1, buffer: bottom, transform: { ...IDENTITY_LAYER_TRANSFORM }, visible: true, opacity: 1 },
+      { width: 1, height: 1, buffer: top, transform: { ...IDENTITY_LAYER_TRANSFORM }, visible: true, opacity: 1, blend: "darken" as const },
+    ];
+    const transparent = compositeFinalImage(1, 1, layers);
+    expect(Array.from(transparent)).toEqual([164, 164, 164, 255]);
+    // Opaque background is applied only after the layer blend, so it cannot
+    // become the Darken backdrop and change a fully opaque result.
+    const withBackground = compositeFinalImage(1, 1, layers, {
+      mode: "solid",
+      checkerMode: "image",
+      sizeX: 16,
+      sizeY: 16,
+      colorA: "#000000",
+      colorB: "#ffffff",
+      color: "#949494",
+    });
+    expect(Array.from(withBackground)).toEqual([164, 164, 164, 255]);
+  });
+
   it("draws matching image-space checkerboard squares", () => {
     const flat = compositeFinalImage(4, 4, [], {
       mode: "checkerboard",
