@@ -331,3 +331,34 @@ test("app zoom setting clamps 50..500, resets to 100, and localizes its tooltip 
   await expect(editorInput.locator("xpath=ancestor::label[1]")).toContainText("Zoom da UI");
   await expect(editorInput).toHaveValue("125");
 });
+
+test("tool drawer flyouts stay anchored to their buttons under app zoom @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  const editorInput = page.locator(
+    'gnumarus-shell [data-testid="editor-options"] [data-testid="editor-app-zoom"]',
+  );
+  for (const percent of ["80", "120"]) {
+    await editorInput.fill(percent);
+    await expect(editorInput).toHaveValue(percent);
+    const zoom = Number(percent) / 100;
+    for (const drawerId of ["paint", "retouch", "fill", "view"]) {
+      const button = page.locator(`gnumarus-shell [data-testid="${drawerId}-drawer"] > button`);
+      await button.click({ button: "right" });
+      const flyout = page.locator(`gnumarus-shell [data-testid="${drawerId}-flyout"]`);
+      await expect(flyout).toBeVisible();
+      const buttonBox = await button.boundingBox();
+      const flyoutBox = await flyout.boundingBox();
+      if (buttonBox === null || flyoutBox === null) {
+        throw new Error("drawer flyout has no bounding box");
+      }
+      // Visual placement: 4px layout gap to the right, top aligned with the
+      // button (not drifting upward with the button's vertical position).
+      expect(Math.abs(flyoutBox.x - (buttonBox.x + buttonBox.width + 4 * zoom))).toBeLessThan(1.5);
+      expect(Math.abs(flyoutBox.y - buttonBox.y)).toBeLessThan(1.5);
+      await page.keyboard.press("Escape");
+      await expect(flyout).toBeHidden();
+    }
+  }
+});
+

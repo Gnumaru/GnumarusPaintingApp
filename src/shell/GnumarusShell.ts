@@ -8104,10 +8104,16 @@ export class GnumarusShell extends LitElement {
             }
             const anchor = event.currentTarget as HTMLElement | null;
             const rect = anchor?.getBoundingClientRect();
+            const zoom = this.readRootAppZoom();
             this.drawerFlyoutPos =
               rect === undefined
                 ? null
-                : { left: rect.right + 4, top: Math.max(8, rect.top) };
+                : {
+                    // getBoundingClientRect is in visual pixels while the
+                    // fixed flyout's inline left/top are pre-root-zoom CSS px.
+                    left: rect.right / zoom + 4,
+                    top: Math.max(8 / zoom, rect.top / zoom),
+                  };
             this.drawerOpen = id;
             // The flyout content varies per drawer, so re-measure after
             // render and pull it back when it would spill out of the viewport.
@@ -8125,9 +8131,16 @@ export class GnumarusShell extends LitElement {
               const overflowX = box.right - window.innerWidth + 8;
               const overflowY = box.bottom - window.innerHeight + 8;
               if (overflowX > 0 || overflowY > 0) {
+                const currentZoom = this.readRootAppZoom();
                 this.drawerFlyoutPos = {
-                  left: Math.max(8, this.drawerFlyoutPos.left - Math.max(0, overflowX)),
-                  top: Math.max(8, this.drawerFlyoutPos.top - Math.max(0, overflowY)),
+                  left: Math.max(
+                    8 / currentZoom,
+                    this.drawerFlyoutPos.left - Math.max(0, overflowX) / currentZoom,
+                  ),
+                  top: Math.max(
+                    8 / currentZoom,
+                    this.drawerFlyoutPos.top - Math.max(0, overflowY) / currentZoom,
+                  ),
                 };
               }
             });
@@ -15061,6 +15074,23 @@ export class GnumarusShell extends LitElement {
     } catch {
       // Non-DOM environments (unit tests) have no document.
     }
+  }
+
+  /** Current root CSS app-zoom factor (1 when unset or unavailable). */
+  private readRootAppZoom(): number {
+    try {
+      const inline = Number.parseFloat(document.documentElement.style.zoom);
+      if (Number.isFinite(inline) && inline > 0) {
+        return inline;
+      }
+      const computed = Number.parseFloat(getComputedStyle(document.documentElement).zoom);
+      if (Number.isFinite(computed) && computed > 0) {
+        return computed;
+      }
+    } catch {
+      // Non-DOM environments: treat as unzoomed.
+    }
+    return 1;
   }
 
   private applyAppZoomFromInput(inputId: "appZoom" | "editorAppZoom"): void {
