@@ -313,11 +313,33 @@ test("image palette panel opens with the default palette and sorts @recent", asy
   expect(new Set(tops.slice(0, 12)).size).toBe(1);
   expect(tops[12]).toBeGreaterThan(tops[0]);
   const firstHue = await swatches.first().getAttribute("data-hex");
-  await panel.getByTestId("palette-sort").selectOption("brightness-asc");
+  const customOrder = await swatches.evaluateAll((elements) =>
+    elements.map((element) => element.getAttribute("data-hex") ?? ""),
+  );
+  // The first option (hue ascending) must apply directly from the default
+  // custom state instead of snapping back to custom.
+  const sortSelect = panel.getByTestId("palette-sort");
+  await sortSelect.selectOption("hue-asc");
+  await expect(sortSelect).toHaveValue("hue-asc");
+  const hueAscOrder = await swatches.evaluateAll((elements) =>
+    elements.map((element) => element.getAttribute("data-hex") ?? ""),
+  );
+  expect(hueAscOrder).not.toEqual(customOrder);
+  await sortSelect.selectOption("brightness-asc");
+  await expect(sortSelect).toHaveValue("brightness-asc");
   const firstDark = await panel.getByTestId("palette-swatch").first().getAttribute("data-hex");
   // Black is the darkest entry, proving the sort reordered the sheet.
   expect(firstDark).toBe("#000000");
   expect(firstDark).not.toBe(firstHue);
+  await panel.getByTestId("palette-swatch").first().waitFor();
+  // Switching from a non-custom sort back to hue ascending also sticks.
+  await sortSelect.selectOption("hue-asc");
+  await expect(sortSelect).toHaveValue("hue-asc");
+  expect(
+    await swatches.evaluateAll((elements) =>
+      elements.map((element) => element.getAttribute("data-hex") ?? ""),
+    ),
+  ).toEqual(hueAscOrder);
   expect(await panel.getByTestId("palette-swatch").count()).toBe(120);
   await toggle.click();
   await expect(panel).toBeHidden();

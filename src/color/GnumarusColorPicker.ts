@@ -2681,6 +2681,7 @@ export class GnumarusColorPicker extends LitElement {
                           const next = select?.value ?? "custom";
                           this.paletteSort =
                             next === "custom" ||
+                            next === "hue-asc" ||
                             next === "hue-desc" ||
                             next === "saturation-asc" ||
                             next === "saturation-desc" ||
