@@ -2097,6 +2097,7 @@ export const RU_STRINGS: Record<GnumarusMessageKey, string> = {
   "status.dropCellOccupied": "Перетащите на пустую ячейку — в текущей ячейке уже есть содержимое",
   "status.dropNotProject": "Перетащенная папка не является проектом (внутри нет project.json или project.gpa)",
   "status.dropWriteDenied": "Нет прав на запись в перетащенную папку",
+  "status.dropMultipleItems": "Перетаскивание можно выполнять только с одним элементом за раз",
   "status.textImported": "Импортирован текст «{name}»",
   "status.textEmpty": "В перетащенном файле нет текстового содержимого",
   "dialog.exportFrame": "Экспорт кадра",

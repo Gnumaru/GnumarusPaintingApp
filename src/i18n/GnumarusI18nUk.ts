@@ -2097,6 +2097,7 @@ export const UK_STRINGS: Record<GnumarusMessageKey, string> = {
   "status.dropCellOccupied": "Перетягніть на порожню комірку — поточна комірка вже має вміст",
   "status.dropNotProject": "Перетягнута тека не є проєктом (усередині немає project.json або project.gpa)",
   "status.dropWriteDenied": "Відмовлено в дозволі на запис у перетягнуту теку",
+  "status.dropMultipleItems": "Перетягування можна виконувати лише з одним елементом за раз",
   "status.textImported": "Імпортовано текст \"{name}\"",
   "status.textEmpty": "Перетягнутий файл не має текстового вмісту",
   "dialog.exportFrame": "Експортувати кадр",

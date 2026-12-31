@@ -181,6 +181,27 @@ test("dropping a raster image offers every option and cancel ignores it @recent"
   expect(await readPixel(page, 0, 0)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
 });
 
+test("dropping more than one item fails with a toast and no action @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  const before = await getFullMatrix(page);
+  const blue = await solidPngBytes(page, 8, 8, "#0000ff");
+  const green = await solidPngBytes(page, 8, 8, "#00ff00");
+  await dropFiles(page, [
+    { name: "blue.png", type: "image/png", bytes: blue },
+    { name: "green.png", type: "image/png", bytes: green },
+  ]);
+  await expect(page.locator("gnumarus-shell")).toContainText(
+    "Drag and drop can only be done with one item at a time",
+  );
+  await expect(imageDropDialog(page)).toBeHidden();
+  const after = await getFullMatrix(page);
+  expect(after.rows).toEqual(before.rows);
+  expect(after.contents).toEqual(before.contents);
+  expect(after.textures).toEqual(before.textures);
+});
+
 test("dropping a raster image shows the loading spinner immediately before the dialog @recent", async ({ page }) => {
   await page.goto("/");
   await page.waitForSelector("gnumarus-shell canvas");

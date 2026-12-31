@@ -2097,6 +2097,7 @@ export const JA_STRINGS: Record<GnumarusMessageKey, string> = {
   "status.dropCellOccupied": "空のセルにドロップしてください — 現在のセルにはすでに内容があります",
   "status.dropNotProject": "ドロップされたフォルダーはプロジェクトではありません（内部に project.json または project.gpa がありません）",
   "status.dropWriteDenied": "ドロップされたフォルダーへの書き込み権限が拒否されました",
+  "status.dropMultipleItems": "ドラッグ＆ドロップは一度に 1 項目のみ可能です",
   "status.textImported": "テキスト「{name}」をインポートしました",
   "status.textEmpty": "ドロップされたファイルにはテキスト内容がありません",
   "dialog.exportFrame": "フレームをエクスポート",

@@ -2097,6 +2097,7 @@ export const ZH_HANS_STRINGS: Record<GnumarusMessageKey, string> = {
   "status.dropCellOccupied": "请放到空单元格上——当前单元格已有内容",
   "status.dropNotProject": "拖放的文件夹不是项目（内部没有 project.json 或 project.gpa）",
   "status.dropWriteDenied": "对拖放文件夹的写入权限被拒绝",
+  "status.dropMultipleItems": "拖放一次只能处理一个项目",
   "status.textImported": "已导入文本“{name}”",
   "status.textEmpty": "拖放的文件没有文本内容",
   "dialog.exportFrame": "导出帧",

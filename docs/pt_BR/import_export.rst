@@ -296,10 +296,11 @@ pincel **Pixel Hard (Pressure = Size)**), PSD/XCF em camadas (mesclagens do PSD
 mapeadas quando o modo é suportado,
 senão normal; mesclagens do XCF, máscaras e grupos ignorados) e Kra/Krz, com
 tratamento de ocupação, corrupção e cancelamento — importação falha
-nunca toca o projeto atual. Soltar um arquivo de imagem raster em
-qualquer lugar do app mostra imediatamente um spinner centralizado
-"Importando..." enquanto a imagem é lida e decodificada, e depois abre
-um diálogo com oito opções: **Abrir imagem
+nunca toca o projeto atual. Arrastar e soltar aceita apenas um item por
+vez: soltar vários arquivos ou pastas mostra um aviso e não altera
+nada. Soltar um arquivo de imagem raster em qualquer lugar do app mostra
+imediatamente um spinner centralizado "Importando..." enquanto a imagem
+é lida e decodificada, e depois abre um diálogo com oito opções: **Abrir imagem
 como novo projeto** (fecha o projeto atual, cria um novo projeto com as
 dimensões da imagem, storage de textura WebP sem perdas e a imagem na
 única célula), **Inserir como conteúdo da seleção flutuante** (cria uma

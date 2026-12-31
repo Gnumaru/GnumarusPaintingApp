@@ -2099,6 +2099,7 @@ export const AR_STRINGS: Record<GnumarusMessageKey, string> = {
   "status.dropCellOccupied": "أفلت على خلية فارغة — الخلية الحالية تحتوي على محتوى بالفعل",
   "status.dropNotProject": "المجلد المُسقط ليس مشروعًا (لا يوجد project.json أو project.gpa بداخله)",
   "status.dropWriteDenied": "تم رفض إذن الكتابة للمجلد المُسقط",
+  "status.dropMultipleItems": "يمكن السحب والإفلات بعنصر واحد فقط في المرة",
   "status.textImported": "تم استيراد النص \"{name}\"",
   "status.textEmpty": "الملف المُسقط ليس به محتوى نصي",
   "dialog.exportFrame": "تصدير إطار",

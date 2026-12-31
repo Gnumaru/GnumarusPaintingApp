@@ -10820,6 +10820,19 @@ export class GnumarusShell extends LitElement {
     const transfer = event.dataTransfer;
     const items = Array.from(transfer?.items ?? []);
     const files = Array.from(transfer?.files ?? []);
+    let fileItemCount = 0;
+    for (const item of items) {
+      const record = item as { kind?: unknown } | null;
+      if (record !== null && typeof record === "object" && record.kind === "file") {
+        fileItemCount += 1;
+      }
+    }
+    if (Math.max(fileItemCount, files.length) > 1) {
+      const message = tr("status.dropMultipleItems");
+      this.statusMessage = message;
+      this.showToast(message);
+      return;
+    }
     const directoryWithoutHandle = hasDroppedDirectoryWithoutHandle(items);
     const projectFile = files.find((file) => projectDropKind(file.name) !== null);
     const dropped = files.find(

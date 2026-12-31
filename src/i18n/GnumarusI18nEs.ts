@@ -2099,6 +2099,7 @@ export const ES_STRINGS: Record<GnumarusMessageKey, string> = {
   "status.dropCellOccupied": "Suelta en una celda vacía — la celda actual ya tiene contenido",
   "status.dropNotProject": "La carpeta soltada no es un proyecto (no contiene project.json ni project.gpa)",
   "status.dropWriteDenied": "Se denegó el permiso de escritura para la carpeta soltada",
+  "status.dropMultipleItems": "Arrastrar y soltar solo se puede hacer con un elemento a la vez",
   "status.textImported": "Se importó el texto \"{name}\"",
   "status.textEmpty": "El archivo soltado no tiene contenido de texto",
   "dialog.exportFrame": "Exportar fotograma",

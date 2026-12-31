@@ -2097,6 +2097,7 @@ export const HI_STRINGS: Record<GnumarusMessageKey, string> = {
   "status.dropCellOccupied": "खाली सेल पर छोड़ें — वर्तमान सेल में पहले से सामग्री है",
   "status.dropNotProject": "छोड़ा गया फ़ोल्डर प्रोजेक्ट नहीं है (अंदर कोई project.json या project.gpa नहीं है)",
   "status.dropWriteDenied": "छोड़े गए फ़ोल्डर के लिए लेखन अनुमति अस्वीकृत",
+  "status.dropMultipleItems": "खींचकर छोड़ना एक बार में केवल एक आइटम के साथ ही किया जा सकता है",
   "status.textImported": "टेक्स्ट \"{name}\" आयात किया गया",
   "status.textEmpty": "छोड़ी गई फ़ाइल में कोई टेक्स्ट सामग्री नहीं है",
   "dialog.exportFrame": "फ़्रेम निर्यात करें",

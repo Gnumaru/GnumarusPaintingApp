@@ -2097,6 +2097,7 @@ export const FR_STRINGS: Record<GnumarusMessageKey, string> = {
   "status.dropCellOccupied": "Déposez sur une cellule vide — la cellule actuelle a déjà du contenu",
   "status.dropNotProject": "Le dossier déposé n'est pas un projet (aucun project.json ni project.gpa à l'intérieur)",
   "status.dropWriteDenied": "Autorisation d'écriture refusée pour le dossier déposé",
+  "status.dropMultipleItems": "Le glisser-déposer ne peut se faire qu'avec un seul élément à la fois",
   "status.textImported": "Texte « {name} » importé",
   "status.textEmpty": "Le fichier déposé ne contient aucun texte",
   "dialog.exportFrame": "Exporter l'image",

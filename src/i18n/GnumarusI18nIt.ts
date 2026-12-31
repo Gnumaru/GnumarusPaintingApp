@@ -2097,6 +2097,7 @@ export const IT_STRINGS: Record<GnumarusMessageKey, string> = {
   "status.dropCellOccupied": "Rilascia su una cella vuota — la cella corrente ha già contenuto",
   "status.dropNotProject": "La cartella rilasciata non è un progetto (manca project.json o project.gpa)",
   "status.dropWriteDenied": "Autorizzazione di scrittura negata per la cartella rilasciata",
+  "status.dropMultipleItems": "Trascinamento e rilascio consentiti solo con un elemento alla volta",
   "status.textImported": "Testo \"{name}\" importato",
   "status.textEmpty": "Il file rilasciato non ha contenuto testuale",
   "dialog.exportFrame": "Esporta fotogramma",

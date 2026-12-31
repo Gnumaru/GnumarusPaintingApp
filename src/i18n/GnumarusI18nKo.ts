@@ -2097,6 +2097,7 @@ export const KO_STRINGS: Record<GnumarusMessageKey, string> = {
   "status.dropCellOccupied": "빈 셀에 놓으세요 — 현재 셀에 이미 콘텐츠가 있습니다",
   "status.dropNotProject": "놓인 폴더는 프로젝트가 아닙니다 (내부에 project.json 또는 project.gpa 없음)",
   "status.dropWriteDenied": "놓인 폴더에 대한 쓰기 권한이 거부되었습니다",
+  "status.dropMultipleItems": "끌어다 놓기는 한 번에 하나의 항목만 가능합니다",
   "status.textImported": "텍스트 \"{name}\"을(를) 가져왔습니다",
   "status.textEmpty": "놓인 파일에 텍스트 콘텐츠가 없습니다",
   "dialog.exportFrame": "프레임 내보내기",

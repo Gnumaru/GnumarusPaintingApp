@@ -2097,6 +2097,7 @@ export const DE_STRINGS: Record<GnumarusMessageKey, string> = {
   "status.dropCellOccupied": "Auf eine leere Zelle ablegen — die aktuelle Zelle hat bereits Inhalt",
   "status.dropNotProject": "Der abgelegte Ordner ist kein Projekt (keine project.json oder project.gpa darin)",
   "status.dropWriteDenied": "Schreibberechtigung für den abgelegten Ordner verweigert",
+  "status.dropMultipleItems": "Drag-and-drop kann nur mit einem Element gleichzeitig erfolgen",
   "status.textImported": "Text „{name}“ importiert",
   "status.textEmpty": "Die abgelegte Datei hat keinen Textinhalt",
   "dialog.exportFrame": "Bild exportieren",
