@@ -174,4 +174,9 @@ popup pode ser arrastado pelo cabeçalho de título ou por qualquer área
 livre fora dos controles (botões, campos, barras, amostradores,
 grade de amostras e painéis laterais mantêm o próprio comportamento de
 ponteiro), então pode ser movido sem reabri-lo em outra posição do
-canvas; ele permanece dentro da janela enquanto é arrastado.
+canvas; ele permanece dentro da janela enquanto é arrastado. Seu
+título fica centralizado no cabeçalho do popup em todos os estados dos
+painéis, e o popup cresce para caber o conteúdo (amostras, recentes,
+painéis laterais) até a altura disponível da janela, só mostrando uma
+barra de rolagem vertical interna quando o conteúdo é mais alto que a
+janela.

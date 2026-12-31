@@ -204,7 +204,12 @@ export class GnumarusColorPicker extends LitElement {
       gap: 8px;
       min-width: 300px;
       max-width: min(360px, 92vw);
-      max-height: 80vh;
+      /* Let the popup grow to fit its content, capped to the viewport minus
+         an 8px visual margin on top and bottom. Content-box height excludes
+         the 24px padding and 2px border, and the viewport unit is divided by
+         the app's UI zoom so the cap is correct at any UI scale. */
+      max-height: calc((100vh - 16px) / var(--gnumarus-app-zoom, 1) - 26px);
+      max-height: calc((100dvh - 16px) / var(--gnumarus-app-zoom, 1) - 26px);
       overflow-y: auto;
       background: #2b2b2b;
       border: 1px solid #111;
@@ -213,29 +218,39 @@ export class GnumarusColorPicker extends LitElement {
       box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
     }
     .popup-header {
-      display: flex;
+      display: grid;
+      grid-template-columns: minmax(48px, 1fr) minmax(0, auto) minmax(48px, 1fr);
       align-items: center;
-      gap: 4px;
+      column-gap: 4px;
       flex: 0 0 auto;
       min-height: 22px;
       cursor: move;
       user-select: none;
       touch-action: none;
     }
+    .popup-header-side {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      min-width: 0;
+    }
+    .popup-header-left {
+      justify-content: flex-start;
+    }
+    .popup-header-right {
+      justify-content: flex-end;
+    }
     .popup-title {
       min-width: 0;
+      max-width: 100%;
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
+      text-align: center;
       color: #9a9a9a;
       font-size: 11px;
       font-weight: 600;
       letter-spacing: 0.02em;
-    }
-    .popup-header-spacer {
-      flex: 1 1 auto;
-      min-width: 8px;
-      align-self: stretch;
     }
     .popup-body {
       display: flex;
@@ -2161,33 +2176,36 @@ export class GnumarusColorPicker extends LitElement {
               @pointerdown=${(event: PointerEvent): void => this.onPopupPointerDown(event)}
             >
               <div class="popup-header" data-testid="color-picker-header">
-                ${this.hasSidePanel
-                  ? html`<button
-                  class="brush-toggle"
-                  data-testid="brush-toggle"
-                  aria-label=${tr("color.brushToggle")}
-                  title=${tr("color.brushToggle")}
-                  aria-expanded=${this.brushPanelOpen ? "true" : "false"}
-                  @click=${(): void => this.toggleBrushPanel()}
-                >${this.brushPanelOpen ? "▼" : "◀"}</button>`
-                  : html``}
+                <div class="popup-header-side popup-header-left">
+                  ${this.hasSidePanel
+                    ? html`<button
+                    class="brush-toggle"
+                    data-testid="brush-toggle"
+                    aria-label=${tr("color.brushToggle")}
+                    title=${tr("color.brushToggle")}
+                    aria-expanded=${this.brushPanelOpen ? "true" : "false"}
+                    @click=${(): void => this.toggleBrushPanel()}
+                  >${this.brushPanelOpen ? "▼" : "◀"}</button>`
+                    : html``}
+                </div>
                 <span class="popup-title" data-testid="color-picker-title">${tr("color.dialog")}</span>
-                <span class="popup-header-spacer"></span>
-                <button
-                  class="popup-close"
-                  data-testid="color-picker-close"
-                  aria-label=${tr("color.close")}
-                  title=${tr("color.close")}
-                  @click=${(): void => this.closePopup()}
-                >×</button>
-                <button
-                  class="palette-toggle"
-                  data-testid="palette-toggle"
-                  aria-label=${tr("color.paletteToggle")}
-                  title=${tr("color.paletteToggle")}
-                  aria-expanded=${this.paletteOpen ? "true" : "false"}
-                  @click=${(): void => this.togglePalette()}
-                >${this.paletteOpen ? "▼" : "▶"}</button>
+                <div class="popup-header-side popup-header-right">
+                  <button
+                    class="popup-close"
+                    data-testid="color-picker-close"
+                    aria-label=${tr("color.close")}
+                    title=${tr("color.close")}
+                    @click=${(): void => this.closePopup()}
+                  >×</button>
+                  <button
+                    class="palette-toggle"
+                    data-testid="palette-toggle"
+                    aria-label=${tr("color.paletteToggle")}
+                    title=${tr("color.paletteToggle")}
+                    aria-expanded=${this.paletteOpen ? "true" : "false"}
+                    @click=${(): void => this.togglePalette()}
+                  >${this.paletteOpen ? "▼" : "▶"}</button>
+                </div>
               </div>
               <div class="popup-body">
               ${this.hasSidePanel && this.brushPanelOpen

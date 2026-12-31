@@ -161,4 +161,8 @@ clicking elsewhere leave it open. The popup can be dragged by its title
 header or by any free area outside its controls (buttons, fields,
 sliders, samplers, swatch grids and side panels keep their own pointer
 behavior), so it can be moved without re-opening it at another canvas
-position; it stays within the viewport while dragged.
+position; it stays within the viewport while dragged. Its title is
+centered in the popup header in every panel state, and the popup grows
+to fit its content (swatches, recents, side panels) up to the available
+viewport height, only showing an internal vertical scrollbar when the
+content is taller than the viewport.
