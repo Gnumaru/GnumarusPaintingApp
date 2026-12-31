@@ -28,9 +28,11 @@ test("app zoom setting defaults to 100, mirrors between editor bar and Settings,
   await expect(editorInput).toHaveAttribute("max", "500");
   await expect(editorInput).toHaveAttribute("title", HINT_EN);
   await expect(editorInput).toHaveValue("100");
+  await expect(editorInput.locator("xpath=ancestor::label[1]")).toContainText("UI zoom");
 
   let dialog = await openSettings(page);
   const settingsInput = dialog.locator('[data-testid="app-zoom"]');
+  await expect(settingsInput.locator("xpath=ancestor::label[1]")).toContainText("UI zoom");
   await expect(settingsInput).toHaveAttribute("min", "50");
   await expect(settingsInput).toHaveAttribute("max", "500");
   await expect(settingsInput).toHaveAttribute("title", HINT_EN);
@@ -318,10 +320,14 @@ test("app zoom setting clamps 50..500, resets to 100, and localizes its tooltip 
   await expect(reset).toHaveCount(0);
   await dialog.locator("select#localeSelect").selectOption("pt-BR");
   await expect(dialog.locator('[data-testid="app-zoom"]')).toHaveAttribute("title", HINT_PT);
+  await expect(
+    dialog.locator('[data-testid="app-zoom"]').locator("xpath=ancestor::label[1]"),
+  ).toContainText("Zoom da UI");
   await dialog.locator('[data-testid="app-zoom"]').fill("125");
   await expect(dialog.getByRole("button", { name: "Redefinir zoom para o padrão" })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
   await expect(editorInput).toHaveAttribute("title", HINT_PT);
+  await expect(editorInput.locator("xpath=ancestor::label[1]")).toContainText("Zoom da UI");
   await expect(editorInput).toHaveValue("125");
 });

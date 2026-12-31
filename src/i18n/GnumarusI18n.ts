@@ -2599,7 +2599,7 @@ export const EN_STRINGS = {
   "status.browserZoomWarning": "Browser zoom is not at 100%. Zoom levels other than 100% can affect canvas quality. Reset it to 100% for crisp rendering.",
   "btn.browserZoomAck": "I'm aware of the consequences",
 
-  "setting.appZoom": "Zoom",
+  "setting.appZoom": "UI zoom",
   "setting.appZoomHint": "Scale the entire interface from 50% to 500% (100% is normal).",
   "status.appZoom": "Zoom: {value}%",
   "a11y.resetAppZoom": "Reset zoom to default",
@@ -5073,7 +5073,7 @@ export const PT_BR_STRINGS: Record<GnumarusMessageKey, string> = {
   "dialog.browserZoomTitle": "Aviso de zoom do navegador",
   "status.browserZoomWarning": "O zoom do navegador n\u00e3o est\u00e1 em 100%. N\u00edveis de zoom diferentes de 100% podem afetar a qualidade do canvas. Volte o zoom do navegador para 100% para uma exibi\u00e7\u00e3o n\u00edtida.",
   "btn.browserZoomAck": "Estou ciente das consequ\u00eancias",
-  "setting.appZoom": "Zoom",
+  "setting.appZoom": "Zoom da UI",
   "setting.appZoomHint": "Escala a interface inteira de 50% a 500% (100% \u00e9 o normal).",
   "status.appZoom": "Zoom: {value}%",
   "a11y.resetAppZoom": "Redefinir zoom para o padr\u00e3o",

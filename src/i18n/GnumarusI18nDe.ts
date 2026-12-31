@@ -2471,7 +2471,7 @@ export const DE_STRINGS: Record<GnumarusMessageKey, string> = {
   "status.browserZoomWarning": "Der Browser-Zoom ist nicht auf 100 %. Andere Zoomstufen als 100 % k\u00f6nnen die Canvas-Qualit\u00e4t beeintr\u00e4chtigen. Setze den Browser-Zoom f\u00fcr eine scharfe Darstellung auf 100 % zur\u00fcck.",
   "btn.browserZoomAck": "Mir sind die Konsequenzen bewusst",
 
-  "setting.appZoom": "Zoom",
+  "setting.appZoom": "UI-Zoom",
   "setting.appZoomHint": "Skaliert die gesamte Oberfl\u00e4che von 50 % bis 500 % (100 % ist normal).",
   "status.appZoom": "Zoom: {value}%",
   "a11y.resetAppZoom": "Zoom auf Standard zur\u00fccksetzen",

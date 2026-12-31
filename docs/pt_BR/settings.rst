@@ -72,7 +72,7 @@ de configurações móvel):
   global de opções do editor. O layout do aplicativo permanece
   estritamente left-to-right em todos os idiomas: labels e textos em
   árabe usam direção de texto RTL apenas, sem espelhar a interface.
-* Zoom (50..500, padrão ``100``): escala a interface inteira via CSS
+* Zoom da UI (50..500, padrão ``100``): escala a interface inteira via CSS
   ``zoom`` (o valor dividido por 100, então ``120`` define ``zoom: 1.2``).
   O layout continua preenchendo toda a viewport em qualquer nível de zoom
   como o zoom do navegador (a barra de status fica na borda inferior e o

@@ -68,7 +68,7 @@ the mobile settings sheet):
   editor options bar. The application layout stays strictly left-to-right
   in every language: Arabic labels and texts use right-to-left text
   direction only, without mirroring the interface.
-* Zoom (50..500, default ``100``): scales the whole interface through CSS
+* UI zoom (50..500, default ``100``): scales the whole interface through CSS
   ``zoom`` (the value divided by 100, so ``120`` sets ``zoom: 1.2``). The
   layout stays full-viewport at every zoom level like browser zoom (the
   status bar stays on the bottom edge and the layers panel on the right
