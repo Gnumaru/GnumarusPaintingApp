@@ -65,6 +65,25 @@ test("layer color-dodge blend bleaches toward white @recent", async ({ page }) =
   await expectBlend(page, "color-dodge", [255, 255, 0, 255]);
 });
 
+test("layer color-dodge divides backdrop by inverted source like Krita/CPU @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  await setBrushColor(page, "#808080");
+  await page.getByRole("button", { name: "Bucket fill" }).click();
+  await paintCenter(page);
+  await page.keyboard.press("Insert");
+  await setBrushColor(page, "#404040");
+  await page.getByRole("button", { name: "Bucket fill" }).click();
+  await paintCenter(page);
+  await page.getByRole("button", { name: "Final preview" }).click();
+  const preview = page.locator("gnumarus-shell canvas#previewCanvas");
+  await expect(preview).toBeVisible();
+  await expect.poll(async () => previewRgba(page, 32, 32), { timeout: 10000 }).toEqual([64, 64, 64, 255]);
+  // 0x80 / (1 - 0x40/0xff) = 128 * 255 / 191 = 171 (old swapped shader gave ~129).
+  await expectBlend(page, "color-dodge", [171, 171, 171, 255]);
+});
+
 test("layer color-burn blend darkens toward black @recent", async ({ page }) => {
   await redUnderGreen(page);
   await expectBlend(page, "color-burn", [0, 0, 0, 255]);

@@ -958,6 +958,9 @@ describe("GnumarusPixelBuffer", () => {
     expect(blendLayerChannel("color-dodge", 255, 100)).toBe(255);
     expect(blendLayerChannel("color-dodge", 0, 200)).toBe(200);
     expect(blendLayerChannel("color-dodge", 128, 0)).toBe(0);
+    // Color Dodge divides the backdrop by the inverted source (Krita/standard).
+    expect(blendLayerChannel("color-dodge", 64, 128)).toBe(171);
+    expect(blendLayerChannel("color-dodge", 128, 64)).toBe(129);
     expect(blendLayerChannel("color-burn", 0, 100)).toBe(0);
     expect(blendLayerChannel("color-burn", 255, 100)).toBe(100);
     expect(blendLayerChannel("color-burn", 128, 128)).toBe(2);
