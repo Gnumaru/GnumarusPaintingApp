@@ -1244,6 +1244,32 @@ describe("image palette", () => {
     ]);
     expect(sortPaletteEntries(entries.slice(0, 3), "lightness", true)[0]?.hex).toBe("#00ff00");
   });
+
+  it("sorts saturation by OKHSL while hue stays HSL", () => {
+    // HSL saturation: #858685 (0.0041) < #6f7070 (0.0045); OKHSL saturation
+    // orders them the other way: #6f7070 (0.0066) < #858685 (0.0099).
+    const entries = imagePixelsToPaletteEntries(
+      new Uint8ClampedArray([133, 134, 133, 255, 111, 112, 112, 255]),
+    );
+    expect(entries.map((entry) => entry.hex)).toEqual(["#858685", "#6f7070"]);
+    expect(sortPaletteEntries(entries, "saturation", false).map((e) => e.hex)).toEqual([
+      "#6f7070",
+      "#858685",
+    ]);
+    expect(sortPaletteEntries(entries, "saturation", true).map((e) => e.hex)).toEqual([
+      "#858685",
+      "#6f7070",
+    ]);
+    // Hue still uses HSL (pure red 0, green 120, blue 240).
+    const primaries = imagePixelsToPaletteEntries(
+      new Uint8ClampedArray([255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255]),
+    );
+    expect(sortPaletteEntries(primaries, "hue", false).map((e) => e.hex)).toEqual([
+      "#ff0000",
+      "#00ff00",
+      "#0000ff",
+    ]);
+  });
 });
 
 describe("GnumarusColorModels black switch", () => {

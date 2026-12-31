@@ -162,7 +162,7 @@ Amostras salvas (até 64: `` +`` adiciona a cor atual, ``×`` remove) e
 cores recentes (até 10, uma por gesto concluído) persistem no
 navegador; clicar aplica. Uma seta abre o painel lateral de paleta de
 imagem: a referência de 120 cores em ordem de folha por padrão,
-ordenação de matiz/saturação/brilho/luminosidade nos dois sentidos,
+ordenação de matiz (HSL)/saturação (OKHSL)/brilho (soma RGB)/luminosidade (Rec. 709) nos dois sentidos,
 ordem manual por arrastar (uma ordenação personalizada que o
 sombreamento do pincel segue ao vivo), e
 importação de raster (os mesmos formatos raster suportados pela

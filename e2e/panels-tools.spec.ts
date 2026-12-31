@@ -325,6 +325,12 @@ test("image palette panel opens with the default palette and sorts @recent", asy
     elements.map((element) => element.getAttribute("data-hex") ?? ""),
   );
   expect(hueAscOrder).not.toEqual(customOrder);
+  await sortSelect.selectOption("saturation-asc");
+  await expect(sortSelect).toHaveValue("saturation-asc");
+  const saturationOrder = await swatches.evaluateAll((elements) =>
+    elements.map((element) => element.getAttribute("data-hex") ?? ""),
+  );
+  expect(saturationOrder).not.toEqual(hueAscOrder);
   await sortSelect.selectOption("brightness-asc");
   await expect(sortSelect).toHaveValue("brightness-asc");
   const firstDark = await panel.getByTestId("palette-swatch").first().getAttribute("data-hex");

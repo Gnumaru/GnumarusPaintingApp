@@ -2066,8 +2066,8 @@ export function paletteEntryLightness(entry: { r: number; g: number; b: number }
 
 /**
  * Sort palette entries by one criterion, ascending or descending.
- * Hue/saturation come from HSL, brightness is the channel sum,
- * lightness is perceptual (Rec. 709 luma).
+ * Hue comes from HSL, saturation from perceptual OKHSL, brightness is
+ * the channel sum, and lightness is perceptual (Rec. 709 luma).
  * Ties keep the input order (stable).
  */
 export function sortPaletteEntries(
@@ -2081,9 +2081,14 @@ export function sortPaletteEntries(
       score = entry.r + entry.g + entry.b;
     } else if (key === "lightness") {
       score = paletteEntryLightness(entry);
+    } else if (key === "hue") {
+      score = rgb01ToHsl(entry.r / 255, entry.g / 255, entry.b / 255).h;
     } else {
-      const hsl = rgb01ToHsl(entry.r / 255, entry.g / 255, entry.b / 255);
-      score = key === "hue" ? hsl.h : hsl.s;
+      score = linearSrgbToOkhsl(
+        srgbByteToLinear(entry.r),
+        srgbByteToLinear(entry.g),
+        srgbByteToLinear(entry.b),
+      ).s;
     }
     return { entry, score, index };
   });
