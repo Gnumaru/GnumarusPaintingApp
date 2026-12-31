@@ -23601,6 +23601,8 @@ export class GnumarusShell extends LitElement {
         await this.loadKraDocument(fileName, dot, bytes);
       } else if (kind === "ase") {
         await this.loadAseDocument(fileName, dot, bytes);
+      } else if (kind === "clip") {
+        await this.loadClipDocument(fileName, dot, bytes);
       } else {
         throw new Error(tr("status.importUnsupportedProjectFile", { file: fileName }));
       }
@@ -29637,6 +29639,11 @@ export class GnumarusShell extends LitElement {
         await this.loadKraDocument(fileName, dot, bytes);
         return;
       }
+      const { isClipFile } = await import("../project/GnumarusClip");
+      if (isClipFile(bytes)) {
+        await this.loadClipDocument(fileName, dot, bytes);
+        return;
+      }
       await this.loadAseDocument(fileName, dot, bytes);
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);
@@ -29878,6 +29885,66 @@ export class GnumarusShell extends LitElement {
             : tr("import.layersCount", { count: kra.layers.length }),
         frames:
           kra.frames === 1 ? tr("import.frameOne") : tr("import.framesCount", { count: kra.frames }),
+      }) + this.applyImportCleanup();
+    this.statusMessage = summary;
+    this.showToast(summary);
+    this.showBrowserZoomWarningIfNeeded();
+  }
+
+  private async loadClipDocument(fileName: string, dot: number, bytes: Uint8Array): Promise<void> {
+    if (this.denyEditWhileLocked()) {
+      return;
+    }
+    const { parseClipFile } = await import("../project/GnumarusClip");
+    const clip = await parseClipFile(bytes);
+    this.engine?.loadAnimationProject(clip.width, clip.height, {
+      layers: clip.layers.map((layer) => ({
+        id: layer.id,
+        name: layer.name,
+        visible: layer.visible,
+        opacity: layer.opacity,
+        blend: layer.blend,
+        lockedChannels: { ...layer.lockedChannels },
+      })),
+      textures: clip.textures.map((texture) => ({
+        id: texture.id,
+        name: texture.name,
+        width: texture.width,
+        height: texture.height,
+        buffer: texture.buffer,
+      })),
+      contents: clip.contents.map((content) => ({
+        id: content.id,
+        name: content.name,
+        textureId: content.textureId,
+        transform: { ...content.transform },
+      })),
+      cells: clip.cells.map((cell) => ({ ...cell })),
+      frames: clip.frames,
+      currentFrame: 0,
+      defaultFrameDuration: clip.defaultFrameDuration,
+      frameDurations: clip.frameDurations.map((entry) => ({ ...entry })),
+      frameNames: [],
+      namedAnimations: [],
+      activeAnimation: null,
+    });
+    this.refreshLayers();
+    this.selectSingleFrame(this.engine?.getCurrentFrame() ?? 0);
+    this.collapseLayerSelectionToActive();
+    this.directoryHandle = null;
+    this.embeddedProjectName = null;
+    this.projectName = dot > 0 ? fileName.slice(0, dot) : fileName;
+    this.updateDocumentTitle();
+    this.dirty = true;
+    const summary =
+      tr("import.clipSummary", {
+        file: fileName,
+        layers:
+          clip.layers.length === 1
+            ? tr("import.layerOne")
+            : tr("import.layersCount", { count: clip.layers.length }),
+        frames:
+          clip.frames === 1 ? tr("import.frameOne") : tr("import.framesCount", { count: clip.frames }),
       }) + this.applyImportCleanup();
     this.statusMessage = summary;
     this.showToast(summary);

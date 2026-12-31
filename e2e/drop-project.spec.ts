@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
-import { animationFrameCount, buildAsepriteBytes, buildXcfBytes, countRedIn, loadBlankProject, paintCenter, paintLayerRect, readPixel, stubProjectDirectory } from "./e2e-helpers";
+import { animationFrameCount, buildAsepriteBytes, buildXcfBytes, countRedIn, loadBlankProject, paintCenter, paintLayerRect, readPixel, getLayers, stubProjectDirectory } from "./e2e-helpers";
+import { buildClipBytes } from "../tests/helpers/clipFixture";
 
 async function dropFiles(page: import("@playwright/test").Page, entries: Array<{ name: string; type: string; bytes: number[] }>): Promise<void> {
   await page.evaluate((files: Array<{ name: string; type: string; bytes: number[] }>) => {
@@ -181,6 +182,31 @@ test("confirming a dropped .xcf imports it as a new project @recent", async ({ p
   await expect(dialog).toBeHidden();
   await expect(page.locator("gnumarus-shell")).toContainText("Imported art.xcf (2 layers)");
   expect(await readPixel(page, 0, 0)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
+});
+
+test("confirming a dropped .clip imports it as a new project @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  await paintLayerRect(page, "#ff0000", 0, 0, 63, 63);
+  const bytes = Array.from(
+    buildClipBytes({
+      width: 8,
+      height: 8,
+      layers: [
+        { name: "ClipLayer", pixels: [{ x: 1, y: 1, r: 0, g: 255, b: 0, a: 255 }] },
+      ],
+    }),
+  );
+  await dropFiles(page, [{ name: "art.clip", type: "", bytes }]);
+  const dialog = await dropProjectDialog(page);
+  await expect(dialog).toContainText("art.clip");
+  await dialog.getByRole("button", { name: "Import", exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.locator("gnumarus-shell")).toContainText("Imported art.clip (1 layer, 1 frame)");
+  const state = await getLayers(page);
+  expect(state.layers.map((layer) => layer.name)).toEqual(["ClipLayer"]);
+  expect(await readPixel(page, 0, 0)).toEqual({ r: 0, g: 255, b: 0, a: 255 });
 });
 
 test("dropping a project directory opens it without a probe write when already permitted @recent", async ({ page }) => {

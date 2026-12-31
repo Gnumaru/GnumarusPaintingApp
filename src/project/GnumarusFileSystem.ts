@@ -255,9 +255,10 @@ export async function ensureDirectoryWritable(
 }
 
 /**
- * Open the operating system file dialog to pick an Aseprite, Photoshop or
- * GIMP file. Returns null when the dialog supports it; throws
- * AbortError when the user cancels (callers treat cancellation as silent).
+ * Open the operating system file dialog to pick an Aseprite, Photoshop,
+ * GIMP, Krita or Clip Studio Paint file. Returns null when the dialog
+ * supports it; throws AbortError when the user cancels (callers treat
+ * cancellation as silent).
  */
 export async function pickImportFile(): Promise<GnumarusFileHandle | null> {
   const showPicker = pickerWindow().showOpenFilePicker;
@@ -270,7 +271,7 @@ export async function pickImportFile(): Promise<GnumarusFileHandle | null> {
       {
         description: tr("picker.importProject"),
         accept: {
-          "application/octet-stream": [".ase", ".aseprite"],
+          "application/octet-stream": [".ase", ".aseprite", ".clip"],
           "image/vnd.adobe.photoshop": [".psd"],
           "image/x-xcf": [".xcf"],
           "application/x-kra": [".kra"],
@@ -501,7 +502,7 @@ export function isHdriDropFile(fileName: string): boolean {
   const lower = dropFileNameForExtension(fileName);
   return GNUMARUS_HDRI_DROP_EXTENSIONS.some((extension) => lower.endsWith(extension));
 }
-export type GnumarusProjectDropKind = "psd" | "xcf" | "kra" | "ase";
+export type GnumarusProjectDropKind = "psd" | "xcf" | "kra" | "ase" | "clip";
 
 /** Project-file kind by extension for drag-and-drop imports, if any. */
 export function projectDropKind(fileName: string): GnumarusProjectDropKind | null {
@@ -517,6 +518,9 @@ export function projectDropKind(fileName: string): GnumarusProjectDropKind | nul
   }
   if (lower.endsWith(".ase") || lower.endsWith(".aseprite")) {
     return "ase";
+  }
+  if (lower.endsWith(".clip")) {
+    return "clip";
   }
   return null;
 }

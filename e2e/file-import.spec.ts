@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { animationFrameCount, buildAsepriteBytes, buildKraBytes, buildPsdBytes, buildXcfBytes, frameDuration, getLayers, getMatrixFrame, paintCenter, readPixel, setImportCleanup, solidPsdPlane, stubAsepritePicker } from "./e2e-helpers";
+import { buildClipBytes } from "../tests/helpers/clipFixture";
 
 test("File > Import loads layers, frames and durations from .ase and picks Pixel Hard (Pressure = Size)", async ({ page }) => {
   await page.goto("/");
@@ -216,6 +217,84 @@ test("File > Import falls back to the composite image for flattened .psd", async
   const state = await getLayers(page);
   expect(state.layers.map((layer) => layer.name)).toEqual(["Background"]);
   expect(await readPixel(page, 1, 1)).toEqual({ r: 0, g: 200, b: 0, a: 255 });
+});
+
+test("File > Import loads layers and pixels from .clip @recent", async ({ page }) => {
+  const blue = [];
+  for (let y = 0; y < 4; y += 1) {
+    for (let x = 0; x < 4; x += 1) {
+      blue.push({ x, y, r: 0, g: 0, b: 255, a: 255 });
+    }
+  }
+  const red = [];
+  for (let y = 2; y < 4; y += 1) {
+    for (let x = 2; x < 4; x += 1) {
+      red.push({ x, y, r: 255, g: 0, b: 0, a: 255 });
+    }
+  }
+  const bytes = buildClipBytes({
+    width: 8,
+    height: 8,
+    layers: [
+      { name: "Bottom", pixels: blue },
+      { name: "Top", pixels: red, opacity: 128 },
+    ],
+  });
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell");
+  await stubAsepritePicker(page, "art.clip", bytes);
+  await page.getByRole("button", { name: "File" }).click();
+  await page.locator('gnumarus-shell .menubar .dropdown').getByRole("button", { name: "Import full project", exact: true }).click();
+  const toast = page.locator('gnumarus-shell [data-testid="toast"]');
+  await expect(toast).toContainText("Imported art.clip (2 layers, 1 frame)", { timeout: 15000 });
+  const state = await getLayers(page);
+  expect(state.layers.map((layer) => layer.name)).toEqual(["Bottom", "Top"]);
+  expect(state.layers.map((layer) => layer.id)).toEqual(["layer0", "layer1"]);
+  expect(state.layers[1]?.opacity).toBeCloseTo(0.5, 5);
+  // The 2x2 square at canvas (2,2) centers on the 8x8 canvas: offset (-1,-1).
+  expect(state.layers[1]?.transform).toMatchObject({ x: -1, y: -1 });
+  expect(await readPixel(page, 0, 0)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
+  await page.locator('gnumarus-shell [data-layer-id="layer0"] .layer-name').click();
+  expect(await readPixel(page, 3, 3)).toEqual({ r: 0, g: 0, b: 255, a: 255 });
+  expect(await animationFrameCount(page)).toBe(1);
+});
+
+test("File > Import loads animation cels and frame rate from .clip @recent", async ({ page }) => {
+  const bytes = buildClipBytes({
+    width: 8,
+    height: 8,
+    frames: 2,
+    frameRate: 10,
+    layers: [
+      {
+        name: "Anim",
+        animationFolder: true,
+        children: [
+          { name: "Red", pixels: [{ x: 0, y: 0, r: 255, g: 0, b: 0, a: 255 }] },
+          { name: "Blue", pixels: [{ x: 1, y: 1, r: 0, g: 0, b: 255, a: 255 }] },
+        ],
+        track: {
+          keys: [
+            { frame: 0, value: 0, tag: "Red" },
+            { frame: 6, value: 1, tag: "Blue" },
+          ],
+        },
+      },
+    ],
+  });
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell");
+  await stubAsepritePicker(page, "anim.clip", bytes);
+  await page.getByRole("button", { name: "File" }).click();
+  await page.locator('gnumarus-shell .menubar .dropdown').getByRole("button", { name: "Import full project", exact: true }).click();
+  const toast = page.locator('gnumarus-shell [data-testid="toast"]');
+  await expect(toast).toContainText("Imported anim.clip (1 layer, 2 frames)");
+  expect(await animationFrameCount(page)).toBe(2);
+  expect(await frameDuration(page, 0)).toBeCloseTo(0.1, 5);
+  expect(await readPixel(page, 0, 0)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
+  const matrix = page.locator('gnumarus-shell [data-testid="animation-matrix"]');
+  await matrix.locator('[data-testid="anim-frame"][data-frame="1"]').click();
+  expect(await readPixel(page, 0, 0)).toEqual({ r: 0, g: 0, b: 255, a: 255 });
 });
 
 test("File > Import rejects corrupt files with an error toast", async ({ page }) => {

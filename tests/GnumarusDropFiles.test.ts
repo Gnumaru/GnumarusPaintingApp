@@ -91,6 +91,8 @@ describe("projectDropKind", () => {
     expect(projectDropKind("art.krz")).toBe("kra");
     expect(projectDropKind("hero.ase")).toBe("ase");
     expect(projectDropKind("hero.aseprite")).toBe("ase");
+    expect(projectDropKind("art.clip")).toBe("clip");
+    expect(projectDropKind("ART.CLIP")).toBe("clip");
     expect(projectDropKind("photo.png")).toBeNull();
     expect(projectDropKind("notes.txt")).toBeNull();
     expect(projectDropKind("noext")).toBeNull();

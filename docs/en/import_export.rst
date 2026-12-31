@@ -274,10 +274,17 @@ Third-party projects
 importing an `.ase`/`.aseprite` file automatically selects the **Pixel Hard
 (Pressure = Size)** brush preset), layered PSD/XCF (PSD blend modes map when
 the mode is supported,
-otherwise normal; XCF blend modes, masks and groups are ignored) and
-Kra/Krz, with per-file
-occupancy, corruption and cancellation handling — failed imports never
-touch the current project. Drag-and-drop accepts only one item at a
+otherwise normal; XCF blend modes, masks and groups are ignored),
+Kra/Krz and Clip Studio Paint (`.clip`). Clip Studio imports raster/paper
+layers with names, visibility, opacity, blend modes, offsets and trimmed
+straight-alpha pixels, flattens folders (masks, clipping and unsupported
+vector/text/gradient/filter/story/camera layers are ignored), and reads the
+animation timeline: animation-folder raster cels follow their `ImageCelName`
+track curves, sharing held frames, with the timeline range as frames and its
+frame rate as the default frame duration. Unsupported or empty layers are
+skipped; files without importable layers fail cleanly. All imports report
+per-file occupancy, corruption and cancellation handling — failed imports
+never touch the current project. Drag-and-drop accepts only one item at a
 time: dropping multiple files or folders shows a toast and changes
 nothing. Dropping a single raster image file anywhere onto the app
 shows a centered "Importing..." spinner immediately while the image is
@@ -306,6 +313,6 @@ Dropping a vector (.svg/.svgz), 3D model (any loadable format including
 .blend), HDRI (.hdr/.exr) or rich-text (.html/.htm) file imports it as
 the current cell's SVG, model, HDRI or text content, strictly only onto
 an empty cell.
-Dropping a project file (.psd/.xcf/.kra/.krz/.ase/.aseprite) opens a
+Dropping a project file (.psd/.xcf/.kra/.krz/.ase/.aseprite/.clip) opens a
 confirmation: canceling does nothing, importing discards the current
 project and loads the file.

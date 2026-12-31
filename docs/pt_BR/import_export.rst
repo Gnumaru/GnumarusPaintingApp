@@ -294,9 +294,17 @@ Projetos de terceiros
 importar um arquivo `.ase`/`.aseprite` seleciona automaticamente o preset de
 pincel **Pixel Hard (Pressure = Size)**), PSD/XCF em camadas (mesclagens do PSD
 mapeadas quando o modo é suportado,
-senão normal; mesclagens do XCF, máscaras e grupos ignorados) e Kra/Krz, com
-tratamento de ocupação, corrupção e cancelamento — importação falha
-nunca toca o projeto atual. Arrastar e soltar aceita apenas um item por
+senão normal; mesclagens do XCF, máscaras e grupos ignorados), Kra/Krz e
+Clip Studio Paint (`.clip`). A importação do Clip Studio traz camadas raster/
+papel com nomes, visibilidade, opacidade, modos de mesclagem, deslocamentos e
+pixels com alfa reto aparados, achata pastas (máscaras, recorte e camadas não
+suportadas de vetor/texto/gradiente/filtro/história/câmera são ignoradas) e lê
+a linha do tempo de animação: os cels raster de pastas de animação seguem suas
+curvas `ImageCelName`, compartilhando quadros segurados, com o intervalo da
+linha do tempo como quadros e sua taxa como duração padrão de quadro. Camadas
+não suportadas ou vazias são ignoradas; arquivos sem camadas importáveis
+falham com uma mensagem clara. Todas as importações tratam ocupação, corrupção
+e cancelamento — importação falha nunca toca o projeto atual. Arrastar e soltar aceita apenas um item por
 vez: soltar vários arquivos ou pastas mostra um aviso e não altera
 nada. Soltar um arquivo de imagem raster em qualquer lugar do app mostra
 imediatamente um spinner centralizado "Importando..." enquanto a imagem
@@ -326,6 +334,6 @@ Soltar um arquivo de vetor (.svg/.svgz), modelo 3D
 (qualquer formato carregável incluindo .blend) ou texto rico
 (.html/.htm) importa ele como conteúdo de vetor, modelo ou texto da
 célula atual, somente se ela estiver vazia. Soltar um arquivo de
-projeto (.psd/.xcf/.kra/.krz/.ase/.aseprite) abre uma confirmação:
+projeto (.psd/.xcf/.kra/.krz/.ase/.aseprite/.clip) abre uma confirmação:
 cancelar não faz nada, importar descarta o projeto atual e carrega o
 arquivo.
