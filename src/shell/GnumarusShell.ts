@@ -3423,12 +3423,14 @@ export class GnumarusShell extends LitElement {
   /** Project-load overlay visible (spinner centered on the canvas). */
   declare projectLoading: boolean;
   /**
-   * Minimum on-screen time of the project-loading overlay in milliseconds.
-   * Test hook (e2e pins a long minimum to observe the spinner without a
-   * giant project); production default 0 (overlay lives exactly as long as
-   * the load after the painted frames).
+   * Minimum on-screen time of the project-loading/drop-image overlay in
+   * milliseconds. Test hook (e2e pins a long minimum to observe the spinner
+   * without a giant file); production default 0 (overlay lives exactly as
+   * long as the load after the painted frames).
    */
   projectLoadingMinMs = 0;
+  /** Localized status key shown inside the centered loading overlay. */
+  private loadingOverlayLabelKey: "status.opening" | "status.importing" = "status.opening";
   declare embeddedOpenList: string[] | null;
   declare embeddedOpenSelected: string;
   declare embeddedSaveOpen: boolean;
@@ -10812,19 +10814,49 @@ export class GnumarusShell extends LitElement {
     if (this.engine === null) {
       return;
     }
+    // Snapshot the drag payload synchronously: Chromium releases OS drag
+    // data once the drop dispatch completes (items/files read back empty
+    // afterwards), so everything must be captured before the first await.
+    const transfer = event.dataTransfer;
+    const items = Array.from(transfer?.items ?? []);
+    const files = Array.from(transfer?.files ?? []);
+    const directoryWithoutHandle = hasDroppedDirectoryWithoutHandle(items);
+    const projectFile = files.find((file) => projectDropKind(file.name) !== null);
+    const dropped = files.find(
+      (file) =>
+        isRasterDropFile(file.name, file.type) ||
+        isVectorDropFile(file.name) ||
+        isModel3dDropFile(file.name) ||
+        isHdriDropFile(file.name) ||
+        isTextDropFile(file.name, file.type),
+    );
+    // Show the spinner overlay immediately (synchronously in the drop
+    // event) while a dropped raster image is read and decoded, before the
+    // image-drop action dialog opens. The same overlay is reused for
+    // project loads; leading directories/projects keep their own path.
+    const imageLoading = !directoryWithoutHandle &&
+      projectFile === undefined &&
+      dropped !== undefined &&
+      isRasterDropFile(dropped.name, dropped.type);
+    const imageLoadingStart = imageLoading ? Date.now() : 0;
+    let loadingVisible = imageLoading;
+    if (loadingVisible) {
+      this.loadingOverlayLabelKey = "status.importing";
+      this.projectLoading = true;
+      this.requestUpdate();
+    }
     // Dropped folders open as projects (File System Access API); dropped
     // files keep the import path below. Directories resolve first so a
     // mixed drop never both opens a project and imports into it.
     void (async (): Promise<void> => {
-      // Snapshot the drag payload synchronously: Chromium releases OS drag
-      // data once the drop dispatch completes (items/files read back empty
-      // afterwards), so everything must be captured before the first await.
-      const transfer = event.dataTransfer;
-      const items = Array.from(transfer?.items ?? []);
-      const files = Array.from(transfer?.files ?? []);
-      const directoryWithoutHandle = hasDroppedDirectoryWithoutHandle(items);
       const dir = await getDroppedDirectoryHandle(items);
       if (dir !== null) {
+        if (loadingVisible) {
+          loadingVisible = false;
+          this.projectLoading = false;
+          this.requestUpdate();
+          await this.updateComplete;
+        }
         await this.openDroppedProjectDirectory(dir);
         return;
       }
@@ -10833,59 +10865,91 @@ export class GnumarusShell extends LitElement {
         this.showToast(tr("status.openNeedsFs"));
         return;
       }
-      const project = files.find((file) => projectDropKind(file.name) !== null);
-      if (project !== undefined) {
-        const buffer = await project.arrayBuffer();
-        this.openProjectDropDialog(project.name, new Uint8Array(buffer));
+      if (projectFile !== undefined) {
+        const buffer = await projectFile.arrayBuffer();
+        this.openProjectDropDialog(projectFile.name, new Uint8Array(buffer));
         return;
       }
-      const dropped = files.find(
-        (file) =>
-          isRasterDropFile(file.name, file.type) ||
-          isVectorDropFile(file.name) ||
-          isModel3dDropFile(file.name) ||
-          isHdriDropFile(file.name) ||
-          isTextDropFile(file.name, file.type),
-      );
       if (dropped === undefined) {
         return;
       }
-      const bytes = new Uint8Array(await dropped.arrayBuffer());
-      if (isVectorDropFile(dropped.name)) {
-        this.stopPlayback();
-        this.exitFlycam();
-        await this.importDroppedVectorFile(dropped.name, bytes);
-      } else if (isModel3dDropFile(dropped.name)) {
-        this.stopPlayback();
-        this.exitFlycam();
-        await this.importDroppedModel3dFile(dropped.name, bytes);
-      } else if (isHdriDropFile(dropped.name)) {
-        this.stopPlayback();
-        this.exitFlycam();
-        await this.importDroppedHdriFile(dropped.name, bytes);
-      } else if (isTextDropFile(dropped.name, dropped.type)) {
-        this.stopPlayback();
-        this.exitFlycam();
-        await this.importDroppedTextFile(dropped.name, bytes);
-      } else {
-        let decoded: GnumarusDecodedRaster;
-        try {
-          decoded = await this.decodeRasterBytes(new Uint8Array(bytes));
-        } catch {
-          this.showImageInvalid();
-          return;
+      try {
+        if (loadingVisible) {
+          // Let the overlay paint before the heavy read/decode blocks.
+          await this.updateComplete;
+          await this.nextPaintedFrame();
         }
-        if (decoded.width > 16384 || decoded.height > 16384) {
-          this.statusMessage = tr("status.imageTooLarge");
-          this.showToast(tr("status.imageTooLarge"));
-          return;
+        const bytes = new Uint8Array(await dropped.arrayBuffer());
+        if (isVectorDropFile(dropped.name)) {
+          this.stopPlayback();
+          this.exitFlycam();
+          await this.importDroppedVectorFile(dropped.name, bytes);
+        } else if (isModel3dDropFile(dropped.name)) {
+          this.stopPlayback();
+          this.exitFlycam();
+          await this.importDroppedModel3dFile(dropped.name, bytes);
+        } else if (isHdriDropFile(dropped.name)) {
+          this.stopPlayback();
+          this.exitFlycam();
+          await this.importDroppedHdriFile(dropped.name, bytes);
+        } else if (isTextDropFile(dropped.name, dropped.type)) {
+          this.stopPlayback();
+          this.exitFlycam();
+          await this.importDroppedTextFile(dropped.name, bytes);
+        } else {
+          let decoded: GnumarusDecodedRaster;
+          try {
+            decoded = await this.decodeRasterBytes(new Uint8Array(bytes));
+          } catch {
+            if (loadingVisible) {
+              loadingVisible = false;
+              await this.hideLoadingOverlay(imageLoadingStart);
+            }
+            this.showImageInvalid();
+            return;
+          }
+          if (decoded.width > 16384 || decoded.height > 16384) {
+            if (loadingVisible) {
+              loadingVisible = false;
+              await this.hideLoadingOverlay(imageLoadingStart);
+            }
+            this.statusMessage = tr("status.imageTooLarge");
+            this.showToast(tr("status.imageTooLarge"));
+            return;
+          }
+          if (loadingVisible) {
+            loadingVisible = false;
+            await this.hideLoadingOverlay(imageLoadingStart);
+          }
+          // Playback/flycam stay untouched until an action is actually picked
+          // so Cancel is a strict no-op.
+          await this.openImageDropDialog(dropped.name, decoded);
         }
-        // Playback/flycam stay untouched until an action is actually picked
-        // so Cancel is a strict no-op.
-        await this.openImageDropDialog(dropped.name, decoded);
+      } finally {
+        if (loadingVisible) {
+          loadingVisible = false;
+          this.projectLoading = false;
+          this.requestUpdate();
+        }
       }
     })();
   };
+
+  /**
+   * Hide the centered loading overlay, optionally holding it until
+   * `projectLoadingMinMs` has elapsed (test hook only; 0 in production)
+   * and waiting for the next render so the dialog opens with the overlay
+   * already gone.
+   */
+  private async hideLoadingOverlay(startedAt: number): Promise<void> {
+    const remaining = this.projectLoadingMinMs - (Date.now() - startedAt);
+    if (remaining > 0) {
+      await new Promise<void>((resolve) => setTimeout(resolve, remaining));
+    }
+    this.projectLoading = false;
+    this.requestUpdate();
+    await this.updateComplete;
+  }
 
   /**
    * Open a dropped folder as a project. Non-project folders only get an
@@ -28305,10 +28369,11 @@ export class GnumarusShell extends LitElement {
 
   /** Centered canvas overlay while a project loads (spinner + Opening status). */
   private renderProjectLoading() {
+    const label = tr(this.loadingOverlayLabelKey);
     return html`
-      <div class="project-loading" data-testid="project-loading-overlay" role="status" aria-label=${tr("status.opening")}>
+      <div class="project-loading" data-testid="project-loading-overlay" role="status" aria-label=${label}>
         <span class="adjust-spinner-ring" aria-hidden="true"></span>
-        <span>${tr("status.opening")}</span>
+        <span>${label}</span>
       </div>
     `;
   }
@@ -28340,6 +28405,7 @@ export class GnumarusShell extends LitElement {
     // holding at least projectLoadingMinMs so the feedback is observable
     // (and e2e-testable without a giant project).
     const loadStart = Date.now();
+    this.loadingOverlayLabelKey = "status.opening";
     this.projectLoading = true;
     this.statusMessage = tr("status.opening");
     this.requestUpdate();

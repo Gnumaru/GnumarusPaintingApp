@@ -105,7 +105,10 @@ Projects
   right away. While a project loads — File > Open, embedded project
   opens/uploads and dropped project folders — a centered overlay with a
   spinner and "Opening directory..." covers the canvas and disappears
-  once the load finishes or fails.
+  once the load finishes or fails. Dropping a raster image file shows the
+  same centered overlay immediately with the "Importing..." label while
+  the image is read and decoded, before the image-drop options dialog
+  opens (or the load fails).
 * **File > Upload Project**, **Open embedded project**, **Save embedded
   project** and **Save embedded project as** appear in the File menu
   only when the File System Access API is unavailable (Firefox, Safari

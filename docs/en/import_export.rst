@@ -278,7 +278,8 @@ otherwise normal; XCF blend modes, masks and groups are ignored) and
 Kra/Krz, with per-file
 occupancy, corruption and cancellation handling — failed imports never
 touch the current project. Dropping a raster image file anywhere onto
-the app opens a dialog with eight options: **Open image as new project**
+the app shows a centered "Importing..." spinner immediately while the
+image is read and decoded, then opens a dialog with eight options: **Open image as new project**
 (closes the current project, creates a fresh project sized to the image
 with WebP lossless texture storage and places the image in its only
 cell), **Insert as floating selection content** (creates a materialized

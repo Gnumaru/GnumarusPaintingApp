@@ -111,7 +111,10 @@ Projetos
   carrega — Arquivo > Abrir, aberturas/envios de projetos embutidos e
   pastas de projeto soltas — uma sobreposição centralizada com spinner
   e "Abrindo diretório..." cobre o canvas e some quando o carregamento
-  termina ou falha.
+  termina ou falha. Soltar um arquivo de imagem raster exibe a mesma
+  sobreposição centralizada imediatamente com o rótulo "Importando..."
+  enquanto a imagem é lida e decodificada, antes de abrir o diálogo de
+  opções da imagem solta (ou de a leitura falhar).
 * **Arquivo > Enviar projeto**, **Abrir projeto embutido**, **Salvar
   projeto embutido** e **Salvar projeto embutido como** aparecem no menu
   Arquivo só quando a File System Access API não está disponível

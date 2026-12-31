@@ -181,6 +181,44 @@ test("dropping a raster image offers every option and cancel ignores it @recent"
   expect(await readPixel(page, 0, 0)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
 });
 
+test("dropping a raster image shows the loading spinner immediately before the dialog @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  await page.evaluate(() => {
+    const root = window as unknown as { __gnumarus?: { shell?: Record<string, unknown> } };
+    if (root.__gnumarus?.shell !== undefined) {
+      root.__gnumarus.shell["projectLoadingMinMs"] = 5000;
+    }
+  });
+  const bytes = await solidPngBytes(page, 8, 8, "#0000ff");
+  await dropFiles(page, [{ name: "blue.png", type: "image/png", bytes }]);
+  const overlay = page.locator('[data-testid="project-loading-overlay"]');
+  const dialog = imageDropDialog(page);
+  // The centered spinner appears immediately while the image is read/decoded.
+  await expect(overlay).toBeVisible({ timeout: 2000 });
+  await expect(overlay).toContainText("Importing...");
+  await expect(dialog).toBeHidden();
+  // Pinned minimum keeps the overlay observable before the dialog opens.
+  await page.waitForTimeout(400);
+  await expect(overlay).toBeVisible();
+  await expect(overlay).toBeHidden({ timeout: 10000 });
+  await expect(dialog).toBeVisible();
+  await dialog.locator('[data-testid="image-drop-cancel"]').click();
+  await expect(dialog).toBeHidden();
+
+  // Invalid dropped images also clear the spinner and report the failure.
+  await page.evaluate(() => {
+    const root = window as unknown as { __gnumarus?: { shell?: Record<string, unknown> } };
+    if (root.__gnumarus?.shell !== undefined) {
+      root.__gnumarus.shell["projectLoadingMinMs"] = 0;
+    }
+  });
+  await dropFiles(page, [{ name: "broken.png", type: "image/png", bytes: [1, 2, 3, 4] }]);
+  await expect(overlay).toBeHidden();
+  await expect(page.locator("gnumarus-shell")).toContainText("not a valid image");
+});
+
 test("open image as new project sizes the canvas, forces WebP lossless and fills the only cell @recent", async ({ page }) => {
   await page.goto("/");
   await page.waitForSelector("gnumarus-shell canvas");
