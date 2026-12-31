@@ -60,9 +60,11 @@ import { parseSelectionBrushMode, type GnumarusSelectionBrushMode } from "../can
 import { parseHdriToneMapping, type GnumarusHdriToneMapping } from "../hdri/GnumarusHdri";
 import {
   parseBlurMode,
+  parseRecolorModel,
   parseShadeHuePath,
   parseShadeMode,
   type GnumarusBlurMode,
+  type GnumarusRecolorModel,
   type GnumarusShadeHuePath,
   type GnumarusShadeMode,
 } from "../retouch/GnumarusRetouch";
@@ -380,6 +382,7 @@ export interface GnumarusToolOptions {
   shadeAmount: number;
   blurMode: GnumarusBlurMode;
   recolorTolerance: number;
+  recolorModel: GnumarusRecolorModel;
   bucketThreshold: number;
   bucketContiguous: boolean;
   bucketGapSize: number;
@@ -1175,7 +1178,22 @@ export function parseToolOptions(value: unknown): GnumarusToolOptions | undefine
     shadeHuePath: parseShadeHuePath(value.shadeHuePath),
     shadeAmount: parseFinite(value.shadeAmount, "shadeAmount", 0, 1),
     blurMode: parseBlurMode(value.blurMode),
-    recolorTolerance: parseIntIn(value.recolorTolerance, "recolorTolerance", 0, 100),
+    // Lenient default for projects saved before the recolor color model option.
+    // Legacy files stored tolerance as 0..100 percent points; migrate them to
+    // the byte range 0..255 (30% -> 77 bytes) so their behavior is preserved.
+    ...(() => {
+      if (value.recolorModel === undefined) {
+        const legacy = parseIntIn(value.recolorTolerance, "recolorTolerance", 0, 100);
+        return {
+          recolorTolerance: Math.min(255, Math.round(legacy * 2.55)),
+          recolorModel: "hsl" as const,
+        };
+      }
+      return {
+        recolorTolerance: parseIntIn(value.recolorTolerance, "recolorTolerance", 0, 255),
+        recolorModel: parseRecolorModel(value.recolorModel),
+      };
+    })(),
     bucketThreshold: parseIntIn(value.bucketThreshold, "bucketThreshold", 0, 100),
     bucketContiguous: parseBool(value.bucketContiguous, "bucketContiguous"),
     // Lenient default (not strict like its siblings): projects saved before

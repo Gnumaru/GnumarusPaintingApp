@@ -1327,7 +1327,8 @@ describe("GnumarusToolOptions", () => {
       shadeHuePath: "longest",
       shadeAmount: 0.5,
       blurMode: "sharpen",
-      recolorTolerance: 30,
+      recolorTolerance: 180,
+      recolorModel: "okhsl",
       bucketThreshold: 16,
       bucketContiguous: false,
       bucketGapSize: 3,
@@ -1349,6 +1350,13 @@ describe("GnumarusToolOptions", () => {
     const parsed = parseToolOptions(JSON.parse(JSON.stringify(legacy)));
     expect(parsed?.shadeHuePath).toBe("shortest");
   });
+  it("defaults a legacy snapshot without recolorModel to hsl and migrates 0..100 tolerance", () => {
+    const legacy = { ...validToolOptions(), recolorModel: undefined, recolorTolerance: 30 };
+    const parsed = parseToolOptions(JSON.parse(JSON.stringify(legacy)));
+    expect(parsed?.recolorModel).toBe("hsl");
+    expect(parsed?.recolorTolerance).toBe(77);
+  });
+
 
   it("treats a missing section as keep-current-settings", () => {
     expect(parseToolOptions(undefined)).toBeUndefined();
@@ -1367,6 +1375,7 @@ describe("GnumarusToolOptions", () => {
     expect(() => parseToolOptions({ ...validToolOptions(), bucketGapSize: 99 })).toThrow(GnumarusProjectError);
     expect(() => parseToolOptions({ ...validToolOptions(), bucketGapSize: -1 })).toThrow(GnumarusProjectError);
     expect(() => parseToolOptions({ ...validToolOptions(), featherRadius: 99 })).toThrow(GnumarusProjectError);
+    expect(() => parseToolOptions({ ...validToolOptions(), recolorTolerance: 256 })).toThrow(GnumarusProjectError);
   });
 
   it("round-trips remembered brush parameters for every preset", () => {

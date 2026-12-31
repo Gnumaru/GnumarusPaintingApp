@@ -60,12 +60,17 @@ tips — see :doc:`atlas`). All honor per-channel locks.
   blend and accumulate ignored, selection-brush captures fall back to
   the tip) and always samples the stroke-start snapshot, so strokes
   never smear themselves.
-* **Recolor** (``Q``): repaints similar colors within the configured
-  tolerance (0..100) toward the paint hue. Recolor paints with the full brush engine
-  (preset, size, tip incl. soft, spacing, pressure, stabilizer;
-  blend and accumulate ignored, selection-brush captures fall back to
-  the tip) and only touches pixels inside the tolerance, so it never
-  smears.
+* **Recolor** (``Q``): repaints pixels within the configured per-channel
+  tolerance (0..255, default 77) of the paint color toward the paint hue
+  and saturation, keeping the pixel's lightness. The Color model option
+  picks HSL (default, keeping HSL lightness) or OKHSL (perceptual,
+  keeping OKHSL lightness); soft tips blend the recolored target over
+  the original RGB by coverage/pressure. Recolor paints with the full
+  brush engine (preset, size, tip incl. soft, spacing, pressure,
+  stabilizer; blend and accumulate ignored, selection-brush captures
+  fall back to the tip) and only touches pixels whose R, G and B
+  channels are each within the tolerance byte difference of the paint
+  color, so it never smears.
 * **Jumble** (no shortcut): randomly displaces pixels under the dab.
   Jumble paints with the full brush engine (preset, size, tip incl. soft,
   spacing, pressure, stabilizer; blend and accumulate ignored,

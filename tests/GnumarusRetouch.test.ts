@@ -16,14 +16,17 @@ import {
   blendBlurPixel,
   blendRecolorPixel,
   blurAverageColor,
+  createRecolorParams,
   chooseShadeHueDirection,
   createShadeHueDirectionMask,
   fillShadeHueDirectionMask,
   jumbleOffset,
   parseBlurMode,
+  parseRecolorModel,
   parseShadeHuePath,
   parseShadeMode,
   readShadeHueDirection,
+  recolorPixelPacked,
   recolorTowardPaint,
   shadePaintOkhsl,
   shadePixelColor,
@@ -49,6 +52,9 @@ describe("GnumarusRetouch", () => {
     expect(parseShadeMode("nope")).toBe("lighten");
     expect(parseBlurMode("sharpen")).toBe("sharpen");
     expect(parseBlurMode(undefined)).toBe("blur");
+    expect(parseRecolorModel("okhsl")).toBe("okhsl");
+    expect(parseRecolorModel("nope")).toBe("hsl");
+    expect(parseRecolorModel(undefined)).toBe("hsl");
   });
 
   it("lightens toward white and darkens toward black", () => {
@@ -476,14 +482,35 @@ describe("GnumarusRetouch", () => {
     expect(half).toEqual({ r: 110, g: 25, b: 135, a: 255 });
   });
 
-  it("recolors only within tolerance, keeping luminosity", () => {
+  it("recolors only within byte tolerance, keeping luminosity", () => {
     const nearBlue = { r: 20, g: 20, b: 230, a: 255 };
     const red = { r: 255, g: 0, b: 0, a: 255 };
     const far = { r: 0, g: 255, b: 0, a: 255 };
-    const repainted = recolorTowardPaint(nearBlue, red, 1);
+    const repainted = recolorTowardPaint(nearBlue, red, 255);
     expect(repainted).not.toBeNull();
     expect(repainted?.r ?? 0).toBeGreaterThan(repainted?.b ?? 0);
-    expect(recolorTowardPaint(far, red, 0.2)).toBeNull();
+    expect(recolorTowardPaint(far, red, 51)).toBeNull();
+    // Tolerance is an exact per-channel byte limit: a 20-byte red difference
+    // rejects at 19 and accepts at 20.
+    const paint = { r: 100, g: 150, b: 200, a: 255 };
+    const pixel = { r: 120, g: 150, b: 200, a: 255 };
+    expect(recolorTowardPaint(pixel, paint, 19, "hsl")).toBeNull();
+    expect(recolorTowardPaint(pixel, paint, 20, "hsl")).not.toBeNull();
+  });
+
+  it("supports HSL and OKHSL recolor models with scalar packed output", () => {
+    const darkBlue = { r: 0, g: 0, b: 128, a: 255 };
+    const red = { r: 255, g: 0, b: 0, a: 255 };
+    // HSL keeps HSL lightness => dark red; OKHSL keeps OKHSL lightness.
+    expect(recolorTowardPaint(darkBlue, red, 255, "hsl")).toEqual({ r: 128, g: 0, b: 0, a: 255 });
+    expect(recolorTowardPaint(darkBlue, red, 255, "okhsl")).toEqual({ r: 80, g: 0, b: 0, a: 255 });
+    // Packed scalar path matches the object wrapper and blends by factor.
+    const params = createRecolorParams(red, 255, "hsl");
+    expect(recolorPixelPacked(0, 0, 128, params, 1)).toBe(0x800000);
+    expect(recolorPixelPacked(0, 0, 128, params, 0.5)).toBe(
+      (64 << 16) | 0 | 64,
+    );
+    expect(recolorPixelPacked(0, 255, 0, createRecolorParams(red, 20, "hsl"), 1)).toBe(-1);
   });
 
   it("jumbles inside the disc deterministically", () => {

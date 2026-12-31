@@ -4,7 +4,7 @@
  * so every helper is deterministic and unit-tested. Colors are 0..255
  * `{ r, g, b, a }` records like the rest of the paint pipeline.
  */
-import { hslToRgb01, rgb01ToHsl } from "../color/GnumarusColorModels";
+import { rgb01ToHsl } from "../color/GnumarusColorModels";
 import type { GnumarusChannelLock, GnumarusRgba } from "../canvas/GnumarusPixelBuffer";
 import {
   readOkhslFast,
@@ -617,35 +617,189 @@ export function blendBlurPixel(
   };
 }
 
-function channelDistance(a: number, b: number): number {
-  return Math.abs(a - b) / 255;
+/** Byte / 255 lookup matching `r / 255` bit-for-bit without per-pixel division. */
+const RECOLOR_BYTE_TO_01 = new Float64Array(256);
+for (let i = 0; i < 256; i += 1) {
+  RECOLOR_BYTE_TO_01[i] = i / 255;
+}
+
+export type GnumarusRecolorModel = "hsl" | "okhsl";
+
+/** Parse a recolor color model, defaulting to traditional HSL. */
+export function parseRecolorModel(value: unknown): GnumarusRecolorModel {
+  return value === "okhsl" ? "okhsl" : "hsl";
+}
+
+/** Precomputed recolor paint/tolerance state (once per paint/tolerance/model change). */
+export interface GnumarusRecolorParams {
+  paintR: number;
+  paintG: number;
+  paintB: number;
+  tolerance: number;
+  minR: number;
+  maxR: number;
+  minG: number;
+  maxG: number;
+  minB: number;
+  maxB: number;
+  model: GnumarusRecolorModel;
+  /** Target hue (HSL degrees or OKHSL degrees) and saturation. */
+  hue: number;
+  saturation: number;
+  /** HSL sector/x-unit precomputed from the paint hue. */
+  hslSector: number;
+  hslXUnit: number;
+}
+
+/** Compile the paint color, byte tolerance (0..255) and color model once. */
+export function createRecolorParams(
+  paint: GnumarusRgba,
+  tolerance: number,
+  model: GnumarusRecolorModel = "hsl",
+): GnumarusRecolorParams {
+  const tol = Number.isFinite(tolerance) ? Math.min(255, Math.max(0, Math.round(tolerance))) : 0;
+  let hue = 0;
+  let saturation = 0;
+  let hslSector = 0;
+  let hslXUnit = 0;
+  if (model === "hsl") {
+    const hsl = rgb01ToHsl(paint.r / 255, paint.g / 255, paint.b / 255);
+    hue = hsl.h;
+    saturation = hsl.s;
+    hslSector = Math.floor(hue / 60) % 6;
+    hslXUnit = 1 - Math.abs(((hue / 60) % 2) - 1);
+  } else {
+    readOkhslFast(paint.r, paint.g, paint.b);
+    hue = shadeOkhsl[0]!;
+    saturation = shadeOkhsl[1]!;
+  }
+  return {
+    paintR: paint.r,
+    paintG: paint.g,
+    paintB: paint.b,
+    tolerance: tol,
+    minR: paint.r - tol,
+    maxR: paint.r + tol,
+    minG: paint.g - tol,
+    maxG: paint.g + tol,
+    minB: paint.b - tol,
+    maxB: paint.b + tol,
+    model,
+    hue,
+    saturation,
+    hslSector,
+    hslXUnit,
+  };
 }
 
 /**
- * Recolor toward the paint hue/saturation, keeping the pixel luminosity.
- * Returns null when the pixel is farther than `tolerance` (0..1) on any
- * channel, so only similar colors are repainted.
+ * Recolor one RGB byte triple toward the paint color when every channel is
+ * within the byte tolerance (0..255). Keeps the pixel's HSL or OKHSL
+ * lightness (depending on the model), then lerps RGB toward the target by
+ * `factor` (soft brush edges). Returns packed 0xRRGGBB, or -1 when the pixel
+ * is outside tolerance or the factor is not positive.
+ */
+export function recolorPixelPacked(
+  r: number,
+  g: number,
+  b: number,
+  params: GnumarusRecolorParams,
+  factor: number,
+): number {
+  if (
+    r < params.minR ||
+    r > params.maxR ||
+    g < params.minG ||
+    g > params.maxG ||
+    b < params.minB ||
+    b > params.maxB
+  ) {
+    return -1;
+  }
+  const f = Number.isFinite(factor) ? Math.min(1, Math.max(0, factor)) : 0;
+  if (!(f > 0)) {
+    return -1;
+  }
+  let targetR: number;
+  let targetG: number;
+  let targetB: number;
+  if (params.model === "hsl") {
+    const rn = RECOLOR_BYTE_TO_01[r] ?? 0;
+    const gn = RECOLOR_BYTE_TO_01[g] ?? 0;
+    const bn = RECOLOR_BYTE_TO_01[b] ?? 0;
+    const l = (Math.max(rn, gn, bn) + Math.min(rn, gn, bn)) / 2;
+    const c = (1 - Math.abs(2 * l - 1)) * params.saturation;
+    const x = c * params.hslXUnit;
+    const m = l - c / 2;
+    let cr = 0;
+    let cg = 0;
+    let cb = 0;
+    switch (params.hslSector) {
+      case 0:
+        cr = c;
+        cg = x;
+        break;
+      case 1:
+        cr = x;
+        cg = c;
+        break;
+      case 2:
+        cg = c;
+        cb = x;
+        break;
+      case 3:
+        cg = x;
+        cb = c;
+        break;
+      case 4:
+        cr = x;
+        cb = c;
+        break;
+      default:
+        cr = c;
+        cb = x;
+        break;
+    }
+    targetR = clampByte((cr + m) * 255);
+    targetG = clampByte((cg + m) * 255);
+    targetB = clampByte((cb + m) * 255);
+  } else {
+    readOkhslFast(r, g, b);
+    const lightness = shadeOkhsl[2]!;
+    const target = writeOkhslFastPacked(params.hue, params.saturation, lightness);
+    targetR = (target >> 16) & 255;
+    targetG = (target >> 8) & 255;
+    targetB = target & 255;
+  }
+  if (f >= 1) {
+    return (targetR << 16) | (targetG << 8) | targetB;
+  }
+  const outR = clampByte(r + (targetR - r) * f);
+  const outG = clampByte(g + (targetG - g) * f);
+  const outB = clampByte(b + (targetB - b) * f);
+  return (outR << 16) | (outG << 8) | outB;
+}
+
+/**
+ * Recolor one pixel toward the paint color/saturation, keeping its HSL or
+ * OKHSL lightness. Returns null when the pixel is farther than `tolerance`
+ * (0..255 byte difference on any channel) from the paint color.
  */
 export function recolorTowardPaint(
   pixel: GnumarusRgba,
   paint: GnumarusRgba,
   tolerance: number,
+  model: GnumarusRecolorModel = "hsl",
 ): GnumarusRgba | null {
-  const limit = Number.isFinite(tolerance) ? Math.min(1, Math.max(0, tolerance)) : 0;
-  if (
-    channelDistance(pixel.r, paint.r) > limit ||
-    channelDistance(pixel.g, paint.g) > limit ||
-    channelDistance(pixel.b, paint.b) > limit
-  ) {
+  const params = createRecolorParams(paint, tolerance, model);
+  const packed = recolorPixelPacked(pixel.r, pixel.g, pixel.b, params, 1);
+  if (packed < 0) {
     return null;
   }
-  const from = rgb01ToHsl(pixel.r / 255, pixel.g / 255, pixel.b / 255);
-  const target = rgb01ToHsl(paint.r / 255, paint.g / 255, paint.b / 255);
-  const moved = hslToRgb01(target.h, target.s, from.l);
   return {
-    r: clampByte(moved.r * 255),
-    g: clampByte(moved.g * 255),
-    b: clampByte(moved.b * 255),
+    r: (packed >> 16) & 255,
+    g: (packed >> 8) & 255,
+    b: packed & 255,
     a: pixel.a,
   };
 }

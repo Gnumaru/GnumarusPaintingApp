@@ -35,7 +35,7 @@ test("recolor shifts similar hues through the brush engine @recent", async ({ pa
   const box = page.locator('gnumarus-shell [data-testid="tool-options"]');
   await box.locator("#brushPreset").selectOption("Pixel Hard");
   await box.locator("#brushSize").fill("8");
-  await box.locator("#recolorTolerance").fill("100");
+  await box.locator("#recolorTolerance").fill("255");
   await dotAt(page, 32, 32);
   expect(await readPixel(page, 32, 32)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
   // One undo step removes the recolor stroke, blue dot stays.
@@ -83,6 +83,12 @@ test("recolor shares brush size and soft tip, ignoring blend and accumulate @rec
   const box = page.locator('gnumarus-shell [data-testid="tool-options"]');
   // Tolerance first, then brush rows; blend and accumulate hidden (ignored).
   await expect(box.locator("#recolorTolerance")).toBeVisible();
+  await expect(box.locator("#recolorTolerance")).toHaveAttribute("min", "0");
+  await expect(box.locator("#recolorTolerance")).toHaveAttribute("max", "255");
+  await expect(box.locator("#recolorTolerance")).toHaveValue("77");
+  await expect(box.locator("#recolorModel")).toBeVisible();
+  await expect(box.locator("#recolorModel")).toHaveValue("hsl");
+  await expect(box.locator("#recolorModel option")).toHaveText(["HSL", "OKHSL"]);
   await expect(box.locator("#brushPreset")).toBeVisible();
   await expect(box.locator("#brushSize")).toBeVisible();
   await expect(box.locator("#brushTipKind")).toBeVisible();
@@ -93,16 +99,17 @@ test("recolor shares brush size and soft tip, ignoring blend and accumulate @rec
     const ids: string[] = [];
     el.querySelectorAll("select, input").forEach((node) => {
       const id = (node as HTMLElement).id;
-      if (id === "recolorTolerance" || id === "brushPreset" || id === "brushSize") {
+      if (id === "recolorTolerance" || id === "recolorModel" || id === "brushPreset" || id === "brushSize") {
         ids.push(id);
       }
     });
     return ids;
   });
-  expect(order.indexOf("recolorTolerance")).toBeLessThan(order.indexOf("brushPreset"));
-  expect(order.indexOf("recolorTolerance")).toBeLessThan(order.indexOf("brushSize"));
+  expect(order.indexOf("recolorTolerance")).toBeLessThan(order.indexOf("recolorModel"));
+  expect(order.indexOf("recolorModel")).toBeLessThan(order.indexOf("brushPreset"));
+  expect(order.indexOf("recolorModel")).toBeLessThan(order.indexOf("brushSize"));
   await box.locator("#brushPreset").selectOption("Pixel Hard");
-  await box.locator("#recolorTolerance").fill("100");
+  await box.locator("#recolorTolerance").fill("255");
   // Size 1 stamps a single pixel: a far neighbor stays background white
   // (the filled blue rect carries the active brush outline, so check
   // well clear of it).
@@ -136,7 +143,7 @@ test("recolor stroke follows the drag and undoes in one step @recent", async ({ 
   const box = page.locator('gnumarus-shell [data-testid="tool-options"]');
   await box.locator("#brushPreset").selectOption("Pixel Hard");
   await box.locator("#brushSize").fill("4");
-  await box.locator("#recolorTolerance").fill("100");
+  await box.locator("#recolorTolerance").fill("255");
   const a = await layerScreenTarget(page, 24, 32);
   const b = await layerScreenTarget(page, 40, 32);
   await page.mouse.move(a.x, a.y);
@@ -150,4 +157,28 @@ test("recolor stroke follows the drag and undoes in one step @recent", async ({ 
   await page.keyboard.press("Control+z");
   expect(await readPixel(page, 28, 32)).toEqual({ r: 0, g: 0, b: 255, a: 255 });
   expect(await readPixel(page, 36, 32)).toEqual({ r: 0, g: 0, b: 255, a: 255 });
+});
+
+test("recolor color model option switches between HSL and OKHSL @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  await paintLayerRect(page, "#000080", 0, 0, 63, 63);
+  await setBrushColor(page, "#ff0000");
+  await selectTool(page, "Recolor");
+  const box = page.locator('gnumarus-shell [data-testid="tool-options"]');
+  await box.locator("#brushPreset").selectOption("Pixel Hard");
+  await box.locator("#brushSize").fill("1");
+  await box.locator("#recolorTolerance").fill("255");
+  await expect(box.locator("#recolorModel")).toHaveValue("hsl");
+  await dotAt(page, 32, 32);
+  // HSL keeps HSL lightness of #000080 (50%) => #800000.
+  expect(await readPixel(page, 32, 32)).toEqual({ r: 128, g: 0, b: 0, a: 255 });
+  await page.keyboard.press("Control+z");
+  await box.locator("#recolorModel").selectOption("okhsl");
+  await dotAt(page, 32, 32);
+  // OKHSL keeps the OKHSL lightness of #000080 => darker #500000.
+  expect(await readPixel(page, 32, 32)).toEqual({ r: 80, g: 0, b: 0, a: 255 });
+  await page.keyboard.press("Control+z");
+  expect(await readPixel(page, 32, 32)).toEqual({ r: 0, g: 0, b: 128, a: 255 });
 });

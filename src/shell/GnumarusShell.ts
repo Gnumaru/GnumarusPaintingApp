@@ -7,7 +7,12 @@ import {
   type GnumarusLayerInfo,
   type GnumarusRegion,
 } from "../canvas/GnumarusCanvasEngine";
-import { parseShadeHuePath, type GnumarusShadeHuePath } from "../retouch/GnumarusRetouch";
+import {
+  parseRecolorModel,
+  parseShadeHuePath,
+  type GnumarusRecolorModel,
+  type GnumarusShadeHuePath,
+} from "../retouch/GnumarusRetouch";
 import {
   clampAssistantSnapDistance,
   DEFAULT_ASSISTANT_SNAP_DISTANCE_PX,
@@ -3107,6 +3112,7 @@ export class GnumarusShell extends LitElement {
     shadeAmount: { type: Number },
     blurMode: { type: String },
     recolorTolerance: { type: Number },
+    recolorModel: { type: String },
     shapeFilled: { type: Boolean },
     shapeAntialias: { type: Boolean },
     gradientMode: { type: String },
@@ -3547,6 +3553,7 @@ export class GnumarusShell extends LitElement {
   declare shadeAmount: number;
   declare blurMode: "blur" | "sharpen";
   declare recolorTolerance: number;
+  declare recolorModel: GnumarusRecolorModel;
   declare shapeFilled: boolean;
   declare shapeAntialias: boolean;
   declare gradientMode: "linear" | "radial";
@@ -3963,7 +3970,8 @@ export class GnumarusShell extends LitElement {
     this.shadeHuePath = "shortest";
     this.shadeAmount = 0.2;
     this.blurMode = "blur";
-    this.recolorTolerance = 30;
+    this.recolorTolerance = 77;
+    this.recolorModel = "hsl";
     this.shapeFilled = false;
     this.shapeAntialias = false;
     this.gradientMode = "linear";
@@ -10018,11 +10026,22 @@ export class GnumarusShell extends LitElement {
               type="number"
               id="recolorTolerance${sfx}"
               min="0"
-              max="100"
+              max="255"
               step="1"
               .value=${String(this.recolorTolerance)}
               @input=${(): void => this.applyRecolorToleranceFromDialog(sfx)}
             />
+          </label>
+          <label title=${tr("opt.recolorModelHint")}
+            >${tr("opt.recolorModel")}
+            <select
+              id="recolorModel${sfx}"
+              .value=${this.recolorModel}
+              @change=${(): void => this.applyRecolorModelFromDialog(sfx)}
+            >
+              <option value="hsl">HSL</option>
+              <option value="okhsl">OKHSL</option>
+            </select>
           </label>
           ${this.renderBrushPresetRow(sfx)}
           ${this.renderBrushTipOptions(sfx, true, false, false)}
@@ -17476,6 +17495,7 @@ export class GnumarusShell extends LitElement {
       shadeAmount: this.shadeAmount,
       blurMode: this.blurMode,
       recolorTolerance: this.recolorTolerance,
+      recolorModel: this.recolorModel,
       bucketThreshold: this.colorThreshold,
       bucketContiguous: this.colorContiguous,
       bucketGapSize: this.fillGapSize,
@@ -17608,6 +17628,8 @@ export class GnumarusShell extends LitElement {
     this.engine?.setBlurMode(tools.blurMode);
     this.recolorTolerance = tools.recolorTolerance;
     this.engine?.setRecolorTolerance(tools.recolorTolerance);
+    this.recolorModel = tools.recolorModel;
+    this.engine?.setRecolorModel(tools.recolorModel);
     this.colorThreshold = tools.bucketThreshold;
     this.engine?.setColorThreshold(tools.bucketThreshold);
     this.colorContiguous = tools.bucketContiguous;
@@ -18274,10 +18296,18 @@ export class GnumarusShell extends LitElement {
 
   private applyRecolorToleranceFromDialog(scope = ""): void {
     const input = this.shadowRoot?.getElementById(`recolorTolerance${scope}`) as HTMLInputElement | null;
-    const parsed = Math.round(Number(input?.value ?? "30"));
-    const tolerance = Number.isFinite(parsed) ? Math.min(100, Math.max(0, parsed)) : 30;
+    const parsed = Math.round(Number(input?.value ?? "77"));
+    const tolerance = Number.isFinite(parsed) ? Math.min(255, Math.max(0, parsed)) : 77;
     this.recolorTolerance = tolerance;
     this.engine?.setRecolorTolerance(tolerance);
+    this.refreshLayers();
+  }
+
+  private applyRecolorModelFromDialog(scope = ""): void {
+    const select = this.shadowRoot?.getElementById(`recolorModel${scope}`) as HTMLSelectElement | null;
+    const model = parseRecolorModel(select?.value);
+    this.recolorModel = model;
+    this.engine?.setRecolorModel(model);
     this.refreshLayers();
   }
 

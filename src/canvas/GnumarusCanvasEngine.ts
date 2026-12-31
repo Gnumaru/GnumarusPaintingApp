@@ -84,7 +84,6 @@ import {
 } from "./GnumarusPanel";
 import {
   blendBlurPixel,
-  blendRecolorPixel,
   blurAverageColor,
   jumbleOffset,
   createShadeHueDirectionMask,
@@ -93,7 +92,11 @@ import {
   parseShadeHuePath,
   parseShadeMode,
   readShadeHueDirection,
-  recolorTowardPaint,
+  createRecolorParams,
+  parseRecolorModel,
+  recolorPixelPacked,
+  type GnumarusRecolorModel,
+  type GnumarusRecolorParams,
   shadePaintOkhsl,
   shadePixelColorDirected,
   shadeRgbWithDirection,
@@ -2040,8 +2043,16 @@ export class GnumarusCanvasEngine {
   private shadePaintOkhslCache: { color: GnumarusRgba; okhsl: GnumarusShadePaintOkhsl } | null = null;
   /** Blur dab mode (blur or unsharp sharpen). */
   private blurMode: GnumarusBlurMode = "blur";
-  /** Recolor similarity threshold 0..100 (0 = exact match). */
-  private recolorTolerance = 30;
+  /** Recolor per-channel byte tolerance 0..255 (0 = exact match). */
+  private recolorTolerance = 77;
+  /** Recolor color model: traditional HSL (default) or OKHSL. */
+  private recolorModel: GnumarusRecolorModel = "hsl";
+  private recolorParamsCache: {
+    paint: GnumarusRgba;
+    tolerance: number;
+    model: GnumarusRecolorModel;
+    params: GnumarusRecolorParams;
+  } | null = null;
   /** Clone source anchor (layer + cell pixel), kept until reselected. */
   private cloneSource: { layerId: string; x: number; y: number } | null = null;
   /** Onion skinning: ghost neighbor frames over the canvas. */
@@ -10299,31 +10310,30 @@ export class GnumarusCanvasEngine {
       return;
     }
     const at = (ly * ensured.tex.width + lx) * 4;
-    const current: GnumarusRgba = {
-      r: ensured.tex.buffer[at] as number,
-      g: ensured.tex.buffer[at + 1] as number,
-      b: ensured.tex.buffer[at + 2] as number,
-      a: ensured.tex.buffer[at + 3] as number,
-    };
-    const full = recolorTowardPaint(current, this.color, this.recolorTolerance / 100);
-    if (full === null) {
+    const packed = recolorPixelPacked(
+      ensured.tex.buffer[at] as number,
+      ensured.tex.buffer[at + 1] as number,
+      ensured.tex.buffer[at + 2] as number,
+      this.recolorParams(),
+      factor,
+    );
+    if (packed < 0) {
       return;
     }
-    const out = blendRecolorPixel(current, full, Math.min(1, factor));
     if (locked === undefined) {
-      ensured.tex.buffer[at] = out.r;
-      ensured.tex.buffer[at + 1] = out.g;
-      ensured.tex.buffer[at + 2] = out.b;
+      ensured.tex.buffer[at] = (packed >> 16) & 255;
+      ensured.tex.buffer[at + 1] = (packed >> 8) & 255;
+      ensured.tex.buffer[at + 2] = packed & 255;
       return;
     }
     if (locked.r !== true) {
-      ensured.tex.buffer[at] = out.r;
+      ensured.tex.buffer[at] = (packed >> 16) & 255;
     }
     if (locked.g !== true) {
-      ensured.tex.buffer[at + 1] = out.g;
+      ensured.tex.buffer[at + 1] = (packed >> 8) & 255;
     }
     if (locked.b !== true) {
-      ensured.tex.buffer[at + 2] = out.b;
+      ensured.tex.buffer[at + 2] = packed & 255;
     }
   }
 
@@ -21757,11 +21767,28 @@ export class GnumarusCanvasEngine {
   }
 
   setRecolorTolerance(tolerance: number): boolean {
-    const clamped = Number.isFinite(tolerance) ? Math.min(100, Math.max(0, Math.round(tolerance))) : this.recolorTolerance;
+    const clamped = Number.isFinite(tolerance) ? Math.min(255, Math.max(0, Math.round(tolerance))) : this.recolorTolerance;
     if (clamped === this.recolorTolerance) {
       return false;
     }
     this.recolorTolerance = clamped;
+    this.recolorParamsCache = null;
+    this.emitStats();
+    this.updatePreviews();
+    return true;
+  }
+
+  getRecolorModel(): GnumarusRecolorModel {
+    return this.recolorModel;
+  }
+
+  setRecolorModel(model: GnumarusRecolorModel): boolean {
+    const next = parseRecolorModel(model);
+    if (next === this.recolorModel) {
+      return false;
+    }
+    this.recolorModel = next;
+    this.recolorParamsCache = null;
     this.emitStats();
     this.updatePreviews();
     return true;
@@ -31111,6 +31138,27 @@ export class GnumarusCanvasEngine {
     return evalPressureCurve(this.pressureAlphaCurve, this.strokePressure);
   }
 
+  /** Cached paint/tolerance/model parameters for recolor pixel writes. */
+  private recolorParams(): GnumarusRecolorParams {
+    const cached = this.recolorParamsCache;
+    if (
+      cached !== null &&
+      cached.paint === this.color &&
+      cached.tolerance === this.recolorTolerance &&
+      cached.model === this.recolorModel
+    ) {
+      return cached.params;
+    }
+    const params = createRecolorParams(this.color, this.recolorTolerance, this.recolorModel);
+    this.recolorParamsCache = {
+      paint: this.color,
+      tolerance: this.recolorTolerance,
+      model: this.recolorModel,
+      params,
+    };
+    return params;
+  }
+
   /** Apply one recolor step to a live pixel, honoring channel locks (alpha kept). */
   private applyRecolorToLive(
     tex: GnumarusPaintTarget,
@@ -31139,31 +31187,30 @@ export class GnumarusCanvasEngine {
       return;
     }
     const at = (gy * tex.width + gx) * 4;
-    const current: GnumarusRgba = {
-      r: tex.buffer[at] as number,
-      g: tex.buffer[at + 1] as number,
-      b: tex.buffer[at + 2] as number,
-      a: tex.buffer[at + 3] as number,
-    };
-    const full = recolorTowardPaint(current, this.color, this.recolorTolerance / 100);
-    if (full === null) {
+    const packed = recolorPixelPacked(
+      tex.buffer[at] as number,
+      tex.buffer[at + 1] as number,
+      tex.buffer[at + 2] as number,
+      this.recolorParams(),
+      factor,
+    );
+    if (packed < 0) {
       return;
     }
-    const out = blendRecolorPixel(current, full, Math.min(1, factor));
     if (locked === undefined) {
-      tex.buffer[at] = out.r;
-      tex.buffer[at + 1] = out.g;
-      tex.buffer[at + 2] = out.b;
+      tex.buffer[at] = (packed >> 16) & 255;
+      tex.buffer[at + 1] = (packed >> 8) & 255;
+      tex.buffer[at + 2] = packed & 255;
       return;
     }
     if (locked.r !== true) {
-      tex.buffer[at] = out.r;
+      tex.buffer[at] = (packed >> 16) & 255;
     }
     if (locked.g !== true) {
-      tex.buffer[at + 1] = out.g;
+      tex.buffer[at + 1] = (packed >> 8) & 255;
     }
     if (locked.b !== true) {
-      tex.buffer[at + 2] = out.b;
+      tex.buffer[at + 2] = packed & 255;
     }
   }
 

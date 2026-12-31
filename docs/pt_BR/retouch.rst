@@ -69,11 +69,17 @@ por canal.
   mistura e acumular ignorados, captura de pincel de seleção cai para a
   ponta) e sempre amostra o instantâneo do início do traço, então os
   traços nunca se borram.
-* **Recolorir** (``Q``): repinta cores similares dentro da
-  tolerância configurada (0..100) em direção ao matiz da tinta. O recolorir pinta com o motor
-  completo do pincel (preset, tamanho, ponta incl. suave, espaçamento,
-  pressão, estabilizador; mistura e acumular ignorados, captura de pincel
-  de seleção cai para a ponta) e só toca pixels dentro da tolerância.
+* **Recolorir** (``Q``): repinta pixels dentro da tolerância configurada
+  por canal (0..255, padrão 77) em relação à cor de pintura, em direção
+  ao matiz e à saturação da tinta, mantendo a luminosidade do pixel. A
+  opção Modelo de cor escolhe HSL (padrão, mantendo a lightness HSL) ou
+  OKHSL (perceptual, mantendo a lightness OKHSL); pontas suaves misturam
+  o alvo recolorido sobre o RGB original pela cobertura/pressão. O
+  recolorir pinta com o motor completo do pincel (preset, tamanho, ponta
+  incl. suave, espaçamento, pressão, estabilizador; mistura e acumular
+  ignorados, captura de pincel de seleção cai para a ponta) e só toca
+  pixels cujos canais R, G e B estejam dentro da diferença em bytes da
+  tolerância em relação à cor de pintura, então nunca borra.
 * **Misturar** (sem atalho): desloca pixels aleatoriamente sob o pincel.
   O misturar pinta com o motor completo do pincel (preset, tamanho, ponta incl.
   suave, espaçamento, pressão, estabilizador; mistura e acumular ignorados,
