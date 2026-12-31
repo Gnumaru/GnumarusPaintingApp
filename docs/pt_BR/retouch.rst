@@ -17,25 +17,36 @@ união para pontas suaves — veja :doc:`atlas`). Todos respeitam travas
 por canal.
 
 * **Sombreamento** (``S``): pinta para clarear em direção a um branco
-  quente (matiz deriva para o amarelo 60), escurecer em direção a um
-  preto frio (matiz deriva para o azul 240) ou mudar o matiz pelo valor
-  configurado. A barra de opções define o modo, o caminho de matiz
-  (Mais curto, o padrão, ou Mais longo até o matiz de destino) e a
-  quantidade de sombra (padrão 0,2). Cada pixel lembra para que lado do
-  círculo de matiz começou a viajar, então traços sucessivos de
+  quente (matiz deriva para o amarelo 109,8° em OKHSL), escurecer em
+  direção a um preto frio (matiz deriva para o azul 264,1° em OKHSL) ou
+  mudar o matiz pelo valor configurado. As transições de cor acontecem
+  em OKHSL. Clarear e escurecer alteram a luminosidade OKHSL de forma
+  aditiva pela quantidade (limitada a 0..100%): o amarelo puro tem
+  luminosidade OKHSL de cerca de 96,3%, então um passo normal de 20% de
+  clareamento cai direto no branco em vez de rastejar por amarelos
+  quase brancos, enquanto o azul puro (cerca de 36,7%) escurece nos
+  mesmos 20 pontos percentuais. A saturação interpola até o máximo e
+  bases acromáticas pulam direto para o matiz alvo de clarear/escurecer,
+  então cinzas ficam quentes ou frios de imediato; o modo matiz preserva
+  a luminosidade OKHSL e interpola matiz e saturação em direção à cor de
+  pintura. A barra de opções define o modo, o caminho de matiz (Mais
+  curto, o padrão, ou Mais longo até o matiz de destino em graus OKHSL)
+  e a quantidade de sombra (padrão 0,2). Cada pixel lembra para que lado
+  do círculo de matiz começou a viajar, então traços sucessivos de
   sombreamento e dabs suaves acinzentados mantêm essa direção mesmo
   depois de ultrapassar o matiz oposto. Essa direção por pixel é efêmera
   e fica guardada num buffer compactado de 1 bit por pixel que ou está
   inteiramente ausente ou está completamente pré-calculado com uma
   direção definida para cada pixel: o buffer inteiro da textura ativa
-  (ou do azulejo do atlas) é preenchido de uma só vez na primeira vez que
-  um traço de sombreamento precisa dele, o que pode adicionar uma pausa
-  única ao começar depois de um reset mas mantém os traços rápidos.
-  Pixels totalmente transparentes são ignorados (ficam intocados). O
-  buffer é descartado ao trocar de ferramenta, modo de sombreamento ou
-  caminho de matiz, ao mudar de camada ou quadro, ao desfazer ou refazer
-  e em qualquer edição fora do sombreamento. O sombreamento pinta com o
-  motor completo do pincel
+  (ou do azulejo do atlas) é preenchido de uma só vez a partir do matiz
+  OKHSL de cada pixel na primeira vez que um traço de sombreamento
+  precisa dele, o que pode adicionar uma pausa única ao começar depois
+  de um reset mas mantém os traços rápidos. Pixels totalmente
+  transparentes são ignorados (ficam intocados). O buffer é descartado
+  ao trocar de ferramenta, modo de sombreamento ou caminho de matiz, ao
+  mudar de camada ou quadro, ao desfazer ou refazer e em qualquer edição
+  fora do sombreamento. O sombreamento pinta com o motor completo do
+  pincel
   (preset, tamanho, ponta incl. suave, espaçamento, pressão,
   estabilizador; mistura ignorada, captura de pincel de seleção cai para
   a ponta). Com a opção Acumular ligada (padrão), dabs sobrepostos

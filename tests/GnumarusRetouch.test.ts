@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { linearSrgbToOkhsl, srgbByteToLinear } from "../src/color/GnumarusColorModels";
 import {
   blendBlurPixel,
   blendRecolorPixel,
@@ -12,7 +13,7 @@ import {
   parseShadeMode,
   readShadeHueDirection,
   recolorTowardPaint,
-  shadePaintHsl,
+  shadePaintOkhsl,
   shadePixelColor,
   shadePixelColorDirected,
   shadePixelColorWithDirection,
@@ -20,6 +21,8 @@ import {
   SHADE_HUE_CCW,
   SHADE_HUE_CW,
   SHADE_HUE_UNSET,
+  SHADE_OKHSL_DARKEN_HUE,
+  SHADE_OKHSL_LIGHTEN_HUE,
   stepShadeHue,
   swapJumblePixels,
   writeShadeHueDirection,
@@ -48,15 +51,79 @@ describe("GnumarusRetouch", () => {
   it("warms highlights toward yellow and cools shadows toward blue", () => {
     const gray = { r: 128, g: 128, b: 128, a: 255 };
     const paint = { r: 0, g: 0, b: 0, a: 255 };
-    expect(shadePixelColor(gray, paint, "lighten", 0.2)).toEqual({ r: 174, g: 174, b: 133, a: 255 });
-    expect(shadePixelColor(gray, paint, "darken", 0.2)).toEqual({ r: 82, g: 82, b: 123, a: 255 });
+    expect(shadePixelColor(gray, paint, "lighten", 0.2)).toEqual({ r: 182, g: 183, b: 160, a: 255 });
+    expect(shadePixelColor(gray, paint, "darken", 0.2)).toEqual({ r: 69, g: 78, b: 97, a: 255 });
+  });
+
+  it("shades in OKHSL with additive lightness and yellow/blue target hues", () => {
+    const paint = { r: 0, g: 0, b: 0, a: 255 };
+    const yellow = { r: 255, g: 255, b: 0, a: 255 };
+    const blue = { r: 0, g: 0, b: 255, a: 255 };
+    const red = { r: 255, g: 0, b: 0, a: 255 };
+    // Pure yellow has OKHSL lightness ~96.3%, so the default 20% lighten
+    // step clamps lightness to 100% and lands directly on white.
+    expect(shadePixelColor(yellow, paint, "lighten", 0.2)).toEqual({ r: 255, g: 255, b: 255, a: 255 });
+    // A small step stays below 100% and still yields a pale yellow.
+    const paleYellow = shadePixelColor(yellow, paint, "lighten", 0.01);
+    expect(paleYellow.g).toBe(255);
+    expect(paleYellow.r).toBeGreaterThan(240);
+    expect(paleYellow.b).toBeGreaterThan(120);
+    expect(paleYellow.b).toBeLessThan(200);
+    // Pure blue has OKHSL lightness ~36.7%; darkening 20% lowers it to
+    // ~16.7% instead of clipping to black.
+    expect(shadePixelColor(blue, paint, "darken", 0.2)).toEqual({ r: 0, g: 0, b: 127, a: 255 });
+    // Red lighten 20% travels 20% of the way from OKHSL red hue 29.2 to
+    // yellow 109.8 and raises OKHSL lightness by 0.2.
+    const redLight = shadePixelColor(red, paint, "lighten", 0.2);
+    expect(redLight).toEqual({ r: 255, g: 164, b: 122, a: 255 });
+    const redOk = linearSrgbToOkhsl(
+      srgbByteToLinear(redLight.r),
+      srgbByteToLinear(redLight.g),
+      srgbByteToLinear(redLight.b),
+    );
+    expect(redOk.h).toBeGreaterThan(44);
+    expect(redOk.h).toBeLessThan(47);
+    expect(redOk.l).toBeGreaterThan(0.76);
+    expect(redOk.l).toBeLessThan(0.78);
+    // Gray jumps straight to the OKHSL yellow target hue (not HSL 60) and
+    // adds 0.2 to its OKHSL lightness.
+    const gray = { r: 128, g: 128, b: 128, a: 255 };
+    const grayLight = shadePixelColor(gray, paint, "lighten", 0.2);
+    const grayOk = linearSrgbToOkhsl(
+      srgbByteToLinear(grayLight.r),
+      srgbByteToLinear(grayLight.g),
+      srgbByteToLinear(grayLight.b),
+    );
+    expect(grayOk.h).toBeGreaterThan(108);
+    expect(grayOk.h).toBeLessThan(112);
+    expect(grayOk.l).toBeGreaterThan(0.72);
+    expect(grayOk.l).toBeLessThan(0.75);
+    expect(SHADE_OKHSL_LIGHTEN_HUE).toBe(109.8);
+    expect(SHADE_OKHSL_DARKEN_HUE).toBe(264.1);
+    // OKHSL blue (264.05°) is closer to yellow going counterclockwise, so
+    // shortest lighten picks CCW while longest picks CW (HSL's exact 180°
+    // tie used to pick CW for shortest).
+    expect(shadePixelColorDirected(blue, paint, "lighten", 0.05, "shortest").direction).toBe(
+      SHADE_HUE_CCW,
+    );
+    expect(shadePixelColorDirected(blue, paint, "lighten", 0.05, "longest").direction).toBe(
+      SHADE_HUE_CW,
+    );
   });
 
   it("rotates hue toward the paint color", () => {
     const blue = { r: 0, g: 0, b: 255, a: 255 };
     const red = { r: 255, g: 0, b: 0, a: 255 };
     const moved = shadePixelColor(blue, red, "hue", 1);
+    expect(moved).toEqual({ r: 164, g: 0, b: 0, a: 255 });
     expect(moved.r).toBeGreaterThan(moved.b);
+    const movedOk = linearSrgbToOkhsl(
+      srgbByteToLinear(moved.r),
+      srgbByteToLinear(moved.g),
+      srgbByteToLinear(moved.b),
+    );
+    expect(movedOk.h).toBeGreaterThan(28);
+    expect(movedOk.h).toBeLessThan(31);
     expect(shadePixelColor(blue, red, "hue", 0)).toEqual(blue);
   });
 
@@ -112,55 +179,61 @@ describe("GnumarusRetouch", () => {
     const paint = { r: 255, g: 255, b: 0, a: 255 };
     const shortest = createShadeHueDirectionMask(width * height);
     fillShadeHueDirectionMask(shortest, buffer, width, height, paint, "hue", "shortest");
-    // Hue mode target yellow 60°: red 0° CW, green 120° CCW, blue 240° CW
-    // (exact 180° tie takes CW for shortest), transparent/black hue 0° CW.
+    // OKHSL hues: red 29.2°, green 142.5°, blue 264.1°, target yellow 109.8°.
+    // Shortest: red CW (+80.5°), green CCW (-32.7°), blue CCW (-154.3°),
+    // transparent falls back to the achromatic hue 0° CW (+109.8°).
     expect(readShadeHueDirection(shortest, 0)).toBe(SHADE_HUE_CW);
     expect(readShadeHueDirection(shortest, 1)).toBe(SHADE_HUE_CCW);
-    expect(readShadeHueDirection(shortest, 2)).toBe(SHADE_HUE_CW);
+    expect(readShadeHueDirection(shortest, 2)).toBe(SHADE_HUE_CCW);
     expect(readShadeHueDirection(shortest, 3)).toBe(SHADE_HUE_CW);
 
     const longest = createShadeHueDirectionMask(width * height);
     fillShadeHueDirectionMask(longest, buffer, width, height, paint, "hue", "longest");
     expect(readShadeHueDirection(longest, 0)).toBe(SHADE_HUE_CCW);
     expect(readShadeHueDirection(longest, 1)).toBe(SHADE_HUE_CW);
-    expect(readShadeHueDirection(longest, 2)).toBe(SHADE_HUE_CCW);
+    expect(readShadeHueDirection(longest, 2)).toBe(SHADE_HUE_CW);
     expect(readShadeHueDirection(longest, 3)).toBe(SHADE_HUE_CCW);
 
     // Refilling resets every byte: clear bits shift with the new path/mode.
     fillShadeHueDirectionMask(longest, buffer, width, height, paint, "hue", "shortest");
     expect(readShadeHueDirection(longest, 0)).toBe(SHADE_HUE_CW);
     expect(readShadeHueDirection(longest, 1)).toBe(SHADE_HUE_CCW);
+    expect(readShadeHueDirection(longest, 2)).toBe(SHADE_HUE_CCW);
     expect(readShadeHueDirection(longest, 3)).toBe(SHADE_HUE_CW);
 
-    // Lighten/darken pick fixed target hues 60°/240° for every pixel.
+    // Lighten/darken target OKHSL yellow 109.8° / blue 264.1° for every pixel.
     const darken = createShadeHueDirectionMask(width * height);
     fillShadeHueDirectionMask(darken, buffer, width, height, paint, "darken", "shortest");
-    // red 0° -> 240° shortest CCW; green 120° -> 240° CW; blue 240° equal
-    // hue takes CW; achromatic black 0° -> 240° CCW.
+    // red 29.2° -> 264.1° shortest CCW; green 142.5° -> 264.1° CW;
+    // blue 264.1° equal hue takes CW; achromatic 0° -> 264.1° CCW.
     expect(readShadeHueDirection(darken, 0)).toBe(SHADE_HUE_CCW);
     expect(readShadeHueDirection(darken, 1)).toBe(SHADE_HUE_CW);
     expect(readShadeHueDirection(darken, 2)).toBe(SHADE_HUE_CW);
     expect(readShadeHueDirection(darken, 3)).toBe(SHADE_HUE_CCW);
   });
 
-  it("shades with a precomputed direction and a cached paint HSL", () => {
+  it("shades with a precomputed direction and a cached paint OKHSL", () => {
     const red = { r: 255, g: 0, b: 0, a: 255 };
     const yellow = { r: 255, g: 255, b: 0, a: 255 };
-    const paintHsl = shadePaintHsl(yellow);
-    expect(paintHsl.hue).toBeCloseTo(60, 6);
-    const long = shadePixelColorWithDirection(red, yellow, "hue", 0.5, SHADE_HUE_CCW, paintHsl);
+    const paintOkhsl = shadePaintOkhsl(yellow);
+    expect(paintOkhsl.hue).toBeCloseTo(109.77, 2);
+    expect(paintOkhsl.saturation).toBeCloseTo(1, 4);
+    const long = shadePixelColorWithDirection(red, yellow, "hue", 0.5, SHADE_HUE_CCW, paintOkhsl);
     expect(long.b).toBeGreaterThan(long.r);
-    const short = shadePixelColorWithDirection(red, yellow, "hue", 0.5, SHADE_HUE_CW, paintHsl);
+    const short = shadePixelColorWithDirection(red, yellow, "hue", 0.5, SHADE_HUE_CW, paintOkhsl);
     expect(short.b).toBeLessThan(short.r);
     // Equivalent to the directed path with the same stored direction.
     expect(long).toEqual(
       shadePixelColorDirected(red, yellow, "hue", 0.5, "longest", SHADE_HUE_CCW).color,
     );
     // Gray first-step hue works with a zero-chroma stored direction instead
-    // of snapping across the wheel due to the near-target tolerance.
+    // of snapping across the wheel due to the near-target tolerance. In
+    // OKHSL the longest arc from hue 0° to yellow 109.8° goes CCW.
     const gray = { r: 128, g: 128, b: 128, a: 255 };
-    const grayDir = chooseShadeHueDirection(0, 60, "longest");
-    const grayShaded = shadePixelColorWithDirection(gray, yellow, "hue", 0.2, grayDir, paintHsl);
+    const grayDir = chooseShadeHueDirection(0, SHADE_OKHSL_LIGHTEN_HUE, "longest");
+    expect(grayDir).toBe(SHADE_HUE_CCW);
+    const grayShaded = shadePixelColorWithDirection(gray, yellow, "hue", 0.2, grayDir, paintOkhsl);
+    expect(grayShaded).toEqual({ r: 136, g: 122, b: 147, a: 255 });
     expect(grayShaded.b).toBeGreaterThan(grayShaded.g);
     expect(grayShaded.a).toBe(255);
   });

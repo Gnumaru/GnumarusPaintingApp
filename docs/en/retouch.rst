@@ -15,25 +15,35 @@ with cross-tile sampling while Shading keeps the union mask for soft
 tips — see :doc:`atlas`). All honor per-channel locks.
 
 * **Shading** (``S``): paint to lighten toward warm white (hue drifts to
-  yellow 60), darken toward cool black (hue drifts to blue 240) or shift
-  the hue by the configured amount. The options bar sets the shade
+  OKHSL yellow 109.8°), darken toward cool black (hue drifts to OKHSL
+  blue 264.1°) or shift the hue by the configured amount. Color
+  transitions happen in OKHSL. Lighten and darken change OKHSL lightness
+  additively by the amount (clamped to 0..100%): pure yellow has an
+  OKHSL lightness of about 96.3%, so a normal 20% lighten step lands
+  directly on white instead of creeping through near-white yellows,
+  while pure blue (about 36.7%) darkens by the same 20 percentage
+  points. Saturation interpolates toward full and achromatic bases jump
+  straight to the lighten/darken target hue so grays read warm or cool
+  immediately; hue mode preserves OKHSL lightness and interpolates hue
+  and saturation toward the paint color. The options bar sets the shade
   mode, the hue path (Shortest, the default, or Longest arc toward the
-  target hue) and the amount (default 0.2). Each pixel remembers which
-  way around the hue circle it started travelling, so successive shading
-  strokes and soft feathered dabs keep that direction even after passing
-  the opposite hue. That per-pixel direction is ephemeral and is stored
-  as a packed 1-bit buffer that is either entirely absent or completely
-  precomputed with a defined direction for every pixel: the whole buffer
-  for the active texture (or atlas tile) is filled in one pass the first
-  time a shading stroke needs it, which can add a one-time pause when
-  starting after a reset but keeps the strokes themselves fast. Fully
-  transparent pixels are skipped (they stay untouched). The buffer resets
-  on tool, shading mode or hue-path changes, layer or frame changes,
-  undo or redo, and any edit outside shading. Shading paints with the full
-  brush engine (preset, size, tip incl. soft, spacing, pressure,
-  stabilizer; blend ignored, selection-brush captures fall back to the
-  tip). With the Accumulate option on (default) overlapping dabs
-  compound, off repaints once from the stroke-start snapshot.
+  target hue in OKHSL degrees) and the amount (default 0.2). Each pixel
+  remembers which way around the hue circle it started travelling, so
+  successive shading strokes and soft feathered dabs keep that direction
+  even after passing the opposite hue. That per-pixel direction is
+  ephemeral and is stored as a packed 1-bit buffer that is either
+  entirely absent or completely precomputed with a defined direction for
+  every pixel: the whole buffer for the active texture (or atlas tile)
+  is filled in one pass from each pixel's OKHSL hue the first time a
+  shading stroke needs it, which can add a one-time pause when starting
+  after a reset but keeps the strokes themselves fast. Fully transparent
+  pixels are skipped (they stay untouched). The buffer resets on tool,
+  shading mode or hue-path changes, layer or frame changes, undo or
+  redo, and any edit outside shading. Shading paints with the full brush
+  engine (preset, size, tip incl. soft, spacing, pressure, stabilizer;
+  blend ignored, selection-brush captures fall back to the tip). With
+  the Accumulate option on (default) overlapping dabs compound, off
+  repaints once from the stroke-start snapshot.
 * **Blur** (``I``): paint to blur or sharpen, fully
   transparency-aware; the options bar selects the blur/sharpen mode.
   Blur paints with the full brush engine

@@ -26,8 +26,8 @@ async function configureLongestHueShading(page: import("@playwright/test").Page)
   await setBrushColor(page, "#ffff00");
 }
 
-/** Two 30% steps from red along the long CCW arc land on ~207° (blue). */
-async function storeDirectionAt207(
+/** Two stored 30% steps from red along the long CCW arc land on ~246° (blue). */
+async function storeDirectionAt246(
   page: import("@playwright/test").Page,
   x: number,
   y: number,
@@ -36,18 +36,18 @@ async function storeDirectionAt207(
   await clickLayerPoint(page, x, y);
   const px = await readPixel(page, x, y);
   expect(px).not.toBeNull();
-  expect(px!.r).toBeLessThan(50);
-  expect(px!.g).toBeGreaterThan(90);
+  expect(px!.r).toBeLessThan(40);
+  expect(px!.g).toBeGreaterThan(100);
   expect(px!.g).toBeLessThan(190);
-  expect(px!.b).toBeGreaterThan(220);
+  expect(px!.b).toBeGreaterThan(200);
 }
 
 /**
  * Click once at a pixel whose buffer was just discarded. A fresh longest
- * pick from ~207° to yellow 60° takes the clockwise arc to ~270.9° (violet),
- * while a stale CCW direction would continue to ~162.9° (green).
+ * pick from ~246° to yellow 109.8° takes the clockwise arc to ~313°
+ * (magenta), while a stale CCW direction would continue to ~205° (teal).
  */
-async function expectFreshLongestFrom207(
+async function expectFreshLongestFrom246(
   page: import("@playwright/test").Page,
   x: number,
   y: number,
@@ -55,9 +55,9 @@ async function expectFreshLongestFrom207(
   await clickLayerPoint(page, x, y);
   const px = await readPixel(page, x, y);
   expect(px).not.toBeNull();
-  expect(px!.r).toBeGreaterThan(90);
-  expect(px!.r).toBeLessThan(180);
-  expect(px!.g).toBeLessThan(60);
+  expect(px!.r).toBeGreaterThan(150);
+  expect(px!.r).toBeLessThan(230);
+  expect(px!.g).toBeLessThan(100);
   expect(px!.b).toBeGreaterThan(220);
 }
 
@@ -85,16 +85,20 @@ test("shading paints through the stroke engine and undoes in one step @recent", 
   await expect(box.locator("#blendMode")).toHaveCount(0);
   await box.locator("#brushPreset").selectOption("Pixel Hard");
   await box.locator("#brushSize").fill("8");
+  // Small per-dab amount so many accumulated dabs brighten substantially
+  // without clipping to white; OKHSL lifts lightness additively.
+  await box.locator("#shadeAmount").fill("2");
   // Accumulate is on by default: overlapping dabs compound within the stroke.
   await expect(box.getByRole("checkbox", { name: "Accumulate" })).toBeChecked();
   await backAndForth(page);
   const painted = await readPixel(page, 32, 32);
   expect(painted).not.toBeNull();
-  // Gray 128 lightened twice at 0.2 warms toward yellow (r == g > b) and
-  // must be well past a single neutral application (153).
+  // Gray 128 lightened across many accumulated dabs warms toward OKHSL
+  // yellow (r ≈ g > b) and is well past a single 2% application (~140).
   expect(painted!.r).toBeGreaterThan(160);
-  expect(painted!.r).toBe(painted!.g);
+  expect(Math.abs(painted!.r - painted!.g)).toBeLessThanOrEqual(3);
   expect(painted!.g).toBeGreaterThan(painted!.b);
+  expect(painted!.b).toBeLessThan(240);
   // One undo step removes the whole stroke.
   await page.keyboard.press("Control+z");
   expect(await readPixel(page, 32, 32)).toEqual({ r: 128, g: 128, b: 128, a: 255 });
@@ -112,17 +116,18 @@ test("shading without accumulate applies once per stroke @recent", async ({ page
   await box.getByRole("checkbox", { name: "Accumulate" }).uncheck();
   await backAndForth(page);
   // Union mask + repaint from the snapshot: overlapping dabs in one stroke
-  // apply exactly once (128 lightened 0.2 warms to 174,174,133).
+  // apply exactly once (OKHSL gray lighten 0.2 -> 182,183,160).
   const painted = await readPixel(page, 32, 32);
-  expect(painted).toEqual({ r: 174, g: 174, b: 133, a: 255 });
+  expect(painted).toEqual({ r: 182, g: 183, b: 160, a: 255 });
   // A second stroke compounds on the first (each stroke snapshots anew).
   await backAndForth(page);
   const twice = await readPixel(page, 32, 32);
-  expect(twice!.r).toBeGreaterThan(174);
-  expect(twice!.r).toBe(twice!.g);
+  expect(twice!.r).toBeGreaterThan(182);
+  expect(Math.abs(twice!.r - twice!.g)).toBeLessThanOrEqual(3);
   expect(twice!.g).toBeGreaterThan(twice!.b);
+  expect(twice!.b).toBeLessThan(240);
   await page.keyboard.press("Control+z");
-  expect(await readPixel(page, 32, 32)).toEqual({ r: 174, g: 174, b: 133, a: 255 });
+  expect(await readPixel(page, 32, 32)).toEqual({ r: 182, g: 183, b: 160, a: 255 });
   await page.keyboard.press("Control+z");
   expect(await readPixel(page, 32, 32)).toEqual({ r: 128, g: 128, b: 128, a: 255 });
 });
@@ -240,37 +245,40 @@ test("shading hue path chooses shortest or longest arc @recent", async ({ page }
   await clickLayerPoint(page, 16, 32);
   const short = await readPixel(page, 16, 32);
   expect(short).not.toBeNull();
-  // Shortest red 0° -> yellow 60° at 50%: 30° orange.
-  expect(short!.r).toBeGreaterThan(220);
+  // OKHSL shortest red 29.2° -> yellow 109.8° at 50%: ~69.5° orange.
+  expect(short!.r).toBeGreaterThan(170);
   expect(short!.g).toBeGreaterThan(90);
-  expect(short!.g).toBeLessThan(170);
+  expect(short!.g).toBeLessThan(150);
   expect(short!.b).toBeLessThan(40);
   await box.locator("#shadeHuePath").selectOption("longest");
   await clickLayerPoint(page, 48, 32);
   const long = await readPixel(page, 48, 32);
   expect(long).not.toBeNull();
-  // Longest red 0° -> yellow 60° at 50%: 210° blue.
+  // Longest red -> yellow at 50%: ~249.5° blue.
   expect(long!.r).toBeLessThan(40);
-  expect(long!.g).toBeGreaterThan(90);
+  expect(long!.g).toBeGreaterThan(100);
   expect(long!.g).toBeLessThan(170);
-  expect(long!.b).toBeGreaterThan(220);
-  // Exact 180° tie: red 0° to cyan 180° at 50% takes CW (90° lime)
-  // for shortest and CCW (270° violet) for longest.
+  expect(long!.b).toBeGreaterThan(200);
+  // Red 29.2° to cyan 194.8° is 165.5° apart in OKHSL (no HSL 180° tie):
+  // shortest takes CW to ~112° (olive) and longest takes CCW to ~292°
+  // (violet).
   await box.locator("#shadeHuePath").selectOption("shortest");
   await setBrushColor(page, "#00ffff");
   await clickLayerPoint(page, 32, 32);
-  const shortTie = await readPixel(page, 32, 32);
-  expect(shortTie!.r).toBeGreaterThan(90);
-  expect(shortTie!.r).toBeLessThan(170);
-  expect(shortTie!.g).toBeGreaterThan(220);
-  expect(shortTie!.b).toBeLessThan(40);
+  const shortCyan = await readPixel(page, 32, 32);
+  expect(shortCyan!.r).toBeGreaterThan(100);
+  expect(shortCyan!.r).toBeLessThan(180);
+  expect(shortCyan!.g).toBeGreaterThan(110);
+  expect(shortCyan!.g).toBeLessThan(180);
+  expect(shortCyan!.b).toBeLessThan(40);
   await box.locator("#shadeHuePath").selectOption("longest");
   await clickLayerPoint(page, 40, 32);
-  const longTie = await readPixel(page, 40, 32);
-  expect(longTie!.r).toBeGreaterThan(90);
-  expect(longTie!.r).toBeLessThan(170);
-  expect(longTie!.g).toBeLessThan(40);
-  expect(longTie!.b).toBeGreaterThan(220);
+  const longCyan = await readPixel(page, 40, 32);
+  expect(longCyan!.r).toBeGreaterThan(100);
+  expect(longCyan!.r).toBeLessThan(180);
+  expect(longCyan!.g).toBeGreaterThan(70);
+  expect(longCyan!.g).toBeLessThan(140);
+  expect(longCyan!.b).toBeGreaterThan(220);
 });
 
 test("longest shading preserves per-pixel direction across strokes and antipode @recent", async ({ page }) => {
@@ -288,26 +296,28 @@ test("longest shading preserves per-pixel direction across strokes and antipode 
   await setBrushColor(page, "#ffff00");
   await clickLayerPoint(page, 32, 32);
   const first = await readPixel(page, 32, 32);
-  // 0° -> 270° along the long CCW arc (30% of 300°).
-  expect(first!.r).toBeGreaterThan(100);
-  expect(first!.r).toBeLessThan(160);
-  expect(first!.g).toBeLessThan(40);
+  // Red 29.2° -> yellow 109.8° along the long CCW arc (30% of 279.4°):
+  // lands on ~305° (magenta).
+  expect(first!.r).toBeGreaterThan(130);
+  expect(first!.r).toBeLessThan(220);
+  expect(first!.g).toBeLessThan(120);
   expect(first!.b).toBeGreaterThan(220);
   await clickLayerPoint(page, 32, 32);
   const second = await readPixel(page, 32, 32);
-  // Stored CCW from 270° -> 207°; a recomputed shortest/longest flip would
-  // instead jump to 315° with a high red channel.
-  expect(second!.r).toBeLessThan(50);
-  expect(second!.g).toBeGreaterThan(90);
+  // Stored CCW from ~305° -> ~246° (blue); a fresh longest pick would
+  // instead jump clockwise to ~313° with a high red channel.
+  expect(second!.r).toBeLessThan(40);
+  expect(second!.g).toBeGreaterThan(100);
   expect(second!.g).toBeLessThan(190);
-  expect(second!.b).toBeGreaterThan(220);
+  expect(second!.b).toBeGreaterThan(200);
   await clickLayerPoint(page, 32, 32);
   const third = await readPixel(page, 32, 32);
-  // Past the antipode, stored CCW continues to 162.9° instead of reversing.
-  expect(third!.r).toBeLessThan(50);
-  expect(third!.g).toBeGreaterThan(220);
+  // Stored CCW continues to ~205° (teal) instead of reversing to violet.
+  expect(third!.r).toBeLessThan(40);
+  expect(third!.g).toBeGreaterThan(120);
+  expect(third!.g).toBeLessThan(190);
   expect(third!.b).toBeGreaterThan(130);
-  expect(third!.b).toBeLessThan(230);
+  expect(third!.b).toBeLessThan(200);
 
   // The union-mask repaint path (accumulate off) keeps the same direction.
   await paintLayerRect(page, "#ff0000", 0, 0, 63, 63);
@@ -316,18 +326,20 @@ test("longest shading preserves per-pixel direction across strokes and antipode 
   await clickLayerPoint(page, 24, 24);
   const unionFirst = await readPixel(page, 24, 24);
   expect(unionFirst!.b).toBeGreaterThan(220);
+  expect(unionFirst!.r).toBeGreaterThan(130);
   await clickLayerPoint(page, 24, 24);
   const unionSecond = await readPixel(page, 24, 24);
-  expect(unionSecond!.r).toBeLessThan(50);
-  expect(unionSecond!.g).toBeGreaterThan(90);
+  expect(unionSecond!.r).toBeLessThan(40);
+  expect(unionSecond!.g).toBeGreaterThan(100);
   expect(unionSecond!.g).toBeLessThan(190);
-  expect(unionSecond!.b).toBeGreaterThan(220);
+  expect(unionSecond!.b).toBeGreaterThan(200);
   await clickLayerPoint(page, 24, 24);
   const unionThird = await readPixel(page, 24, 24);
-  expect(unionThird!.r).toBeLessThan(50);
-  expect(unionThird!.g).toBeGreaterThan(220);
+  expect(unionThird!.r).toBeLessThan(40);
+  expect(unionThird!.g).toBeGreaterThan(120);
+  expect(unionThird!.g).toBeLessThan(190);
   expect(unionThird!.b).toBeGreaterThan(130);
-  expect(unionThird!.b).toBeLessThan(230);
+  expect(unionThird!.b).toBeLessThan(200);
 });
 
 test("shading hue direction resets on tool, mode, and path changes @recent", async ({ page }) => {
@@ -340,20 +352,20 @@ test("shading hue direction resets on tool, mode, and path changes @recent", asy
   await configureLongestHueShading(page);
   const box = page.locator(TOOL_OPTIONS);
 
-  await storeDirectionAt207(page, 8, 8);
+  await storeDirectionAt246(page, 8, 8);
   await selectTool(page, "Brush");
   await selectTool(page, "Shading");
-  await expectFreshLongestFrom207(page, 8, 8);
+  await expectFreshLongestFrom246(page, 8, 8);
 
-  await storeDirectionAt207(page, 16, 8);
+  await storeDirectionAt246(page, 16, 8);
   await box.locator("#shadeMode").selectOption("lighten");
   await box.locator("#shadeMode").selectOption("hue");
-  await expectFreshLongestFrom207(page, 16, 8);
+  await expectFreshLongestFrom246(page, 16, 8);
 
-  await storeDirectionAt207(page, 24, 8);
+  await storeDirectionAt246(page, 24, 8);
   await box.locator("#shadeHuePath").selectOption("shortest");
   await box.locator("#shadeHuePath").selectOption("longest");
-  await expectFreshLongestFrom207(page, 24, 8);
+  await expectFreshLongestFrom246(page, 24, 8);
 });
 
 test("shading hue direction resets on layer, frame, and outside content edits @recent", async ({ page }) => {
@@ -379,13 +391,13 @@ test("shading hue direction resets on layer, frame, and outside content edits @r
     return { first, added };
   });
   expect(layerIds).not.toBeNull();
-  await storeDirectionAt207(page, 8, 8);
+  await storeDirectionAt246(page, 8, 8);
   await page.evaluate(([added, first]: string[]) => {
     const root = window as unknown as { __gnumarus?: { engine?: { setActiveLayer(id: string): boolean } } };
     root.__gnumarus?.engine?.setActiveLayer(added);
     root.__gnumarus?.engine?.setActiveLayer(first);
   }, [layerIds!.added, layerIds!.first]);
-  await expectFreshLongestFrom207(page, 8, 8);
+  await expectFreshLongestFrom246(page, 8, 8);
 
   // Append an empty frame, return to frame 0, then switch away and back.
   await page.evaluate(() => {
@@ -393,18 +405,18 @@ test("shading hue direction resets on layer, frame, and outside content edits @r
     root.__gnumarus?.engine?.addFrame();
     root.__gnumarus?.engine?.setCurrentFrame(0);
   });
-  await storeDirectionAt207(page, 16, 8);
+  await storeDirectionAt246(page, 16, 8);
   await page.evaluate(() => {
     const root = window as unknown as { __gnumarus?: { engine?: { setCurrentFrame(frame: number): boolean } } };
     root.__gnumarus?.engine?.setCurrentFrame(1);
     root.__gnumarus?.engine?.setCurrentFrame(0);
   });
-  await expectFreshLongestFrom207(page, 16, 8);
+  await expectFreshLongestFrom246(page, 16, 8);
 
   // Any destructive edit outside shading (shape commit while shading active).
-  await storeDirectionAt207(page, 24, 8);
+  await storeDirectionAt246(page, 24, 8);
   await paintLayerRect(page, "#ffff00", 0, 0, 3, 3);
-  await expectFreshLongestFrom207(page, 24, 8);
+  await expectFreshLongestFrom246(page, 24, 8);
 });
 
 test("shading hue direction resets on undo and redo @recent", async ({ page }) => {
@@ -416,36 +428,42 @@ test("shading hue direction resets on undo and redo @recent", async ({ page }) =
   await selectTool(page, "Shading");
   await configureLongestHueShading(page);
 
-  // Three 30% steps keep CCW from 207° to ~162.9° (green-cyan).
-  const greenAt = async (x: number, y: number): Promise<void> => {
+  // Three stored 30% steps keep CCW from 246° to ~205° (teal).
+  const tealAt = async (x: number, y: number): Promise<void> => {
     await clickLayerPoint(page, x, y);
     await clickLayerPoint(page, x, y);
     await clickLayerPoint(page, x, y);
     const px = await readPixel(page, x, y);
     expect(px).not.toBeNull();
-    expect(px!.r).toBeLessThan(50);
-    expect(px!.g).toBeGreaterThan(220);
+    expect(px!.r).toBeLessThan(40);
+    expect(px!.g).toBeGreaterThan(120);
+    expect(px!.g).toBeLessThan(190);
     expect(px!.b).toBeGreaterThan(130);
-    expect(px!.b).toBeLessThan(230);
+    expect(px!.b).toBeLessThan(200);
   };
 
-  await greenAt(8, 8);
+  await tealAt(8, 8);
   await page.keyboard.press("Control+z");
   const undone = await readPixel(page, 8, 8);
-  expect(undone!.b).toBeGreaterThan(220);
-  // Fresh longest from ~207° picks clockwise ~270.9° (violet), not stored CCW green.
-  await expectFreshLongestFrom207(page, 8, 8);
+  expect(undone!.b).toBeGreaterThan(200);
+  // Fresh longest from ~246° picks clockwise ~313° (magenta), not stored CCW teal.
+  await expectFreshLongestFrom246(page, 8, 8);
 
-  await greenAt(16, 8);
+  await tealAt(16, 8);
   await page.keyboard.press("Control+z");
   await page.keyboard.press("Control+y");
   const redone = await readPixel(page, 16, 8);
-  expect(redone!.g).toBeGreaterThan(220);
+  expect(redone!.g).toBeGreaterThan(120);
+  expect(redone!.g).toBeLessThan(190);
+  expect(redone!.b).toBeGreaterThan(130);
+  expect(redone!.b).toBeLessThan(200);
   await clickLayerPoint(page, 16, 8);
   const afterRedo = await readPixel(page, 16, 8);
-  // Fresh longest from ~163° picks clockwise ~240° (blue), not stored CCW green.
-  expect(afterRedo!.r).toBeLessThan(50);
-  expect(afterRedo!.g).toBeLessThan(100);
+  // Fresh longest from ~205° picks clockwise ~285° (blue-violet), not stored CCW teal.
+  expect(afterRedo!.r).toBeGreaterThan(90);
+  expect(afterRedo!.r).toBeLessThan(170);
+  expect(afterRedo!.g).toBeGreaterThan(70);
+  expect(afterRedo!.g).toBeLessThan(140);
   expect(afterRedo!.b).toBeGreaterThan(220);
 });
 
@@ -500,14 +518,15 @@ test("shading precomputes the full 1-bit direction buffer and skips transparent 
   await clickLayerPoint(page, 48, 32);
   expect(await shadeMaskInfo(page)).toEqual([{ width: 64, height: 64, bytes: 512 }]);
 
-  // Opaque pixel uses the fresh shortest direction: red 0° -> yellow 60° at
-  // 30% lands on 18° orange instead of the old longest 270° violet.
+  // Opaque pixel uses the fresh shortest direction: OKHSL red 29.2° -> yellow
+  // 109.8° at 30% lands on ~53° orange instead of the old longest ~305° magenta.
   await clickLayerPoint(page, 8, 8);
   const shaded = await readPixel(page, 8, 8);
   expect(shaded).not.toBeNull();
-  expect(shaded!.r).toBeGreaterThan(220);
-  expect(shaded!.g).toBeGreaterThan(20);
-  expect(shaded!.g).toBeLessThan(120);
+  expect(shaded!.r).toBeGreaterThan(170);
+  expect(shaded!.r).toBeLessThan(240);
+  expect(shaded!.g).toBeGreaterThan(70);
+  expect(shaded!.g).toBeLessThan(150);
   expect(shaded!.b).toBeLessThan(40);
 
   // Transparent no-op strokes pushed no history entries: one undo removes

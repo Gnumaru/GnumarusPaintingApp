@@ -94,14 +94,14 @@ import {
   parseShadeMode,
   readShadeHueDirection,
   recolorTowardPaint,
-  shadePaintHsl,
+  shadePaintOkhsl,
   shadePixelColorDirected,
   shadePixelColorWithDirection,
   swapJumblePixels,
   type GnumarusBlurMode,
   type GnumarusShadeHuePath,
   type GnumarusShadeMode,
-  type GnumarusShadePaintHsl,
+  type GnumarusShadePaintOkhsl,
 } from "../retouch/GnumarusRetouch";
 import { layoutTextDocument, parseTextDocument } from "../text/GnumarusTextLayout";
 import { rasterizeLaidOutText } from "../text/GnumarusTextRaster";
@@ -2037,7 +2037,7 @@ export class GnumarusCanvasEngine {
    */
   private shadeHueMasks = new Map<string, { id: string; width: number; height: number; mask: Uint8Array }>();
   private shadeHueMaskCache: { id: string; width: number; height: number; mask: Uint8Array } | null = null;
-  private shadePaintHslCache: { color: GnumarusRgba; hsl: GnumarusShadePaintHsl } | null = null;
+  private shadePaintOkhslCache: { color: GnumarusRgba; okhsl: GnumarusShadePaintOkhsl } | null = null;
   /** Blur dab mode (blur or unsharp sharpen). */
   private blurMode: GnumarusBlurMode = "blur";
   /** Recolor similarity threshold 0..100 (0 = exact match). */
@@ -21645,15 +21645,15 @@ export class GnumarusCanvasEngine {
     return entry.mask;
   }
 
-  /** Cache the paint color's HSL for hue-mode shading strokes. */
-  private shadePaintColorHsl(): GnumarusShadePaintHsl {
-    const cached = this.shadePaintHslCache;
+  /** Cache the paint color's OKHSL for hue-mode shading strokes. */
+  private shadePaintColorOkhsl(): GnumarusShadePaintOkhsl {
+    const cached = this.shadePaintOkhslCache;
     if (cached !== null && cached.color === this.color) {
-      return cached.hsl;
+      return cached.okhsl;
     }
-    const hsl = shadePaintHsl(this.color);
-    this.shadePaintHslCache = { color: this.color, hsl };
-    return hsl;
+    const okhsl = shadePaintOkhsl(this.color);
+    this.shadePaintOkhslCache = { color: this.color, okhsl };
+    return okhsl;
   }
 
   /** Shade one pixel with its precomputed direction (no state checks). */
@@ -21673,7 +21673,7 @@ export class GnumarusCanvasEngine {
       this.shadeMode,
       effective,
       direction,
-      this.shadeMode === "hue" ? this.shadePaintColorHsl() : undefined,
+      this.shadeMode === "hue" ? this.shadePaintColorOkhsl() : undefined,
     );
   }
 
