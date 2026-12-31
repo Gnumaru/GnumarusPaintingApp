@@ -24,11 +24,18 @@ por canal.
   quantidade de sombra (padrão 0,2). Cada pixel lembra para que lado do
   círculo de matiz começou a viajar, então traços sucessivos de
   sombreamento e dabs suaves acinzentados mantêm essa direção mesmo
-  depois de ultrapassar o matiz oposto; esse estado por pixel é efêmero e
-  é descartado ao trocar de ferramenta, modo de sombreamento ou caminho
-  de matiz, ao mudar de camada ou quadro, ao desfazer ou refazer e em
-  qualquer edição fora do sombreamento. O sombreamento pinta com o motor
-  completo do pincel
+  depois de ultrapassar o matiz oposto. Essa direção por pixel é efêmera
+  e fica guardada num buffer compactado de 1 bit por pixel que ou está
+  inteiramente ausente ou está completamente pré-calculado com uma
+  direção definida para cada pixel: o buffer inteiro da textura ativa
+  (ou do azulejo do atlas) é preenchido de uma só vez na primeira vez que
+  um traço de sombreamento precisa dele, o que pode adicionar uma pausa
+  única ao começar depois de um reset mas mantém os traços rápidos.
+  Pixels totalmente transparentes são ignorados (ficam intocados). O
+  buffer é descartado ao trocar de ferramenta, modo de sombreamento ou
+  caminho de matiz, ao mudar de camada ou quadro, ao desfazer ou refazer
+  e em qualquer edição fora do sombreamento. O sombreamento pinta com o
+  motor completo do pincel
   (preset, tamanho, ponta incl. suave, espaçamento, pressão,
   estabilizador; mistura ignorada, captura de pincel de seleção cai para
   a ponta). Com a opção Acumular ligada (padrão), dabs sobrepostos

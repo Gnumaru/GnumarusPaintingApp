@@ -21,13 +21,19 @@ tips — see :doc:`atlas`). All honor per-channel locks.
   target hue) and the amount (default 0.2). Each pixel remembers which
   way around the hue circle it started travelling, so successive shading
   strokes and soft feathered dabs keep that direction even after passing
-  the opposite hue; that per-pixel direction is ephemeral and resets on
-  tool, shading mode or hue-path changes, layer or frame changes, undo or
-  redo, and any edit outside shading. Shading paints with the full brush
-  engine (preset, size, tip incl. soft, spacing, pressure, stabilizer;
-  blend ignored, selection-brush captures fall back to the tip). With the
-  Accumulate option on (default) overlapping dabs compound,
-  off repaints once from the stroke-start snapshot.
+  the opposite hue. That per-pixel direction is ephemeral and is stored
+  as a packed 1-bit buffer that is either entirely absent or completely
+  precomputed with a defined direction for every pixel: the whole buffer
+  for the active texture (or atlas tile) is filled in one pass the first
+  time a shading stroke needs it, which can add a one-time pause when
+  starting after a reset but keeps the strokes themselves fast. Fully
+  transparent pixels are skipped (they stay untouched). The buffer resets
+  on tool, shading mode or hue-path changes, layer or frame changes,
+  undo or redo, and any edit outside shading. Shading paints with the full
+  brush engine (preset, size, tip incl. soft, spacing, pressure,
+  stabilizer; blend ignored, selection-brush captures fall back to the
+  tip). With the Accumulate option on (default) overlapping dabs
+  compound, off repaints once from the stroke-start snapshot.
 * **Blur** (``I``): paint to blur or sharpen, fully
   transparency-aware; the options bar selects the blur/sharpen mode.
   Blur paints with the full brush engine

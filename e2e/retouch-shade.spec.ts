@@ -448,3 +448,70 @@ test("shading hue direction resets on undo and redo @recent", async ({ page }) =
   expect(afterRedo!.g).toBeLessThan(100);
   expect(afterRedo!.b).toBeGreaterThan(220);
 });
+
+/** Inspect the engine's precomputed per-texture direction mask buffers. */
+async function shadeMaskInfo(
+  page: import("@playwright/test").Page,
+): Promise<Array<{ width: number; height: number; bytes: number }>> {
+  return page.evaluate(() => {
+    const root = window as unknown as {
+      __gnumarus?: {
+        engine?: {
+          shadeHueMasks?: Map<string, { width: number; height: number; mask: Uint8Array }>;
+        };
+      };
+    };
+    const masks = root.__gnumarus?.engine?.shadeHueMasks;
+    if (!(masks instanceof Map)) {
+      return [];
+    }
+    return Array.from(masks.values()).map((entry) => ({
+      width: entry.width,
+      height: entry.height,
+      bytes: entry.mask.length,
+    }));
+  });
+}
+
+test("shading precomputes the full 1-bit direction buffer and skips transparent pixels @recent", async ({ page }) => {
+  test.setTimeout(180_000);
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  // Left half opaque red, right half fully transparent.
+  await paintLayerRect(page, "#ff0000", 0, 0, 31, 63);
+  await selectTool(page, "Shading");
+  await configureLongestHueShading(page);
+  const box = page.locator(TOOL_OPTIONS);
+
+  // The mask is entirely unknown until the first shading stroke.
+  expect(await shadeMaskInfo(page)).toEqual([]);
+  // Shading a transparent pixel leaves it untouched and pushes no history.
+  await clickLayerPoint(page, 48, 32);
+  expect(await readPixel(page, 48, 32)).toEqual({ r: 0, g: 0, b: 0, a: 0 });
+  // The whole 64x64 buffer is allocated and filled up front (512 bytes = 1 bit/px).
+  expect(await shadeMaskInfo(page)).toEqual([{ width: 64, height: 64, bytes: 512 }]);
+
+  // Changing the hue path discards the buffer completely (unknown again).
+  await box.locator("#shadeHuePath").selectOption("shortest");
+  expect(await shadeMaskInfo(page)).toEqual([]);
+  // A touch on a transparent area refills the whole buffer even though the
+  // pixel write path skips it.
+  await clickLayerPoint(page, 48, 32);
+  expect(await shadeMaskInfo(page)).toEqual([{ width: 64, height: 64, bytes: 512 }]);
+
+  // Opaque pixel uses the fresh shortest direction: red 0° -> yellow 60° at
+  // 30% lands on 18° orange instead of the old longest 270° violet.
+  await clickLayerPoint(page, 8, 8);
+  const shaded = await readPixel(page, 8, 8);
+  expect(shaded).not.toBeNull();
+  expect(shaded!.r).toBeGreaterThan(220);
+  expect(shaded!.g).toBeGreaterThan(20);
+  expect(shaded!.g).toBeLessThan(120);
+  expect(shaded!.b).toBeLessThan(40);
+
+  // Transparent no-op strokes pushed no history entries: one undo removes
+  // only the opaque shading step.
+  await page.keyboard.press("Control+z");
+  expect(await readPixel(page, 8, 8)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
+});

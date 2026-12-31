@@ -88,18 +88,20 @@ import {
   blurAverageColor,
   jumbleOffset,
   createShadeHueDirectionMask,
+  fillShadeHueDirectionMask,
   parseBlurMode,
   parseShadeHuePath,
   parseShadeMode,
   readShadeHueDirection,
   recolorTowardPaint,
+  shadePaintHsl,
   shadePixelColorDirected,
+  shadePixelColorWithDirection,
   swapJumblePixels,
-  writeShadeHueDirection,
   type GnumarusBlurMode,
   type GnumarusShadeHuePath,
   type GnumarusShadeMode,
-  type GnumarusShadeHueDirection,
+  type GnumarusShadePaintHsl,
 } from "../retouch/GnumarusRetouch";
 import { layoutTextDocument, parseTextDocument } from "../text/GnumarusTextLayout";
 import { rasterizeLaidOutText } from "../text/GnumarusTextRaster";
@@ -2027,12 +2029,15 @@ export class GnumarusCanvasEngine {
   /** Shading strength 0..1. */
   private shadeAmount = 0.2;
   /**
-   * Ephemeral per-texture packed 2-bit shade hue direction masks. Lazily
-   * allocated on first shading touch and discarded whenever the shading
-   * context or the target pixels change outside shading.
+   * Ephemeral per-texture precomputed shade hue direction masks. A texture
+   * either has no mask (unknown) or a fully filled packed 1-bit mask with a
+   * defined direction for every pixel. Built as a whole when a shading
+   * stroke starts and discarded whenever the shading context or the target
+   * pixels change outside shading.
    */
   private shadeHueMasks = new Map<string, { id: string; width: number; height: number; mask: Uint8Array }>();
   private shadeHueMaskCache: { id: string; width: number; height: number; mask: Uint8Array } | null = null;
+  private shadePaintHslCache: { color: GnumarusRgba; hsl: GnumarusShadePaintHsl } | null = null;
   /** Blur dab mode (blur or unsharp sharpen). */
   private blurMode: GnumarusBlurMode = "blur";
   /** Recolor similarity threshold 0..100 (0 = exact match). */
@@ -10026,6 +10031,9 @@ export class GnumarusCanvasEngine {
         this.strokeMaskTiles.set(key, new Uint8Array(tex.width * tex.height));
       }
     }
+    if (this.isRetouchShade()) {
+      this.shadeHueMaskFor(tex);
+    }
     this.strokeAtlasTouched.add(key);
     void isNew;
     return { tex, key };
@@ -10120,6 +10128,9 @@ export class GnumarusCanvasEngine {
     }
     const tex = { id: ensured.tex.id, buffer: ensured.tex.buffer, width: ensured.tex.width, height: ensured.tex.height } as GnumarusPaintTarget;
     const at = (ly * tex.width + lx) * 4;
+    if ((tex.buffer[at + 3] ?? 0) === 0) {
+      return;
+    }
     const current: GnumarusRgba = {
       r: tex.buffer[at] as number,
       g: tex.buffer[at + 1] as number,
@@ -21586,8 +21597,17 @@ export class GnumarusCanvasEngine {
     this.shadeHueMaskCache = null;
   }
 
-  /** Lazily allocate (or fetch) the packed direction mask for a texture. */
-  private shadeHueMaskFor(target: { id?: string; width: number; height: number }): Uint8Array | null {
+  /**
+   * Fetch a texture's direction mask, allocating and filling the entire
+   * buffer up front on first use after a reset. There is no partially
+   * filled state: every pixel gets a defined direction in one pass.
+   */
+  private shadeHueMaskFor(target: {
+    id?: string;
+    buffer: Uint8ClampedArray;
+    width: number;
+    height: number;
+  }): Uint8Array | null {
     const id = target.id;
     if (id === undefined || id === "") {
       return null;
@@ -21603,11 +21623,21 @@ export class GnumarusCanvasEngine {
     }
     let entry = this.shadeHueMasks.get(id);
     if (entry === undefined || entry.width !== target.width || entry.height !== target.height) {
+      const mask = createShadeHueDirectionMask(target.width * target.height);
+      fillShadeHueDirectionMask(
+        mask,
+        target.buffer,
+        target.width,
+        target.height,
+        this.color,
+        this.shadeMode,
+        this.shadeHuePath,
+      );
       entry = {
         id,
         width: target.width,
         height: target.height,
-        mask: createShadeHueDirectionMask(target.width * target.height),
+        mask,
       };
       this.shadeHueMasks.set(id, entry);
     }
@@ -21615,27 +21645,47 @@ export class GnumarusCanvasEngine {
     return entry.mask;
   }
 
-  /** Shade one pixel and persist the travel direction chosen for it. */
+  /** Cache the paint color's HSL for hue-mode shading strokes. */
+  private shadePaintColorHsl(): GnumarusShadePaintHsl {
+    const cached = this.shadePaintHslCache;
+    if (cached !== null && cached.color === this.color) {
+      return cached.hsl;
+    }
+    const hsl = shadePaintHsl(this.color);
+    this.shadePaintHslCache = { color: this.color, hsl };
+    return hsl;
+  }
+
+  /** Shade one pixel with its precomputed direction (no state checks). */
+  private shadePixelAtIndex(
+    mask: Uint8Array | null,
+    pixelIndex: number,
+    current: GnumarusRgba,
+    effective: number,
+  ): GnumarusRgba {
+    if (mask === null) {
+      return shadePixelColorDirected(current, this.color, this.shadeMode, effective, this.shadeHuePath).color;
+    }
+    const direction = readShadeHueDirection(mask, pixelIndex);
+    return shadePixelColorWithDirection(
+      current,
+      this.color,
+      this.shadeMode,
+      effective,
+      direction,
+      this.shadeMode === "hue" ? this.shadePaintColorHsl() : undefined,
+    );
+  }
+
+  /** Shade one pixel from a live target texture using its precomputed mask. */
   private shadeTargetPixel(
-    target: { id?: string; width: number; height: number },
+    target: { id?: string; buffer: Uint8ClampedArray; width: number; height: number },
     pixelIndex: number,
     current: { r: number; g: number; b: number; a: number },
     effective: number,
   ): { r: number; g: number; b: number; a: number } {
     const mask = this.shadeHueMaskFor(target);
-    const stored: GnumarusShadeHueDirection = readShadeHueDirection(mask, pixelIndex);
-    const directed = shadePixelColorDirected(
-      current,
-      this.color,
-      this.shadeMode,
-      effective,
-      this.shadeHuePath,
-      stored,
-    );
-    if (mask !== null && directed.direction !== 0) {
-      writeShadeHueDirection(mask, pixelIndex, directed.direction);
-    }
-    return directed.color;
+    return this.shadePixelAtIndex(mask, pixelIndex, current, effective);
   }
 
   getShadeMode(): GnumarusShadeMode {
@@ -29126,6 +29176,7 @@ export class GnumarusCanvasEngine {
         return;
       }
     }
+    const directionMask = this.shadeHueMaskFor(tex);
     for (let y = y0; y <= y1; y += 1) {
       for (let x = x0; x <= x1; x += 1) {
         const at = y * tex.width + x;
@@ -29142,13 +29193,18 @@ export class GnumarusCanvasEngine {
         if (!(effective > 0)) {
           continue;
         }
+        // Fully transparent pixels are invisible and shading keeps alpha,
+        // so there is nothing to compute or write for them.
+        if ((base[baseAt + 3] ?? 0) === 0) {
+          continue;
+        }
         const current: GnumarusRgba = {
           r: base[baseAt]!,
           g: base[baseAt + 1]!,
           b: base[baseAt + 2]!,
           a: base[baseAt + 3]!,
         };
-        const out = this.shadeTargetPixel(tex, at, current, effective);
+        const out = this.shadePixelAtIndex(directionMask, at, current, effective);
         setPixel(tex.buffer, tex.width, tex.height, x, y, out, locked, "copy", undefined, undefined);
       }
     }
@@ -29182,6 +29238,9 @@ export class GnumarusCanvasEngine {
       return;
     }
     const at = (gy * tex.width + gx) * 4;
+    if ((tex.buffer[at + 3] ?? 0) === 0) {
+      return;
+    }
     const current: GnumarusRgba = {
       r: tex.buffer[at]!,
       g: tex.buffer[at + 1]!,
@@ -37217,6 +37276,9 @@ export class GnumarusCanvasEngine {
         this.stabilizerTarget = { x: floatPos.x, y: floatPos.y };
         this.strokeBase = tex.buffer.slice();
         this.strokeLayerId = tex.id;
+        if (this.isRetouchShade()) {
+          this.shadeHueMaskFor(tex);
+        }
         this.strokeStartProject = null;
         this.assistantRayLock.clear();
         this.assistantTwoPointLock.clear();
@@ -37250,6 +37312,9 @@ export class GnumarusCanvasEngine {
       this.lastPixel = pixel;
       this.strokeBase = tex.buffer.slice();
       this.strokeLayerId = tex.id;
+      if (this.isRetouchShade()) {
+        this.shadeHueMaskFor(tex);
+      }
       this.strokeStartProject = null;
       this.assistantRayLock.clear();
       this.assistantTwoPointLock.clear();

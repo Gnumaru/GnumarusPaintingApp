@@ -11,7 +11,7 @@ export type GnumarusShadeMode = "lighten" | "darken" | "hue";
 export type GnumarusShadeHuePath = "shortest" | "longest";
 export type GnumarusBlurMode = "blur" | "sharpen";
 
-/** Per-pixel hue travel direction code stored in the 2-bit shade mask. */
+/** Per-pixel hue travel direction code (0 is only the stateless unset default). */
 export type GnumarusShadeHueDirection = 0 | 1 | 2;
 export const SHADE_HUE_UNSET: 0 = 0;
 /** Increasing hue degrees around the color wheel. */
@@ -29,44 +29,49 @@ export function parseShadeMode(value: unknown): GnumarusShadeMode {
   return value === "darken" ? "darken" : value === "hue" ? "hue" : "lighten";
 }
 
-/** Allocate a packed 2-bit per-pixel shade direction mask (0 = unset). */
+/** Direction stored for every pixel in a precomputed shade mask. */
+export type GnumarusShadeHueMaskDirection = 1 | 2;
+
+/** Allocate a packed 1-bit per-pixel shade direction mask (bit 1 = CCW). */
 export function createShadeHueDirectionMask(pixelCount: number): Uint8Array {
   const count = Number.isFinite(pixelCount) ? Math.max(0, Math.floor(pixelCount)) : 0;
-  return new Uint8Array((count + 3) >>> 2);
+  return new Uint8Array((count + 7) >>> 3);
 }
 
-/** Read one pixel's stored hue direction (0 unset, 1 CW, 2 CCW). */
+/**
+ * Read one pixel's stored hue direction from a precomputed mask. Every
+ * valid pixel is defined; invalid indexes fall back to CW.
+ */
 export function readShadeHueDirection(
   mask: Uint8Array | null | undefined,
   pixelIndex: number,
-): GnumarusShadeHueDirection {
+): GnumarusShadeHueMaskDirection {
   if (mask === null || mask === undefined || !Number.isInteger(pixelIndex) || pixelIndex < 0) {
-    return SHADE_HUE_UNSET;
+    return SHADE_HUE_CW;
   }
-  const byte = mask[pixelIndex >>> 2];
+  const byte = mask[pixelIndex >>> 3];
   if (byte === undefined) {
-    return SHADE_HUE_UNSET;
+    return SHADE_HUE_CW;
   }
-  const state = (byte >>> ((pixelIndex & 3) * 2)) & 3;
-  return state === SHADE_HUE_CW ? SHADE_HUE_CW : state === SHADE_HUE_CCW ? SHADE_HUE_CCW : SHADE_HUE_UNSET;
+  return (byte & (1 << (pixelIndex & 7))) !== 0 ? SHADE_HUE_CCW : SHADE_HUE_CW;
 }
 
-/** Store one pixel's hue direction in a packed 2-bit mask. */
+/** Store one pixel's hue direction in a packed 1-bit mask. */
 export function writeShadeHueDirection(
   mask: Uint8Array,
   pixelIndex: number,
-  direction: 1 | 2,
+  direction: GnumarusShadeHueMaskDirection,
 ): void {
   if (!Number.isInteger(pixelIndex) || pixelIndex < 0) {
     return;
   }
-  const byteIndex = pixelIndex >>> 2;
+  const byteIndex = pixelIndex >>> 3;
   if (byteIndex >= mask.length) {
     return;
   }
-  const shift = (pixelIndex & 3) * 2;
+  const bit = 1 << (pixelIndex & 7);
   const current = mask[byteIndex] ?? 0;
-  mask[byteIndex] = (current & ~(3 << shift)) | (direction << shift);
+  mask[byteIndex] = direction === SHADE_HUE_CCW ? (current | bit) : (current & ~bit);
 }
 
 function normalizeHue(hue: number): number {
@@ -93,6 +98,56 @@ export function chooseShadeHueDirection(
   const shortestCw = ccwDistance === 0 || ccwDistance >= 180;
   const cw = path === "longest" ? !shortestCw : shortestCw;
   return cw ? SHADE_HUE_CW : SHADE_HUE_CCW;
+}
+
+/**
+ * Precompute a defined hue travel direction for every pixel of a target
+ * buffer. The mask is reset first so it is either entirely unknown (not
+ * allocated) or entirely known (this function completed). Achromatic
+ * pixels share one direction so large transparent areas fill cheaply.
+ */
+export function fillShadeHueDirectionMask(
+  mask: Uint8Array,
+  buffer: Uint8ClampedArray,
+  width: number,
+  height: number,
+  paint: GnumarusRgba,
+  mode: GnumarusShadeMode,
+  huePath: GnumarusShadeHuePath,
+): void {
+  if (mask.length === 0) {
+    return;
+  }
+  mask.fill(0);
+  const w = Number.isFinite(width) ? Math.max(0, Math.floor(width)) : 0;
+  const h = Number.isFinite(height) ? Math.max(0, Math.floor(height)) : 0;
+  const total = Math.min(w * h, mask.length * 8);
+  if (total <= 0) {
+    return;
+  }
+  const targetHue =
+    mode === "lighten"
+      ? 60
+      : mode === "darken"
+        ? 240
+        : rgb01ToHsl(paint.r / 255, paint.g / 255, paint.b / 255).h;
+  const achromaticDirection = chooseShadeHueDirection(0, targetHue, huePath);
+  const ccwBit = achromaticDirection === SHADE_HUE_CCW;
+  for (let index = 0; index < total; index += 1) {
+    const base = index * 4;
+    const r = buffer[base] ?? 0;
+    const g = buffer[base + 1] ?? 0;
+    const b = buffer[base + 2] ?? 0;
+    let ccw = ccwBit;
+    if (!(r === g && g === b)) {
+      const hue = rgb01ToHsl(r / 255, g / 255, b / 255).h;
+      ccw = chooseShadeHueDirection(hue, targetHue, huePath) === SHADE_HUE_CCW;
+    }
+    if (ccw) {
+      const byteIndex = index >>> 3;
+      mask[byteIndex] = (mask[byteIndex] ?? 0) | (1 << (index & 7));
+    }
+  }
 }
 
 export interface GnumarusShadeHueStep {
@@ -129,8 +184,9 @@ export function stepShadeHue(
   const distance = Math.min(rawSpan, 360 - rawSpan);
   if (storedDirection !== SHADE_HUE_UNSET && distance > 0) {
     const c = Number.isFinite(chroma) ? Math.max(0, chroma) : 1;
-    const tolerance = Math.min(180, 0.5 / Math.max(c, 0.005));
-    if (distance <= tolerance) {
+    // Exact gray has no hue to protect from 8-bit quantization drift.
+    const tolerance = c > 1e-9 ? Math.min(180, 0.5 / Math.max(c, 0.005)) : 0;
+    if (tolerance > 0 && distance <= tolerance) {
       return { hue: target, direction, delta: 0 };
     }
   }
@@ -273,6 +329,81 @@ export function shadePixelColorDirected(
   };
 }
 
+
+/** Precomputed paint HSL reused while shading hue toward a paint color. */
+export interface GnumarusShadePaintHsl {
+  hue: number;
+  saturation: number;
+}
+
+/** Convert a paint color once for repeated hue-mode shading. */
+export function shadePaintHsl(paint: GnumarusRgba): GnumarusShadePaintHsl {
+  const hsl = rgb01ToHsl(paint.r / 255, paint.g / 255, paint.b / 255);
+  return { hue: hsl.h, saturation: hsl.s };
+}
+
+/**
+ * Shade one pixel using a direction already defined by the precomputed
+ * mask. This is the hot path: no direction choice, state check or mask
+ * write is needed, and the paint HSL can be reused across the stroke.
+ */
+export function shadePixelColorWithDirection(
+  pixel: GnumarusRgba,
+  paint: GnumarusRgba,
+  mode: GnumarusShadeMode,
+  amount: number,
+  direction: 1 | 2,
+  paintHsl?: GnumarusShadePaintHsl,
+): GnumarusRgba {
+  const strength = Number.isFinite(amount) ? Math.min(1, Math.max(0, amount)) : 0;
+  if (mode === "lighten" || mode === "darken") {
+    const bright =
+      mode === "lighten"
+        ? {
+            r: pixel.r + (255 - pixel.r) * strength,
+            g: pixel.g + (255 - pixel.g) * strength,
+            b: pixel.b + (255 - pixel.b) * strength,
+          }
+        : {
+            r: pixel.r * (1 - strength),
+            g: pixel.g * (1 - strength),
+            b: pixel.b * (1 - strength),
+          };
+    if (!(strength > 0)) {
+      return { r: clampByte(bright.r), g: clampByte(bright.g), b: clampByte(bright.b), a: pixel.a };
+    }
+    const hsl = rgb01ToHsl(bright.r / 255, bright.g / 255, bright.b / 255);
+    const targetHue = mode === "lighten" ? 60 : 240;
+    let hue2: number;
+    if (hsl.s < 1e-3) {
+      hue2 = targetHue;
+    } else {
+      const chroma = (1 - Math.abs(2 * hsl.l - 1)) * hsl.s;
+      hue2 = stepShadeHue(hsl.h, targetHue, strength, "shortest", direction, chroma).hue;
+    }
+    const moved = hslToRgb01(hue2, hsl.s + (1 - hsl.s) * strength, hsl.l);
+    return {
+      r: clampByte(moved.r * 255),
+      g: clampByte(moved.g * 255),
+      b: clampByte(moved.b * 255),
+      a: pixel.a,
+    };
+  }
+  if (!(strength > 0)) {
+    return { ...pixel };
+  }
+  const from = rgb01ToHsl(pixel.r / 255, pixel.g / 255, pixel.b / 255);
+  const target = paintHsl ?? shadePaintHsl(paint);
+  const chroma = (1 - Math.abs(2 * from.l - 1)) * from.s;
+  const hue = stepShadeHue(from.h, target.hue, strength, "shortest", direction, chroma).hue;
+  const moved = hslToRgb01(hue, from.s + (target.saturation - from.s) * strength, from.l);
+  return {
+    r: clampByte(moved.r * 255),
+    g: clampByte(moved.g * 255),
+    b: clampByte(moved.b * 255),
+    a: pixel.a,
+  };
+}
 /**
  * Backward-compatible stateless shading helper (shortest arc). Engine
  * paths use shadePixelColorDirected with the per-pixel direction mask.

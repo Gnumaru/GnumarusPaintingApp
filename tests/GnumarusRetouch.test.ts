@@ -5,14 +5,17 @@ import {
   blurAverageColor,
   chooseShadeHueDirection,
   createShadeHueDirectionMask,
+  fillShadeHueDirectionMask,
   jumbleOffset,
   parseBlurMode,
   parseShadeHuePath,
   parseShadeMode,
   readShadeHueDirection,
   recolorTowardPaint,
+  shadePaintHsl,
   shadePixelColor,
   shadePixelColorDirected,
+  shadePixelColorWithDirection,
   sharpenAround,
   SHADE_HUE_CCW,
   SHADE_HUE_CW,
@@ -75,27 +78,91 @@ describe("GnumarusRetouch", () => {
     expect(parseShadeHuePath(undefined)).toBe("shortest");
   });
 
-  it("packs two-bit shade hue directions four pixels per byte", () => {
+  it("packs one-bit shade hue directions eight pixels per byte", () => {
     const mask = createShadeHueDirectionMask(10);
-    expect(mask.length).toBe(3);
-    expect(readShadeHueDirection(mask, 0)).toBe(SHADE_HUE_UNSET);
-    writeShadeHueDirection(mask, 0, SHADE_HUE_CW);
-    writeShadeHueDirection(mask, 3, SHADE_HUE_CCW);
-    writeShadeHueDirection(mask, 9, SHADE_HUE_CCW);
-    expect(mask[0]).toBe(SHADE_HUE_CW | (SHADE_HUE_CCW << 6));
+    expect(mask.length).toBe(2);
+    // Empty mask bits read as CW (the buffer is never partially defined).
     expect(readShadeHueDirection(mask, 0)).toBe(SHADE_HUE_CW);
-    expect(readShadeHueDirection(mask, 1)).toBe(SHADE_HUE_UNSET);
-    expect(readShadeHueDirection(mask, 3)).toBe(SHADE_HUE_CCW);
-    expect(readShadeHueDirection(mask, 9)).toBe(SHADE_HUE_CCW);
     writeShadeHueDirection(mask, 0, SHADE_HUE_CCW);
+    writeShadeHueDirection(mask, 3, SHADE_HUE_CW);
+    writeShadeHueDirection(mask, 9, SHADE_HUE_CCW);
+    expect(mask[0]).toBe(0b00000001);
+    expect(mask[1]).toBe(0b00000010);
     expect(readShadeHueDirection(mask, 0)).toBe(SHADE_HUE_CCW);
-    expect(readShadeHueDirection(mask, 3)).toBe(SHADE_HUE_CCW);
-    expect(readShadeHueDirection(mask, -1)).toBe(SHADE_HUE_UNSET);
-    expect(readShadeHueDirection(mask, 100)).toBe(SHADE_HUE_UNSET);
-    expect(readShadeHueDirection(null, 0)).toBe(SHADE_HUE_UNSET);
-    writeShadeHueDirection(mask, 100, SHADE_HUE_CW);
-    expect(readShadeHueDirection(mask, 100)).toBe(SHADE_HUE_UNSET);
+    expect(readShadeHueDirection(mask, 1)).toBe(SHADE_HUE_CW);
+    expect(readShadeHueDirection(mask, 3)).toBe(SHADE_HUE_CW);
+    expect(readShadeHueDirection(mask, 9)).toBe(SHADE_HUE_CCW);
+    writeShadeHueDirection(mask, 0, SHADE_HUE_CW);
+    expect(readShadeHueDirection(mask, 0)).toBe(SHADE_HUE_CW);
+    expect(readShadeHueDirection(mask, 9)).toBe(SHADE_HUE_CCW);
+    expect(readShadeHueDirection(mask, -1)).toBe(SHADE_HUE_CW);
+    expect(readShadeHueDirection(mask, 100)).toBe(SHADE_HUE_CW);
+    expect(readShadeHueDirection(null, 0)).toBe(SHADE_HUE_CW);
+    writeShadeHueDirection(mask, 100, SHADE_HUE_CCW);
+    expect(readShadeHueDirection(mask, 100)).toBe(SHADE_HUE_CW);
     expect(createShadeHueDirectionMask(Number.NaN).length).toBe(0);
+  });
+
+  it("fills an entire direction buffer once so every pixel is defined", () => {
+    const width = 4;
+    const height = 1;
+    const buffer = new Uint8ClampedArray([
+      255, 0, 0, 255,   0, 255, 0, 255,   0, 0, 255, 255,   0, 0, 0, 0,
+    ]);
+    const paint = { r: 255, g: 255, b: 0, a: 255 };
+    const shortest = createShadeHueDirectionMask(width * height);
+    fillShadeHueDirectionMask(shortest, buffer, width, height, paint, "hue", "shortest");
+    // Hue mode target yellow 60°: red 0° CW, green 120° CCW, blue 240° CW
+    // (exact 180° tie takes CW for shortest), transparent/black hue 0° CW.
+    expect(readShadeHueDirection(shortest, 0)).toBe(SHADE_HUE_CW);
+    expect(readShadeHueDirection(shortest, 1)).toBe(SHADE_HUE_CCW);
+    expect(readShadeHueDirection(shortest, 2)).toBe(SHADE_HUE_CW);
+    expect(readShadeHueDirection(shortest, 3)).toBe(SHADE_HUE_CW);
+
+    const longest = createShadeHueDirectionMask(width * height);
+    fillShadeHueDirectionMask(longest, buffer, width, height, paint, "hue", "longest");
+    expect(readShadeHueDirection(longest, 0)).toBe(SHADE_HUE_CCW);
+    expect(readShadeHueDirection(longest, 1)).toBe(SHADE_HUE_CW);
+    expect(readShadeHueDirection(longest, 2)).toBe(SHADE_HUE_CCW);
+    expect(readShadeHueDirection(longest, 3)).toBe(SHADE_HUE_CCW);
+
+    // Refilling resets every byte: clear bits shift with the new path/mode.
+    fillShadeHueDirectionMask(longest, buffer, width, height, paint, "hue", "shortest");
+    expect(readShadeHueDirection(longest, 0)).toBe(SHADE_HUE_CW);
+    expect(readShadeHueDirection(longest, 1)).toBe(SHADE_HUE_CCW);
+    expect(readShadeHueDirection(longest, 3)).toBe(SHADE_HUE_CW);
+
+    // Lighten/darken pick fixed target hues 60°/240° for every pixel.
+    const darken = createShadeHueDirectionMask(width * height);
+    fillShadeHueDirectionMask(darken, buffer, width, height, paint, "darken", "shortest");
+    // red 0° -> 240° shortest CCW; green 120° -> 240° CW; blue 240° equal
+    // hue takes CW; achromatic black 0° -> 240° CCW.
+    expect(readShadeHueDirection(darken, 0)).toBe(SHADE_HUE_CCW);
+    expect(readShadeHueDirection(darken, 1)).toBe(SHADE_HUE_CW);
+    expect(readShadeHueDirection(darken, 2)).toBe(SHADE_HUE_CW);
+    expect(readShadeHueDirection(darken, 3)).toBe(SHADE_HUE_CCW);
+  });
+
+  it("shades with a precomputed direction and a cached paint HSL", () => {
+    const red = { r: 255, g: 0, b: 0, a: 255 };
+    const yellow = { r: 255, g: 255, b: 0, a: 255 };
+    const paintHsl = shadePaintHsl(yellow);
+    expect(paintHsl.hue).toBeCloseTo(60, 6);
+    const long = shadePixelColorWithDirection(red, yellow, "hue", 0.5, SHADE_HUE_CCW, paintHsl);
+    expect(long.b).toBeGreaterThan(long.r);
+    const short = shadePixelColorWithDirection(red, yellow, "hue", 0.5, SHADE_HUE_CW, paintHsl);
+    expect(short.b).toBeLessThan(short.r);
+    // Equivalent to the directed path with the same stored direction.
+    expect(long).toEqual(
+      shadePixelColorDirected(red, yellow, "hue", 0.5, "longest", SHADE_HUE_CCW).color,
+    );
+    // Gray first-step hue works with a zero-chroma stored direction instead
+    // of snapping across the wheel due to the near-target tolerance.
+    const gray = { r: 128, g: 128, b: 128, a: 255 };
+    const grayDir = chooseShadeHueDirection(0, 60, "longest");
+    const grayShaded = shadePixelColorWithDirection(gray, yellow, "hue", 0.2, grayDir, paintHsl);
+    expect(grayShaded.b).toBeGreaterThan(grayShaded.g);
+    expect(grayShaded.a).toBe(255);
   });
 
   it("chooses shortest/longest directions with a clockwise antipode tie", () => {
