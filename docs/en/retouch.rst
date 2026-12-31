@@ -37,7 +37,9 @@ tips — see :doc:`atlas`). All honor per-channel locks.
   is filled in one pass from each pixel's OKHSL hue the first time a
   shading stroke needs it, which can add a one-time pause when starting
   after a reset but keeps the strokes themselves fast. Fully transparent
-  pixels are skipped (they stay untouched). The buffer resets on tool,
+  pixels are skipped (they stay untouched). OKHSL conversion uses
+  precomputed hue tables, byte LUTs and memoized conversions so opaque
+  strokes stay fast too. The buffer resets on tool,
   shading mode or hue-path changes, layer or frame changes, undo or
   redo, and any edit outside shading. Shading paints with the full brush
   engine (preset, size, tip incl. soft, spacing, pressure, stabilizer;

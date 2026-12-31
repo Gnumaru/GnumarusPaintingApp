@@ -1,5 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { linearSrgbToOkhsl, srgbByteToLinear } from "../src/color/GnumarusColorModels";
+import {
+  linearSrgbToOkhsl,
+  linearToSrgbByte,
+  okhslToLinearSrgb,
+  srgbByteToLinear,
+} from "../src/color/GnumarusColorModels";
+import {
+  readOkhslFast,
+  readOkhslHueFast,
+  shadeOkhsl,
+  warmShadeOkhslTables,
+  writeOkhslFastPacked,
+} from "../src/retouch/GnumarusShadeOkhsl";
 import {
   blendBlurPixel,
   blendRecolorPixel,
@@ -15,6 +27,7 @@ import {
   recolorTowardPaint,
   shadePaintOkhsl,
   shadePixelColor,
+  shadeRgbWithDirection,
   shadePixelColorDirected,
   shadePixelColorWithDirection,
   sharpenAround,
@@ -26,6 +39,7 @@ import {
   stepShadeHue,
   swapJumblePixels,
   writeShadeHueDirection,
+  type GnumarusShadeMode,
 } from "../src/retouch/GnumarusRetouch";
 
 describe("GnumarusRetouch", () => {
@@ -308,6 +322,112 @@ describe("GnumarusRetouch", () => {
     const zero = shadePixelColorDirected(red, yellow, "hue", 0, "longest");
     expect(zero.color).toEqual(red);
     expect(zero.direction).toBe(SHADE_HUE_UNSET);
+  });
+
+  it("fast OKHSL table/cache path matches canonical OKHSL conversions", () => {
+    warmShadeOkhslTables();
+    const samples: Array<[number, number, number]> = [
+      [0, 0, 0],
+      [255, 255, 255],
+      [255, 0, 0],
+      [0, 255, 0],
+      [0, 0, 255],
+      [255, 255, 0],
+      [0, 255, 255],
+      [128, 64, 32],
+      [182, 120, 97],
+      [0, 34, 187],
+      [17, 200, 149],
+      [1, 2, 3],
+      [254, 253, 251],
+    ];
+    for (const [r, g, b] of samples) {
+      const canonical = linearSrgbToOkhsl(
+        srgbByteToLinear(r),
+        srgbByteToLinear(g),
+        srgbByteToLinear(b),
+      );
+      readOkhslFast(r, g, b);
+      expect(shadeOkhsl[0]).toBeCloseTo(canonical.h, 2);
+      expect(shadeOkhsl[1]).toBeCloseTo(canonical.s, 3);
+      expect(shadeOkhsl[2]).toBeCloseTo(canonical.l, 4);
+      // Second read is the memoized path and must be identical.
+      const h = shadeOkhsl[0]!;
+      const sat = shadeOkhsl[1]!;
+      const light = shadeOkhsl[2]!;
+      readOkhslFast(r, g, b);
+      expect(shadeOkhsl[0]).toBe(h);
+      expect(shadeOkhsl[1]).toBe(sat);
+      expect(shadeOkhsl[2]).toBe(light);
+
+      const hueFast = readOkhslHueFast(r, g, b);
+      if (r === g && g === b) {
+        expect(hueFast).toBe(-1);
+      } else {
+        expect(hueFast).toBeCloseTo(canonical.h, 2);
+      }
+
+      const expected = okhslToLinearSrgb(canonical.h, canonical.s, canonical.l);
+      const packed = writeOkhslFastPacked(canonical.h, canonical.s, canonical.l);
+      const fastR = (packed >> 16) & 255;
+      const fastG = (packed >> 8) & 255;
+      const fastB = packed & 255;
+      expect(Math.abs(fastR - linearToSrgbByte(expected.r))).toBeLessThanOrEqual(1);
+      expect(Math.abs(fastG - linearToSrgbByte(expected.g))).toBeLessThanOrEqual(1);
+      expect(Math.abs(fastB - linearToSrgbByte(expected.b))).toBeLessThanOrEqual(1);
+    }
+    expect(writeOkhslFastPacked(109.8, 1, 1)).toBe(0xffffff);
+    expect(writeOkhslFastPacked(264.1, 1, 0)).toBe(0);
+  });
+
+  it("result cache returns the same colors across mode, paint, strength and direction changes", () => {
+    const pixel = { r: 182, g: 120, b: 97, a: 255 };
+    const red = { r: 255, g: 0, b: 0, a: 255 };
+    const blue = { r: 0, g: 0, b: 255, a: 255 };
+    const redOk = shadePaintOkhsl(red);
+    const blueOk = shadePaintOkhsl(blue);
+    const cases: Array<[string, typeof red, GnumarusShadeMode, number, 1 | 2, typeof redOk | undefined, string]> = [
+      ["lighten cw", red, "lighten", 0.2, SHADE_HUE_CW, undefined, "shortest"],
+      ["lighten ccw", red, "lighten", 0.2, SHADE_HUE_CCW, undefined, "shortest"],
+      ["darken cw", red, "darken", 0.35, SHADE_HUE_CW, undefined, "shortest"],
+      ["hue red", red, "hue", 0.3, SHADE_HUE_CW, redOk, "shortest"],
+      ["hue blue", blue, "hue", 0.3, SHADE_HUE_CCW, blueOk, "shortest"],
+      ["hue blue again", blue, "hue", 0.6, SHADE_HUE_CCW, blueOk, "shortest"],
+      ["lighten again", red, "lighten", 0.05, SHADE_HUE_CCW, undefined, "shortest"],
+    ];
+    for (const [label, paint, mode, amount, direction, paintOk, path] of cases) {
+      const packed = shadeRgbWithDirection(
+        pixel.r,
+        pixel.g,
+        pixel.b,
+        paint,
+        mode,
+        amount,
+        direction,
+        paintOk,
+      );
+      const expected = shadePixelColorDirected(
+        pixel,
+        paint,
+        mode,
+        amount,
+        path as "shortest",
+        direction,
+      ).color;
+      expect(
+        { r: (packed >> 16) & 255, g: (packed >> 8) & 255, b: packed & 255 },
+        label,
+      ).toEqual({ r: expected.r, g: expected.g, b: expected.b });
+      // Immediate repeat must hit the result cache and agree.
+      expect(
+        shadeRgbWithDirection(pixel.r, pixel.g, pixel.b, paint, mode, amount, direction, paintOk),
+        label,
+      ).toBe(packed);
+    }
+    // Zero amount returns the untouched RGB.
+    expect(shadeRgbWithDirection(pixel.r, pixel.g, pixel.b, red, "lighten", 0, SHADE_HUE_CW)).toBe(
+      (pixel.r << 16) | (pixel.g << 8) | pixel.b,
+    );
   });
 
   it("averages neighborhoods and sharpens away from the average", () => {

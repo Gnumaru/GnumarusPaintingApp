@@ -4,16 +4,15 @@
  * so every helper is deterministic and unit-tested. Colors are 0..255
  * `{ r, g, b, a }` records like the rest of the paint pipeline.
  */
-import {
-  hslToRgb01,
-  linearSrgbToOkhsl,
-  linearToSrgbByte,
-  okhslToLinearSrgb,
-  rgb01ToHsl,
-  srgbByteToLinear,
-  type GnumarusOkhsl,
-} from "../color/GnumarusColorModels";
+import { hslToRgb01, rgb01ToHsl } from "../color/GnumarusColorModels";
 import type { GnumarusChannelLock, GnumarusRgba } from "../canvas/GnumarusPixelBuffer";
+import {
+  readOkhslFast,
+  readOkhslHueFast,
+  rememberOkhslOutput,
+  shadeOkhsl,
+  writeOkhslFastPacked,
+} from "./GnumarusShadeOkhsl";
 
 export type GnumarusShadeMode = "lighten" | "darken" | "hue";
 export type GnumarusShadeHuePath = "shortest" | "longest";
@@ -27,27 +26,6 @@ export const SHADE_OKHSL_DARKEN_HUE = 264.1;
 /** OKHSL saturation at or below which a pixel is treated as achromatic. */
 const SHADE_OKHSL_ACHROMATIC_SATURATION = 1e-4;
 
-/** Cached sRGB byte -> linear light lookup, reused by every OKHSL conversion. */
-const SHADE_SRGB_BYTE_TO_LINEAR = new Float64Array(256);
-for (let byte = 0; byte < 256; byte += 1) {
-  SHADE_SRGB_BYTE_TO_LINEAR[byte] = srgbByteToLinear(byte);
-}
-
-function bytesToOkhsl(r: number, g: number, b: number): GnumarusOkhsl {
-  const rr = SHADE_SRGB_BYTE_TO_LINEAR[Math.min(255, Math.max(0, r))] ?? 0;
-  const gg = SHADE_SRGB_BYTE_TO_LINEAR[Math.min(255, Math.max(0, g))] ?? 0;
-  const bb = SHADE_SRGB_BYTE_TO_LINEAR[Math.min(255, Math.max(0, b))] ?? 0;
-  return linearSrgbToOkhsl(rr, gg, bb);
-}
-
-function okhslToBytes(hue: number, saturation: number, lightness: number): { r: number; g: number; b: number } {
-  const linear = okhslToLinearSrgb(hue, saturation, lightness);
-  return {
-    r: linearToSrgbByte(linear.r),
-    g: linearToSrgbByte(linear.g),
-    b: linearToSrgbByte(linear.b),
-  };
-}
 
 /** Per-pixel hue travel direction code (0 is only the stateless unset default). */
 export type GnumarusShadeHueDirection = 0 | 1 | 2;
@@ -164,14 +142,19 @@ export function fillShadeHueDirectionMask(
   if (total <= 0) {
     return;
   }
+  const paintHue = readOkhslHueFast(paint.r, paint.g, paint.b);
   const targetHue =
     mode === "lighten"
       ? SHADE_OKHSL_LIGHTEN_HUE
       : mode === "darken"
         ? SHADE_OKHSL_DARKEN_HUE
-        : bytesToOkhsl(paint.r, paint.g, paint.b).h;
+        : paintHue >= 0
+          ? paintHue
+          : 0;
   const achromaticDirection = chooseShadeHueDirection(0, targetHue, huePath);
   const ccwBit = achromaticDirection === SHADE_HUE_CCW;
+  let prevKey = -1;
+  let prevCcW = ccwBit;
   for (let index = 0; index < total; index += 1) {
     const base = index * 4;
     const alpha = buffer[base + 3] ?? 0;
@@ -180,9 +163,16 @@ export function fillShadeHueDirectionMask(
     const b = buffer[base + 2] ?? 0;
     let ccw = ccwBit;
     if (alpha !== 0 && !(r === g && g === b)) {
-      const hue = bytesToOkhsl(r, g, b);
-      if (hue.s > SHADE_OKHSL_ACHROMATIC_SATURATION) {
-        ccw = chooseShadeHueDirection(hue.h, targetHue, huePath) === SHADE_HUE_CCW;
+      const key = (r << 16) | (g << 8) | b;
+      if (key === prevKey) {
+        ccw = prevCcW;
+      } else {
+        const hue = readOkhslHueFast(r, g, b);
+        if (hue >= 0) {
+          ccw = chooseShadeHueDirection(hue, targetHue, huePath) === SHADE_HUE_CCW;
+        }
+        prevKey = key;
+        prevCcW = ccw;
       }
     }
     if (ccw) {
@@ -252,6 +242,56 @@ export function stepShadeHue(
   return { hue, direction, delta };
 }
 
+/** Allocation-free directed hue step used by the shading hot path. */
+function stepShadeHueDirected(
+  fromHue: number,
+  targetHue: number,
+  amount: number,
+  direction: 1 | 2,
+  chroma: number,
+): number {
+  const from = fromHue < 0 ? normalizeHue(fromHue) : fromHue >= 360 ? normalizeHue(fromHue) : fromHue;
+  const target = targetHue < 0 ? normalizeHue(targetHue) : targetHue >= 360 ? normalizeHue(targetHue) : targetHue;
+  const rawSpan = target > from ? target - from : from - target;
+  const distance = rawSpan > 180 ? 360 - rawSpan : rawSpan;
+  if (distance > 0) {
+    const c = Number.isFinite(chroma) ? (chroma > 0 ? chroma : 0) : 1;
+    const tolerance = c > 1e-9 ? (0.5 / (c > 0.005 ? c : 0.005) < 180 ? 0.5 / (c > 0.005 ? c : 0.005) : 180) : 0;
+    if (tolerance > 0 && distance <= tolerance) {
+      return target;
+    }
+  }
+  let span = direction === SHADE_HUE_CW ? target - from : from - target;
+  if (span < 0) {
+    span += 360;
+  }
+  if (!(span > 0)) {
+    return target;
+  }
+  const step = span * amount;
+  if (amount >= 1 || span - step <= 1e-9) {
+    return target;
+  }
+  let hue = direction === SHADE_HUE_CW ? from + step : from - step;
+  if (hue >= 360) {
+    hue -= 360;
+  } else if (hue < 0) {
+    hue += 360;
+  }
+  return hue;
+}
+
+/** Direct-mapped memoization of the complete shade result. */
+const SHADE_RESULT_SIZE = 4096;
+const SHADE_RESULT_MASK = SHADE_RESULT_SIZE - 1;
+const SHADE_RESULT_KEYS = new Int32Array(SHADE_RESULT_SIZE);
+SHADE_RESULT_KEYS.fill(-1);
+const SHADE_RESULT_STRENGTH = new Float64Array(SHADE_RESULT_SIZE);
+const SHADE_RESULT_VALUES = new Int32Array(SHADE_RESULT_SIZE);
+let shadeResultCacheMode: GnumarusShadeMode | "" = "";
+let shadeResultCacheHue = Number.NaN;
+let shadeResultCacheSat = Number.NaN;
+
 /** Parse a blur mode, defaulting to blur. */
 export function parseBlurMode(value: unknown): GnumarusBlurMode {
   return value === "sharpen" ? "sharpen" : "blur";
@@ -298,44 +338,51 @@ export function shadePixelColorDirected(
   if (!(strength > 0)) {
     return { color: { ...pixel }, direction: storedDirection };
   }
-  const from = bytesToOkhsl(pixel.r, pixel.g, pixel.b);
+  readOkhslFast(pixel.r, pixel.g, pixel.b);
+  const fromH = shadeOkhsl[0]!;
+  const fromS = shadeOkhsl[1]!;
+  const fromL = shadeOkhsl[2]!;
+  let packed: number;
+  let direction: GnumarusShadeHueDirection;
   if (mode === "lighten" || mode === "darken") {
     const targetHue = mode === "lighten" ? SHADE_OKHSL_LIGHTEN_HUE : SHADE_OKHSL_DARKEN_HUE;
     const lightness =
       mode === "lighten"
-        ? Math.min(1, from.l + strength)
-        : Math.max(0, from.l - strength);
+        ? Math.min(1, fromL + strength)
+        : Math.max(0, fromL - strength);
     let hue: number;
-    let direction: GnumarusShadeHueDirection;
-    if (from.s <= SHADE_OKHSL_ACHROMATIC_SATURATION) {
+    if (fromS <= SHADE_OKHSL_ACHROMATIC_SATURATION) {
       // Achromatic bases have no hue: jump straight to the target so gray
       // highlights read warm yellow and gray shadows read cool blue.
       hue = targetHue;
       direction =
         storedDirection !== SHADE_HUE_UNSET
           ? storedDirection
-          : chooseShadeHueDirection(from.h, targetHue, huePath);
+          : chooseShadeHueDirection(fromH, targetHue, huePath);
     } else {
-      const step = stepShadeHue(from.h, targetHue, strength, huePath, storedDirection, from.s);
+      const step = stepShadeHue(fromH, targetHue, strength, huePath, storedDirection, fromS);
       hue = step.hue;
       direction = step.direction;
     }
-    const moved = okhslToBytes(hue, from.s + (1 - from.s) * strength, lightness);
-    return {
-      color: { r: moved.r, g: moved.g, b: moved.b, a: pixel.a },
-      direction,
-    };
+    packed = writeOkhslFastPacked(hue, fromS + (1 - fromS) * strength, lightness);
+  } else {
+    const target = shadePaintOkhsl(paint);
+    const step = stepShadeHue(fromH, target.hue, strength, huePath, storedDirection, fromS);
+    packed = writeOkhslFastPacked(
+      step.hue,
+      fromS + (target.saturation - fromS) * strength,
+      fromL,
+    );
+    direction = step.direction;
   }
-  const target = shadePaintOkhsl(paint);
-  const step = stepShadeHue(from.h, target.hue, strength, huePath, storedDirection, from.s);
-  const moved = okhslToBytes(
-    step.hue,
-    from.s + (target.saturation - from.s) * strength,
-    from.l,
-  );
   return {
-    color: { r: moved.r, g: moved.g, b: moved.b, a: pixel.a },
-    direction: step.direction,
+    color: {
+      r: (packed >> 16) & 255,
+      g: (packed >> 8) & 255,
+      b: packed & 255,
+      a: pixel.a,
+    },
+    direction,
   };
 }
 
@@ -347,14 +394,102 @@ export interface GnumarusShadePaintOkhsl {
 
 /** Convert a paint color once for repeated hue-mode shading. */
 export function shadePaintOkhsl(paint: GnumarusRgba): GnumarusShadePaintOkhsl {
-  const okhsl = bytesToOkhsl(paint.r, paint.g, paint.b);
-  return { hue: okhsl.h, saturation: okhsl.s };
+  readOkhslFast(paint.r, paint.g, paint.b);
+  return { hue: shadeOkhsl[0]!, saturation: shadeOkhsl[1]! };
+}
+
+/**
+ * Shade one RGB triple with a precomputed direction and return packed
+ * 0xRRGGBB bytes. This is the zero-allocation hot path used by the engine.
+ */
+export function shadeRgbWithDirection(
+  r: number,
+  g: number,
+  b: number,
+  paint: GnumarusRgba,
+  mode: GnumarusShadeMode,
+  amount: number,
+  direction: 1 | 2,
+  paintOkhsl?: GnumarusShadePaintOkhsl,
+): number {
+  const strength = Number.isFinite(amount) ? Math.min(1, Math.max(0, amount)) : 0;
+  if (!(strength > 0)) {
+    return (r << 16) | (g << 8) | b;
+  }
+  let targetHue: number;
+  let targetSat = 0;
+  if (mode === "lighten") {
+    targetHue = SHADE_OKHSL_LIGHTEN_HUE;
+  } else if (mode === "darken") {
+    targetHue = SHADE_OKHSL_DARKEN_HUE;
+  } else {
+    const target = paintOkhsl ?? shadePaintOkhsl(paint);
+    targetHue = target.hue;
+    targetSat = target.saturation;
+  }
+  if (
+    shadeResultCacheMode !== mode ||
+    shadeResultCacheHue !== targetHue ||
+    shadeResultCacheSat !== targetSat
+  ) {
+    SHADE_RESULT_KEYS.fill(-1);
+    shadeResultCacheMode = mode;
+    shadeResultCacheHue = targetHue;
+    shadeResultCacheSat = targetSat;
+  }
+  const rgbKey = (r << 16) | (g << 8) | b;
+  const key = rgbKey | (direction === SHADE_HUE_CCW ? 0x1000000 : 0);
+  const mix = key ^ Math.imul((strength * 16777216) | 0, 2246822519);
+  const slot = (Math.imul(mix ^ (mix >>> 13), 2654435761) >>> 20) & SHADE_RESULT_MASK;
+  if (SHADE_RESULT_KEYS[slot] === key && SHADE_RESULT_STRENGTH[slot] === strength) {
+    return SHADE_RESULT_VALUES[slot]!;
+  }
+  readOkhslFast(r, g, b);
+  const fromH = shadeOkhsl[0]!;
+  const fromS = shadeOkhsl[1]!;
+  const fromL = shadeOkhsl[2]!;
+  let outHue: number;
+  let outSat: number;
+  let outLight: number;
+  if (mode === "lighten" || mode === "darken") {
+    outLight =
+      mode === "lighten"
+        ? Math.min(1, fromL + strength)
+        : Math.max(0, fromL - strength);
+    outHue =
+      fromS <= SHADE_OKHSL_ACHROMATIC_SATURATION
+        ? targetHue
+        : stepShadeHueDirected(fromH, targetHue, strength, direction, fromS);
+    outSat = fromS + (1 - fromS) * strength;
+  } else {
+    outHue = stepShadeHueDirected(fromH, targetHue, strength, direction, fromS);
+    outSat = fromS + (targetSat - fromS) * strength;
+    outLight = fromL;
+  }
+  const packed = writeOkhslFastPacked(outHue, outSat, outLight);
+  const outR = (packed >> 16) & 255;
+  const outG = (packed >> 8) & 255;
+  const outB = packed & 255;
+  if (outLight >= 1 - 1e-9) {
+    if (outR === 255 && outG === 255 && outB === 255) {
+      rememberOkhslOutput(255, 255, 255, 0, 0, 1);
+    }
+  } else if (outLight <= 1e-9) {
+    if (outR === 0 && outG === 0 && outB === 0) {
+      rememberOkhslOutput(0, 0, 0, 0, 0, 0);
+    }
+  } else if (!(outR === outG && outG === outB)) {
+    rememberOkhslOutput(outR, outG, outB, outHue, outSat, outLight);
+  }
+  SHADE_RESULT_KEYS[slot] = key;
+  SHADE_RESULT_STRENGTH[slot] = strength;
+  SHADE_RESULT_VALUES[slot] = packed;
+  return packed;
 }
 
 /**
  * Shade one pixel using a direction already defined by the precomputed
- * mask. This is the hot path: no direction choice, state check or mask
- * write is needed, and the paint OKHSL can be reused across the stroke.
+ * mask. This wraps the scalar hot path with the object API used by tests.
  */
 export function shadePixelColorWithDirection(
   pixel: GnumarusRgba,
@@ -368,28 +503,22 @@ export function shadePixelColorWithDirection(
   if (!(strength > 0)) {
     return { ...pixel };
   }
-  const from = bytesToOkhsl(pixel.r, pixel.g, pixel.b);
-  if (mode === "lighten" || mode === "darken") {
-    const targetHue = mode === "lighten" ? SHADE_OKHSL_LIGHTEN_HUE : SHADE_OKHSL_DARKEN_HUE;
-    const lightness =
-      mode === "lighten"
-        ? Math.min(1, from.l + strength)
-        : Math.max(0, from.l - strength);
-    const hue =
-      from.s <= SHADE_OKHSL_ACHROMATIC_SATURATION
-        ? targetHue
-        : stepShadeHue(from.h, targetHue, strength, "shortest", direction, from.s).hue;
-    const moved = okhslToBytes(hue, from.s + (1 - from.s) * strength, lightness);
-    return { r: moved.r, g: moved.g, b: moved.b, a: pixel.a };
-  }
-  const target = paintOkhsl ?? shadePaintOkhsl(paint);
-  const hue = stepShadeHue(from.h, target.hue, strength, "shortest", direction, from.s).hue;
-  const moved = okhslToBytes(
-    hue,
-    from.s + (target.saturation - from.s) * strength,
-    from.l,
+  const packed = shadeRgbWithDirection(
+    pixel.r,
+    pixel.g,
+    pixel.b,
+    paint,
+    mode,
+    strength,
+    direction,
+    paintOkhsl,
   );
-  return { r: moved.r, g: moved.g, b: moved.b, a: pixel.a };
+  return {
+    r: (packed >> 16) & 255,
+    g: (packed >> 8) & 255,
+    b: packed & 255,
+    a: pixel.a,
+  };
 }
 
 /**

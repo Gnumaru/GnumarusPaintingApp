@@ -42,7 +42,10 @@ por canal.
   OKHSL de cada pixel na primeira vez que um traço de sombreamento
   precisa dele, o que pode adicionar uma pausa única ao começar depois
   de um reset mas mantém os traços rápidos. Pixels totalmente
-  transparentes são ignorados (ficam intocados). O buffer é descartado
+  transparentes são ignorados (ficam intocados). A conversão OKHSL usa
+  tabelas de matiz pré-calculadas, LUTs de bytes e conversões
+  memoizadas para manter os traços opacos rápidos também. O buffer é
+  descartado
   ao trocar de ferramenta, modo de sombreamento ou caminho de matiz, ao
   mudar de camada ou quadro, ao desfazer ou refazer e em qualquer edição
   fora do sombreamento. O sombreamento pinta com o motor completo do

@@ -96,7 +96,7 @@ import {
   recolorTowardPaint,
   shadePaintOkhsl,
   shadePixelColorDirected,
-  shadePixelColorWithDirection,
+  shadeRgbWithDirection,
   swapJumblePixels,
   type GnumarusBlurMode,
   type GnumarusShadeHuePath,
@@ -10131,27 +10131,29 @@ export class GnumarusCanvasEngine {
     if ((tex.buffer[at + 3] ?? 0) === 0) {
       return;
     }
-    const current: GnumarusRgba = {
-      r: tex.buffer[at] as number,
-      g: tex.buffer[at + 1] as number,
-      b: tex.buffer[at + 2] as number,
-      a: tex.buffer[at + 3] as number,
-    };
-    const out = this.shadeTargetPixel(tex, ly * tex.width + lx, current, effective);
+    const mask = this.shadeHueMaskFor(tex);
+    const packed = this.shadePackedWithMask(
+      mask,
+      ly * tex.width + lx,
+      tex.buffer[at] as number,
+      tex.buffer[at + 1] as number,
+      tex.buffer[at + 2] as number,
+      effective,
+    );
     if (locked === undefined) {
-      tex.buffer[at] = out.r;
-      tex.buffer[at + 1] = out.g;
-      tex.buffer[at + 2] = out.b;
+      tex.buffer[at] = (packed >> 16) & 255;
+      tex.buffer[at + 1] = (packed >> 8) & 255;
+      tex.buffer[at + 2] = packed & 255;
       return;
     }
     if (locked.r !== true) {
-      tex.buffer[at] = out.r;
+      tex.buffer[at] = (packed >> 16) & 255;
     }
     if (locked.g !== true) {
-      tex.buffer[at + 1] = out.g;
+      tex.buffer[at + 1] = (packed >> 8) & 255;
     }
     if (locked.b !== true) {
-      tex.buffer[at + 2] = out.b;
+      tex.buffer[at + 2] = packed & 255;
     }
   }
 
@@ -21656,36 +21658,36 @@ export class GnumarusCanvasEngine {
     return okhsl;
   }
 
-  /** Shade one pixel with its precomputed direction (no state checks). */
-  private shadePixelAtIndex(
+  /** Shade one RGB triple with the mask direction; returns packed 0xRRGGBB. */
+  private shadePackedWithMask(
     mask: Uint8Array | null,
     pixelIndex: number,
-    current: GnumarusRgba,
+    r: number,
+    g: number,
+    b: number,
     effective: number,
-  ): GnumarusRgba {
+  ): number {
     if (mask === null) {
-      return shadePixelColorDirected(current, this.color, this.shadeMode, effective, this.shadeHuePath).color;
+      const out = shadePixelColorDirected(
+        { r, g, b, a: 255 },
+        this.color,
+        this.shadeMode,
+        effective,
+        this.shadeHuePath,
+      ).color;
+      return (out.r << 16) | (out.g << 8) | out.b;
     }
     const direction = readShadeHueDirection(mask, pixelIndex);
-    return shadePixelColorWithDirection(
-      current,
+    return shadeRgbWithDirection(
+      r,
+      g,
+      b,
       this.color,
       this.shadeMode,
       effective,
       direction,
       this.shadeMode === "hue" ? this.shadePaintColorOkhsl() : undefined,
     );
-  }
-
-  /** Shade one pixel from a live target texture using its precomputed mask. */
-  private shadeTargetPixel(
-    target: { id?: string; buffer: Uint8ClampedArray; width: number; height: number },
-    pixelIndex: number,
-    current: { r: number; g: number; b: number; a: number },
-    effective: number,
-  ): { r: number; g: number; b: number; a: number } {
-    const mask = this.shadeHueMaskFor(target);
-    return this.shadePixelAtIndex(mask, pixelIndex, current, effective);
   }
 
   getShadeMode(): GnumarusShadeMode {
@@ -29177,14 +29179,21 @@ export class GnumarusCanvasEngine {
       }
     }
     const directionMask = this.shadeHueMaskFor(tex);
+    const lockR = locked?.r === true;
+    const lockG = locked?.g === true;
+    const lockB = locked?.b === true;
     for (let y = y0; y <= y1; y += 1) {
       for (let x = x0; x <= x1; x += 1) {
         const at = y * tex.width + x;
         const baseAt = at * 4;
-        tex.buffer[baseAt] = base[baseAt]!;
-        tex.buffer[baseAt + 1] = base[baseAt + 1]!;
-        tex.buffer[baseAt + 2] = base[baseAt + 2]!;
-        tex.buffer[baseAt + 3] = base[baseAt + 3]!;
+        const br = base[baseAt]!;
+        const bg = base[baseAt + 1]!;
+        const bb = base[baseAt + 2]!;
+        const ba = base[baseAt + 3]!;
+        tex.buffer[baseAt] = br;
+        tex.buffer[baseAt + 1] = bg;
+        tex.buffer[baseAt + 2] = bb;
+        tex.buffer[baseAt + 3] = ba;
         const m = mask[at] ?? 0;
         if (m <= 0) {
           continue;
@@ -29195,17 +29204,19 @@ export class GnumarusCanvasEngine {
         }
         // Fully transparent pixels are invisible and shading keeps alpha,
         // so there is nothing to compute or write for them.
-        if ((base[baseAt + 3] ?? 0) === 0) {
+        if (ba === 0) {
           continue;
         }
-        const current: GnumarusRgba = {
-          r: base[baseAt]!,
-          g: base[baseAt + 1]!,
-          b: base[baseAt + 2]!,
-          a: base[baseAt + 3]!,
-        };
-        const out = this.shadePixelAtIndex(directionMask, at, current, effective);
-        setPixel(tex.buffer, tex.width, tex.height, x, y, out, locked, "copy", undefined, undefined);
+        const packed = this.shadePackedWithMask(directionMask, at, br, bg, bb, effective);
+        if (!lockR) {
+          tex.buffer[baseAt] = (packed >> 16) & 255;
+        }
+        if (!lockG) {
+          tex.buffer[baseAt + 1] = (packed >> 8) & 255;
+        }
+        if (!lockB) {
+          tex.buffer[baseAt + 2] = packed & 255;
+        }
       }
     }
   }
@@ -29241,27 +29252,29 @@ export class GnumarusCanvasEngine {
     if ((tex.buffer[at + 3] ?? 0) === 0) {
       return;
     }
-    const current: GnumarusRgba = {
-      r: tex.buffer[at]!,
-      g: tex.buffer[at + 1]!,
-      b: tex.buffer[at + 2]!,
-      a: tex.buffer[at + 3]!,
-    };
-    const out = this.shadeTargetPixel(tex, gy * tex.width + gx, current, effective);
+    const mask = this.shadeHueMaskFor(tex);
+    const packed = this.shadePackedWithMask(
+      mask,
+      gy * tex.width + gx,
+      tex.buffer[at]!,
+      tex.buffer[at + 1]!,
+      tex.buffer[at + 2]!,
+      effective,
+    );
     if (locked === undefined) {
-      tex.buffer[at] = out.r;
-      tex.buffer[at + 1] = out.g;
-      tex.buffer[at + 2] = out.b;
+      tex.buffer[at] = (packed >> 16) & 255;
+      tex.buffer[at + 1] = (packed >> 8) & 255;
+      tex.buffer[at + 2] = packed & 255;
       return;
     }
     if (locked.r !== true) {
-      tex.buffer[at] = out.r;
+      tex.buffer[at] = (packed >> 16) & 255;
     }
     if (locked.g !== true) {
-      tex.buffer[at + 1] = out.g;
+      tex.buffer[at + 1] = (packed >> 8) & 255;
     }
     if (locked.b !== true) {
-      tex.buffer[at + 2] = out.b;
+      tex.buffer[at + 2] = packed & 255;
     }
   }
 
@@ -29322,8 +29335,32 @@ export class GnumarusCanvasEngine {
     const dualScale = hasDual && dual !== null ? Math.min(4, Math.max(0.25, dual.scale)) : 1;
     const dualStrength = hasDual && dual !== null ? Math.min(1, Math.max(0, dual.strength)) : 0;
     const dualTip = hasDual && dual !== null ? dual.tip : null;
-    for (let y = minY; y <= maxY; y += 1) {
-      for (let x = minX; x <= maxX; x += 1) {
+    const width = tex.width;
+    const height = tex.height;
+    const buffer = tex.buffer;
+    const wrapMode = this.wrapMode;
+    const directionMask = this.shadeHueMaskFor(tex);
+    const paintOkhsl = this.shadeMode === "hue" ? this.shadePaintColorOkhsl() : undefined;
+    const shadeMode = this.shadeMode;
+    const paintColor = this.color;
+    const lockR = locked?.r === true;
+    const lockG = locked?.g === true;
+    const lockB = locked?.b === true;
+    let sx = minX;
+    let ex = maxX;
+    let sy = minY;
+    let ey = maxY;
+    if (wrapMode === "off") {
+      if (sx < 0) sx = 0;
+      if (sy < 0) sy = 0;
+      if (ex >= width) ex = width - 1;
+      if (ey >= height) ey = height - 1;
+      if (ex < sx || ey < sy) {
+        return;
+      }
+    }
+    for (let y = sy; y <= ey; y += 1) {
+      for (let x = sx; x <= ex; x += 1) {
         const u = (x + 0.5 - centerX) * radiusInv;
         const v = (y + 0.5 - centerY) * radiusInv;
         const su = (x + 0.5 - centerX) * fallInv;
@@ -29375,7 +29412,56 @@ export class GnumarusCanvasEngine {
           }
         }
         const effective = this.shadeAmount * coverage * alpha * pressureGain;
-        this.applyShadeToLive(tex, locked, x, y, effective, gate);
+        if (!(effective > 0)) {
+          continue;
+        }
+        if (gate !== undefined && !gate.allow(x, y)) {
+          continue;
+        }
+        let gx = x;
+        let gy = y;
+        if (wrapMode !== "off") {
+          const wrapped = wrapLayerPixel(x, y, width, height, wrapMode);
+          if (wrapped === null) {
+            continue;
+          }
+          gx = wrapped.x;
+          gy = wrapped.y;
+        }
+        const pindex = gy * width + gx;
+        const at = pindex * 4;
+        if ((buffer[at + 3] ?? 0) === 0) {
+          continue;
+        }
+        const packed =
+          directionMask === null
+            ? this.shadePackedWithMask(
+                null,
+                pindex,
+                buffer[at]!,
+                buffer[at + 1]!,
+                buffer[at + 2]!,
+                effective,
+              )
+            : shadeRgbWithDirection(
+                buffer[at]!,
+                buffer[at + 1]!,
+                buffer[at + 2]!,
+                paintColor,
+                shadeMode,
+                effective,
+                readShadeHueDirection(directionMask, pindex),
+                paintOkhsl,
+              );
+        if (!lockR) {
+          buffer[at] = (packed >> 16) & 255;
+        }
+        if (!lockG) {
+          buffer[at + 1] = (packed >> 8) & 255;
+        }
+        if (!lockB) {
+          buffer[at + 2] = packed & 255;
+        }
       }
     }
   }
@@ -29528,21 +29614,89 @@ export class GnumarusCanvasEngine {
     const anchor = Math.floor((tip - 1) / 2);
     const left = Math.round(centerX) - anchor;
     const top = Math.round(centerY) - anchor;
-    if (this.brushShape === "square") {
-      for (let dy = 0; dy < tip; dy += 1) {
-        for (let dx = 0; dx < tip; dx += 1) {
-          this.applyShadeToLive(tex, locked, left + dx, top + dy, effective, gate);
-        }
-      }
-      return;
-    }
+    const square = this.brushShape === "square";
     const centerG = (tip - 1) / 2;
     const thresholdG = Math.max(0, (tip * tip) / 4 - 0.5);
-    for (let dy = 0; dy < tip; dy += 1) {
-      for (let dx = 0; dx < tip; dx += 1) {
-        const distSquared = (dx - centerG) * (dx - centerG) + (dy - centerG) * (dy - centerG);
-        if (distSquared <= thresholdG + 1e-9) {
-          this.applyShadeToLive(tex, locked, left + dx, top + dy, effective, gate);
+    const width = tex.width;
+    const height = tex.height;
+    const buffer = tex.buffer;
+    const wrapMode = this.wrapMode;
+    const directionMask = this.shadeHueMaskFor(tex);
+    const paintOkhsl = this.shadeMode === "hue" ? this.shadePaintColorOkhsl() : undefined;
+    const shadeMode = this.shadeMode;
+    const paintColor = this.color;
+    const lockR = locked?.r === true;
+    const lockG = locked?.g === true;
+    const lockB = locked?.b === true;
+    let sx = left;
+    let ex = left + tip - 1;
+    let sy = top;
+    let ey = top + tip - 1;
+    if (wrapMode === "off") {
+      if (sx < 0) sx = 0;
+      if (sy < 0) sy = 0;
+      if (ex >= width) ex = width - 1;
+      if (ey >= height) ey = height - 1;
+      if (ex < sx || ey < sy) {
+        return;
+      }
+    }
+    for (let py = sy; py <= ey; py += 1) {
+      const dy = py - top;
+      for (let px = sx; px <= ex; px += 1) {
+        const dx = px - left;
+        if (!square) {
+          const distSquared = (dx - centerG) * (dx - centerG) + (dy - centerG) * (dy - centerG);
+          if (distSquared > thresholdG + 1e-9) {
+            continue;
+          }
+        }
+        if (gate !== undefined && !gate.allow(px, py)) {
+          continue;
+        }
+        let gx = px;
+        let gy = py;
+        if (wrapMode !== "off") {
+          const wrapped = wrapLayerPixel(px, py, width, height, wrapMode);
+          if (wrapped === null) {
+            continue;
+          }
+          gx = wrapped.x;
+          gy = wrapped.y;
+        }
+        const pindex = gy * width + gx;
+        const at = pindex * 4;
+        if ((buffer[at + 3] ?? 0) === 0) {
+          continue;
+        }
+        const packed =
+          directionMask === null
+            ? this.shadePackedWithMask(
+                null,
+                pindex,
+                buffer[at]!,
+                buffer[at + 1]!,
+                buffer[at + 2]!,
+                effective,
+              )
+            : shadeRgbWithDirection(
+                buffer[at]!,
+                buffer[at + 1]!,
+                buffer[at + 2]!,
+                paintColor,
+                shadeMode,
+                effective,
+                readShadeHueDirection(directionMask, pindex),
+                paintOkhsl,
+              );
+        if (!lockR) {
+          buffer[at] = (packed >> 16) & 255;
+        }
+        if (!lockG) {
+          buffer[at + 1] = (packed >> 8) & 255;
+        }
+        if (!lockB) {
+          buffer[at + 2] = packed & 255;
         }
       }
     }
