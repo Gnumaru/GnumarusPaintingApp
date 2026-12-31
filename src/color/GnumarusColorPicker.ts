@@ -139,6 +139,19 @@ const COLOR_HARMONY_OPTIONS: Array<{ id: GnumarusColorHarmonyId; labelKey: Gnuma
   { id: "monochromatic", labelKey: "color.harmonyMonochromatic" },
 ];
 
+/** App-wide CSS zoom factor (UI zoom); 1 when unset or invalid. */
+function readRootZoom(): number {
+  if (typeof document === "undefined") {
+    return 1;
+  }
+  const inline = Number.parseFloat(document.documentElement.style.zoom);
+  if (Number.isFinite(inline) && inline > 0) {
+    return inline;
+  }
+  const computed = Number.parseFloat(getComputedStyle(document.documentElement).zoom);
+  return Number.isFinite(computed) && computed > 0 ? computed : 1;
+}
+
 /**
  * Custom color picker: sampler selector (triangle+hue wheel, RGB/RYB disc+value bar,
  * HSV square+hue bar, HSL rectangle+saturation bar, or HSV rectangle+value bar),
@@ -186,6 +199,9 @@ export class GnumarusColorPicker extends LitElement {
     .popup {
       position: fixed;
       z-index: 45;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
       min-width: 300px;
       max-width: min(360px, 92vw);
       max-height: 80vh;
@@ -195,6 +211,38 @@ export class GnumarusColorPicker extends LitElement {
       border-radius: 6px;
       padding: 12px;
       box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+    }
+    .popup-header {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex: 0 0 auto;
+      min-height: 22px;
+      cursor: move;
+      user-select: none;
+      touch-action: none;
+    }
+    .popup-title {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      color: #9a9a9a;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+    }
+    .popup-header-spacer {
+      flex: 1 1 auto;
+      min-width: 8px;
+      align-self: stretch;
+    }
+    .popup-body {
+      display: flex;
+      gap: 12px;
+      flex: 1 1 auto;
+      min-width: 0;
+      min-height: 0;
     }
     .model-row {
       display: flex;
@@ -313,8 +361,7 @@ export class GnumarusColorPicker extends LitElement {
     .palette-toggle,
     .brush-toggle,
     .popup-close {
-      position: absolute;
-      top: 6px;
+      flex: 0 0 auto;
       width: 22px;
       height: 22px;
       padding: 0;
@@ -326,15 +373,8 @@ export class GnumarusColorPicker extends LitElement {
       border-radius: 4px;
       cursor: pointer;
     }
-    .palette-toggle {
-      right: 6px;
-    }
     .popup-close {
-      right: 32px;
       font-size: 15px;
-    }
-    .brush-toggle {
-      left: 6px;
     }
     .palette-toggle:hover,
     .brush-toggle:hover,
@@ -342,8 +382,6 @@ export class GnumarusColorPicker extends LitElement {
       background: #3a3a3a;
     }
     .popup.palette-open {
-      display: flex;
-      gap: 12px;
       max-width: min(700px, 96vw);
     }
     .popup-main {
@@ -396,8 +434,6 @@ export class GnumarusColorPicker extends LitElement {
       box-sizing: border-box;
     }
     .popup.side-open {
-      display: flex;
-      gap: 12px;
       max-width: min(660px, 96vw);
     }
     .brush-side-panel {
@@ -405,9 +441,6 @@ export class GnumarusColorPicker extends LitElement {
       flex: 0 0 auto;
       overflow-y: auto;
       min-height: 0;
-      /* The collapse arrow floats top-left of the popup: keep the first
-         field's label clear of it. */
-      padding-top: 28px;
       box-sizing: border-box;
     }
     .palette-swatch .remove {
@@ -663,6 +696,8 @@ export class GnumarusColorPicker extends LitElement {
   /** Tracked HSL saturation, kept across white/black/gray for the rectangle sampler. */
   private hslSat = 0;
   private popupPos: { left: number; top: number } | null = null;
+  /** Active popup drag cleanup, or null when not dragging. */
+  private popupDragCleanup: (() => void) | null = null;
   /** Color harmony scheme shown in the Harmony dropdown (off hides the harmony swatches). */
   private harmony: GnumarusColorHarmonyId = "off";
   /** Image palette panel open (arrow top-right of the popup). */
@@ -1681,12 +1716,14 @@ export class GnumarusColorPicker extends LitElement {
 
   /** Open the popup at a viewport position (e.g. canvas right-click). */
   openAt(clientX: number, clientY: number): void {
+    this.cancelPopupDrag();
+    const zoom = readRootZoom();
     this.open = true;
     const sideOpen = this.hasSidePanel && this.brushPanelOpen;
     const reserve = sideOpen ? 660 : this.paletteOpen ? 556 : 380;
     this.popupPos = {
-      left: Math.min(clientX + 8, Math.max(8, window.innerWidth - reserve)),
-      top: Math.min(clientY, Math.max(8, window.innerHeight - 420)),
+      left: Math.min(clientX + 8, Math.max(8, window.innerWidth - reserve)) / zoom,
+      top: Math.min(clientY, Math.max(8, window.innerHeight - 420)) / zoom,
     };
     this.requestUpdate();
     void this.updateComplete.then(() => {
@@ -1699,7 +1736,11 @@ export class GnumarusColorPicker extends LitElement {
       }
       const overflow = dialog.getBoundingClientRect().bottom - window.innerHeight + 8;
       if (overflow > 0) {
-        this.popupPos = { left: this.popupPos.left, top: Math.max(8, this.popupPos.top - overflow) };
+        const scale = readRootZoom();
+        this.popupPos = {
+          left: this.popupPos.left,
+          top: Math.max(8 / scale, this.popupPos.top - overflow / scale),
+        };
         this.requestUpdate();
       }
     });
@@ -1709,12 +1750,14 @@ export class GnumarusColorPicker extends LitElement {
   private toggleOpen(): void {
     this.open = !this.open;
     if (this.open) {
+      this.cancelPopupDrag();
       const swatch = this.shadowRoot?.querySelector(".swatch") as HTMLElement | null;
       if (swatch !== null) {
         const rect = swatch.getBoundingClientRect();
+        const zoom = readRootZoom();
         this.popupPos = {
-          left: Math.min(rect.right + 8, Math.max(8, window.innerWidth - 380)),
-          top: Math.min(rect.top, Math.max(8, window.innerHeight - 420)),
+          left: Math.min(rect.right + 8, Math.max(8, window.innerWidth - 380)) / zoom,
+          top: Math.min(rect.top, Math.max(8, window.innerHeight - 420)) / zoom,
         };
       }
       // The content height varies (swatches/recents grow the popup), so
@@ -1730,7 +1773,11 @@ export class GnumarusColorPicker extends LitElement {
         }
         const overflow = dialog.getBoundingClientRect().bottom - window.innerHeight + 8;
         if (overflow > 0) {
-          this.popupPos = { left: this.popupPos.left, top: Math.max(8, this.popupPos.top - overflow) };
+          const scale = readRootZoom();
+          this.popupPos = {
+            left: this.popupPos.left,
+            top: Math.max(8 / scale, this.popupPos.top - overflow / scale),
+          };
           this.requestUpdate();
         }
       });
@@ -1742,6 +1789,7 @@ export class GnumarusColorPicker extends LitElement {
 
   /** Close the popup (X button, Escape, or explicit swatch toggle). */
   closePopup(): void {
+    this.cancelPopupDrag();
     this.open = false;
     this.popupPos = null;
     window.removeEventListener("keydown", this.onDocumentKeyDown);
@@ -1757,12 +1805,87 @@ export class GnumarusColorPicker extends LitElement {
   private togglePalette(): void {
     this.paletteOpen = !this.paletteOpen;
     if (this.paletteOpen && this.popupPos !== null) {
+      const maxLeft = Math.max(8, window.innerWidth - 556) / readRootZoom();
       this.popupPos = {
-        left: Math.min(this.popupPos.left, Math.max(8, window.innerWidth - 556)),
+        left: Math.min(this.popupPos.left, maxLeft),
         top: this.popupPos.top,
       };
     }
     this.requestUpdate();
+  }
+
+  /** Stop any in-progress popup drag and remove its window listeners. */
+  private cancelPopupDrag(): void {
+    const cleanup = this.popupDragCleanup;
+    this.popupDragCleanup = null;
+    cleanup?.();
+  }
+
+  /**
+   * Drag the popup from its header or any free (non-control) area, like
+   * the text editor dialog and floating filter windows. Buttons, form
+   * fields, sliders/samplers, side panels and swatch grids keep their own
+   * pointer behavior.
+   */
+  private onPopupPointerDown(event: PointerEvent): void {
+    if (event.button !== 0) {
+      return;
+    }
+    const popup = event.currentTarget as HTMLElement | null;
+    if (popup === null) {
+      return;
+    }
+    const target = event.target;
+    if (
+      target instanceof Element &&
+      target.closest(
+        "button, input, select, textarea, label, a, [contenteditable], [role='slider'], .hsv-wheel, .hsv-disc-sampler, .hsv-square-sampler, .hsl-rect-sampler, .hsv-rect-sampler, .brush-side-panel, .palette-panel, .swatch-grid",
+      ) !== null
+    ) {
+      return;
+    }
+    const startRect = popup.getBoundingClientRect();
+    // Leave the scrollbar alone when the popup content overflows.
+    if (popup.scrollHeight > popup.clientHeight && event.clientX > startRect.right - 16) {
+      return;
+    }
+    event.preventDefault();
+    this.cancelPopupDrag();
+    const zoom = readRootZoom();
+    const startX = event.clientX;
+    const startY = event.clientY;
+    const wrap = (value: number, min: number, max: number): number => Math.min(Math.max(value, min), max);
+    popup.style.touchAction = "none";
+    const onMove = (moveEvent: PointerEvent): void => {
+      const nextVisualLeft = wrap(
+        startRect.left + moveEvent.clientX - startX,
+        8 - startRect.width,
+        window.innerWidth - 40,
+      );
+      const nextVisualTop = wrap(
+        startRect.top + moveEvent.clientY - startY,
+        0,
+        window.innerHeight - 40,
+      );
+      const nextLeft = nextVisualLeft / zoom;
+      const nextTop = nextVisualTop / zoom;
+      this.popupPos = { left: nextLeft, top: nextTop };
+      popup.style.left = `${nextLeft}px`;
+      popup.style.top = `${nextTop}px`;
+    };
+    const onUp = (): void => {
+      this.cancelPopupDrag();
+    };
+    const cleanup = (): void => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
+      popup.style.touchAction = "";
+    };
+    this.popupDragCleanup = cleanup;
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
   }
 
   /** Palette entries to show: image palette or the default, sorted. */
@@ -1942,6 +2065,7 @@ export class GnumarusColorPicker extends LitElement {
   }
 
   disconnectedCallback(): void {
+    this.cancelPopupDrag();
     window.removeEventListener("keydown", this.onDocumentKeyDown);
     super.disconnectedCallback();
   }
@@ -2034,37 +2158,43 @@ export class GnumarusColorPicker extends LitElement {
               style=${this.popupPos === null
                 ? ""
                 : `left: ${this.popupPos.left}px; top: ${this.popupPos.top}px;`}
+              @pointerdown=${(event: PointerEvent): void => this.onPopupPointerDown(event)}
             >
+              <div class="popup-header" data-testid="color-picker-header">
+                ${this.hasSidePanel
+                  ? html`<button
+                  class="brush-toggle"
+                  data-testid="brush-toggle"
+                  aria-label=${tr("color.brushToggle")}
+                  title=${tr("color.brushToggle")}
+                  aria-expanded=${this.brushPanelOpen ? "true" : "false"}
+                  @click=${(): void => this.toggleBrushPanel()}
+                >${this.brushPanelOpen ? "▼" : "◀"}</button>`
+                  : html``}
+                <span class="popup-title" data-testid="color-picker-title">${tr("color.dialog")}</span>
+                <span class="popup-header-spacer"></span>
+                <button
+                  class="popup-close"
+                  data-testid="color-picker-close"
+                  aria-label=${tr("color.close")}
+                  title=${tr("color.close")}
+                  @click=${(): void => this.closePopup()}
+                >×</button>
+                <button
+                  class="palette-toggle"
+                  data-testid="palette-toggle"
+                  aria-label=${tr("color.paletteToggle")}
+                  title=${tr("color.paletteToggle")}
+                  aria-expanded=${this.paletteOpen ? "true" : "false"}
+                  @click=${(): void => this.togglePalette()}
+                >${this.paletteOpen ? "▼" : "▶"}</button>
+              </div>
+              <div class="popup-body">
               ${this.hasSidePanel && this.brushPanelOpen
                 ? html`<div class="brush-side-panel">
                     <slot name="side-panel" @slotchange=${(): void => this.requestUpdate()}></slot>
                   </div>`
                 : html``}
-              ${this.hasSidePanel
-                ? html`<button
-                class="brush-toggle"
-                data-testid="brush-toggle"
-                aria-label=${tr("color.brushToggle")}
-                title=${tr("color.brushToggle")}
-                aria-expanded=${this.brushPanelOpen ? "true" : "false"}
-                @click=${(): void => this.toggleBrushPanel()}
-              >${this.brushPanelOpen ? "▼" : "◀"}</button>`
-                : html``}
-              <button
-                class="popup-close"
-                data-testid="color-picker-close"
-                aria-label=${tr("color.close")}
-                title=${tr("color.close")}
-                @click=${(): void => this.closePopup()}
-              >×</button>
-              <button
-                class="palette-toggle"
-                data-testid="palette-toggle"
-                aria-label=${tr("color.paletteToggle")}
-                title=${tr("color.paletteToggle")}
-                aria-expanded=${this.paletteOpen ? "true" : "false"}
-                @click=${(): void => this.togglePalette()}
-              >${this.paletteOpen ? "▼" : "▶"}</button>
               <div class="popup-main">
               ${this.sampler === "rybCircle"
                 ? html`
@@ -2580,6 +2710,7 @@ export class GnumarusColorPicker extends LitElement {
                     </div>
                   `
                 : html``}
+              </div>
             </div>
           `
         : html``}

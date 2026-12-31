@@ -157,4 +157,8 @@ live), and raster import (same supported raster formats as image
 import; alpha dropped, median-cut reduction past 256 colors). The
 popup has an X button immediately left of the palette arrow and only
 closes when the user clicks that X or presses ``Esc``; painting and
-clicking elsewhere leave it open.
+clicking elsewhere leave it open. The popup can be dragged by its title
+header or by any free area outside its controls (buttons, fields,
+sliders, samplers, swatch grids and side panels keep their own pointer
+behavior), so it can be moved without re-opening it at another canvas
+position; it stays within the viewport while dragged.

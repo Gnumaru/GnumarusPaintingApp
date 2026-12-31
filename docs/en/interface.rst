@@ -67,7 +67,8 @@ transform and 3D models — front tool paints,
 right-click opens the flyout. There are no standalone tool buttons.
 Below them sit the foreground/background wells (click to edit,
 ``X`` swaps), the brush color picker (whose side panel docks the
-same brush settings as the options bar), and a ``⊞`` button toggling
+same brush settings as the options bar; its popup is draggable by its
+header or free areas), and a ``⊞`` button toggling
 the final-preview window.
 
 Layers panel and animation matrix

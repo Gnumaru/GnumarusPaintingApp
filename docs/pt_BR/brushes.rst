@@ -169,4 +169,9 @@ importação de raster (os mesmos formatos raster suportados pela
 importação de imagem; alfa descartado, redução por corte de mediana
 além de 256 cores). O popup tem um botão X imediatamente à esquerda da
 seta da paleta e só fecha quando o usuário clica nesse X ou pressiona
-``Esc``; pintar e clicar em outros lugares mantêm o popup aberto.
+``Esc``; pintar e clicar em outros lugares mantêm o popup aberto. O
+popup pode ser arrastado pelo cabeçalho de título ou por qualquer área
+livre fora dos controles (botões, campos, barras, amostradores,
+grade de amostras e painéis laterais mantêm o próprio comportamento de
+ponteiro), então pode ser movido sem reabri-lo em outra posição do
+canvas; ele permanece dentro da janela enquanto é arrastado.

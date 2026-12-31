@@ -75,7 +75,8 @@ ferramenta da frente pinta, o botão direito abre o menu. Não há botões
 avulsos de ferramenta. Abaixo ficam os potes
 de cor de frente/fundo (clique para editar, ``X`` troca), o seletor
 de cor do pincel (cujo painel lateral traz as mesmas configurações de
-pincel da barra de opções) e um botão ``⊞`` que alterna a janela da
+pincel da barra de opções; seu popup é arrastável pelo cabeçalho ou
+por áreas livres) e um botão ``⊞`` que alterna a janela da
 prévia final.
 
 Painel de camadas e matriz de animação
