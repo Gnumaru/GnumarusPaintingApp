@@ -1292,7 +1292,7 @@ const BLEND_COMPOSITE_FRAGMENT_SHADER = [
   "  else if (uBlend == 6) { blended = max(db - sb, vec3(0.0)); }",
   "  else if (uBlend == 7) { blended = abs(sb - db); }",
   "  else if (uBlend == 8) { blended = clamp(sb + db - 2.0 * sb * db, vec3(0.0), vec3(1.0)); }",
-  "  else if (uBlend == 9) { blended = mix(min(db / max(sb, vec3(0.00001)), vec3(1.0)), vec3(0.0), vec3(lessThanEqual(sb, vec3(0.0)))); }",
+  "  else if (uBlend == 9) { blended = mix(min(db / max(sb, vec3(0.00001)), vec3(1.0)), vec3(1.0), vec3(lessThanEqual(sb, vec3(0.0)))); blended = mix(blended, vec3(0.0), vec3(lessThanEqual(db, vec3(0.0)))); }",
   "  else if (uBlend == 10) { blended = mix(min(db / max(vec3(1.0) - sb, vec3(0.00001)), vec3(1.0)), vec3(1.0), vec3(greaterThanEqual(sb, vec3(1.0)))); }",
   "  else if (uBlend == 11) { blended = mix(vec3(1.0) - min((vec3(1.0) - db) / max(sb, vec3(0.00001)), vec3(1.0)), vec3(0.0), vec3(lessThanEqual(sb, vec3(0.0)))); }",
   "  else if (uBlend == 12) { blended = max(sb + db - vec3(1.0), vec3(0.0)); }",

@@ -245,7 +245,9 @@ export function blendLayerChannel(mode: GnumarusLayerBlendMode, src: number, dst
     case "subtract":
       return Math.max(0, dst - src);
     case "divide":
-      return src === 0 ? 0 : Math.min(255, Math.round((dst * 255) / src));
+      // Lower / upper: a zero backdrop channel stays black; a zero source
+      // channel over a non-zero backdrop clamps the infinite ratio to white.
+      return dst === 0 ? 0 : src === 0 ? 255 : Math.min(255, Math.round((dst * 255) / src));
     case "color-dodge":
       return src === 255 ? 255 : Math.min(255, Math.round((dst * 255) / (255 - src)));
     case "color-burn":

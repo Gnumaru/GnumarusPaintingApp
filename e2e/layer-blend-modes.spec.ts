@@ -55,9 +55,10 @@ test("layer subtract blend removes the top channels @recent", async ({ page }) =
   await expectBlend(page, "subtract", [255, 0, 0, 255]);
 });
 
-test("layer divide blend guards a zero source channel @recent", async ({ page }) => {
+test("layer divide blend clamps zero source channels to white like Krita @recent", async ({ page }) => {
   await redUnderGreen(page);
-  await expectBlend(page, "divide", [0, 0, 0, 255]);
+  // Bottom red / top green: R 255/0 -> white, G 0/255 -> black, B 0/0 -> black.
+  await expectBlend(page, "divide", [255, 0, 0, 255]);
 });
 
 test("layer color-dodge blend bleaches toward white @recent", async ({ page }) => {

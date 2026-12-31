@@ -951,7 +951,8 @@ describe("GnumarusPixelBuffer", () => {
     expect(blendLayerChannel("exclusion", 128, 128)).toBe(127);
     expect(blendLayerChannel("subtract", 200, 100)).toBe(0);
     expect(blendLayerChannel("subtract", 100, 200)).toBe(100);
-    expect(blendLayerChannel("divide", 0, 200)).toBe(0);
+    expect(blendLayerChannel("divide", 0, 200)).toBe(255);
+    expect(blendLayerChannel("divide", 0, 0)).toBe(0);
     expect(blendLayerChannel("divide", 255, 200)).toBe(200);
     expect(blendLayerChannel("divide", 128, 128)).toBe(255);
     expect(blendLayerChannel("divide", 255, 0)).toBe(0);
