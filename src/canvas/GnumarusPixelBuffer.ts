@@ -215,6 +215,16 @@ export function blendWholePixel(
   return null;
 }
 
+/** Color dodge channel: backdrop divided by inverted source, clamped. */
+function colorDodgeChannel(src: number, dst: number): number {
+  return src === 255 ? 255 : Math.min(255, Math.round((dst * 255) / (255 - src)));
+}
+
+/** Color burn channel: inverted source divides the inverted backdrop. */
+function colorBurnChannel(src: number, dst: number): number {
+  return src === 0 ? 0 : 255 - Math.min(255, Math.round(((255 - dst) * 255) / src));
+}
+
 /** Vivid light: color burn/dodge of the backdrop with the doubled source. */
 function vividLightChannel(src: number, dst: number): number {
   if (src * 2 < 255) {
@@ -249,9 +259,9 @@ export function blendLayerChannel(mode: GnumarusLayerBlendMode, src: number, dst
       // channel over a non-zero backdrop clamps the infinite ratio to white.
       return dst === 0 ? 0 : src === 0 ? 255 : Math.min(255, Math.round((dst * 255) / src));
     case "color-dodge":
-      return src === 255 ? 255 : Math.min(255, Math.round((dst * 255) / (255 - src)));
+      return colorDodgeChannel(src, dst);
     case "color-burn":
-      return src === 0 ? 0 : 255 - Math.min(255, Math.round(((255 - dst) * 255) / src));
+      return colorBurnChannel(src, dst);
     case "linear-burn":
       return Math.max(0, src + dst - 255);
     case "overlay":
@@ -287,8 +297,9 @@ export function blendLayerChannel(mode: GnumarusLayerBlendMode, src: number, dst
       // Darken/lighten of the backdrop with the doubled source.
       return src * 2 < 255 ? Math.min(dst, src * 2) : Math.max(dst, src * 2 - 255);
     case "hard-mix":
-      // Posterized vivid light: channels snap to black or white.
-      return vividLightChannel(src, dst) < 128 ? 0 : 255;
+      // Krita's Hard Mix chooses Color Dodge where the backdrop channel is
+      // above 50% (byte > 127) and Color Burn where it is at or below 50%.
+      return dst > 127 ? colorDodgeChannel(src, dst) : colorBurnChannel(src, dst);
     case "darker-color":
     case "lighter-color":
     case "hue":

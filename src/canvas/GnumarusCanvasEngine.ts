@@ -1308,7 +1308,7 @@ const BLEND_COMPOSITE_FRAGMENT_SHADER = [
   "  else if (uBlend == 16) { blended = blendVivid(sb, db); }",
   "  else if (uBlend == 17) { blended = clamp(db + 2.0 * sb - vec3(1.0), vec3(0.0), vec3(1.0)); }",
   "  else if (uBlend == 18) { blended = mix(max(db, 2.0 * sb - vec3(1.0)), min(db, 2.0 * sb), vec3(lessThan(2.0 * sb, vec3(1.0)))); }",
-  "  else if (uBlend == 19) { vec3 v = blendVivid(sb, db); blended = vec3(step(128.0, floor(v * 255.0 + 0.5))); }",
+  "  else if (uBlend == 19) { vec3 hmDodge = mix(min(db / max(vec3(1.0) - sb, vec3(0.00001)), vec3(1.0)), vec3(1.0), vec3(greaterThanEqual(sb, vec3(1.0)))); vec3 hmBurn = mix(vec3(1.0) - min((vec3(1.0) - db) / max(sb, vec3(0.00001)), vec3(1.0)), vec3(0.0), vec3(lessThanEqual(sb, vec3(0.0)))); blended = mix(hmBurn, hmDodge, vec3(greaterThan(db, vec3(0.5)))); }",
   "  else if (uBlend == 20) { blended = mix(db, sb, vec3(lessThan(vec3(dot(sb, vec3(0.299, 0.587, 0.114))), vec3(dot(db, vec3(0.299, 0.587, 0.114)))))); }",
   "  else if (uBlend == 21) { blended = mix(db, sb, vec3(greaterThan(vec3(dot(sb, vec3(0.299, 0.587, 0.114))), vec3(dot(db, vec3(0.299, 0.587, 0.114)))))); }",
   "  else if (uBlend == 22) { blended = blendSetLum(blendSetSat(sb, blendSatW(db)), blendLumW(db)); }",

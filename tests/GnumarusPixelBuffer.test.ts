@@ -988,9 +988,13 @@ describe("GnumarusPixelBuffer", () => {
     expect(blendLayerChannel("pin-light", 255, 100)).toBe(255);
     expect(blendLayerChannel("pin-light", 100, 150)).toBe(150);
     expect(blendLayerChannel("pin-light", 200, 150)).toBe(150);
-    expect(blendLayerChannel("hard-mix", 0, 200)).toBe(0);
-    expect(blendLayerChannel("hard-mix", 255, 100)).toBe(255);
+    expect(blendLayerChannel("hard-mix", 0, 200)).toBe(200);
+    expect(blendLayerChannel("hard-mix", 255, 100)).toBe(100);
     expect(blendLayerChannel("hard-mix", 128, 128)).toBe(255);
+    // Backdrop threshold: 127 uses Color Burn, 128 uses Color Dodge.
+    expect(blendLayerChannel("hard-mix", 64, 127)).toBe(0);
+    expect(blendLayerChannel("hard-mix", 64, 128)).toBe(171);
+    expect(blendLayerChannel("hard-mix", 200, 100)).toBe(57);
     expect(() => blendLayerChannel("darker-color", 0, 0)).toThrow("whole pixels");
     expect(() => blendLayerChannel("lighter-color", 0, 0)).toThrow("whole pixels");
     expect(() => blendLayerChannel("hue", 0, 0)).toThrow("whole pixels");

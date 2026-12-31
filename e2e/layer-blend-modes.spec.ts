@@ -213,9 +213,48 @@ test("layer pin-light blend swaps dark and light @recent", async ({ page }) => {
   await expectBlend(page, "pin-light", [0, 255, 0, 255]);
 });
 
-test("layer hard-mix blend posterizes the vivid result @recent", async ({ page }) => {
+test("layer hard-mix blend mixes color dodge and color burn like Krita @recent", async ({ page }) => {
   await redUnderGreen(page);
-  await expectBlend(page, "hard-mix", [0, 255, 0, 255]);
+  // R backdrop 255 (> 50%) dodges with source 0 -> 255; G backdrop 0 burns -> 0; B burns 0/0 -> 0.
+  await expectBlend(page, "hard-mix", [255, 0, 0, 255]);
+});
+
+test("layer hard-mix uses color dodge above 50% backdrop @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  await setBrushColor(page, "#808080");
+  await page.getByRole("button", { name: "Bucket fill" }).click();
+  await paintCenter(page);
+  await page.keyboard.press("Insert");
+  await setBrushColor(page, "#404040");
+  await page.getByRole("button", { name: "Bucket fill" }).click();
+  await paintCenter(page);
+  await page.getByRole("button", { name: "Final preview" }).click();
+  const preview = page.locator("gnumarus-shell canvas#previewCanvas");
+  await expect(preview).toBeVisible();
+  await expect.poll(async () => previewRgba(page, 32, 32), { timeout: 10000 }).toEqual([64, 64, 64, 255]);
+  // Backdrop 128 > 127: Color Dodge 128 / (1 - 64/255) = 171.
+  await expectBlend(page, "hard-mix", [171, 171, 171, 255]);
+});
+
+test("layer hard-mix uses color burn at or below 50% backdrop @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  await setBrushColor(page, "#646464");
+  await page.getByRole("button", { name: "Bucket fill" }).click();
+  await paintCenter(page);
+  await page.keyboard.press("Insert");
+  await setBrushColor(page, "#c8c8c8");
+  await page.getByRole("button", { name: "Bucket fill" }).click();
+  await paintCenter(page);
+  await page.getByRole("button", { name: "Final preview" }).click();
+  const preview = page.locator("gnumarus-shell canvas#previewCanvas");
+  await expect(preview).toBeVisible();
+  await expect.poll(async () => previewRgba(page, 32, 32), { timeout: 10000 }).toEqual([200, 200, 200, 255]);
+  // Backdrop 100 <= 127: Color Burn 255 - round(155 * 255 / 200) = 57.
+  await expectBlend(page, "hard-mix", [57, 57, 57, 255]);
 });
 
 test("layer darker-color blend keeps the dimmer pixel @recent", async ({ page }) => {
