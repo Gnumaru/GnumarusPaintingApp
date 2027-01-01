@@ -66,10 +66,10 @@ de configurações móvel):
   abrir.
 * Permitir alterações durante a reprodução (padrão desligado),
   pacotes largos de spritesheet (padrão ligado).
-* "Sair do preto no seletor de cores" (padrão ligado, aplica-se ao
-  trocar de modelo de cor) e "Sair do preto ao abrir o seletor de cores"
-  (padrão desligado: quando ligado, abrir o seletor no preto puro muda a
-  cor para uma cor viva; quando desligado, a cor não é alterada).
+* "Sair do preto ao abrir o seletor de cores" (padrão desligado: quando
+  ligado, abrir o seletor no preto puro muda a cor para uma cor viva;
+  quando desligado, a cor não é alterada). Trocar de modelo de cor no
+  preto puro sempre mantém a cor preta.
 * Idioma
   (sistema/inglês/português/espanhol/francês/alemão/italiano/ucraniano/russo/chinês simplificado/japonês/coreano/árabe/hindi)
   — a interface é traduzida para inglês, português do Brasil, espanhol

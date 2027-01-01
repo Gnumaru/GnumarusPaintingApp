@@ -3,9 +3,14 @@ import {
   allNewProjectPresets,
   applyNewProjectPreset,
   clampSettingsFps,
+  defaultNewProjectPresetBackground,
+  defaultNewProjectPresetBrushPreset,
   fpsToFrametimeSec,
   frametimeSecToFps,
+  GNUMARUS_NEW_PROJECT_DEFAULT_BRUSH_PRESET,
+  GNUMARUS_NEW_PROJECT_PIXEL_BRUSH_PRESET,
   GNUMARUS_NEW_PROJECT_PRESETS,
+  newProjectPresetDefaults,
   isNewFilePresetNameTaken,
   isPartialDecimal,
   parseNewFilePresetList,
@@ -49,7 +54,7 @@ describe("GnumarusNewProjectPresets", () => {
     }
   });
 
-  it("applies the documented preset values", () => {
+  it("applies the documented preset values with default brush and background associations", () => {
     expect(applyNewProjectPreset("pixel landscape")).toEqual({
       width: 400,
       height: 224,
@@ -57,6 +62,8 @@ describe("GnumarusNewProjectPresets", () => {
       lossless: true,
       quality: 50,
       fps: 4,
+      brushPreset: "Pixel Hard (Pressure = Size)",
+      background: { mode: "checkerboard", checkerMode: "image" },
     });
     expect(applyNewProjectPreset("pixel sprite small")).toEqual({
       width: 16,
@@ -65,6 +72,8 @@ describe("GnumarusNewProjectPresets", () => {
       lossless: true,
       quality: 50,
       fps: 4,
+      brushPreset: "Pixel Hard (Pressure = Size)",
+      background: { mode: "checkerboard", checkerMode: "image" },
     });
     expect(applyNewProjectPreset("Notes XLQ")).toEqual({
       width: 1920,
@@ -73,6 +82,8 @@ describe("GnumarusNewProjectPresets", () => {
       lossless: false,
       quality: 0,
       fps: 12,
+      brushPreset: "Soft Round",
+      background: { mode: "paper", paperTexture: "b" },
     });
     expect(applyNewProjectPreset("Sketches MQ")).toEqual({
       width: 1920,
@@ -81,6 +92,8 @@ describe("GnumarusNewProjectPresets", () => {
       lossless: false,
       quality: 34,
       fps: 12,
+      brushPreset: "Soft Round",
+      background: { mode: "paper", paperTexture: "b" },
     });
     expect(applyNewProjectPreset("Sketches HQ")).toEqual({
       width: 1920,
@@ -89,6 +102,8 @@ describe("GnumarusNewProjectPresets", () => {
       lossless: false,
       quality: 75,
       fps: 12,
+      brushPreset: "Soft Round",
+      background: { mode: "paper", paperTexture: "b" },
     });
     expect(applyNewProjectPreset("digital painting lossless")).toEqual({
       width: 1920,
@@ -97,6 +112,8 @@ describe("GnumarusNewProjectPresets", () => {
       lossless: true,
       quality: 50,
       fps: 12,
+      brushPreset: "Soft Round",
+      background: { mode: "solid", color: "#ffffff" },
     });
     expect(applyNewProjectPreset("digital painting lossy")).toEqual({
       width: 1920,
@@ -105,6 +122,45 @@ describe("GnumarusNewProjectPresets", () => {
       lossless: false,
       quality: 95,
       fps: 12,
+      brushPreset: "Soft Round",
+      background: { mode: "solid", color: "#ffffff" },
+    });
+  });
+
+  it("associates every built-in preset by name category", () => {
+    for (const preset of GNUMARUS_NEW_PROJECT_PRESETS) {
+      const pixel = preset.name.toLowerCase().startsWith("pixel");
+      expect(preset.brushPreset).toBe(
+        pixel ? GNUMARUS_NEW_PROJECT_PIXEL_BRUSH_PRESET : GNUMARUS_NEW_PROJECT_DEFAULT_BRUSH_PRESET,
+      );
+      if (pixel) {
+        expect(preset.background).toEqual({ mode: "checkerboard", checkerMode: "image" });
+      } else if (preset.name.toLowerCase().startsWith("digital painting")) {
+        expect(preset.background).toEqual({ mode: "solid", color: "#ffffff" });
+      } else {
+        expect(preset.background).toEqual({ mode: "paper", paperTexture: "b" });
+      }
+    }
+    expect(defaultNewProjectPresetBrushPreset("pixel anything")).toBe("Pixel Hard (Pressure = Size)");
+    expect(defaultNewProjectPresetBrushPreset("Pixel Sprite")).toBe("Pixel Hard (Pressure = Size)");
+    expect(defaultNewProjectPresetBrushPreset("Notes x")).toBe("Soft Round");
+    expect(defaultNewProjectPresetBackground("pixel anything")).toEqual({
+      mode: "checkerboard",
+      checkerMode: "image",
+    });
+    expect(defaultNewProjectPresetBackground("digital painting x")).toEqual({
+      mode: "solid",
+      color: "#ffffff",
+    });
+    expect(defaultNewProjectPresetBackground("Notes x")).toEqual({ mode: "paper", paperTexture: "b" });
+    expect(defaultNewProjectPresetBackground("sketches x")).toEqual({ mode: "paper", paperTexture: "b" });
+    expect(defaultNewProjectPresetBackground("My Banner")).toEqual({
+      mode: "checkerboard",
+      checkerMode: "image",
+    });
+    expect(newProjectPresetDefaults("pixel custom")).toEqual({
+      brushPreset: "Pixel Hard (Pressure = Size)",
+      background: { mode: "checkerboard", checkerMode: "image" },
     });
   });
 
@@ -177,8 +233,8 @@ describe("GnumarusNewProjectPresets", () => {
 
   it("round-trips user presets through JSON", () => {
     const customs: GnumarusNewProjectPreset[] = [
-      { name: "Banner", width: 800, height: 200, format: "webp", lossless: false, quality: 80, fps: 12 },
-      { name: "Square", width: 64, height: 64, format: "png", lossless: true, quality: 50, fps: 4 },
+      { name: "Banner", width: 800, height: 200, format: "webp", lossless: false, quality: 80, fps: 12, ...newProjectPresetDefaults("Banner") },
+      { name: "Square", width: 64, height: 64, format: "png", lossless: true, quality: 50, fps: 4, ...newProjectPresetDefaults("Square") },
     ];
     expect(parseNewFilePresetList(serializeNewFilePresetList(customs))).toEqual(customs);
     expect(parseNewFilePresetList("[]")).toEqual([]);
@@ -199,7 +255,18 @@ describe("GnumarusNewProjectPresets", () => {
           { name: "good", width: 10, height: 10, format: "png", lossless: true, quality: 50, fps: 4 },
         ]),
       ),
-    ).toEqual([{ name: "Good", width: 80, height: 70, format: "webp", lossless: true, quality: 50, fps: 12 }]);
+    ).toEqual([
+      {
+        name: "Good",
+        width: 80,
+        height: 70,
+        format: "webp",
+        lossless: true,
+        quality: 50,
+        fps: 12,
+        ...newProjectPresetDefaults("Good"),
+      },
+    ]);
   });
 
   it("normalizes stored values into the dialog limits", () => {
@@ -207,18 +274,38 @@ describe("GnumarusNewProjectPresets", () => {
       parseNewFilePresetList(
         JSON.stringify([{ name: "  Big  ", width: 99999, height: 0.5, format: "mystery", lossless: false, quality: 500, fps: 30 }]),
       ),
-    ).toEqual([{ name: "Big", width: 16384, height: 1, format: "webp", lossless: false, quality: 100, fps: 30 }]);
+    ).toEqual([
+      {
+        name: "Big",
+        width: 16384,
+        height: 1,
+        format: "webp",
+        lossless: false,
+        quality: 100,
+        fps: 30,
+        ...newProjectPresetDefaults("Big"),
+      },
+    ]);
     // PNG is always lossless.
     expect(parseNewFilePresetList(JSON.stringify([{ name: "P", width: 8, height: 8, format: "png", lossless: false, quality: 10, fps: 4 }]))).toEqual([
-      { name: "P", width: 8, height: 8, format: "png", lossless: true, quality: 10, fps: 4 },
+      {
+        name: "P",
+        width: 8,
+        height: 8,
+        format: "png",
+        lossless: true,
+        quality: 10,
+        fps: 4,
+        ...newProjectPresetDefaults("P"),
+      },
     ]);
   });
 
   it("sorts user presets alphabetically after the built-ins", () => {
     const customs: GnumarusNewProjectPreset[] = [
-      { name: "zeta", width: 8, height: 8, format: "png", lossless: true, quality: 50, fps: 4 },
-      { name: "Alpha", width: 8, height: 8, format: "png", lossless: true, quality: 50, fps: 4 },
-      { name: "mid", width: 8, height: 8, format: "png", lossless: true, quality: 50, fps: 4 },
+      { name: "zeta", width: 8, height: 8, format: "png", lossless: true, quality: 50, fps: 4, ...newProjectPresetDefaults("zeta") },
+      { name: "Alpha", width: 8, height: 8, format: "png", lossless: true, quality: 50, fps: 4, ...newProjectPresetDefaults("Alpha") },
+      { name: "mid", width: 8, height: 8, format: "png", lossless: true, quality: 50, fps: 4, ...newProjectPresetDefaults("mid") },
     ];
     expect(sortNewFilePresets(customs).map((entry) => entry.name)).toEqual(["Alpha", "mid", "zeta"]);
     const all = allNewProjectPresets(customs);
@@ -228,7 +315,7 @@ describe("GnumarusNewProjectPresets", () => {
 
   it("treats built-in and user names as taken regardless of case", () => {
     const customs: GnumarusNewProjectPreset[] = [
-      { name: "My Banner", width: 8, height: 8, format: "png", lossless: true, quality: 50, fps: 4 },
+      { name: "My Banner", width: 8, height: 8, format: "png", lossless: true, quality: 50, fps: 4, ...newProjectPresetDefaults("My Banner") },
     ];
     expect(isNewFilePresetNameTaken("pixel sprite small", customs)).toBe(true);
     expect(isNewFilePresetNameTaken("PIXEL SPRITE SMALL", customs)).toBe(true);
@@ -241,7 +328,7 @@ describe("GnumarusNewProjectPresets", () => {
 
   it("applies user presets by name with the same normalization", () => {
     const customs: GnumarusNewProjectPreset[] = [
-      { name: "My Banner", width: 800, height: 200, format: "webp", lossless: false, quality: 80, fps: 12 },
+      { name: "My Banner", width: 800, height: 200, format: "webp", lossless: false, quality: 80, fps: 12, ...newProjectPresetDefaults("My Banner") },
     ];
     expect(applyNewProjectPreset("My Banner", customs)).toEqual({
       width: 800,
@@ -250,6 +337,7 @@ describe("GnumarusNewProjectPresets", () => {
       lossless: false,
       quality: 80,
       fps: 12,
+      ...newProjectPresetDefaults("My Banner"),
     });
     // Built-ins keep working when customs are present; misses stay null.
     expect(applyNewProjectPreset("pixel sprite small", customs)?.width).toBe(16);

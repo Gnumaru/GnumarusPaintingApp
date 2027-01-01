@@ -298,6 +298,7 @@ import {
   GNUMARUS_SETTINGS_FPS_MIN,
   isNewFilePresetNameTaken,
   isPartialDecimal,
+  newProjectPresetDefaults,
   parseNewFilePresetList,
   parseSettingsFps,
   clampSettingsFps,
@@ -305,6 +306,7 @@ import {
   settingsFpsForDurationSec,
   serializeNewFilePresetList,
   sortNewFilePresets,
+  type GnumarusNewProjectBackground,
   type GnumarusNewProjectPreset,
 } from "../settings/GnumarusNewProjectPresets";
 import {
@@ -3072,7 +3074,6 @@ export class GnumarusShell extends LitElement {
     onionPast: { type: Number },
     onionFuture: { type: Number },
     onionTint: { type: Boolean },
-    colorSwitchOutOfBlack: { type: Boolean },
     colorSwitchOutOfBlackOnOpen: { type: Boolean },
     locale: { type: String },
     appZoomPercent: { type: Number },
@@ -3493,7 +3494,6 @@ export class GnumarusShell extends LitElement {
   declare onionPast: number;
   declare onionFuture: number;
   declare onionTint: boolean;
-  declare colorSwitchOutOfBlack: boolean;
   declare colorSwitchOutOfBlackOnOpen: boolean;
   declare swatches: string[];
   declare recentColors: string[];
@@ -3991,7 +3991,6 @@ export class GnumarusShell extends LitElement {
     this.onionPast = DEFAULT_ONION_SETTINGS.past;
     this.onionFuture = DEFAULT_ONION_SETTINGS.future;
     this.onionTint = DEFAULT_ONION_SETTINGS.tint;
-    this.colorSwitchOutOfBlack = DEFAULT_BLACK_SWITCH_SETTINGS.switchOutOfBlack;
     this.colorSwitchOutOfBlackOnOpen = DEFAULT_BLACK_SWITCH_SETTINGS.switchOutOfBlackOnOpen;
     this.swatches = [];
     this.recentColors = [];
@@ -5848,7 +5847,6 @@ export class GnumarusShell extends LitElement {
       <gnumarus-color-picker
         id="brushColor"
         hideSwatch
-        .switchOutOfBlack=${this.colorSwitchOutOfBlack}
         .switchOutOfBlackOnOpen=${this.colorSwitchOutOfBlackOnOpen}
         .value=${this.pickerTarget === "background" ? this.secondaryColorValue : this.colorValue}
         .swatches=${this.swatches}
@@ -6651,27 +6649,6 @@ export class GnumarusShell extends LitElement {
                 aria-label=${tr("a11y.resetFit")}
                 title=${tr("a11y.resetToDefault")}
                 @click=${(): void => this.resetFitToDefault()}
-              >
-                ↻
-              </button>`
-            : html``}
-        </div>
-        <div class="setting-row">
-          <label title=${tr("setting.switchOutOfBlackHint")}
-            ><input
-              type="checkbox"
-              title=${tr("setting.switchOutOfBlackHint")} id="blackSwitchOutOfBlack"
-              .checked=${this.colorSwitchOutOfBlack}
-              @change=${(): void => this.applyBlackSwitchFromDialog()}
-            />
-            ${tr("setting.switchOutOfBlack")}
-          </label>
-          ${this.colorSwitchOutOfBlack !== DEFAULT_BLACK_SWITCH_SETTINGS.switchOutOfBlack
-            ? html`<button
-                class="reset-btn"
-                aria-label=${tr("a11y.resetBlackSwitch")}
-                title=${tr("a11y.resetToDefault")}
-                @click=${(): void => this.resetBlackSwitchToDefault()}
               >
                 ↻
               </button>`
@@ -8915,7 +8892,6 @@ export class GnumarusShell extends LitElement {
             id="outOfCanvasColor${sfx}"
             title=${tr("setting.outOfCanvasColorHint")}
             .hint=${tr("setting.outOfCanvasColorHint")}
-            .switchOutOfBlack=${this.colorSwitchOutOfBlack}
             .switchOutOfBlackOnOpen=${this.colorSwitchOutOfBlackOnOpen}
             .value=${this.outOfCanvasColor}
             model="hsl"
@@ -8965,7 +8941,6 @@ export class GnumarusShell extends LitElement {
                   id="backgroundColor${sfx}"
                   title=${tr("setting.solidColorHint")}
                   .hint=${tr("setting.solidColorHint")}
-                  .switchOutOfBlack=${this.colorSwitchOutOfBlack}
                   .switchOutOfBlackOnOpen=${this.colorSwitchOutOfBlackOnOpen}
                   .value=${this.backgroundColor}
                   model="hsl"
@@ -9099,7 +9074,6 @@ export class GnumarusShell extends LitElement {
                   id="checkerColorA${sfx}"
                   title=${tr("setting.checkerColorAHint")}
                   .hint=${tr("setting.checkerColorAHint")}
-                  .switchOutOfBlack=${this.colorSwitchOutOfBlack}
                   .switchOutOfBlackOnOpen=${this.colorSwitchOutOfBlackOnOpen}
                   .value=${this.checkerColorA}
                   model="hsl"
@@ -9127,7 +9101,6 @@ export class GnumarusShell extends LitElement {
                   id="checkerColorB${sfx}"
                   title=${tr("setting.checkerColorBHint")}
                   .hint=${tr("setting.checkerColorBHint")}
-                  .switchOutOfBlack=${this.colorSwitchOutOfBlack}
                   .switchOutOfBlackOnOpen=${this.colorSwitchOutOfBlackOnOpen}
                   .value=${this.checkerColorB}
                   model="hsl"
@@ -11432,7 +11405,6 @@ export class GnumarusShell extends LitElement {
     this.onionFuture = storedOnion.future;
     this.onionTint = storedOnion.tint;
     const storedBlackSwitch = this.loadBlackSwitchSettings();
-    this.colorSwitchOutOfBlack = storedBlackSwitch.switchOutOfBlack;
     this.colorSwitchOutOfBlackOnOpen = storedBlackSwitch.switchOutOfBlackOnOpen;
     const storedAppZoom = this.loadAppZoomSettings();
     this.appZoomPercent = storedAppZoom.percent;
@@ -12964,6 +12936,7 @@ export class GnumarusShell extends LitElement {
       lossless: this.newStorageLossless,
       quality: this.newStorageQuality,
       fps: this.newFps,
+      ...newProjectPresetDefaults(name),
     };
     this.newFilePresets = sortNewFilePresets([...this.newFilePresets, preset]);
     this.persistNewFilePresets();
@@ -15126,24 +15099,12 @@ export class GnumarusShell extends LitElement {
       window.localStorage.setItem(
         BLACK_SWITCH_SETTINGS_STORAGE_KEY,
         serializeBlackSwitchSettings({
-          switchOutOfBlack: this.colorSwitchOutOfBlack,
           switchOutOfBlackOnOpen: this.colorSwitchOutOfBlackOnOpen,
         }),
       );
     } catch {
       // Storage failures must not break the settings flow.
     }
-  }
-
-  private applyBlackSwitchFromDialog(): void {
-    const input = this.shadowRoot?.getElementById("blackSwitchOutOfBlack") as HTMLInputElement | null;
-    this.colorSwitchOutOfBlack = input?.checked ?? this.colorSwitchOutOfBlack;
-    this.persistBlackSwitch();
-  }
-
-  private resetBlackSwitchToDefault(): void {
-    this.colorSwitchOutOfBlack = DEFAULT_BLACK_SWITCH_SETTINGS.switchOutOfBlack;
-    this.persistBlackSwitch();
   }
 
   private applyBlackSwitchOnOpenFromDialog(): void {
@@ -16274,6 +16235,36 @@ export class GnumarusShell extends LitElement {
     this.statusMessage = tr("status.canvasBackground", {
       value: this.backgroundModeDescription(settings),
     });
+  }
+
+  /** Apply the background associated with a new-project preset and persist it. */
+  private applyNewProjectBackground(background: GnumarusNewProjectBackground): void {
+    const settings: GnumarusBackgroundSettings = {
+      mode: background.mode,
+      color: background.mode === "solid" ? background.color : this.backgroundColor,
+      outOfCanvasColor: this.outOfCanvasColor,
+      paperTexture: background.mode === "paper" ? background.paperTexture : this.backgroundPaper,
+    };
+    this.backgroundMode = settings.mode;
+    this.backgroundPaper = settings.paperTexture;
+    this.backgroundColor = settings.color;
+    this.engine?.applyBackgroundSettings(settings);
+    if (background.mode === "checkerboard") {
+      this.checkerMode = background.checkerMode;
+      this.engine?.applyCheckerSettings({
+        mode: this.checkerMode,
+        sizeX: this.checkerSizeX,
+        sizeY: this.checkerSizeY,
+        colorA: this.checkerColorA,
+        colorB: this.checkerColorB,
+      });
+      this.persistChecker();
+    }
+    if (background.mode === "paper") {
+      void this.ensurePaperTextures();
+    }
+    this.persistBackground();
+    void this.refreshPreview();
   }
 
   private backgroundModeDescription(settings: GnumarusBackgroundSettings): string {
@@ -22387,7 +22378,6 @@ export class GnumarusShell extends LitElement {
             <span>${tr("dialog.textColor")}</span>
             <gnumarus-color-picker
               id="textEditorColor"
-              .switchOutOfBlack=${this.colorSwitchOutOfBlack}
               .switchOutOfBlackOnOpen=${this.colorSwitchOutOfBlackOnOpen}
               .value=${this.textEditorColor}
               model="hsl"
@@ -29181,8 +29171,19 @@ export class GnumarusShell extends LitElement {
     this.engine?.setDefaultFrameDuration(frametimeSec);
     // Fresh projects start with the tag lane visible, whatever the stored toggle says.
     this.setTagPanelOpen(true);
-    // Fresh projects start on the default brush (soft round).
-    this.resetBrushPresetMemory();
+    // Every new project returns to the brush tool.
+    this.selectDrawerTool("paint", "brush", true);
+    const applied = applyNewProjectPreset(this.newPreset, this.newFilePresets);
+    if (applied !== null) {
+      const presetBrush =
+        this.allBrushPresets().find((entry) => entry.name === applied.brushPreset) ?? defaultBrushPreset();
+      this.resetBrushPresetMemory(presetBrush);
+      this.applyNewProjectBackground(applied.background);
+    } else {
+      // Custom dialog edits have no name-bound preset association: use the
+      // default Soft Round brush and leave the current background alone.
+      this.resetBrushPresetMemory();
+    }
     this.refreshLayers();
     this.selectSingleFrame(0);
     this.collapseLayerSelectionToActive();
@@ -30532,6 +30533,7 @@ export class GnumarusShell extends LitElement {
     this.defaultFrameDuration = frametimeSec;
     this.engine.setDefaultFrameDuration(frametimeSec);
     this.setTagPanelOpen(true);
+    this.selectDrawerTool("paint", "brush", true);
     this.resetBrushPresetMemory();
     const created = this.engine.replaceCellWithImageContent(
       "layer0",

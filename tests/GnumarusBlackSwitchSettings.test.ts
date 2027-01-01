@@ -3,28 +3,15 @@ import {
   BLACK_SWITCH_SETTINGS_STORAGE_KEY,
   DEFAULT_BLACK_SWITCH_SETTINGS,
   GnumarusBlackSwitchSettingsError,
-  parseBlackSwitch,
   parseBlackSwitchOnOpen,
   parseBlackSwitchSettings,
   serializeBlackSwitchSettings,
 } from "../src/settings/GnumarusBlackSwitchSettings";
 
 describe("GnumarusBlackSwitchSettings", () => {
-  it("defaults to switching out of black on model change but not on opening the picker", () => {
-    expect(DEFAULT_BLACK_SWITCH_SETTINGS).toEqual({
-      switchOutOfBlack: true,
-      switchOutOfBlackOnOpen: false,
-    });
+  it("defaults to not switching out of black when the picker opens", () => {
+    expect(DEFAULT_BLACK_SWITCH_SETTINGS).toEqual({ switchOutOfBlackOnOpen: false });
     expect(BLACK_SWITCH_SETTINGS_STORAGE_KEY).toBe("gnumarus.settings.blackSwitch.v1");
-  });
-
-  it("only an explicit false disables the switch", () => {
-    expect(parseBlackSwitch(false)).toBe(false);
-    expect(parseBlackSwitch(true)).toBe(true);
-    expect(parseBlackSwitch(undefined)).toBe(true);
-    expect(parseBlackSwitch(null)).toBe(true);
-    expect(parseBlackSwitch(0)).toBe(true);
-    expect(parseBlackSwitch("false")).toBe(true);
   });
 
   it("only an explicit true enables switching out of black when opening the picker", () => {
@@ -37,11 +24,9 @@ describe("GnumarusBlackSwitchSettings", () => {
   });
 
   it("round-trips settings", () => {
-    expect(
-      parseBlackSwitchSettings(
-        serializeBlackSwitchSettings({ switchOutOfBlack: false, switchOutOfBlackOnOpen: true }),
-      ),
-    ).toEqual({ switchOutOfBlack: false, switchOutOfBlackOnOpen: true });
+    expect(parseBlackSwitchSettings(serializeBlackSwitchSettings({ switchOutOfBlackOnOpen: true }))).toEqual({
+      switchOutOfBlackOnOpen: true,
+    });
     expect(parseBlackSwitchSettings(serializeBlackSwitchSettings(DEFAULT_BLACK_SWITCH_SETTINGS))).toEqual(
       DEFAULT_BLACK_SWITCH_SETTINGS,
     );
@@ -50,15 +35,14 @@ describe("GnumarusBlackSwitchSettings", () => {
   it("rejects invalid settings", () => {
     expect(() => parseBlackSwitchSettings("not json")).toThrow(GnumarusBlackSwitchSettingsError);
     expect(() => parseBlackSwitchSettings("[1,2]")).toThrow(GnumarusBlackSwitchSettingsError);
-    expect(parseBlackSwitchSettings("{}")).toEqual({
-      switchOutOfBlack: true,
+    expect(parseBlackSwitchSettings("{}")).toEqual({ switchOutOfBlackOnOpen: false });
+    // Legacy stored settings with the removed model-switch flag (and no
+    // open-picker flag) keep the open-picker setting off and drop the flag.
+    expect(parseBlackSwitchSettings('{"switchOutOfBlack":true}')).toEqual({
       switchOutOfBlackOnOpen: false,
     });
-    // Legacy stored settings only have the model-switch flag; the new
-    // open-picker setting keeps its off default.
-    expect(parseBlackSwitchSettings('{"switchOutOfBlack":false}')).toEqual({
-      switchOutOfBlack: false,
-      switchOutOfBlackOnOpen: false,
+    expect(parseBlackSwitchSettings('{"switchOutOfBlack":false,"switchOutOfBlackOnOpen":true}')).toEqual({
+      switchOutOfBlackOnOpen: true,
     });
   });
 });

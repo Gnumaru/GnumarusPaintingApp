@@ -180,9 +180,8 @@ floating-point working color and rounds only the output/hex color, so
 moving a Value slider keeps hue and saturation stable on
 non-max-saturation colors; at minimum Value the output is black while
 the tracked hue and saturation stay fixed and restore when Value rises.
-When "Switch out of black in color picker" is on
-(default), switching models on black jumps to a vivid color instead of
-staying black. Separately, "Switch out of black when opening color
+Switching color models on pure black keeps the color black (each model
+converts the same black color). "Switch out of black when opening color
 picker" (off by default) makes opening the picker on pure black jump to
 a vivid color (maximum saturation/value in HSV) instead of keeping
 black; when off, opening the picker never changes the current color.

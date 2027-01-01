@@ -326,9 +326,6 @@ test("switch out of black when opening the color picker is an off-by-default set
     "title",
     "When on, opening the color picker on pure black jumps to a vivid color (maximum saturation/value) instead of keeping black; when off, the color stays unchanged",
   );
-  // Isolate the open-picker switch from the model-switch setting so the
-  // HSV assertion below exercises opening, not selecting the model.
-  await dialog.locator("input#blackSwitchOutOfBlack").uncheck();
   await openSwitch.check();
   expect(await page.evaluate(() => window.localStorage.getItem("gnumarus.settings.blackSwitch.v1"))).toContain(
     '"switchOutOfBlackOnOpen":true',
@@ -342,8 +339,8 @@ test("switch out of black when opening the color picker is an off-by-default set
   await expect(picker.locator("#hexInput")).toHaveValue("#ff0000");
   await expect(picker.getByLabel("Saturation", { exact: true })).toHaveValue("100.0");
   await expect(picker.getByLabel("Lightness", { exact: true })).toHaveValue("50.0");
-  // Switch to HSV, go back to pure black (model switching is off), close
-  // and reopen: the open-picker switch must set saturation/value to 100.
+  // Switch to HSV, go back to pure black (changing models stays black),
+  // close and reopen: the open-picker switch must set saturation/value to 100.
   await picker.locator("select#modelSelect").selectOption("hsv");
   await picker.locator("#hexInput").fill("#000000");
   await expect(picker.locator("#hexInput")).toHaveValue("#000000");
@@ -386,100 +383,34 @@ test("image palette open button matches dialog button styling @recent", async ({
   await expect(openButton).toHaveCSS("color", "rgb(255, 255, 255)");
 });
 
-test("black switches out to vivid colors when changing color models @recent", async ({ page }) => {
+test("changing color models keeps pure black and the old model-switch setting is gone @recent", async ({ page }) => {
   await page.goto("/");
   await page.waitForSelector("gnumarus-shell canvas");
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  const dialog = page.locator("gnumarus-shell dialog#settingsDialog");
+  await expect(dialog.locator("input#blackSwitchOutOfBlack")).toHaveCount(0);
+  await expect(dialog).not.toContainText("Switch out of black in color picker");
+  await expect(dialog.locator("input#blackSwitchOnOpen")).not.toBeChecked();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
   const picker = await openPicker(page, "brushColor");
   const modelSelect = picker.locator("select#modelSelect");
   const hexInput = picker.locator("#hexInput");
   await expect(modelSelect.locator("option")).toHaveCount(13);
-  const optionValues = await modelSelect.locator("option").evaluateAll((options) =>
-    options.map((option) => (option as HTMLOptionElement).value),
-  );
-  expect(optionValues).toEqual(["hsl", "okhsl", "hsv", "okhsv", "ard", "hwb", "ypbpr", "lab", "oklab", "lch", "oklch", "rgb", "cmyk"]);
-
-  await hexInput.fill("#000000");
-  await modelSelect.selectOption("rgb");
-  await modelSelect.selectOption("hsl");
-  await expect(picker.getByLabel("Saturation", { exact: true })).toHaveValue("100.0");
-  await expect(picker.getByLabel("Lightness", { exact: true })).toHaveValue("50.0");
-  await expect(hexInput).toHaveValue("#ff0000");
-
-  await hexInput.fill("#000000");
-  await modelSelect.selectOption("rgb");
-  await modelSelect.selectOption("okhsl");
-  await expect(picker.getByLabel("Saturation", { exact: true })).toHaveValue("100.0");
-  await expect(picker.getByLabel("Lightness", { exact: true })).toHaveValue("56.8");
-  await expect(picker.getByLabel("Hue", { exact: true })).toHaveValue("29.2");
-
-  await hexInput.fill("#000000");
-  await modelSelect.selectOption("hsv");
-  await expect(picker.getByLabel("Saturation", { exact: true })).toHaveValue("100.0");
-  await expect(picker.getByLabel("Value", { exact: true })).toHaveValue("100.0");
-
-  await hexInput.fill("#000000");
-  await modelSelect.selectOption("okhsv");
-  await expect(picker.getByLabel("Saturation", { exact: true })).toHaveValue("100.0");
-  await expect(picker.getByLabel("Value", { exact: true })).toHaveValue("100.0");
-  await expect(picker.getByLabel("Hue", { exact: true })).toHaveValue("29.2");
-
-  await hexInput.fill("#000000");
-  await modelSelect.selectOption("ard");
-  await expect(picker.getByLabel("Angle", { exact: true })).toHaveValue("30.0");
-  await expect(picker.getByLabel("Ratio", { exact: true })).toHaveValue("255");
-  await expect(picker.getByLabel("Diagonal", { exact: true })).toHaveValue("120.0");
-
-  await hexInput.fill("#000000");
-  await modelSelect.selectOption("lab");
-  await expect(picker.getByLabel("L*", { exact: true })).toHaveValue("53.2");
-  await expect(picker.getByLabel("a*", { exact: true })).toHaveValue("80.1");
-  await expect(picker.getByLabel("b*", { exact: true })).toHaveValue("67.2");
-  await expect(hexInput).toHaveValue("#ff0000");
-
-  await hexInput.fill("#000000");
-  await modelSelect.selectOption("lch");
-  await expect(picker.getByLabel("L*", { exact: true })).toHaveValue("53.2");
-  await expect(picker.getByLabel("C*", { exact: true })).toHaveValue("104.6");
-  await expect(picker.getByLabel("H°", { exact: true })).toHaveValue("40.0");
-  await expect(hexInput).toHaveValue("#ff0000");
-
-  await hexInput.fill("#000000");
-  await modelSelect.selectOption("oklab");
-  await expect(picker.getByLabel("L", { exact: true })).toHaveValue("0.628");
-  await expect(picker.getByLabel("a", { exact: true })).toHaveValue("0.225");
-  await expect(picker.getByLabel("b", { exact: true })).toHaveValue("0.126");
-  await expect(hexInput).toHaveValue("#ff0000");
-
-  await hexInput.fill("#000000");
-  await modelSelect.selectOption("oklch");
-  await expect(picker.getByLabel("L", { exact: true })).toHaveValue("0.628");
-  await expect(picker.getByLabel("C", { exact: true })).toHaveValue("0.258");
-  await expect(picker.getByLabel("H°", { exact: true })).toHaveValue("29.2");
-  await expect(hexInput).toHaveValue("#ff0000");
-
-  await hexInput.fill("#000000");
-  await modelSelect.selectOption("ypbpr");
-  await expect(picker.getByLabel("Y", { exact: true })).toHaveValue("0.299");
-  await expect(picker.getByLabel("Pb", { exact: true })).toHaveValue("-0.169");
-  await expect(picker.getByLabel("Pr", { exact: true })).toHaveValue("0.500");
-  await expect(hexInput).toHaveValue("#ff0000");
-
-  await hexInput.fill("#000000");
-  await modelSelect.selectOption("hwb");
-  await expect(picker.getByLabel("Hue", { exact: true })).toHaveValue("0.0");
-  await expect(picker.getByLabel("Whiteness", { exact: true })).toHaveValue("0.0");
-  await expect(picker.getByLabel("Blackness", { exact: true })).toHaveValue("0.0");
-  await expect(hexInput).toHaveValue("#ff0000");
-
-  // rgb and cmyk keep the legacy behavior (no switch).
-  await hexInput.fill("#000000");
-  await modelSelect.selectOption("rgb");
-  await expect(picker.getByLabel("Red", { exact: true })).toHaveValue("0");
-  await modelSelect.selectOption("cmyk");
-  await expect(picker.getByLabel("Black", { exact: true })).toHaveValue("100.0");
   await expect(hexInput).toHaveValue("#000000");
+  for (const model of ["okhsl", "hsv", "okhsv", "ard", "lab", "lch", "oklab", "oklch", "ypbpr", "hwb", "rgb", "cmyk", "hsl"]) {
+    await modelSelect.selectOption(model);
+    await expect(hexInput).toHaveValue("#000000");
+    await expect(picker.getByLabel("Alpha", { exact: true })).toHaveValue("255");
+  }
+  await modelSelect.selectOption("hsv");
+  await expect(picker.getByLabel("Saturation", { exact: true })).toHaveValue("0.0");
+  await expect(picker.getByLabel("Value", { exact: true })).toHaveValue("0.0");
+  await modelSelect.selectOption("lch");
+  await expect(picker.getByLabel("L*", { exact: true })).toHaveValue("0.0");
+  await expect(picker.getByLabel("C*", { exact: true })).toHaveValue("0.0");
 });
-
 test("custom picker lab edits CIELab axes and alpha @recent", async ({ page }) => {
   await page.goto("/");
   await page.waitForSelector("gnumarus-shell canvas");
@@ -709,42 +640,6 @@ test("custom picker hwb edits HWB axes and alpha @recent", async ({ page }) => {
   await alpha.fill("255");
   await expect(page.locator("gnumarus-shell")).toContainText("#ff0000");
   await page.keyboard.press("Escape");
-});
-
-test("black switch can be disabled in settings @recent", async ({ page }) => {
-  await page.goto("/");
-  await page.waitForSelector("gnumarus-shell canvas");
-  await page.evaluate(() => window.localStorage.setItem("gnumarus.settings.blackSwitch.v1", '{"switchOutOfBlack":false}'));
-  await page.reload();
-  await page.waitForSelector("gnumarus-shell canvas");
-  await page.getByRole("button", { name: "Edit", exact: true }).click();
-  await page.getByRole("button", { name: "Settings" }).click();
-  await expect(page.locator("gnumarus-shell input#blackSwitchOutOfBlack")).not.toBeChecked();
-  await page.keyboard.press("Escape");
-  const picker = await openPicker(page, "brushColor");
-  const modelSelect = picker.locator("select#modelSelect");
-  const hexInput = picker.locator("#hexInput");
-  await expect(hexInput).toHaveValue("#000000");
-  await hexInput.fill("#000000");
-  await modelSelect.selectOption("hsl");
-  await expect(picker.getByLabel("Saturation", { exact: true })).toHaveValue("0.0");
-  await expect(picker.getByLabel("Lightness", { exact: true })).toHaveValue("0.0");
-  await expect(hexInput).toHaveValue("#000000");
-  // Re-enabling restores the switch and persists it.
-  await page.keyboard.press("Escape");
-  await page.getByRole("button", { name: "Edit", exact: true }).click();
-  await page.getByRole("button", { name: "Settings" }).click();
-  await page.locator("gnumarus-shell input#blackSwitchOutOfBlack").check();
-  const persisted = await page.evaluate(() => window.localStorage.getItem("gnumarus.settings.blackSwitch.v1"));
-  expect(persisted).toContain("true");
-  await page.keyboard.press("Escape");
-  if (!(await hexInput.isVisible())) {
-    await openPicker(page, "brushColor");
-  }
-  await hexInput.fill("#000000");
-  await modelSelect.selectOption("hsv");
-  await expect(picker.getByLabel("Saturation", { exact: true })).toHaveValue("100.0");
-  await expect(picker.getByLabel("Value", { exact: true })).toHaveValue("100.0");
 });
 
 test("sampler dropdown switches between hsv wheel and rgb disc with value bar @recent", async ({ page }) => {

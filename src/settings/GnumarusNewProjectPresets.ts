@@ -13,6 +13,19 @@ import {
   parseStorageFormat,
   type GnumarusStorageFormat,
 } from "./GnumarusStorageSettings";
+import type { GnumarusCheckerMode } from "./GnumarusCheckerSettings";
+import type { GnumarusPaperTextureId } from "./GnumarusPaperTexture";
+
+/** Brush preset used by pixel-art new-project presets ("pixel*"). */
+export const GNUMARUS_NEW_PROJECT_PIXEL_BRUSH_PRESET = "Pixel Hard (Pressure = Size)";
+/** Brush preset used by every non-pixel-art new-project preset. */
+export const GNUMARUS_NEW_PROJECT_DEFAULT_BRUSH_PRESET = "Soft Round";
+
+/** Canvas background applied when creating a project from a preset. */
+export type GnumarusNewProjectBackground =
+  | { mode: "checkerboard"; checkerMode: GnumarusCheckerMode }
+  | { mode: "solid"; color: string }
+  | { mode: "paper"; paperTexture: GnumarusPaperTextureId };
 
 export interface GnumarusNewProjectPreset {
   /** Display name in the preset dropdown. */
@@ -25,18 +38,63 @@ export interface GnumarusNewProjectPreset {
   quality: number;
   /** Animation frames per second (the dialog derives frametime as 1/fps). */
   fps: number;
+  /** Default active brush preset when a project is created from this preset. */
+  brushPreset: string;
+  /** Default canvas background when a project is created from this preset. */
+  background: GnumarusNewProjectBackground;
+}
+
+/** Name-based default brush preset association ("pixel*" uses Pixel Hard). */
+export function defaultNewProjectPresetBrushPreset(name: string): string {
+  return name.trim().toLowerCase().startsWith("pixel")
+    ? GNUMARUS_NEW_PROJECT_PIXEL_BRUSH_PRESET
+    : GNUMARUS_NEW_PROJECT_DEFAULT_BRUSH_PRESET;
+}
+
+/** Name-based default background association for a new-project preset. */
+export function defaultNewProjectPresetBackground(name: string): GnumarusNewProjectBackground {
+  const lower = name.trim().toLowerCase();
+  if (lower.startsWith("pixel")) {
+    return { mode: "checkerboard", checkerMode: "image" };
+  }
+  if (lower.startsWith("digital painting")) {
+    return { mode: "solid", color: "#ffffff" };
+  }
+  if (lower.startsWith("notes") || lower.startsWith("sketches")) {
+    return { mode: "paper", paperTexture: "b" };
+  }
+  // Unknown/custom names fall back to the app's default checkerboard in
+  // image space so every preset still carries a deterministic background.
+  return { mode: "checkerboard", checkerMode: "image" };
+}
+
+/** Resolve both default associations for a preset name. */
+export function newProjectPresetDefaults(name: string): {
+  brushPreset: string;
+  background: GnumarusNewProjectBackground;
+} {
+  return {
+    brushPreset: defaultNewProjectPresetBrushPreset(name),
+    background: defaultNewProjectPresetBackground(name),
+  };
+}
+
+function defineNewProjectPreset(
+  entry: Omit<GnumarusNewProjectPreset, "brushPreset" | "background">,
+): GnumarusNewProjectPreset {
+  return { ...entry, ...newProjectPresetDefaults(entry.name) };
 }
 
 export const GNUMARUS_NEW_PROJECT_PRESETS: GnumarusNewProjectPreset[] = [
-  { name: "pixel landscape", width: 400, height: 224, format: "webp", lossless: true, quality: 50, fps: 4 },
-  { name: "pixel sprite small", width: 16, height: 16, format: "webp", lossless: true, quality: 50, fps: 4 },
-  { name: "pixel sprite medium", width: 48, height: 48, format: "webp", lossless: true, quality: 50, fps: 4 },
-  { name: "pixel sprite large", width: 128, height: 128, format: "webp", lossless: true, quality: 50, fps: 4 },
-  { name: "Notes XLQ", width: 1920, height: 1080, format: "jxl", lossless: false, quality: 0, fps: 12 },
-  { name: "Sketches MQ", width: 1920, height: 1080, format: "jxl", lossless: false, quality: 34, fps: 12 },
-  { name: "Sketches HQ", width: 1920, height: 1080, format: "jxl", lossless: false, quality: 75, fps: 12 },
-  { name: "digital painting lossless", width: 1920, height: 1080, format: "jxl", lossless: true, quality: 50, fps: 12 },
-  { name: "digital painting lossy", width: 1920, height: 1080, format: "jxl", lossless: false, quality: 95, fps: 12 },
+  defineNewProjectPreset({ name: "pixel landscape", width: 400, height: 224, format: "webp", lossless: true, quality: 50, fps: 4 }),
+  defineNewProjectPreset({ name: "pixel sprite small", width: 16, height: 16, format: "webp", lossless: true, quality: 50, fps: 4 }),
+  defineNewProjectPreset({ name: "pixel sprite medium", width: 48, height: 48, format: "webp", lossless: true, quality: 50, fps: 4 }),
+  defineNewProjectPreset({ name: "pixel sprite large", width: 128, height: 128, format: "webp", lossless: true, quality: 50, fps: 4 }),
+  defineNewProjectPreset({ name: "Notes XLQ", width: 1920, height: 1080, format: "jxl", lossless: false, quality: 0, fps: 12 }),
+  defineNewProjectPreset({ name: "Sketches MQ", width: 1920, height: 1080, format: "jxl", lossless: false, quality: 34, fps: 12 }),
+  defineNewProjectPreset({ name: "Sketches HQ", width: 1920, height: 1080, format: "jxl", lossless: false, quality: 75, fps: 12 }),
+  defineNewProjectPreset({ name: "digital painting lossless", width: 1920, height: 1080, format: "jxl", lossless: true, quality: 50, fps: 12 }),
+  defineNewProjectPreset({ name: "digital painting lossy", width: 1920, height: 1080, format: "jxl", lossless: false, quality: 95, fps: 12 }),
 ];
 
 /** Display name of the preset selected by default in the new-project dialog. */
@@ -74,6 +132,40 @@ export function isNewFilePresetNameTaken(name: string, customPresets: GnumarusNe
   return allNewProjectPresets(customPresets).some((entry) => entry.name.toLowerCase() === wanted);
 }
 
+function parseStoredBrushPreset(value: unknown, name: string): string {
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    if (trimmed.length > 0 && trimmed.length <= 64) {
+      return trimmed;
+    }
+  }
+  return defaultNewProjectPresetBrushPreset(name);
+}
+
+function parseStoredBackground(value: unknown, name: string): GnumarusNewProjectBackground {
+  const fallback = defaultNewProjectPresetBackground(name);
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    return fallback;
+  }
+  const record = value as Record<string, unknown>;
+  if (record["mode"] === "checkerboard") {
+    const checkerMode: GnumarusCheckerMode = record["checkerMode"] === "screen" ? "screen" : "image";
+    return { mode: "checkerboard", checkerMode };
+  }
+  if (record["mode"] === "solid") {
+    const color = record["color"];
+    if (typeof color === "string" && /^#[0-9a-fA-F]{6}$/.test(color)) {
+      return { mode: "solid", color };
+    }
+    return fallback.mode === "solid" ? fallback : { mode: "solid", color: "#ffffff" };
+  }
+  if (record["mode"] === "paper") {
+    const paperTexture: GnumarusPaperTextureId = record["paperTexture"] === "a" ? "a" : "b";
+    return { mode: "paper", paperTexture };
+  }
+  return fallback;
+}
+
 /** Validate one stored user preset (unknown/invalid entries are skipped). */
 function parseNewFilePresetEntry(value: unknown): GnumarusNewProjectPreset | null {
   if (typeof value !== "object" || value === null) {
@@ -103,6 +195,8 @@ function parseNewFilePresetEntry(value: unknown): GnumarusNewProjectPreset | nul
     lossless: format === "png" ? true : lossless,
     quality: clampStorageQuality(Number(entry["quality"])),
     fps,
+    brushPreset: parseStoredBrushPreset(entry["brushPreset"], name),
+    background: parseStoredBackground(entry["background"], name),
   };
 }
 
@@ -143,6 +237,8 @@ export interface GnumarusNewProjectFields {
   lossless: boolean;
   quality: number;
   fps: number;
+  brushPreset: string;
+  background: GnumarusNewProjectBackground;
 }
 
 /** Fallback animation rate for the dialog when no preset applies. */
@@ -243,5 +339,7 @@ export function applyNewProjectPreset(
     lossless,
     quality: clampStorageQuality(preset.quality),
     fps,
+    brushPreset: parseStoredBrushPreset(preset.brushPreset, preset.name),
+    background: parseStoredBackground(preset.background, preset.name),
   };
 }

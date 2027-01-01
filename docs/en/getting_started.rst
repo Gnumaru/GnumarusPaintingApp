@@ -93,7 +93,14 @@ Projects
   default frame duration). The dialog's
   Save settings as preset button stores the current settings under a
   unique name; user presets sort alphabetically after the built-ins
-  and carry a ``*`` prefix in the dropdown.
+  and carry a ``*`` prefix in the dropdown. Each preset also carries a
+  default brush preset and canvas background applied when the project
+  is created: ``pixel*`` presets select Pixel Hard (Pressure = Size)
+  with an image-space checkerboard, ``digital painting*`` presets select
+  Soft Round with a white solid background, and ``notes*``/``sketches*``
+  presets select Soft Round with the Paper B texture background; other
+  names use Soft Round with the default image-space checkerboard.
+  Creating a new project always returns the active tool to the brush.
 * **File > Open Project** reads a project folder back (``project.gpa``
   — or a plain ``project.json`` — plus one texture per entry of the
   shared texture pool under ``textures/``, with sibling ``texts/``,
