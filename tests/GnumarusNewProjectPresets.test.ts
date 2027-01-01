@@ -82,7 +82,7 @@ describe("GnumarusNewProjectPresets", () => {
       lossless: false,
       quality: 0,
       fps: 12,
-      brushPreset: "Soft Round",
+      brushPreset: "Pencil",
       background: { mode: "paper", paperTexture: "b" },
     });
     expect(applyNewProjectPreset("Sketches MQ")).toEqual({
@@ -92,7 +92,7 @@ describe("GnumarusNewProjectPresets", () => {
       lossless: false,
       quality: 34,
       fps: 12,
-      brushPreset: "Soft Round",
+      brushPreset: "Pencil",
       background: { mode: "paper", paperTexture: "b" },
     });
     expect(applyNewProjectPreset("Sketches HQ")).toEqual({
@@ -102,7 +102,7 @@ describe("GnumarusNewProjectPresets", () => {
       lossless: false,
       quality: 75,
       fps: 12,
-      brushPreset: "Soft Round",
+      brushPreset: "Pencil",
       background: { mode: "paper", paperTexture: "b" },
     });
     expect(applyNewProjectPreset("digital painting lossless")).toEqual({
@@ -129,9 +129,15 @@ describe("GnumarusNewProjectPresets", () => {
 
   it("associates every built-in preset by name category", () => {
     for (const preset of GNUMARUS_NEW_PROJECT_PRESETS) {
-      const pixel = preset.name.toLowerCase().startsWith("pixel");
+      const lower = preset.name.toLowerCase();
+      const pixel = lower.startsWith("pixel");
+      const paper = lower.startsWith("notes") || lower.startsWith("sketches");
       expect(preset.brushPreset).toBe(
-        pixel ? GNUMARUS_NEW_PROJECT_PIXEL_BRUSH_PRESET : GNUMARUS_NEW_PROJECT_DEFAULT_BRUSH_PRESET,
+        pixel
+          ? GNUMARUS_NEW_PROJECT_PIXEL_BRUSH_PRESET
+          : paper
+            ? "Pencil"
+            : GNUMARUS_NEW_PROJECT_DEFAULT_BRUSH_PRESET,
       );
       if (pixel) {
         expect(preset.background).toEqual({ mode: "checkerboard", checkerMode: "image" });
@@ -143,7 +149,9 @@ describe("GnumarusNewProjectPresets", () => {
     }
     expect(defaultNewProjectPresetBrushPreset("pixel anything")).toBe("Pixel Hard (Pressure = Size)");
     expect(defaultNewProjectPresetBrushPreset("Pixel Sprite")).toBe("Pixel Hard (Pressure = Size)");
-    expect(defaultNewProjectPresetBrushPreset("Notes x")).toBe("Soft Round");
+    expect(defaultNewProjectPresetBrushPreset("Notes x")).toBe("Pencil");
+    expect(defaultNewProjectPresetBrushPreset("sketches x")).toBe("Pencil");
+    expect(defaultNewProjectPresetBrushPreset("digital painting x")).toBe("Soft Round");
     expect(defaultNewProjectPresetBackground("pixel anything")).toEqual({
       mode: "checkerboard",
       checkerMode: "image",

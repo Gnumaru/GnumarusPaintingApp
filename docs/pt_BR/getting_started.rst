@@ -103,7 +103,7 @@ Projetos
   padrão aplicados ao criar o projeto: presets ``pixel*`` selecionam
   Pixel Hard (Pressure = Size) com quadriculado em espaço de imagem,
   ``digital painting*`` selecionam Soft Round com fundo sólido branco e
-  ``notes*``/``sketches*`` selecionam Soft Round com fundo de textura
+  ``notes*``/``sketches*`` selecionam Pencil com fundo de textura
   Papel B; outros nomes usam Soft Round com o quadriculado padrão em
   espaço de imagem. Criar um novo projeto sempre devolve a ferramenta
   atual para o pincel.

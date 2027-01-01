@@ -97,7 +97,7 @@ test("digital painting new-project presets select Soft Round, white solid backgr
   await expect(options.locator("select#brushPreset")).toHaveValue("Soft Round");
 });
 
-test("notes and sketches new-project presets select Soft Round, paper B background and the brush tool @recent", async ({ page }) => {
+test("notes and sketches new-project presets select Pencil, paper B background and the brush tool @recent", async ({ page }) => {
   await page.addInitScript(() => {
     window.localStorage.setItem(
       "gnumarus.settings.background.v1",
@@ -111,10 +111,31 @@ test("notes and sketches new-project presets select Soft Round, paper B backgrou
     await createFromPreset(page, preset);
     const state = await readNewProjectState(page);
     expect(state.tool).toBe("brush");
-    expect(state.brushPreset).toBe("Soft Round");
+    expect(state.brushPreset).toBe("Pencil");
     expect(state.backgroundMode).toBe("paper");
     expect(state.backgroundPaper).toBe("b");
+    // The Pencil preset's bundled main and dual tips load for the new project.
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const root = window as unknown as {
+            __gnumarus?: {
+              engine?: {
+                getPaintTipImage(): { width: number } | null;
+                getPaintDualTip(): { tip: { width: number } } | null;
+              };
+            };
+          };
+          return {
+            tip: root.__gnumarus?.engine?.getPaintTipImage()?.width ?? 0,
+            dual: root.__gnumarus?.engine?.getPaintDualTip()?.tip.width ?? 0,
+          };
+        }),
+      )
+      .toEqual({ tip: 128, dual: 128 });
   }
+  const options = page.locator('gnumarus-shell [aria-label="Brush options"]');
+  await expect(options.locator("select#brushPreset")).toHaveValue("Pencil");
   const persisted = await page.evaluate(() => window.localStorage.getItem("gnumarus.settings.background.v1"));
   expect(persisted).toContain('"mode": "paper"');
   expect(persisted).toContain('"paperTexture": "b"');

@@ -44,11 +44,16 @@ export interface GnumarusNewProjectPreset {
   background: GnumarusNewProjectBackground;
 }
 
-/** Name-based default brush preset association ("pixel*" uses Pixel Hard). */
+/** Name-based default brush preset association. */
 export function defaultNewProjectPresetBrushPreset(name: string): string {
-  return name.trim().toLowerCase().startsWith("pixel")
-    ? GNUMARUS_NEW_PROJECT_PIXEL_BRUSH_PRESET
-    : GNUMARUS_NEW_PROJECT_DEFAULT_BRUSH_PRESET;
+  const lower = name.trim().toLowerCase();
+  if (lower.startsWith("pixel")) {
+    return GNUMARUS_NEW_PROJECT_PIXEL_BRUSH_PRESET;
+  }
+  if (lower.startsWith("notes") || lower.startsWith("sketches")) {
+    return "Pencil";
+  }
+  return GNUMARUS_NEW_PROJECT_DEFAULT_BRUSH_PRESET;
 }
 
 /** Name-based default background association for a new-project preset. */
