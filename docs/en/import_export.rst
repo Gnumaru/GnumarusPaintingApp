@@ -55,6 +55,16 @@ Successful exports show a toast with the elapsed time in parentheses, e.g.
 ``Exported drawing-frame-1.png (0.3 secs)`` or
 ``Exported 4 files to pack (0.8 secs)``.
 
+Every export always asks where to save: single-file exports open the
+browser's native save dialog, while sequence, individual-frame, atlas
+and spritesheet-sidecar exports open the directory picker; where those
+pickers are unavailable the same files are downloaded instead. The
+destination picker opens as soon as you confirm the export, before
+frames are composited or encoded, so the browser's user-gesture
+requirement is met even for long animations. Exports never write into
+the project folder (projects imported from ``.clip`` or browser storage
+export the same way).
+
 **File > Export project** (or ``Ctrl+Shift+E``) opens a tabbed dialog
 with five tabs:
 

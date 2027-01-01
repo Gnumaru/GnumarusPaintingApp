@@ -728,6 +728,18 @@ interface GnumarusProjectBuildResult {
   textureStates: Map<string, GnumarusSavedTextureFileState>;
 }
 
+/** Export destination reserved before encoding (OS file handle or download fallback). */
+interface GnumarusExportFileTarget {
+  write(blob: Blob): Promise<void>;
+}
+
+/** Directory destination reserved before encoding (picked folder or download fallback). */
+interface GnumarusExportDirectoryTarget {
+  /** Picked folder name, or null when each file falls back to a download. */
+  readonly name: string | null;
+  write(fileName: string, blob: Blob): Promise<void>;
+}
+
 /** What to do with a raster image dropped onto the app window. */
 type GnumarusImageDropAction =
   | "new-project"
@@ -23949,26 +23961,29 @@ export class GnumarusShell extends LitElement {
       return false;
     }
     const override = optionsOverride ?? null;
-    const startedAt = performance.now();
+    let startedAt = performance.now();
     try {
-      const { blobs } = await this.buildProjectFileBlobs();
       const rootName = sanitizeEmbeddedProjectName(this.projectName) ?? "project";
+      const fileName = `${exportBaseName(rootName)}.gpp`;
+      if (override === null) {
+        this.closeExportDialog();
+      }
+      const target = await this.beginSaveExportBlob(fileName, tr("export.pickProject"), "application/zip");
+      if (target === null) {
+        return false;
+      }
+      startedAt = performance.now();
+      const { blobs } = await this.buildProjectFileBlobs();
       const raw: Record<string, Uint8Array> = {};
       for (const [path, blob] of blobs) {
         raw[`${rootName}/${path}`] = new Uint8Array(await blob.arrayBuffer());
       }
       const zipped = zipSync(raw, { level: 9 });
       const blob = new Blob([zipped as Uint8Array<ArrayBuffer>], { type: "application/zip" });
-      const fileName = `${exportBaseName(rootName)}.gpp`;
-      if (override === null) {
-        this.closeExportDialog();
-      }
-      if (await this.saveExportBlob(blob, fileName, tr("export.pickProject"))) {
-        this.recordLastExport("full", override ?? this.collectExportDialogOptions());
-        this.showTimedExportSuccess(tr("status.exported", { file: fileName }), startedAt);
-        return true;
-      }
-      return false;
+      await target.write(blob);
+      this.recordLastExport("full", override ?? this.collectExportDialogOptions());
+      this.showTimedExportSuccess(tr("status.exported", { file: fileName }), startedAt);
+      return true;
     } catch (error) {
       if (override === null) {
         this.closeExportDialog();
@@ -24016,31 +24031,78 @@ export class GnumarusShell extends LitElement {
   }
 
   /**
-   * Save one blob through the OS save dialog (or the download fallback),
-   * returning false only when the user cancels.
+   * Reserve a single-file export destination through the OS save dialog (or
+   * the download fallback) while the click's user activation is still fresh.
+   * Encoding happens later so the browser never rejects a delayed picker.
+   * Returns null only when the user cancels the dialog.
    */
-  private async saveExportBlob(blob: Blob, fileName: string, description: string): Promise<boolean> {
-    const mime = blob.type === "" ? "application/octet-stream" : blob.type;
+  private async beginSaveExportBlob(
+    fileName: string,
+    description: string,
+    mime: string,
+  ): Promise<GnumarusExportFileTarget | null> {
+    const type = mime === "" ? "application/octet-stream" : mime;
     const dot = fileName.lastIndexOf(".");
     const ext = dot < 0 ? "bin" : fileName.slice(dot + 1);
-    try {
-      if (isFileSaveSupported()) {
-        const handle = await pickSaveFile(fileName, description, { [mime]: [`.${ext}`] });
-        if (handle === null) {
+    if (!isFileSaveSupported()) {
+      return {
+        write: async (blob: Blob): Promise<void> => {
           downloadBlob(blob, fileName);
-          return true;
-        }
-        await writeBlobToFile(handle, blob);
-        return true;
+        },
+      };
+    }
+    try {
+      const handle = await pickSaveFile(fileName, description, { [type]: [`.${ext}`] });
+      if (handle === null) {
+        return {
+          write: async (blob: Blob): Promise<void> => {
+            downloadBlob(blob, fileName);
+          },
+        };
       }
+      return {
+        write: async (blob: Blob): Promise<void> => {
+          await writeBlobToFile(handle, blob);
+        },
+      };
     } catch (error) {
       if (error instanceof DOMException && error.name === "AbortError") {
-        return false;
+        return null;
       }
       throw error;
     }
-    downloadBlob(blob, fileName);
-    return true;
+  }
+
+  /**
+   * Reserve a directory export destination while user activation is still
+   * fresh. Browsers without the File System Access API get a download
+   * fallback target instead of skipping the export. Returns null when the
+   * user cancels the directory picker.
+   */
+  private async beginExportDirectory(): Promise<GnumarusExportDirectoryTarget | null> {
+    if (!isFileSystemAccessSupported()) {
+      return {
+        name: null,
+        write: async (fileName: string, blob: Blob): Promise<void> => {
+          downloadBlob(blob, fileName);
+        },
+      };
+    }
+    let dir: GnumarusDirectoryHandle;
+    try {
+      dir = await pickProjectDirectory();
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") {
+        return null;
+      }
+      throw error;
+    }
+    return {
+      name: dir.name,
+      write: async (fileName: string, blob: Blob): Promise<void> => {
+        await writeBlobToDirectory(dir, fileName, blob);
+      },
+    };
   }
 
   /**
@@ -24357,7 +24419,6 @@ export class GnumarusShell extends LitElement {
     }
     const override = optionsOverride ?? null;
     const live = override === null;
-    const startedAt = performance.now();
     const frameCount = this.engine.getFrameCount();
     let frame: number;
     if (override === null) {
@@ -24399,6 +24460,19 @@ export class GnumarusShell extends LitElement {
         quality = normalizeStillQualityPercent(override.quality);
       }
       const lossless = override?.lossless ?? this.exportLossless;
+      const fileName = `${exportBaseName(this.projectName)}-frame-${frame}.${format.ext}`;
+      if (live) {
+        this.closeExportDialog();
+      }
+      const target = await this.beginSaveExportBlob(
+        fileName,
+        tr("export.pickStill", { label: format.label }),
+        format.mime,
+      );
+      if (target === null) {
+        return false;
+      }
+      const startedAt = performance.now();
       const flat = compositeFinalImage(size.width, size.height, inputs, background);
       const blob = await this.encodeExportStill(
         flat,
@@ -24416,17 +24490,11 @@ export class GnumarusShell extends LitElement {
         this.showToast(tr("status.exportUnsupported", { label: format.label }));
         return false;
       }
-      const fileName = `${exportBaseName(this.projectName)}-frame-${frame}.${format.ext}`;
-      if (live) {
-        this.closeExportDialog();
-      }
-      if (await this.saveExportBlob(blob, fileName, tr("export.pickStill", { label: format.label }))) {
-        const snapshot = override ?? { ...this.collectExportDialogOptions(), frame };
-        this.recordLastExport("frame", snapshot);
-        this.showTimedExportSuccess(tr("status.exported", { file: fileName }), startedAt);
-        return true;
-      }
-      return false;
+      await target.write(blob);
+      const snapshot = override ?? { ...this.collectExportDialogOptions(), frame };
+      this.recordLastExport("frame", snapshot);
+      this.showTimedExportSuccess(tr("status.exported", { file: fileName }), startedAt);
+      return true;
     } catch (error) {
       if (live) {
         this.closeExportDialog();
@@ -24540,7 +24608,7 @@ export class GnumarusShell extends LitElement {
       return;
     }
     const override = optionsOverride ?? null;
-    const startedAt = performance.now();
+    let startedAt = performance.now();
     const formatSelect = this.shadowRoot?.getElementById("exportAnimatedFormat") as HTMLSelectElement | null;
     const formatValue = override?.animatedFormat ?? (formatSelect?.value ?? this.exportAnimatedFormat);
     if (override === null) {
@@ -24557,8 +24625,25 @@ export class GnumarusShell extends LitElement {
     }
     const base = exportBaseName(this.projectName);
     const lossless = override?.lossless ?? this.exportAnimatedLossless;
+    const reserveFile = async (
+      fileName: string,
+      description: string,
+      mime: string,
+    ): Promise<GnumarusExportFileTarget | null> => {
+      this.closeExportDialog();
+      const target = await this.beginSaveExportBlob(fileName, description, mime);
+      if (target !== null) {
+        startedAt = performance.now();
+      }
+      return target;
+    };
     try {
       if (formatValue === "gif") {
+        const fileName = `${base}-${resolved.label}.gif`;
+        const target = await reserveFile(fileName, tr("dialog.animGif"), "image/gif");
+        if (target === null) {
+          return;
+        }
         const size = this.engine.size;
         const encoder = createGifEncoder(size.width, size.height, resolved.loop);
         for (const entry of resolved.frames) {
@@ -24570,15 +24655,17 @@ export class GnumarusShell extends LitElement {
           encoder.addFrame(compositeFinalImage(size.width, size.height, inputs, this.exportBackgroundForFormat(true, override ?? undefined)), entry.delayMs);
         }
         const blob = new Blob([encoder.finish() as Uint8Array<ArrayBuffer>], { type: "image/gif" });
-        const fileName = `${base}-${resolved.label}.gif`;
-        this.closeExportDialog();
-        if (await this.saveExportBlob(blob, fileName, tr("dialog.animGif"))) {
-          this.recordLastExport("animation", override ?? this.collectExportDialogOptions());
-          this.showTimedExportSuccess(tr("status.exported", { file: fileName }), startedAt);
-        }
+        await target.write(blob);
+        this.recordLastExport("animation", override ?? this.collectExportDialogOptions());
+        this.showTimedExportSuccess(tr("status.exported", { file: fileName }), startedAt);
         return;
       }
       if (formatValue === "apng") {
+        const fileName = `${base}-${resolved.label}.png`;
+        const target = await reserveFile(fileName, tr("dialog.animApng"), "image/apng");
+        if (target === null) {
+          return;
+        }
         const size = this.engine.size;
         const background = this.exportBackgroundForFormat(true, override ?? undefined);
         const frames: Array<{ pixels: Uint8ClampedArray; delayMs: number }> = [];
@@ -24593,12 +24680,9 @@ export class GnumarusShell extends LitElement {
         try {
           const bytes = await encodeAnimatedPng({ frames, width: size.width, height: size.height, loop: resolved.loop });
           const blob = new Blob([bytes as Uint8Array<ArrayBuffer>], { type: "image/apng" });
-          const fileName = `${base}-${resolved.label}.png`;
-          this.closeExportDialog();
-          if (await this.saveExportBlob(blob, fileName, tr("dialog.animApng"))) {
-            this.recordLastExport("animation", override ?? this.collectExportDialogOptions());
-            this.showTimedExportSuccess(tr("status.exported", { file: fileName }), startedAt);
-          }
+          await target.write(blob);
+          this.recordLastExport("animation", override ?? this.collectExportDialogOptions());
+          this.showTimedExportSuccess(tr("status.exported", { file: fileName }), startedAt);
         } catch (error) {
           const reason = error instanceof Error ? error.message : String(error);
           this.failAnimatedExport(tr("status.exportFailed", { reason }));
@@ -24608,6 +24692,18 @@ export class GnumarusShell extends LitElement {
       if (formatValue === "webm-video" || formatValue === "mkv-video" || formatValue === "mp4-video") {
         const size = this.engine.size;
         const background = this.exportBackgroundForFormat(true, override ?? undefined);
+        const videoQuality = this.resolveAnimatedQuality(override);
+        const videoFormat =
+          formatValue === "mp4-video"
+            ? { ext: "mp4", mime: "video/mp4", label: tr("dialog.animVideoMp4") }
+            : formatValue === "mkv-video"
+              ? { ext: "mkv", mime: "video/x-matroska", label: tr("dialog.animVideoMkv") }
+              : { ext: "webm", mime: "video/webm", label: tr("dialog.animVideoWebm") };
+        const fileName = `${base}-${resolved.label}.${videoFormat.ext}`;
+        const target = await reserveFile(fileName, videoFormat.label, videoFormat.mime);
+        if (target === null) {
+          return;
+        }
         const buffers: Uint8ClampedArray[] = [];
         const delays: number[] = [];
         for (const entry of resolved.frames) {
@@ -24619,7 +24715,6 @@ export class GnumarusShell extends LitElement {
           buffers.push(compositeFinalImage(size.width, size.height, inputs, background));
           delays.push(entry.delayMs);
         }
-        const videoQuality = this.resolveAnimatedQuality(override);
         const codec: GnumarusVideoCodec = formatValue === "mp4-video" ? "avc" : "vp9";
         try {
           const encoded = await encodeAnimationVideo({
@@ -24639,8 +24734,6 @@ export class GnumarusShell extends LitElement {
           // Invisible 1 ms tail duplicate so VLC shows the true last frame.
           const videoSamples = withTailFrame(samples);
           let videoBlob: Blob;
-          let videoExt: string;
-          let videoLabel: string;
           if (formatValue === "mp4-video") {
             if (encoded.description === null) {
               throw new Error(tr("status.exportNoAvcDescription"));
@@ -24650,27 +24743,18 @@ export class GnumarusShell extends LitElement {
               { width: encoded.width, height: encoded.height, avc },
               videoSamples,
             );
-            videoBlob = new Blob([file as Uint8Array<ArrayBuffer>], { type: "video/mp4" });
-            videoExt = "mp4";
-            videoLabel = tr("dialog.animVideoMp4");
+            videoBlob = new Blob([file as Uint8Array<ArrayBuffer>], { type: videoFormat.mime });
           } else {
             const track = { width: size.width, height: size.height };
             const file =
               formatValue === "mkv-video"
                 ? muxMatroska(track, videoSamples, "V_VP9")
                 : muxWebM(track, videoSamples, "V_VP9");
-            videoBlob = new Blob([file as Uint8Array<ArrayBuffer>], {
-              type: formatValue === "mkv-video" ? "video/x-matroska" : "video/webm",
-            });
-            videoExt = formatValue === "mkv-video" ? "mkv" : "webm";
-            videoLabel = formatValue === "mkv-video" ? tr("dialog.animVideoMkv") : tr("dialog.animVideoWebm");
+            videoBlob = new Blob([file as Uint8Array<ArrayBuffer>], { type: videoFormat.mime });
           }
-          const fileName = `${base}-${resolved.label}.${videoExt}`;
-          this.closeExportDialog();
-          if (await this.saveExportBlob(videoBlob, fileName, videoLabel)) {
-            this.recordLastExport("animation", override ?? this.collectExportDialogOptions());
-            this.showTimedExportSuccess(tr("status.exported", { file: fileName }), startedAt);
-          }
+          await target.write(videoBlob);
+          this.recordLastExport("animation", override ?? this.collectExportDialogOptions());
+          this.showTimedExportSuccess(tr("status.exported", { file: fileName }), startedAt);
         } catch (error) {
           const reason = error instanceof Error ? error.message : String(error);
           this.failAnimatedExport(tr("status.exportFailed", { reason }));
@@ -24680,6 +24764,11 @@ export class GnumarusShell extends LitElement {
       if (formatValue === "jxl") {
         const size = this.engine.size;
         const animatedQuality = this.resolveAnimatedQuality(override);
+        const fileName = `${base}-${resolved.label}.jxl`;
+        const target = await reserveFile(fileName, tr("dialog.animJxl"), JXL_MIME);
+        if (target === null) {
+          return;
+        }
         const frames: Array<{ buffer: Uint8ClampedArray; delayMs: number }> = [];
         for (const entry of resolved.frames) {
           const inputs = this.engine.getFrameFlattenInputs(entry.frame);
@@ -24698,12 +24787,9 @@ export class GnumarusShell extends LitElement {
             quality: animatedQuality,
           });
           const blob = new Blob([bytes as Uint8Array<ArrayBuffer>], { type: JXL_MIME });
-          const fileName = `${base}-${resolved.label}.jxl`;
-          this.closeExportDialog();
-          if (await this.saveExportBlob(blob, fileName, tr("dialog.animJxl"))) {
-            this.recordLastExport("animation", override ?? this.collectExportDialogOptions());
-            this.showTimedExportSuccess(tr("status.exported", { file: fileName }), startedAt);
-          }
+          await target.write(blob);
+          this.recordLastExport("animation", override ?? this.collectExportDialogOptions());
+          this.showTimedExportSuccess(tr("status.exported", { file: fileName }), startedAt);
         } catch (error) {
           const reason = error instanceof Error ? error.message : String(error);
           this.failAnimatedExport(tr("status.exportFailed", { reason }));
@@ -24713,6 +24799,11 @@ export class GnumarusShell extends LitElement {
       if (formatValue === "webp") {
         const size = this.engine.size;
         const animatedQuality = this.resolveAnimatedQuality(override);
+        const fileName = `${base}-${resolved.label}.webp`;
+        const target = await reserveFile(fileName, tr("dialog.animWebp"), WEBP_MIME);
+        if (target === null) {
+          return;
+        }
         const frames: Array<{ buffer: Uint8ClampedArray; delayMs: number }> = [];
         for (const entry of resolved.frames) {
           const inputs = this.engine.getFrameFlattenInputs(entry.frame);
@@ -24731,12 +24822,9 @@ export class GnumarusShell extends LitElement {
             quality: animatedQuality,
           });
           const blob = new Blob([bytes as Uint8Array<ArrayBuffer>], { type: WEBP_MIME });
-          const fileName = `${base}-${resolved.label}.webp`;
-          this.closeExportDialog();
-          if (await this.saveExportBlob(blob, fileName, tr("dialog.animWebp"))) {
-            this.recordLastExport("animation", override ?? this.collectExportDialogOptions());
-            this.showTimedExportSuccess(tr("status.exported", { file: fileName }), startedAt);
-          }
+          await target.write(blob);
+          this.recordLastExport("animation", override ?? this.collectExportDialogOptions());
+          this.showTimedExportSuccess(tr("status.exported", { file: fileName }), startedAt);
         } catch (error) {
           const reason = error instanceof Error ? error.message : String(error);
           this.failAnimatedExport(tr("status.exportFailed", { reason }));
@@ -24746,6 +24834,11 @@ export class GnumarusShell extends LitElement {
       if (formatValue === "avif") {
         const size = this.engine.size;
         const animatedQuality = this.resolveAnimatedQuality(override);
+        const fileName = `${base}-${resolved.label}.avif`;
+        const target = await reserveFile(fileName, tr("dialog.animAvif"), AVIF_MIME);
+        if (target === null) {
+          return;
+        }
         const frames: Array<{ buffer: Uint8ClampedArray; delayMs: number }> = [];
         for (const entry of resolved.frames) {
           const inputs = this.engine.getFrameFlattenInputs(entry.frame);
@@ -24764,12 +24857,9 @@ export class GnumarusShell extends LitElement {
             quality: animatedQuality,
           });
           const blob = new Blob([bytes as Uint8Array<ArrayBuffer>], { type: AVIF_MIME });
-          const fileName = `${base}-${resolved.label}.avif`;
-          this.closeExportDialog();
-          if (await this.saveExportBlob(blob, fileName, tr("dialog.animAvif"))) {
-            this.recordLastExport("animation", override ?? this.collectExportDialogOptions());
-            this.showTimedExportSuccess(tr("status.exported", { file: fileName }), startedAt);
-          }
+          await target.write(blob);
+          this.recordLastExport("animation", override ?? this.collectExportDialogOptions());
+          this.showTimedExportSuccess(tr("status.exported", { file: fileName }), startedAt);
         } catch (error) {
           const reason = error instanceof Error ? error.message : String(error);
           this.failAnimatedExport(tr("status.exportFailed", { reason }));
@@ -24785,6 +24875,15 @@ export class GnumarusShell extends LitElement {
       const background = this.exportBackgroundForFormat(format.alpha, override ?? undefined);
       const animatedQuality = this.resolveAnimatedQuality(override);
       const animatedQualityOrDefault = format.mime === "image/png" ? undefined : animatedQuality;
+      const stem = `${base}-${resolved.label}`;
+      if (override === null) {
+        this.closeExportDialog();
+      }
+      const dirTarget = await this.beginExportDirectory();
+      if (dirTarget === null) {
+        return;
+      }
+      startedAt = performance.now();
       const blobs: Blob[] = [];
       for (const entry of resolved.frames) {
         const inputs = this.engine.getFrameFlattenInputs(entry.frame);
@@ -24807,11 +24906,7 @@ export class GnumarusShell extends LitElement {
         }
         blobs.push(blob);
       }
-      const stem = `${base}-${resolved.label}`;
-      if (override === null) {
-        this.closeExportDialog();
-      }
-      if (await this.saveStillSequence(blobs, stem, format, startedAt)) {
+      if (await this.saveStillSequence(blobs, stem, format, startedAt, dirTarget)) {
         this.recordLastExport("animation", override ?? this.collectExportDialogOptions());
       }
     } catch (error) {
@@ -24821,43 +24916,36 @@ export class GnumarusShell extends LitElement {
   }
 
   /**
-   * Save encoded stills as numbered files (`stem-001.ext`) through the
-   * directory picker, or as one download per file when it is missing.
-   * Directory-picker cancellation stays silent.
+   * Save encoded stills as numbered files (`stem-001.ext`) into a directory
+   * target reserved before encoding, or as one download per file when the
+   * File System Access API is unavailable. AbortError stays silent.
    */
   private async saveStillSequence(
     blobs: Blob[],
     stem: string,
     format: GnumarusStillFormat,
     startedAtMs: number,
+    target: GnumarusExportDirectoryTarget,
   ): Promise<boolean> {
-    if (isFileSystemAccessSupported()) {
-      try {
-        const dir = await pickProjectDirectory();
-        for (let index = 0; index < blobs.length; index += 1) {
-          const blob = blobs[index];
-          if (blob === undefined) {
-            continue;
-          }
-          await writeBlobToDirectory(dir, `${frameFileStem(stem, index)}.${format.ext}`, blob);
+    try {
+      for (let index = 0; index < blobs.length; index += 1) {
+        const blob = blobs[index];
+        if (blob === undefined) {
+          continue;
         }
-        this.showTimedExportSuccess(tr("status.exportedMany", { count: blobs.length, dir: dir.name }), startedAtMs);
-        return true;
-      } catch (error) {
-        if (!(error instanceof DOMException && error.name === "AbortError")) {
-          throw error;
-        }
+        await target.write(`${frameFileStem(stem, index)}.${format.ext}`, blob);
+      }
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") {
         return false;
       }
+      throw error;
     }
-    for (let index = 0; index < blobs.length; index += 1) {
-      const blob = blobs[index];
-      if (blob === undefined) {
-        continue;
-      }
-      downloadBlob(blob, `${frameFileStem(stem, index)}.${format.ext}`);
+    if (target.name !== null) {
+      this.showTimedExportSuccess(tr("status.exportedMany", { count: blobs.length, dir: target.name }), startedAtMs);
+    } else {
+      this.showTimedExportSuccess(tr("status.exportedManyNoDir", { count: blobs.length }), startedAtMs);
     }
-    this.showTimedExportSuccess(tr("status.exportedManyNoDir", { count: blobs.length }), startedAtMs);
     return true;
   }
 
@@ -25024,7 +25112,7 @@ export class GnumarusShell extends LitElement {
       return;
     }
     const override = optionsOverride ?? null;
-    const startedAt = performance.now();
+    let startedAt = performance.now();
     const options = override ?? this.readExportSheetOptionsFromControls();
     const layoutValue: GnumarusSheetLayout | "individual" = options.sheetLayout;
     const trimValue: GnumarusSheetTrim = options.sheetTrim;
@@ -25075,7 +25163,30 @@ export class GnumarusShell extends LitElement {
       const background = this.exportBackgroundForFormat(format.alpha, options);
       const sheetQuality = normalizeStillQualityPercent(options.sheetQuality);
       const sheetQualityValue = format.mime === "image/png" ? undefined : sheetQuality;
+      let sheetTarget: GnumarusExportFileTarget | null = null;
+      if (layoutValue !== "individual" && !withAnimationData) {
+        if (override === null) {
+          this.closeExportDialog();
+        }
+        sheetTarget = await this.beginSaveExportBlob(
+          `${base}-sheet.${format.ext}`,
+          tr("export.pickStill", { label: format.label }),
+          format.mime,
+        );
+        if (sheetTarget === null) {
+          return;
+        }
+        startedAt = performance.now();
+      }
       if (layoutValue === "individual") {
+        if (override === null) {
+          this.closeExportDialog();
+        }
+        const dirTarget = await this.beginExportDirectory();
+        if (dirTarget === null) {
+          return;
+        }
+        startedAt = performance.now();
         const blobs: Blob[] = [];
         for (const strip of strips) {
           for (const slot of strip.frames) {
@@ -25125,10 +25236,7 @@ export class GnumarusShell extends LitElement {
             blobs.push(blob);
           }
         }
-        if (override === null) {
-          this.closeExportDialog();
-        }
-        if (await this.saveStillSequence(blobs, `${base}-sheet`, format, startedAt)) {
+        if (await this.saveStillSequence(blobs, `${base}-sheet`, format, startedAt, dirTarget)) {
           this.recordLastExport("sheet", options);
         }
         return;
@@ -25319,13 +25427,12 @@ export class GnumarusShell extends LitElement {
           );
           return;
         }
-        if (override === null) {
-          this.closeExportDialog();
+        if (sheetTarget === null) {
+          throw new Error(tr("status.exportBadSheet"));
         }
-        if (await this.saveExportBlob(blob, fileName, tr("export.pickStill", { label: format.label }))) {
-          this.recordLastExport("sheet", options);
-          this.showTimedExportSuccess(tr("status.exported", { file: fileName }), startedAt);
-        }
+        await sheetTarget.write(blob);
+        this.recordLastExport("sheet", options);
+        this.showTimedExportSuccess(tr("status.exported", { file: fileName }), startedAt);
         return;
       }
       // Grid sheet: `none` keeps full items, `uniform` crops every item to
@@ -25446,13 +25553,12 @@ export class GnumarusShell extends LitElement {
         );
         return;
       }
-      if (override === null) {
-        this.closeExportDialog();
+      if (sheetTarget === null) {
+        throw new Error(tr("status.exportBadSheet"));
       }
-      if (await this.saveExportBlob(blob, fileName, tr("export.pickStill", { label: format.label }))) {
-        this.recordLastExport("sheet", options);
-        this.showTimedExportSuccess(tr("status.exported", { file: fileName }), startedAt);
-      }
+      await sheetTarget.write(blob);
+      this.recordLastExport("sheet", options);
+      this.showTimedExportSuccess(tr("status.exported", { file: fileName }), startedAt);
     } catch (error) {
       fail(error instanceof Error ? error.message : tr("status.exportBadSheet"));
     }
@@ -25518,7 +25624,6 @@ export class GnumarusShell extends LitElement {
   private async confirmSheetNameDialog(): Promise<void> {
     const engine = this.engine;
     const pending = this.sheetNamePending;
-    const startedAt = pending?.startedAtMs ?? performance.now();
     const asked = this.sheetNameStem;
     this.closeSheetNameDialog();
     if (engine === null || pending === null) {
@@ -25535,6 +25640,18 @@ export class GnumarusShell extends LitElement {
     const cleaned = asked.trim().replace(/[\\/]/g, "_");
     const stem = cleaned === "" ? base : cleaned;
     this.sheetNameStem = stem;
+    this.closeExportDialog();
+    let dirTarget: GnumarusExportDirectoryTarget | null;
+    try {
+      dirTarget = await this.beginExportDirectory();
+    } catch (error) {
+      fail(error instanceof Error ? error.message : tr("status.exportBadSheet"));
+      return;
+    }
+    if (dirTarget === null) {
+      return;
+    }
+    const startedAt = performance.now();
     const namePrefix = pending.options.sheetAnimationNamePrefix;
     const nameSuffix = pending.options.sheetAnimationNameSuffix;
     const names = new Set(pending.options.sheetAnimations);
@@ -25601,26 +25718,21 @@ export class GnumarusShell extends LitElement {
     const jsonName = `${stem}.json`;
     const jsonBlob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
     const finalOptions: GnumarusExportDialogOptions = { ...pending.options, tab: "sheet", sheetNameStem: stem };
-    this.closeExportDialog();
     try {
-      if (isFileSystemAccessSupported()) {
-        const dir = await pickProjectDirectory();
-        await writeBlobToDirectory(dir, textureName, blob);
-        await writeBlobToDirectory(dir, jsonName, jsonBlob);
-        this.recordLastExport("sheet", finalOptions);
-        this.showTimedExportSuccess(tr("status.exportedMany", { count: 2, dir: dir.name }), startedAt);
-        return;
-      }
+      await dirTarget.write(textureName, blob);
+      await dirTarget.write(jsonName, jsonBlob);
     } catch (error) {
       if (!(error instanceof DOMException && error.name === "AbortError")) {
         fail(error instanceof Error ? error.message : tr("status.exportBadSheet"));
       }
       return;
     }
-    downloadBlob(blob, textureName);
-    downloadBlob(jsonBlob, jsonName);
     this.recordLastExport("sheet", finalOptions);
-    this.showTimedExportSuccess(tr("status.exportedManyNoDir", { count: 2 }), startedAt);
+    if (dirTarget.name !== null) {
+      this.showTimedExportSuccess(tr("status.exportedMany", { count: 2, dir: dirTarget.name }), startedAt);
+    } else {
+      this.showTimedExportSuccess(tr("status.exportedManyNoDir", { count: 2 }), startedAt);
+    }
   }
 
   private failAtlasExport(message: string): void {

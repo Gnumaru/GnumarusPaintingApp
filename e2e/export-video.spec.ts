@@ -336,3 +336,85 @@ test("video exports carry an invisible 1 ms tail duplicate @recent", async ({ pa
   expect(meta.duration).toBeGreaterThan(0.5);
   expect(meta.duration).toBeLessThan(0.51);
 });
+
+test("video export reserves the save file before encoding with active user activation @recent", async ({ page }) => {
+  await paintRedBlueFrames(page);
+  await page.evaluate(() => {
+    const root = window as unknown as {
+      VideoEncoder?: new (init: unknown) => object;
+      showSaveFilePicker?: (options?: { suggestedName?: string }) => Promise<unknown>;
+      __gnumarusExportTest?: { fileName: string | null; blob: Blob | null };
+      __gnumarusExportOrder?: {
+        encoderStarted: boolean;
+        pickerCalled: boolean;
+        pickerBeforeEncode: boolean;
+        pickerActivationActive: boolean | null;
+      };
+    };
+    const order = {
+      encoderStarted: false,
+      pickerCalled: false,
+      pickerBeforeEncode: false,
+      pickerActivationActive: null as boolean | null,
+    };
+    root.__gnumarusExportOrder = order;
+    const state: { fileName: string | null; blob: Blob | null } = { fileName: null, blob: null };
+    root.__gnumarusExportTest = state;
+    const NativeVideoEncoder = root.VideoEncoder;
+    if (typeof NativeVideoEncoder === "function") {
+      class WrappedVideoEncoder extends NativeVideoEncoder {
+        constructor(init: unknown) {
+          super(init);
+          order.encoderStarted = true;
+        }
+      }
+      root.VideoEncoder = WrappedVideoEncoder;
+    }
+    root.showSaveFilePicker = async (options?: { suggestedName?: string }) => {
+      order.pickerCalled = true;
+      order.pickerBeforeEncode = !order.encoderStarted;
+      order.pickerActivationActive = navigator.userActivation?.isActive ?? null;
+      if (order.pickerActivationActive === false) {
+        throw new DOMException("Must be handling a user gesture to show a file picker.", "SecurityError");
+      }
+      const name = options?.suggestedName ?? "export.bin";
+      return {
+        createWritable: async () => ({
+          write: async (data: string | Blob): Promise<void> => {
+            state.fileName = name;
+            state.blob = data instanceof Blob ? data : new Blob([data]);
+          },
+          close: async (): Promise<void> => {},
+        }),
+      };
+    };
+  });
+  await page.getByRole("button", { name: "File" }).click();
+  await page.locator('gnumarus-shell .menubar .dropdown').getByRole("button", { name: "Export" }).click();
+  const dialog = page.locator("gnumarus-shell dialog#exportDialog");
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("tab", { name: "Export animation" }).click();
+  await dialog.locator("select#exportAnimatedFormat").selectOption("webm-video");
+  await dialog.locator("#exportAnimatedOk").click();
+  await expect(page.locator("gnumarus-shell")).toContainText("Exported");
+  const order = await page.evaluate(() => {
+    const root = window as unknown as {
+      __gnumarusExportOrder?: {
+        encoderStarted: boolean;
+        pickerCalled: boolean;
+        pickerBeforeEncode: boolean;
+        pickerActivationActive: boolean | null;
+      };
+      __gnumarusExportTest?: { fileName: string | null; blob: Blob | null };
+    };
+    return {
+      ...root.__gnumarusExportOrder,
+      fileName: root.__gnumarusExportTest?.fileName ?? null,
+    };
+  });
+  expect(order.pickerCalled).toBe(true);
+  expect(order.encoderStarted).toBe(true);
+  expect(order.pickerBeforeEncode).toBe(true);
+  expect(order.pickerActivationActive).not.toBe(false);
+  expect(order.fileName).toMatch(/\.webm$/);
+});

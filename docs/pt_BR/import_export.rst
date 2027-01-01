@@ -59,6 +59,17 @@ Exportações bem-sucedidas mostram um toast com o tempo decorrido entre
 parênteses, p.ex. ``drawing-frame-1.png exportado (0.3 s)`` ou
 ``4 arquivos exportados para pack (0.8 s)``.
 
+Toda exportação sempre pergunta onde salvar: exportações de arquivo único
+abrem o diálogo nativo de salvar do navegador, enquanto exportações de
+sequência, quadros individuais, atlas e spritesheet com JSON auxiliar
+abrem o seletor de diretório; onde esses seletores não estão disponíveis,
+os mesmos arquivos são baixados. O seletor de destino abre assim que você
+confirma a exportação, antes de os quadros serem compostos ou codificados,
+atendendo ao requisito de gesto do usuário do navegador mesmo em
+animações longas. Exportações nunca gravam na pasta do projeto (projetos
+importados de ``.clip`` ou do armazenamento do navegador são exportados
+do mesmo jeito).
+
 **Arquivo > Exportar projeto** (ou ``Ctrl+Shift+E``) abre um diálogo
 com cinco abas:
 

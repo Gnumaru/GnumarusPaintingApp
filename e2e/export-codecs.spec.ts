@@ -528,3 +528,91 @@ test("project textures save as lossless AVIF and reopen @recent", async ({ page 
   expect(await readPixel(page, 32, 32)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
   expect(await readPixel(page, 0, 0)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
 });
+
+test("still sequence reserves the export directory before encoding @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  await addFrames(page, 1);
+  await page.evaluate(() => {
+    const root = window as unknown as {
+      showDirectoryPicker?: () => Promise<unknown>;
+      __gnumarusExportDirOrder?: {
+        encodeStarted: boolean;
+        pickerCalled: boolean;
+        pickerBeforeEncode: boolean;
+        pickerActivationActive: boolean | null;
+        files: Record<string, Blob>;
+      };
+    };
+    const order = {
+      encodeStarted: false,
+      pickerCalled: false,
+      pickerBeforeEncode: false,
+      pickerActivationActive: null as boolean | null,
+      files: {} as Record<string, Blob>,
+    };
+    root.__gnumarusExportDirOrder = order;
+    const originalToBlob = HTMLCanvasElement.prototype.toBlob;
+    HTMLCanvasElement.prototype.toBlob = function (
+      this: HTMLCanvasElement,
+      ...args: Parameters<HTMLCanvasElement["toBlob"]>
+    ): void {
+      order.encodeStarted = true;
+      originalToBlob.apply(this, args);
+    } as typeof HTMLCanvasElement.prototype.toBlob;
+    root.showDirectoryPicker = async () => {
+      order.pickerCalled = true;
+      order.pickerBeforeEncode = !order.encodeStarted;
+      order.pickerActivationActive = navigator.userActivation?.isActive ?? null;
+      if (order.pickerActivationActive === false) {
+        throw new DOMException("Must be handling a user gesture to show a file picker.", "SecurityError");
+      }
+      return {
+        name: "exports",
+        getFileHandle: async (name: string) => ({
+          createWritable: async () => ({
+            write: async (data: string | Blob): Promise<void> => {
+              order.files[name] = data instanceof Blob ? data : new Blob([data]);
+            },
+            close: async (): Promise<void> => {},
+          }),
+        }),
+        getDirectoryHandle: async () => {
+          throw new Error("no subdirectories in export test");
+        },
+      };
+    };
+  });
+  await page.getByRole("button", { name: "File" }).click();
+  await page.locator('gnumarus-shell .menubar .dropdown').getByRole("button", { name: "Export" }).click();
+  const dialog = page.locator("gnumarus-shell dialog#exportDialog");
+  await expect(dialog).toBeVisible();
+  await dialog.locator('[data-testid="export-tab-animation"]').click();
+  await dialog.locator("select#exportAnimatedFormat").selectOption("image/png");
+  await dialog.locator("#exportAnimatedOk").click();
+  await expect(page.locator("gnumarus-shell")).toContainText("Exported 2 files to exports");
+  const order = await page.evaluate(() => {
+    const root = window as unknown as {
+      __gnumarusExportDirOrder?: {
+        encodeStarted: boolean;
+        pickerCalled: boolean;
+        pickerBeforeEncode: boolean;
+        pickerActivationActive: boolean | null;
+        files: Record<string, Blob>;
+      };
+    };
+    return {
+      encodeStarted: root.__gnumarusExportDirOrder?.encodeStarted ?? false,
+      pickerCalled: root.__gnumarusExportDirOrder?.pickerCalled ?? false,
+      pickerBeforeEncode: root.__gnumarusExportDirOrder?.pickerBeforeEncode ?? false,
+      pickerActivationActive: root.__gnumarusExportDirOrder?.pickerActivationActive ?? null,
+      names: Object.keys(root.__gnumarusExportDirOrder?.files ?? {}).sort(),
+    };
+  });
+  expect(order.encodeStarted).toBe(true);
+  expect(order.pickerCalled).toBe(true);
+  expect(order.pickerBeforeEncode).toBe(true);
+  expect(order.pickerActivationActive).not.toBe(false);
+  expect(order.names).toEqual(["Untitled-frames-001.png", "Untitled-frames-002.png"]);
+});
