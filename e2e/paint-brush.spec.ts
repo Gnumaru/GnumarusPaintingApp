@@ -327,6 +327,46 @@ test("importing a transparent PNG tip paints with its alpha shape @recent", asyn
   expect(await readPixel(page, 38, 32)).toEqual({ r: 0, g: 0, b: 0, a: 0 });
 });
 
+test("importing an opaque black PNG tip paints a solid stamp @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  await setBrushColor(page, "#ff0000");
+  await setPaintTip(page, "image", 16, 100, 15);
+  await page.evaluate(async () => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 6;
+    canvas.height = 6;
+    const context = canvas.getContext("2d");
+    if (context === null) {
+      throw new Error("no 2d context");
+    }
+    context.fillStyle = "#000000";
+    context.fillRect(0, 0, 6, 6);
+    const blob = await new Promise<Blob>((resolve, reject) => {
+      canvas.toBlob((result) => {
+        if (result === null) {
+          reject(new Error("PNG encoding failed"));
+          return;
+        }
+        resolve(result);
+      }, "image/png");
+    });
+    const shell = document.querySelector("gnumarus-shell");
+    const input = shell?.shadowRoot?.getElementById("paintTipImport") as HTMLInputElement | null;
+    if (input === null || input === undefined) {
+      throw new Error("tip input is missing");
+    }
+    const transfer = new DataTransfer();
+    transfer.items.add(new File([blob], "solid.png", { type: "image/png" }));
+    input.files = transfer.files;
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  await expect(page.locator("gnumarus-shell")).toContainText("Image tip: solid.png (6x6)");
+  await paintCenter(page);
+  expect(await readPixel(page, 32, 32)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
+});
+
 test("low flow paints translucent dabs", async ({ page }) => {
   await page.goto("/");
   await page.waitForSelector("gnumarus-shell canvas");

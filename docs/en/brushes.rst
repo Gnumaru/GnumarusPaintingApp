@@ -101,8 +101,9 @@ picks fail, with auto-fit threshold, a 128 px cap and an archive as
 lossy JXL under OPFS ``brushes/``. Images with transparent pixels use
 their alpha channel as the shape mask, so black or colored opaque shapes
 on a transparent background paint with the selected color; fully opaque
-images use luminance (white paints fully, black paints nothing). Fully
-transparent images are rejected. There is no tip library UI:
+images use luminance (white paints fully, black paints nothing), except
+a fully opaque solid black image (or one with zero luminance everywhere),
+which becomes a full solid stamp. Fully transparent images are rejected. There is no tip library UI:
 re-import the file to use it again.
 
 Color picker and palettes

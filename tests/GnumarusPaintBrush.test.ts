@@ -227,6 +227,10 @@ describe("GnumarusPaintBrush", () => {
       255, 255, 255, 255, 0, 0, 0, 255,
     ]), 2, 1);
     expect(opaque === null ? [] : Array.from(opaque.alpha)).toEqual([255, 0]);
+    // An all-black opaque matrix is still a zero luminance mask at this
+    // layer; the shell promotes it to a solid stamp for primary tips.
+    const black = paintTipImageFromRgba(new Uint8ClampedArray([0, 0, 0, 255]), 1, 1);
+    expect(black === null ? [] : Array.from(black.alpha)).toEqual([0]);
   });
 
   it("strokeDabPositions spaces dabs by diameter fraction with carry", () => {    const first = strokeDabPositions(0, 0, 10, 0, 10, 0.5, 0, true);

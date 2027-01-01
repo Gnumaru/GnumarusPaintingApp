@@ -16377,11 +16377,10 @@ export class GnumarusShell extends LitElement {
         context.drawImage(source, 0, 0, targetWidth, targetHeight);
         pixels = context.getImageData(0, 0, targetWidth, targetHeight).data as Uint8ClampedArray;
       }
-      const tip = paintTipImageFromRgba(new Uint8ClampedArray(pixels), targetWidth, targetHeight);
-      if (tip === null || !tip.alpha.some((value) => value !== 0)) {
+      const installed = this.installImageTip("tip", file.name, new Uint8ClampedArray(pixels), targetWidth, targetHeight);
+      if (!installed) {
         throw new Error(tr("status.tipNoPixels"));
       }
-      this.installImageTip("tip", file.name, new Uint8ClampedArray(pixels), targetWidth, targetHeight);
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);
       this.statusMessage = tr("status.tipImportFailed", { reason });
@@ -16422,7 +16421,7 @@ export class GnumarusShell extends LitElement {
         fittedHeight = cropped.height;
       }
     }
-    const tip = paintTipImageFromRgba(
+    let tip = paintTipImageFromRgba(
       new Uint8ClampedArray(pixels),
       fittedWidth,
       fittedHeight,
@@ -16430,6 +16429,11 @@ export class GnumarusShell extends LitElement {
     );
     if (tip === null) {
       return false;
+    }
+    if (kind === "tip" && !usesAlphaMask && !tip.alpha.some((value) => value !== 0)) {
+      // A fully opaque solid black image has zero luminance everywhere;
+      // treat it as a full solid stamp instead of a tip that paints nothing.
+      tip = { width: tip.width, height: tip.height, alpha: new Uint8Array(tip.width * tip.height).fill(255) };
     }
     const stored = { width: tip.width, height: tip.height, alpha: tip.alpha };
     const label = `${fileLabel} (${fittedWidth}x${fittedHeight})`;

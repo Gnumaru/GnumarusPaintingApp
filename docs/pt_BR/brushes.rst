@@ -107,8 +107,10 @@ auto-ajuste, limite de 128 px e arquivo em JXL com perdas em
 ``brushes/`` do OPFS. Imagens com pixels transparentes usam o canal alfa
 como máscara de forma, então formas opacas pretas ou coloridas sobre
 fundo transparente pintam com a cor selecionada; imagens totalmente
-opacas usam luminância (branco pinta tudo, preto não pinta). Imagens
-totalmente transparentes são rejeitadas. Não há biblioteca de pontas:
+opacas usam luminância (branco pinta tudo, preto não pinta), exceto uma
+imagem totalmente opaca e totalmente preta (ou com luminância zero em
+todos os pixels), que vira um carimbo sólido cheio. Imagens totalmente
+transparentes são rejeitadas. Não há biblioteca de pontas:
 importe o arquivo de novo para reusar.
 
 Seletor de cores e paletas

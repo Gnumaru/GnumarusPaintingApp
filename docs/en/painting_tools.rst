@@ -57,8 +57,9 @@ big brushes (a narrow edge at size 200) and sizes up to 48 stay exactly
 as before; **image** tips stamp an
 imported mask as a tintable alpha (transparent images use their alpha
 channel, so black or colored shapes on a transparent background work;
-fully opaque images use luminance; auto-trimmed, archived as lossy JXL
-under OPFS ``brushes/``). The default **Soft Round** preset
+fully opaque images use luminance, with a fully opaque solid black image
+becoming a full solid stamp; auto-trimmed, archived as lossy JXL under
+OPFS ``brushes/``). The default **Soft Round** preset
 uses 10% spacing, 100% flow, pressure-to-opacity and Accumulate off
 (wash), so large pressure-sensitive strokes stay homogeneous instead of
 building visible dabs; enable Accumulate for deliberate buildup. On top

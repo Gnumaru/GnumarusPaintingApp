@@ -61,7 +61,8 @@ limitado calibrado para pincéis grandes (borda estreita no tamanho 200)
 e tamanhos até 48 ficam exatamente como antes; pontas de **imagem** carimbam uma máscara
 importada como alfa tingível (imagens transparentes usam o canal alfa,
 então formas pretas ou coloridas sobre fundo transparente funcionam;
-imagens totalmente opacas usam luminância; recortada, arquivada como
+imagens totalmente opacas usam luminância, com uma imagem totalmente
+preta e opaca virando um carimbo sólido cheio; recortada, arquivada como
 JXL com perdas em ``brushes/`` do OPFS). O preset padrão **Soft Round** usa 10% de
 espaçamento, fluxo 100%, pressão->opacidade e Acumular desligado
 (lavagem/wash), então traços grandes com caneta sensível à pressão ficam
