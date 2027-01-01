@@ -61,14 +61,20 @@ export interface GnumarusPaintTipImage {
 }
 
 /**
- * Build an image tip from RGBA pixels: the mask is the luminance
- * (white paints fully, black paints nothing), so any grayscale drawing
- * works as a tip regardless of its own alpha channel.
+ * Build an image tip from RGBA pixels. Images with real transparency use
+ * their alpha channel as the mask, so a black or colored opaque shape on
+ * a transparent background paints with the selected color regardless of
+ * the RGB under its transparent pixels. Fully opaque images keep the
+ * luminance mask (white paints fully, black paints nothing), so grayscale
+ * drawings work as a tip as before. `useAlpha` can be forced when a caller
+ * already detected transparency before cropping the buffer. Fully
+ * transparent images return null (there is no usable tip shape).
  */
 export function paintTipImageFromRgba(
   buffer: Uint8ClampedArray,
   width: number,
   height: number,
+  useAlpha?: boolean,
 ): GnumarusPaintTipImage | null {
   if (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1) {
     return null;
@@ -76,12 +82,36 @@ export function paintTipImageFromRgba(
   if (buffer.length !== width * height * 4) {
     return null;
   }
-  const alpha = new Uint8Array(width * height);
-  for (let i = 0; i < width * height; i += 1) {
-    const r = buffer[i * 4] ?? 0;
-    const g = buffer[i * 4 + 1] ?? 0;
-    const b = buffer[i * 4 + 2] ?? 0;
-    alpha[i] = Math.round(0.299 * r + 0.587 * g + 0.114 * b);
+  const pixels = width * height;
+  let alphaMode = useAlpha === true;
+  if (!alphaMode) {
+    for (let i = 0; i < pixels; i += 1) {
+      if ((buffer[i * 4 + 3] ?? 255) !== 255) {
+        alphaMode = true;
+        break;
+      }
+    }
+  }
+  const alpha = new Uint8Array(pixels);
+  if (alphaMode) {
+    let hasCoverage = false;
+    for (let i = 0; i < pixels; i += 1) {
+      const a = buffer[i * 4 + 3] ?? 255;
+      alpha[i] = a;
+      if (a !== 0) {
+        hasCoverage = true;
+      }
+    }
+    if (!hasCoverage) {
+      return null;
+    }
+  } else {
+    for (let i = 0; i < pixels; i += 1) {
+      const r = buffer[i * 4] ?? 0;
+      const g = buffer[i * 4 + 1] ?? 0;
+      const b = buffer[i * 4 + 2] ?? 0;
+      alpha[i] = Math.round(0.299 * r + 0.587 * g + 0.114 * b);
+    }
   }
   return { width, height, alpha };
 }

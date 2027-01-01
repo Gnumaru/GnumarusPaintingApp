@@ -210,6 +210,25 @@ describe("GnumarusPaintBrush", () => {
     }
   });
 
+  it("uses the alpha channel for transparent tip images", () => {
+    const buffer = new Uint8ClampedArray([
+      0, 0, 0, 255, 255, 255, 255, 0,
+      12, 34, 56, 128, 255, 255, 255, 0,
+    ]);
+    const tip = paintTipImageFromRgba(buffer, 2, 2);
+    expect(tip === null ? [] : Array.from(tip.alpha)).toEqual([255, 0, 128, 0]);
+    // A cropped all-opaque shape remembers that the source had transparency.
+    const forced = paintTipImageFromRgba(new Uint8ClampedArray([0, 0, 0, 255]), 1, 1, true);
+    expect(forced === null ? [] : Array.from(forced.alpha)).toEqual([255]);
+    // Fully transparent images have no usable tip shape.
+    expect(paintTipImageFromRgba(new Uint8ClampedArray([255, 255, 255, 0]), 1, 1)).toBeNull();
+    // Opaque images still use luminance (white paints, black blocks).
+    const opaque = paintTipImageFromRgba(new Uint8ClampedArray([
+      255, 255, 255, 255, 0, 0, 0, 255,
+    ]), 2, 1);
+    expect(opaque === null ? [] : Array.from(opaque.alpha)).toEqual([255, 0]);
+  });
+
   it("strokeDabPositions spaces dabs by diameter fraction with carry", () => {    const first = strokeDabPositions(0, 0, 10, 0, 10, 0.5, 0, true);
     expect(first.positions.map((p) => p.x)).toEqual([0, 5, 10]);
     expect(first.carryOut).toBeCloseTo(0, 9);

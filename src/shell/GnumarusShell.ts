@@ -16378,7 +16378,7 @@ export class GnumarusShell extends LitElement {
         pixels = context.getImageData(0, 0, targetWidth, targetHeight).data as Uint8ClampedArray;
       }
       const tip = paintTipImageFromRgba(new Uint8ClampedArray(pixels), targetWidth, targetHeight);
-      if (tip === null) {
+      if (tip === null || !tip.alpha.some((value) => value !== 0)) {
         throw new Error(tr("status.tipNoPixels"));
       }
       this.installImageTip("tip", file.name, new Uint8ClampedArray(pixels), targetWidth, targetHeight);
@@ -16403,6 +16403,16 @@ export class GnumarusShell extends LitElement {
     let pixels = buffer;
     let fittedWidth = width;
     let fittedHeight = height;
+    // Detect transparency before auto-fit cropping: a shape that fills its
+    // alpha bounding box becomes fully opaque after the crop, so the alpha
+    // mask mode must be remembered from the original image.
+    let usesAlphaMask = false;
+    for (let index = 3; index < buffer.length; index += 4) {
+      if ((buffer[index] ?? 255) !== 255) {
+        usesAlphaMask = true;
+        break;
+      }
+    }
     const box = findAlphaBoundingBox(buffer, width, height, 0);
     if (box !== null && (box.width !== width || box.height !== height)) {
       const cropped = cropBufferBox(buffer, width, height, box.left, box.top, box.width, box.height);
@@ -16412,7 +16422,12 @@ export class GnumarusShell extends LitElement {
         fittedHeight = cropped.height;
       }
     }
-    const tip = paintTipImageFromRgba(new Uint8ClampedArray(pixels), fittedWidth, fittedHeight);
+    const tip = paintTipImageFromRgba(
+      new Uint8ClampedArray(pixels),
+      fittedWidth,
+      fittedHeight,
+      usesAlphaMask,
+    );
     if (tip === null) {
       return false;
     }
@@ -18110,7 +18125,7 @@ export class GnumarusShell extends LitElement {
         pixels = context.getImageData(0, 0, targetWidth, targetHeight).data as Uint8ClampedArray;
       }
       const tip = paintTipImageFromRgba(new Uint8ClampedArray(pixels), targetWidth, targetHeight);
-      if (tip === null) {
+      if (tip === null || !tip.alpha.some((value) => value !== 0)) {
         throw new Error(tr("status.dualNoPixels"));
       }
       this.installImageTip("dual", file.name, new Uint8ClampedArray(pixels), targetWidth, targetHeight);

@@ -281,6 +281,52 @@ test("image tip masks paint by its luminance", async ({ page }) => {
   expect(right).toEqual({ r: 0, g: 0, b: 0, a: 0 });
 });
 
+test("importing a transparent PNG tip paints with its alpha shape @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  await setBrushColor(page, "#ff0000");
+  await setPaintTip(page, "image", 16, 100, 15);
+  await page.evaluate(async () => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 10;
+    canvas.height = 10;
+    const context = canvas.getContext("2d");
+    if (context === null) {
+      throw new Error("no 2d context");
+    }
+    context.clearRect(0, 0, 10, 10);
+    // Opaque black shape on a transparent background, like a brush-tip
+    // PNG: alpha must define the mask, not luminance. The single pixel on
+    // the right keeps transparent columns inside the auto-fit box.
+    context.fillStyle = "#000000";
+    context.fillRect(1, 1, 4, 8);
+    context.fillRect(8, 1, 1, 1);
+    const blob = await new Promise<Blob>((resolve, reject) => {
+      canvas.toBlob((result) => {
+        if (result === null) {
+          reject(new Error("PNG encoding failed"));
+          return;
+        }
+        resolve(result);
+      }, "image/png");
+    });
+    const shell = document.querySelector("gnumarus-shell");
+    const input = shell?.shadowRoot?.getElementById("paintTipImport") as HTMLInputElement | null;
+    if (input === null || input === undefined) {
+      throw new Error("tip input is missing");
+    }
+    const transfer = new DataTransfer();
+    transfer.items.add(new File([blob], "shape.png", { type: "image/png" }));
+    input.files = transfer.files;
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  await expect(page.locator("gnumarus-shell")).toContainText("Image tip: shape.png (8x8)");
+  await paintCenter(page);
+  expect(await readPixel(page, 26, 32)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
+  expect(await readPixel(page, 38, 32)).toEqual({ r: 0, g: 0, b: 0, a: 0 });
+});
+
 test("low flow paints translucent dabs", async ({ page }) => {
   await page.goto("/");
   await page.waitForSelector("gnumarus-shell canvas");

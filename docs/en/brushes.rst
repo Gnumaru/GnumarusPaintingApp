@@ -98,7 +98,11 @@ passes) with its own strength/size; **Clear** removes it. **Import**
 loads an image as the tip: any image format the browser can decode
 (``createImageBitmap``, e.g. PNG, JPEG, WebP, GIF, BMP) works and invalid
 picks fail, with auto-fit threshold, a 128 px cap and an archive as
-lossy JXL under OPFS ``brushes/``. There is no tip library UI:
+lossy JXL under OPFS ``brushes/``. Images with transparent pixels use
+their alpha channel as the shape mask, so black or colored opaque shapes
+on a transparent background paint with the selected color; fully opaque
+images use luminance (white paints fully, black paints nothing). Fully
+transparent images are rejected. There is no tip library UI:
 re-import the file to use it again.
 
 Color picker and palettes

@@ -104,8 +104,12 @@ remove. **Importar** carrega uma imagem como ponta: qualquer formato de
 imagem que o navegador decodifica (``createImageBitmap``, p.ex. PNG, JPEG,
 WebP, GIF, BMP) funciona e escolhas inválidas falham, com limiar de
 auto-ajuste, limite de 128 px e arquivo em JXL com perdas em
-``brushes/`` do OPFS. Não há biblioteca de pontas: importe o arquivo de
-novo para reusar.
+``brushes/`` do OPFS. Imagens com pixels transparentes usam o canal alfa
+como máscara de forma, então formas opacas pretas ou coloridas sobre
+fundo transparente pintam com a cor selecionada; imagens totalmente
+opacas usam luminância (branco pinta tudo, preto não pinta). Imagens
+totalmente transparentes são rejeitadas. Não há biblioteca de pontas:
+importe o arquivo de novo para reusar.
 
 Seletor de cores e paletas
 --------------------------

@@ -58,9 +58,11 @@ A **redonda suave** adiciona queda de dureza: dureza 0 (totalmente
 suave) usa uma campana gaussiana normalizada que desvanece por todo o
 raio em qualquer tamanho, enquanto durezas médias/altas mantêm o halo
 limitado calibrado para pincéis grandes (borda estreita no tamanho 200)
-e tamanhos até 48 ficam exatamente como antes; pontas de **imagem** carimbam uma máscara em tons de cinza
-importada como alfa tingível (recortada, arquivada como JXL com perdas
-em ``brushes/`` do OPFS). O preset padrão **Soft Round** usa 10% de
+e tamanhos até 48 ficam exatamente como antes; pontas de **imagem** carimbam uma máscara
+importada como alfa tingível (imagens transparentes usam o canal alfa,
+então formas pretas ou coloridas sobre fundo transparente funcionam;
+imagens totalmente opacas usam luminância; recortada, arquivada como
+JXL com perdas em ``brushes/`` do OPFS). O preset padrão **Soft Round** usa 10% de
 espaçamento, fluxo 100%, pressão->opacidade e Acumular desligado
 (lavagem/wash), então traços grandes com caneta sensível à pressão ficam
 homogêneos em vez de construir dabs visíveis; ligue Acumular para
