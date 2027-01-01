@@ -17,7 +17,7 @@ import type { GnumarusCheckerMode } from "./GnumarusCheckerSettings";
 import type { GnumarusPaperTextureId } from "./GnumarusPaperTexture";
 
 /** Brush preset used by pixel-art new-project presets ("pixel*"). */
-export const GNUMARUS_NEW_PROJECT_PIXEL_BRUSH_PRESET = "Pixel Hard (Pressure = Size)";
+export const GNUMARUS_NEW_PROJECT_PIXEL_BRUSH_PRESET = "Pixel Hard";
 /** Brush preset used by every non-pixel-art new-project preset. */
 export const GNUMARUS_NEW_PROJECT_DEFAULT_BRUSH_PRESET = "Soft Round";
 

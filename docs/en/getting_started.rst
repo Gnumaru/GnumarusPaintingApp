@@ -95,7 +95,7 @@ Projects
   unique name; user presets sort alphabetically after the built-ins
   and carry a ``*`` prefix in the dropdown. Each preset also carries a
   default brush preset and canvas background applied when the project
-  is created: ``pixel*`` presets select Pixel Hard (Pressure = Size)
+  is created: ``pixel*`` presets select Pixel Hard
   with an image-space checkerboard, ``digital painting*`` presets select
   Soft Round with a white solid background, and ``notes*``/``sketches*``
   presets select Pencil with the Paper B texture background; other

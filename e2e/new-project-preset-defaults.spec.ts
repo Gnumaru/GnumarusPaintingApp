@@ -44,7 +44,7 @@ async function createFromPreset(page: Page, name: string): Promise<void> {
   await expect(dialog).toBeHidden();
 }
 
-test("pixel-art new-project presets select Pixel Hard (Pressure = Size), image-space checkerboard and the brush tool @recent", async ({ page }) => {
+test("pixel-art new-project presets select Pixel Hard, image-space checkerboard and the brush tool @recent", async ({ page }) => {
   await page.addInitScript(() => {
     window.localStorage.setItem(
       "gnumarus.settings.background.v1",
@@ -63,12 +63,12 @@ test("pixel-art new-project presets select Pixel Hard (Pressure = Size), image-s
     await createFromPreset(page, preset);
     const state = await readNewProjectState(page);
     expect(state.tool).toBe("brush");
-    expect(state.brushPreset).toBe("Pixel Hard (Pressure = Size)");
+    expect(state.brushPreset).toBe("Pixel Hard");
     expect(state.backgroundMode).toBe("checkerboard");
     expect(state.checkerMode).toBe("image");
   }
   const options = page.locator('gnumarus-shell [aria-label="Brush options"]');
-  await expect(options.locator("select#brushPreset")).toHaveValue("Pixel Hard (Pressure = Size)");
+  await expect(options.locator("select#brushPreset")).toHaveValue("Pixel Hard");
 });
 
 test("digital painting new-project presets select Soft Round, white solid background and the brush tool @recent", async ({ page }) => {
@@ -163,7 +163,7 @@ test("custom new-project presets receive name-based brush and background default
   await expect(dialog).toBeHidden();
   const pixelState = await readNewProjectState(page);
   expect(pixelState.tool).toBe("brush");
-  expect(pixelState.brushPreset).toBe("Pixel Hard (Pressure = Size)");
+  expect(pixelState.brushPreset).toBe("Pixel Hard");
   expect(pixelState.backgroundMode).toBe("checkerboard");
   expect(pixelState.checkerMode).toBe("image");
 

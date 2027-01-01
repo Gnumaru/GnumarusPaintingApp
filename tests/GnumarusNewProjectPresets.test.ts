@@ -62,7 +62,7 @@ describe("GnumarusNewProjectPresets", () => {
       lossless: true,
       quality: 50,
       fps: 4,
-      brushPreset: "Pixel Hard (Pressure = Size)",
+      brushPreset: "Pixel Hard",
       background: { mode: "checkerboard", checkerMode: "image" },
     });
     expect(applyNewProjectPreset("pixel sprite small")).toEqual({
@@ -72,7 +72,7 @@ describe("GnumarusNewProjectPresets", () => {
       lossless: true,
       quality: 50,
       fps: 4,
-      brushPreset: "Pixel Hard (Pressure = Size)",
+      brushPreset: "Pixel Hard",
       background: { mode: "checkerboard", checkerMode: "image" },
     });
     expect(applyNewProjectPreset("Notes XLQ")).toEqual({
@@ -147,8 +147,8 @@ describe("GnumarusNewProjectPresets", () => {
         expect(preset.background).toEqual({ mode: "paper", paperTexture: "b" });
       }
     }
-    expect(defaultNewProjectPresetBrushPreset("pixel anything")).toBe("Pixel Hard (Pressure = Size)");
-    expect(defaultNewProjectPresetBrushPreset("Pixel Sprite")).toBe("Pixel Hard (Pressure = Size)");
+    expect(defaultNewProjectPresetBrushPreset("pixel anything")).toBe("Pixel Hard");
+    expect(defaultNewProjectPresetBrushPreset("Pixel Sprite")).toBe("Pixel Hard");
     expect(defaultNewProjectPresetBrushPreset("Notes x")).toBe("Pencil");
     expect(defaultNewProjectPresetBrushPreset("sketches x")).toBe("Pencil");
     expect(defaultNewProjectPresetBrushPreset("digital painting x")).toBe("Soft Round");
@@ -167,7 +167,7 @@ describe("GnumarusNewProjectPresets", () => {
       checkerMode: "image",
     });
     expect(newProjectPresetDefaults("pixel custom")).toEqual({
-      brushPreset: "Pixel Hard (Pressure = Size)",
+      brushPreset: "Pixel Hard",
       background: { mode: "checkerboard", checkerMode: "image" },
     });
   });

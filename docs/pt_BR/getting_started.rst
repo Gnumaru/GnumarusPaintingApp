@@ -101,7 +101,7 @@ Projetos
   em ordem alfabética após os embutidos e levam prefixo ``*`` na lista.
   Cada preset também traz um preset de pincel padrão e um fundo de canvas
   padrão aplicados ao criar o projeto: presets ``pixel*`` selecionam
-  Pixel Hard (Pressure = Size) com quadriculado em espaço de imagem,
+  Pixel Hard com quadriculado em espaço de imagem,
   ``digital painting*`` selecionam Soft Round com fundo sólido branco e
   ``notes*``/``sketches*`` selecionam Pencil com fundo de textura
   Papel B; outros nomes usam Soft Round com o quadriculado padrão em
