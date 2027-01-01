@@ -2151,7 +2151,7 @@ export const HI_STRINGS: Record<GnumarusMessageKey, string> = {
   "dialog.exportSheetTitle": "फ़्रेमों को स्प्राइट शीट के रूप में व्यवस्थित करके निर्यात करें",
   "dialog.exportFullProject": "पूरा प्रोजेक्ट निर्यात करें",
   "dialog.exportFullProjectTitle": "पूरे प्रोजेक्ट को .gpp पैकेज के रूप में डाउनलोड करें",
-  "dialog.exportFullProjectHint": "पूरे प्रोजेक्ट को .gpp पैकेज के रूप में डाउनलोड करता है (प्रोजेक्ट अपलोड के माध्यम से पुनः आयात योग्य)।",
+  "dialog.exportFullProjectHint": "पूरे प्रोजेक्ट को .gpp पैकेज के रूप में डाउनलोड करता है, जिसे प्रोजेक्ट अपलोड के माध्यम से फिर से आयात किया जा सकता है, उन ब्राउज़रों में आयात करने के लिए जो File System Access API का समर्थन नहीं करते, अर्थात सभी गैर-Chromium आधारित ब्राउज़र जैसे Firefox, Safari, Ladybird और अन्य।",
   "dialog.exportAtlas": "एटलस निर्यात करें",
   "dialog.exportAtlasTitle": "एक एटलस को अलग टाइल छवियों और एक इंटरैक्टिव HTML व्यूअर के रूप में निर्यात करें",
   "dialog.atlasSelect": "एटलस",

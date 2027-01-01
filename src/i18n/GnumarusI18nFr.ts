@@ -2151,7 +2151,7 @@ export const FR_STRINGS: Record<GnumarusMessageKey, string> = {
   "dialog.exportSheetTitle": "Exporter les images disposées en planche de sprites",
   "dialog.exportFullProject": "Exporter le projet complet",
   "dialog.exportFullProjectTitle": "Télécharger tout le projet sous forme de paquet .gpp",
-  "dialog.exportFullProjectHint": "Télécharge tout le projet sous forme de paquet .gpp (réimportable via Téléverser le projet).",
+  "dialog.exportFullProjectHint": "Télécharge tout le projet sous forme de paquet .gpp, réimportable via Téléverser le projet, à importer dans les navigateurs qui ne prennent pas en charge l'API File System Access, c'est-à-dire tous les navigateurs non basés sur Chromium comme Firefox, Safari, Ladybird et autres.",
   "dialog.exportAtlas": "Exporter l'atlas",
   "dialog.exportAtlasTitle": "Exporter un atlas sous forme d'images de tuiles séparées plus un visualiseur HTML interactif",
   "dialog.atlasSelect": "Atlas",

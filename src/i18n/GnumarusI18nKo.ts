@@ -2151,7 +2151,7 @@ export const KO_STRINGS: Record<GnumarusMessageKey, string> = {
   "dialog.exportSheetTitle": "프레임을 스프라이트시트 형태로 배치하여 내보내기",
   "dialog.exportFullProject": "전체 프로젝트 내보내기",
   "dialog.exportFullProjectTitle": "전체 프로젝트를 .gpp 패키지로 다운로드",
-  "dialog.exportFullProjectHint": "전체 프로젝트를 .gpp 패키지로 다운로드합니다 (프로젝트 업로드로 다시 가져올 수 있음).",
+  "dialog.exportFullProjectHint": "전체 프로젝트를 .gpp 패키지로 다운로드합니다. 프로젝트 업로드로 다시 가져올 수 있으며, File System Access API를 지원하지 않는 모든 비 Chromium 기반 브라우저(예: Firefox, Safari, Ladybird 등)에서 가져오기 위한 것입니다.",
   "dialog.exportAtlas": "Atlas 내보내기",
   "dialog.exportAtlasTitle": "하나의 Atlas를 개별 타일 이미지와 대화형 HTML 뷰어로 내보내기",
   "dialog.atlasSelect": "Atlas",

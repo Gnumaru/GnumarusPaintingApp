@@ -2151,7 +2151,7 @@ export const RU_STRINGS: Record<GnumarusMessageKey, string> = {
   "dialog.exportSheetTitle": "Экспортировать кадры, упорядоченные в спрайт-лист",
   "dialog.exportFullProject": "Экспорт проекта целиком",
   "dialog.exportFullProjectTitle": "Скачать весь проект как пакет .gpp",
-  "dialog.exportFullProjectHint": "Скачивает весь проект как пакет .gpp (можно повторно импортировать через «Загрузить проект»).",
+  "dialog.exportFullProjectHint": "Скачивает весь проект как пакет .gpp, который можно повторно импортировать через «Загрузить проект», для импорта в браузерах без поддержки File System Access API — то есть во всех браузерах не на Chromium, таких как Firefox, Safari, Ladybird и других.",
   "dialog.exportAtlas": "Экспорт атласа",
   "dialog.exportAtlasTitle": "Экспортировать один атлас как отдельные изображения тайлов плюс интерактивный HTML-просмотрщик",
   "dialog.atlasSelect": "Атлас",

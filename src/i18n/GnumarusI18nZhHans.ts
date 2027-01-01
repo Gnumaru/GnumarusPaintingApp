@@ -2151,7 +2151,7 @@ export const ZH_HANS_STRINGS: Record<GnumarusMessageKey, string> = {
   "dialog.exportSheetTitle": "将帧排列为精灵图集导出",
   "dialog.exportFullProject": "导出完整项目",
   "dialog.exportFullProjectTitle": "将整个项目下载为 .gpp 包",
-  "dialog.exportFullProjectHint": "将整个项目下载为 .gpp 包（可通过“上传项目”重新导入）。",
+  "dialog.exportFullProjectHint": "将整个项目下载为 .gpp 包，可通过“上传项目”重新导入，适用于不支持 File System Access API 的浏览器，即所有非 Chromium 内核的浏览器，如 Firefox、Safari、Ladybird 等。",
   "dialog.exportAtlas": "导出图集",
   "dialog.exportAtlasTitle": "将一个图集导出为单独的图块图像及交互式 HTML 查看器",
   "dialog.atlasSelect": "图集",

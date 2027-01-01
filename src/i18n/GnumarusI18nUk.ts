@@ -2151,7 +2151,7 @@ export const UK_STRINGS: Record<GnumarusMessageKey, string> = {
   "dialog.exportSheetTitle": "Експортувати кадри, розташовані як спрайт-аркуш",
   "dialog.exportFullProject": "Експортувати весь проєкт",
   "dialog.exportFullProjectTitle": "Завантажити весь проєкт як пакет .gpp",
-  "dialog.exportFullProjectHint": "Завантажує весь проєкт як пакет .gpp (можна повторно імпортувати через «Завантажити проєкт»).",
+  "dialog.exportFullProjectHint": "Завантажує весь проєкт як пакет .gpp, який можна повторно імпортувати через «Завантажити проєкт», для імпорту в браузерах без підтримки File System Access API — тобто в усіх браузерах не на Chromium, як-от Firefox, Safari, Ladybird та інших.",
   "dialog.exportAtlas": "Експортувати атлас",
   "dialog.exportAtlasTitle": "Експортувати один атлас як окремі зображення плиток плюс інтерактивний HTML-переглядач",
   "dialog.atlasSelect": "Атлас",

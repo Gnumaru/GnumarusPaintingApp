@@ -106,7 +106,9 @@ com cinco abas:
   ``.gpp`` (um zip com exatamente uma pasta raiz contendo todos os
   arquivos do projeto, montado com os mesmos bytes do salvamento;
   reimportável com **Enviar projeto** em navegadores com armazenamento
-  do navegador, ou pela paleta de ações). O diálogo lembra sua aba ativa
+  do navegador ou navegadores sem a File System Access API — todos os
+  navegadores não baseados em Chromium, como Firefox, Safari e Ladybird
+  — ou pela paleta de ações). O diálogo lembra sua aba ativa
   e todos os campos de cada aba ao fechar e reabrir e no instantâneo
   ``exportDialog`` do projeto, restaurando-os na próxima abertura (campos
   cujo formato/animação/atlas sumiu caem para um valor seguro).

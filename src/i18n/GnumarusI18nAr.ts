@@ -2153,7 +2153,7 @@ export const AR_STRINGS: Record<GnumarusMessageKey, string> = {
   "dialog.exportSheetTitle": "تصدير الإطارات مرتبة كورقة سبرايت",
   "dialog.exportFullProject": "تصدير المشروع الكامل",
   "dialog.exportFullProjectTitle": "تنزيل المشروع كله كحزمة .gpp",
-  "dialog.exportFullProjectHint": "ينزّل المشروع كله كحزمة .gpp (قابلة لإعادة الاستيراد عبر رفع مشروع).",
+  "dialog.exportFullProjectHint": "ينزّل المشروع كله كحزمة .gpp، قابلة لإعادة الاستيراد عبر رفع مشروع، لاستيرادها في المتصفحات التي لا تدعم واجهة File System Access API، وهي جميع المتصفحات غير المبنية على Chromium مثل Firefox وSafari وLadybird وغيرها.",
   "dialog.exportAtlas": "تصدير الأطلس",
   "dialog.exportAtlasTitle": "تصدير أطلس واحد كصور بلاطات منفصلة مع عارض HTML تفاعلي",
   "dialog.atlasSelect": "Atlas",

@@ -2151,7 +2151,7 @@ export const JA_STRINGS: Record<GnumarusMessageKey, string> = {
   "dialog.exportSheetTitle": "フレームをスプライトシートとして配置してエクスポート",
   "dialog.exportFullProject": "プロジェクト全体をエクスポート",
   "dialog.exportFullProjectTitle": "プロジェクト全体を .gpp パッケージとしてダウンロード",
-  "dialog.exportFullProjectHint": "プロジェクト全体を .gpp パッケージとしてダウンロードします（プロジェクトをアップロードで再インポート可能）。",
+  "dialog.exportFullProjectHint": "プロジェクト全体を .gpp パッケージとしてダウンロードします。「プロジェクトをアップロード」で再インポートでき、File System Access API をサポートしないブラウザ（すべての非 Chromium ベースのブラウザ、例: Firefox、Safari、Ladybird など）でのインポート用です。",
   "dialog.exportAtlas": "Atlas をエクスポート",
   "dialog.exportAtlasTitle": "1 つの Atlas を個別のタイル画像と操作可能な HTML ビューアーとしてエクスポート",
   "dialog.atlasSelect": "Atlas",

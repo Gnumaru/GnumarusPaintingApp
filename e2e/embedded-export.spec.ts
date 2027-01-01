@@ -432,7 +432,9 @@ test("export dialog tabs isolate sections with per-tab actions @recent", async (
   await dialog.locator('[data-testid="export-tab-full"]').click();
   await expect(dialog.locator("#exportSheetLayout")).toBeHidden();
   await expect(dialog.locator('[data-testid="export-atlas-empty"]')).toBeHidden();
-  await expect(dialog).toContainText("re-importable via Upload project");
+  await expect(dialog).toContainText(
+    "Downloads the whole project as a .gpp package, re-importable via Upload project, to be imported in browsers that do not support file system access api, which are all non chromium based browsers like firefox, safari, ladybird and others.",
+  );
   await expect(panelOf("exportFullProjectOk").getByRole("button", { name: "Cancel" })).toBeVisible();
   await dialog.locator("#exportFullProjectOk").click();
   await expect(page.locator("gnumarus-shell")).toContainText("Exported Untitled.gpp");

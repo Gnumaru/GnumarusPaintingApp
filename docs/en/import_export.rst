@@ -96,8 +96,9 @@ with five tabs:
 * **Export full project**: downloads the whole project as a ``.gpp``
   package (a zip with one root directory holding every project file,
   built with the same bytes as saving; re-importable with **Upload
-  project** for browsers using browser storage, or via the action
-  palette). The dialog remembers its active tab and all per-tab fields
+  project** for browsers using browser storage or browsers without the
+  File System Access API — all non-Chromium browsers such as Firefox,
+  Safari and Ladybird — or via the action palette). The dialog remembers its active tab and all per-tab fields
   across closing and reopening and in the project's ``exportDialog``
   snapshot, restoring them on the next open (fields whose stored
   format/animation/atlas disappeared fall back safely).
