@@ -679,6 +679,7 @@ export class GnumarusColorPicker extends LitElement {
     open: { type: Boolean },
     hideSwatch: { type: Boolean },
     switchOutOfBlack: { type: Boolean },
+    switchOutOfBlackOnOpen: { type: Boolean },
     swatches: { attribute: false },
     recents: { attribute: false },
     hint: { type: String },
@@ -692,6 +693,8 @@ export class GnumarusColorPicker extends LitElement {
   declare hideSwatch: boolean;
   /** Switch out of black to a vivid color when changing models on black. */
   declare switchOutOfBlack: boolean;
+  /** Switch out of black to a vivid color when the picker is opened on pure black. */
+  declare switchOutOfBlackOnOpen: boolean;
   /** Saved swatch palette (hex colors), owned by the host shell. */
   declare swatches: string[];
   /** Recently used colors (hex), owned by the host shell. */
@@ -738,6 +741,8 @@ export class GnumarusColorPicker extends LitElement {
   private paletteDrag: { from: number; over: number; moved: boolean; startX: number; startY: number } | null = null;
   /** Suppress the click that follows a palette drag-and-drop. */
   private suppressPaletteClick = false;
+  /** Keep the exact switched model axes across the render triggered by the model change. */
+  private preserveSwitchedValues = false;
   /**
    * Raw text of the axis input the user is typing in. Live-applying every
    * keystroke re-renders the inputs with formatted values (e.g. "1" becomes
@@ -755,6 +760,7 @@ export class GnumarusColorPicker extends LitElement {
     this.open = false;
     this.hideSwatch = false;
     this.switchOutOfBlack = true;
+    this.switchOutOfBlackOnOpen = false;
     this.swatches = [];
     this.recents = [];
     this.hint = "";
@@ -805,10 +811,13 @@ export class GnumarusColorPicker extends LitElement {
           parsed.r === this.rgba.r && parsed.g === this.rgba.g && parsed.b === this.rgba.b && parsed.a === this.rgba.a;
         if (!same) {
           this.syncFromValue(this.value, this.model);
-        } else if (changed.has("model")) {
+        } else if (changed.has("model") && !this.preserveSwitchedValues) {
           this.modelValues = rgb01ToModelAxes(this.rgb01, this.rgba.a, this.model);
         }
       }
+    }
+    if (changed.has("model")) {
+      this.preserveSwitchedValues = false;
     }
   }
 
@@ -1465,10 +1474,11 @@ export class GnumarusColorPicker extends LitElement {
   }
 
   protected updated(changed: Map<string, unknown>): void {
-    // Opening on black with a switchable model applies the same
-    // switch-out adjustment as changing models (opt-out via setting).
+    // Opening on black with a switchable model can apply the same
+    // switch-out adjustment as changing models, behind its own opt-in
+    // setting (default off so opening the picker leaves the color alone).
     if (changed.get("open") === false && this.open) {
-      this.maybeSwitchOutOfBlack();
+      this.maybeSwitchOutOfBlackOnOpen();
     }
     this.restoreAxisDraft();
   }
@@ -1496,9 +1506,9 @@ export class GnumarusColorPicker extends LitElement {
     }
   }
 
-  /** Apply the black switch-out for the current model, if applicable. */
-  private maybeSwitchOutOfBlack(): void {
-    if (!this.switchOutOfBlack) {
+  /** Apply the opening black switch-out for the current model, if applicable. */
+  private maybeSwitchOutOfBlackOnOpen(): void {
+    if (!this.switchOutOfBlackOnOpen) {
       return;
     }
     const switched = blackSwitchModelValues(this.model, this.rgba, this.hsvHue);
@@ -1541,6 +1551,7 @@ export class GnumarusColorPicker extends LitElement {
     if (this.switchOutOfBlack) {
       const switched = blackSwitchModelValues(next, this.rgba, this.hsvHue);
       if (switched !== null) {
+        this.preserveSwitchedValues = true;
         this.applyModelValues(switched);
         return;
       }

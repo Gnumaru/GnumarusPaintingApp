@@ -62,7 +62,11 @@ the mobile settings sheet):
   undo/redo stacks reload on open.
 * Allow changes while playing (default off), wide spritesheet packs
   (default on).
-* Color picker "switch out of black" (default on).
+* Color picker "Switch out of black in color picker" (default on,
+  applies when changing color models) and "Switch out of black when
+  opening color picker" (default off: when on, opening the picker on
+  pure black changes the color to a vivid color; when off, the color
+  stays unchanged).
 * Language
   (system/English/Português/Español/Français/Deutsch/Italiano/Українська/Русский/简体中文/日本語/한국어/العربية/हिन्दी)
   — the interface is translated to English, Brazilian Portuguese, Latin

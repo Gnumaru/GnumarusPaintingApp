@@ -176,9 +176,12 @@ flutuante sem quantização e arredonda apenas a cor de saída/hex, então
 mover uma barra de Valor mantém matiz e saturação estáveis em cores que
 não estão na saturação máxima; no Valor mínimo a saída é preta enquanto
 a matiz e a saturação guardadas permanecem fixas e são restauradas
-quando o Valor sobe. Com "Sair do preto" ligado, trocar
-de modelo no preto
-salta para uma cor viva em vez de ficar no preto.
+quando o Valor sobe. Com "Sair do preto no seletor de cores" ligado
+(padrão), trocar de modelo no preto salta para uma cor viva em vez de
+ficar no preto. Separadamente, "Sair do preto ao abrir o seletor de
+cores" (desligado por padrão) faz abrir o seletor no preto puro saltar
+para uma cor viva (saturação/valor máximos em HSV) em vez de manter o
+preto; quando desligado, abrir o seletor não altera a cor atual.
 
 Amostras salvas (até 64: `` +`` adiciona a cor atual, ``×`` remove) e
 cores recentes (até 10, uma por gesto concluído) persistem no

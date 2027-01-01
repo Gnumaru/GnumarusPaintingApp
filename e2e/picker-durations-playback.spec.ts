@@ -304,14 +304,75 @@ test("reverse animation plays frames in reverse order @recent", async ({ page })
   await matrix.getByRole("button", { name: "Stop animation", exact: true }).click();
 });
 
-test("opening the picker on black switches out immediately @recent", async ({ page }) => {
+test("opening the picker on black keeps black by default @recent", async ({ page }) => {
   await page.goto("/");
   await page.waitForSelector("gnumarus-shell canvas");
   const picker = await openPicker(page, "brushColor");
   const hexInput = picker.locator("#hexInput");
-  await expect(hexInput).toHaveValue("#ff0000");
+  await expect(hexInput).toHaveValue("#000000");
+  await expect(picker.getByLabel("Saturation", { exact: true })).toHaveValue("0.0");
+  await expect(picker.getByLabel("Lightness", { exact: true })).toHaveValue("0.0");
+});
+
+test("switch out of black when opening the color picker is an off-by-default setting @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  const dialog = page.locator("gnumarus-shell dialog#settingsDialog");
+  const openSwitch = dialog.locator("input#blackSwitchOnOpen");
+  await expect(openSwitch).not.toBeChecked();
+  await expect(openSwitch).toHaveAttribute(
+    "title",
+    "When on, opening the color picker on pure black jumps to a vivid color (maximum saturation/value) instead of keeping black; when off, the color stays unchanged",
+  );
+  // Isolate the open-picker switch from the model-switch setting so the
+  // HSV assertion below exercises opening, not selecting the model.
+  await dialog.locator("input#blackSwitchOutOfBlack").uncheck();
+  await openSwitch.check();
+  expect(await page.evaluate(() => window.localStorage.getItem("gnumarus.settings.blackSwitch.v1"))).toContain(
+    '"switchOutOfBlackOnOpen":true',
+  );
+  const reset = dialog.getByRole("button", { name: "Reset open-picker black switch to default" });
+  await expect(reset).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  const picker = await openPicker(page, "brushColor");
+  // Opening on black in the default HSL model switches out immediately.
+  await expect(picker.locator("#hexInput")).toHaveValue("#ff0000");
   await expect(picker.getByLabel("Saturation", { exact: true })).toHaveValue("100.0");
   await expect(picker.getByLabel("Lightness", { exact: true })).toHaveValue("50.0");
+  // Switch to HSV, go back to pure black (model switching is off), close
+  // and reopen: the open-picker switch must set saturation/value to 100.
+  await picker.locator("select#modelSelect").selectOption("hsv");
+  await picker.locator("#hexInput").fill("#000000");
+  await expect(picker.locator("#hexInput")).toHaveValue("#000000");
+  await expect(picker.getByLabel("Saturation", { exact: true })).toHaveValue("0.0");
+  await expect(picker.getByLabel("Value", { exact: true })).toHaveValue("0.0");
+  await page.keyboard.press("Escape");
+  await expect(picker.getByRole("dialog", { name: "Color picker" })).toBeHidden();
+  const reopened = await openPicker(page, "brushColor");
+  await expect(reopened.locator("select#modelSelect")).toHaveValue("hsv");
+  await expect(reopened.getByLabel("Saturation", { exact: true })).toHaveValue("100.0");
+  await expect(reopened.getByLabel("Value", { exact: true })).toHaveValue("100.0");
+  await expect(reopened.locator("#hexInput")).toHaveValue("#ff0000");
+
+  // Turning the setting off again leaves the current color unchanged on
+  // open, and resetting restores the default off state.
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await expect(dialog.locator("input#blackSwitchOnOpen")).toBeChecked();
+  await reset.click();
+  await expect(dialog.locator("input#blackSwitchOnOpen")).not.toBeChecked();
+  await expect(reset).toHaveCount(0);
+  expect(await page.evaluate(() => window.localStorage.getItem("gnumarus.settings.blackSwitch.v1"))).toContain(
+    '"switchOutOfBlackOnOpen":false',
+  );
+  await page.keyboard.press("Escape");
+  await setBrushColor(page, "#000000");
+  const closed = await openPicker(page, "brushColor");
+  await expect(closed.locator("#hexInput")).toHaveValue("#000000");
 });
 
 test("image palette open button matches dialog button styling @recent", async ({ page }) => {
@@ -670,6 +731,7 @@ test("black switch can be disabled in settings @recent", async ({ page }) => {
   await expect(picker.getByLabel("Lightness", { exact: true })).toHaveValue("0.0");
   await expect(hexInput).toHaveValue("#000000");
   // Re-enabling restores the switch and persists it.
+  await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Edit", exact: true }).click();
   await page.getByRole("button", { name: "Settings" }).click();
   await page.locator("gnumarus-shell input#blackSwitchOutOfBlack").check();

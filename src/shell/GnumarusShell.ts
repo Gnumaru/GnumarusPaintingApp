@@ -273,6 +273,7 @@ import {
   DEFAULT_BLACK_SWITCH_SETTINGS,
   parseBlackSwitchSettings,
   serializeBlackSwitchSettings,
+  type GnumarusBlackSwitchSettings,
 } from "../settings/GnumarusBlackSwitchSettings";
 import {
   applyNewProjectPreset,
@@ -3063,6 +3064,7 @@ export class GnumarusShell extends LitElement {
     onionFuture: { type: Number },
     onionTint: { type: Boolean },
     colorSwitchOutOfBlack: { type: Boolean },
+    colorSwitchOutOfBlackOnOpen: { type: Boolean },
     locale: { type: String },
     appZoomPercent: { type: Number },
     fitDefaultThreshold: { type: Number },
@@ -3483,6 +3485,7 @@ export class GnumarusShell extends LitElement {
   declare onionFuture: number;
   declare onionTint: boolean;
   declare colorSwitchOutOfBlack: boolean;
+  declare colorSwitchOutOfBlackOnOpen: boolean;
   declare swatches: string[];
   declare recentColors: string[];
   declare locale: GnumarusLocaleSetting;
@@ -3975,6 +3978,7 @@ export class GnumarusShell extends LitElement {
     this.onionFuture = DEFAULT_ONION_SETTINGS.future;
     this.onionTint = DEFAULT_ONION_SETTINGS.tint;
     this.colorSwitchOutOfBlack = DEFAULT_BLACK_SWITCH_SETTINGS.switchOutOfBlack;
+    this.colorSwitchOutOfBlackOnOpen = DEFAULT_BLACK_SWITCH_SETTINGS.switchOutOfBlackOnOpen;
     this.swatches = [];
     this.recentColors = [];
     this.locale = DEFAULT_LOCALE_SETTINGS.locale;
@@ -5831,6 +5835,7 @@ export class GnumarusShell extends LitElement {
         id="brushColor"
         hideSwatch
         .switchOutOfBlack=${this.colorSwitchOutOfBlack}
+        .switchOutOfBlackOnOpen=${this.colorSwitchOutOfBlackOnOpen}
         .value=${this.pickerTarget === "background" ? this.secondaryColorValue : this.colorValue}
         .swatches=${this.swatches}
         .recents=${this.recentColors}
@@ -6653,6 +6658,27 @@ export class GnumarusShell extends LitElement {
                 aria-label=${tr("a11y.resetBlackSwitch")}
                 title=${tr("a11y.resetToDefault")}
                 @click=${(): void => this.resetBlackSwitchToDefault()}
+              >
+                ↻
+              </button>`
+            : html``}
+        </div>
+        <div class="setting-row">
+          <label title=${tr("setting.switchOutOfBlackOnOpenHint")}
+            ><input
+              type="checkbox"
+              title=${tr("setting.switchOutOfBlackOnOpenHint")} id="blackSwitchOnOpen"
+              .checked=${this.colorSwitchOutOfBlackOnOpen}
+              @change=${(): void => this.applyBlackSwitchOnOpenFromDialog()}
+            />
+            ${tr("setting.switchOutOfBlackOnOpen")}
+          </label>
+          ${this.colorSwitchOutOfBlackOnOpen !== DEFAULT_BLACK_SWITCH_SETTINGS.switchOutOfBlackOnOpen
+            ? html`<button
+                class="reset-btn"
+                aria-label=${tr("a11y.resetBlackSwitchOnOpen")}
+                title=${tr("a11y.resetToDefault")}
+                @click=${(): void => this.resetBlackSwitchOnOpenToDefault()}
               >
                 ↻
               </button>`
@@ -8876,6 +8902,7 @@ export class GnumarusShell extends LitElement {
             title=${tr("setting.outOfCanvasColorHint")}
             .hint=${tr("setting.outOfCanvasColorHint")}
             .switchOutOfBlack=${this.colorSwitchOutOfBlack}
+            .switchOutOfBlackOnOpen=${this.colorSwitchOutOfBlackOnOpen}
             .value=${this.outOfCanvasColor}
             model="hsl"
             @gnumarus-color-change=${(event: Event): void => {
@@ -8925,6 +8952,7 @@ export class GnumarusShell extends LitElement {
                   title=${tr("setting.solidColorHint")}
                   .hint=${tr("setting.solidColorHint")}
                   .switchOutOfBlack=${this.colorSwitchOutOfBlack}
+                  .switchOutOfBlackOnOpen=${this.colorSwitchOutOfBlackOnOpen}
                   .value=${this.backgroundColor}
                   model="hsl"
                   @gnumarus-color-change=${(event: Event): void => {
@@ -9058,6 +9086,7 @@ export class GnumarusShell extends LitElement {
                   title=${tr("setting.checkerColorAHint")}
                   .hint=${tr("setting.checkerColorAHint")}
                   .switchOutOfBlack=${this.colorSwitchOutOfBlack}
+                  .switchOutOfBlackOnOpen=${this.colorSwitchOutOfBlackOnOpen}
                   .value=${this.checkerColorA}
                   model="hsl"
                   @gnumarus-color-change=${(event: Event): void => {
@@ -9085,6 +9114,7 @@ export class GnumarusShell extends LitElement {
                   title=${tr("setting.checkerColorBHint")}
                   .hint=${tr("setting.checkerColorBHint")}
                   .switchOutOfBlack=${this.colorSwitchOutOfBlack}
+                  .switchOutOfBlackOnOpen=${this.colorSwitchOutOfBlackOnOpen}
                   .value=${this.checkerColorB}
                   model="hsl"
                   @gnumarus-color-change=${(event: Event): void => {
@@ -11389,6 +11419,7 @@ export class GnumarusShell extends LitElement {
     this.onionTint = storedOnion.tint;
     const storedBlackSwitch = this.loadBlackSwitchSettings();
     this.colorSwitchOutOfBlack = storedBlackSwitch.switchOutOfBlack;
+    this.colorSwitchOutOfBlackOnOpen = storedBlackSwitch.switchOutOfBlackOnOpen;
     const storedAppZoom = this.loadAppZoomSettings();
     this.appZoomPercent = storedAppZoom.percent;
     this.applyAppZoom();
@@ -15064,7 +15095,7 @@ export class GnumarusShell extends LitElement {
     this.persistHistorySettings();
   }
 
-  private loadBlackSwitchSettings(): { switchOutOfBlack: boolean } {
+  private loadBlackSwitchSettings(): GnumarusBlackSwitchSettings {
     try {
       const stored = window.localStorage.getItem(BLACK_SWITCH_SETTINGS_STORAGE_KEY);
       if (stored !== null) {
@@ -15080,7 +15111,10 @@ export class GnumarusShell extends LitElement {
     try {
       window.localStorage.setItem(
         BLACK_SWITCH_SETTINGS_STORAGE_KEY,
-        serializeBlackSwitchSettings({ switchOutOfBlack: this.colorSwitchOutOfBlack }),
+        serializeBlackSwitchSettings({
+          switchOutOfBlack: this.colorSwitchOutOfBlack,
+          switchOutOfBlackOnOpen: this.colorSwitchOutOfBlackOnOpen,
+        }),
       );
     } catch {
       // Storage failures must not break the settings flow.
@@ -15095,6 +15129,17 @@ export class GnumarusShell extends LitElement {
 
   private resetBlackSwitchToDefault(): void {
     this.colorSwitchOutOfBlack = DEFAULT_BLACK_SWITCH_SETTINGS.switchOutOfBlack;
+    this.persistBlackSwitch();
+  }
+
+  private applyBlackSwitchOnOpenFromDialog(): void {
+    const input = this.shadowRoot?.getElementById("blackSwitchOnOpen") as HTMLInputElement | null;
+    this.colorSwitchOutOfBlackOnOpen = input?.checked ?? this.colorSwitchOutOfBlackOnOpen;
+    this.persistBlackSwitch();
+  }
+
+  private resetBlackSwitchOnOpenToDefault(): void {
+    this.colorSwitchOutOfBlackOnOpen = DEFAULT_BLACK_SWITCH_SETTINGS.switchOutOfBlackOnOpen;
     this.persistBlackSwitch();
   }
 
@@ -22258,6 +22303,7 @@ export class GnumarusShell extends LitElement {
             <gnumarus-color-picker
               id="textEditorColor"
               .switchOutOfBlack=${this.colorSwitchOutOfBlack}
+              .switchOutOfBlackOnOpen=${this.colorSwitchOutOfBlackOnOpen}
               .value=${this.textEditorColor}
               model="hsl"
               @gnumarus-color-change=${(event: Event): void => {
