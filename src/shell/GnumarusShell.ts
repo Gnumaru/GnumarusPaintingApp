@@ -11276,13 +11276,17 @@ export class GnumarusShell extends LitElement {
       } else if (rect.top < margin) {
         shiftY = rect.top - margin;
       }
+      // rect and window.inner* are visual pixels while inline left/top are
+      // layout pixels, so convert the measured overflow back through the
+      // root CSS app zoom before adjusting the inline offsets.
+      const zoom = this.readRootAppZoom();
       if (shiftX !== 0) {
         const current = Number.parseFloat(menu.style.left || "0") || 0;
-        menu.style.left = `${current - shiftX}px`;
+        menu.style.left = `${current - shiftX / zoom}px`;
       }
       if (shiftY !== 0) {
         const current = Number.parseFloat(menu.style.top || "0") || 0;
-        menu.style.top = `${current - shiftY}px`;
+        menu.style.top = `${current - shiftY / zoom}px`;
       }
     }
   }
@@ -19928,17 +19932,18 @@ export class GnumarusShell extends LitElement {
   private openMatrixCellMenu(layerId: string, frame: number, clientX: number, clientY: number): void {
     this.closeLayerMenu();
     this.animationTagMenu = null;
+    const pos = this.contextMenuPosition(clientX, clientY);
     // Right-clicking a member of a multi-cell selection opens the bulk menu
     // (only unlink/relink apply to cell sets); otherwise the selection
     // collapses onto the clicked cell like the frame menu does.
     const selected = this.validSelectedCells();
     const key = this.cellSelectionKey(layerId, frame);
     if (selected.length > 1 && selected.some((cell) => this.cellSelectionKey(cell.layerId, cell.frame) === key)) {
-      this.matrixMenu = { kind: "cells", cells: selected, x: clientX, y: clientY };
+      this.matrixMenu = { kind: "cells", cells: selected, x: pos.x, y: pos.y };
       return;
     }
     this.selectSingleCell(layerId, frame);
-    this.matrixMenu = { kind: "cell", layerId, frame, x: clientX, y: clientY };
+    this.matrixMenu = { kind: "cell", layerId, frame, x: pos.x, y: pos.y };
   }
 
   private openMatrixLayerMenu(layerId: string, clientX: number, clientY: number): void {
@@ -19951,16 +19956,17 @@ export class GnumarusShell extends LitElement {
   private openMatrixFrameMenu(frame: number, clientX: number, clientY: number): void {
     this.closeLayerMenu();
     this.animationTagMenu = null;
+    const pos = this.contextMenuPosition(clientX, clientY);
     const selected = this.selectedFrameSet();
     if (selected.size > 1 && selected.has(frame)) {
-      this.matrixMenu = { kind: "frames", frames: [...selected].sort((a, b) => a - b), x: clientX, y: clientY };
+      this.matrixMenu = { kind: "frames", frames: [...selected].sort((a, b) => a - b), x: pos.x, y: pos.y };
       return;
     }
     if (!selected.has(frame) || selected.size !== 1) {
       this.frameAnchor = frame;
       this.selectedFrames = [frame];
     }
-    this.matrixMenu = { kind: "frame", frame, x: clientX, y: clientY };
+    this.matrixMenu = { kind: "frame", frame, x: pos.x, y: pos.y };
   }
 
   private closeMatrixMenu(): void {
@@ -20455,7 +20461,8 @@ export class GnumarusShell extends LitElement {
 
   /** Open the Actions menu for one manager row (layers/frames keep direct rename). */
   private openManagerActions(kind: GnumarusManagedItem["kind"], id: string, clientX: number, clientY: number): void {
-    this.managerActionsTarget = { kind, id, x: clientX, y: clientY };
+    const pos = this.contextMenuPosition(clientX, clientY);
+    this.managerActionsTarget = { kind, id, x: pos.x, y: pos.y };
     this.requestUpdate();
   }
 
@@ -23870,7 +23877,8 @@ export class GnumarusShell extends LitElement {
   /** Open the tag-badge context menu (single item: edit the animation). */
   private openAnimationTagMenu(name: string, clientX: number, clientY: number): void {
     this.matrixMenu = null;
-    this.animationTagMenu = { name, x: clientX, y: clientY };
+    const pos = this.contextMenuPosition(clientX, clientY);
+    this.animationTagMenu = { name, x: pos.x, y: pos.y };
   }
 
   private closeAnimationTagMenu(): void {
@@ -27727,8 +27735,20 @@ export class GnumarusShell extends LitElement {
       this.contextMenuLayerId = id;
       this.contextMenuLayerIds = null;
     }
-    this.contextMenuX = clientX;
-    this.contextMenuY = clientY;
+    const pos = this.contextMenuPosition(clientX, clientY);
+    this.contextMenuX = pos.x;
+    this.contextMenuY = pos.y;
+  }
+
+  /**
+   * Convert a pointer's visual viewport coordinates into the layout CSS
+   * pixels used by fixed-position context menus' inline left/top. Under root
+   * CSS app zoom those inline offsets are scaled again by the zoom, while
+   * MouseEvent clientX/clientY are always visual pixels.
+   */
+  private contextMenuPosition(clientX: number, clientY: number): { x: number; y: number } {
+    const zoom = this.readRootAppZoom();
+    return { x: clientX / zoom, y: clientY / zoom };
   }
 
   private closeLayerMenu(): void {

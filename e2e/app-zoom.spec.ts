@@ -362,3 +362,49 @@ test("tool drawer flyouts stay anchored to their buttons under app zoom @recent"
   }
 });
 
+
+test("layer context menu appears at the pointer under app zoom @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  const editorInput = page.locator(
+    'gnumarus-shell [data-testid="editor-options"] [data-testid="editor-app-zoom"]',
+  );
+  for (const percent of ["80", "120"]) {
+    await editorInput.fill(percent);
+    await expect(editorInput).toHaveValue(percent);
+    const row = page.locator('gnumarus-shell .layer-row[data-layer-id="layer0"]').first();
+    const box = await row.boundingBox();
+    if (box === null) {
+      throw new Error("layer row has no bounding box");
+    }
+    const clickX = box.x + 12;
+    const clickY = box.y + box.height / 2;
+    await page.mouse.click(clickX, clickY, { button: "right" });
+    const menu = page.locator("gnumarus-shell .context-menu").first();
+    await expect(menu).toBeVisible();
+    const menuBox = await menu.boundingBox();
+    if (menuBox === null) {
+      throw new Error("layer context menu has no bounding box");
+    }
+    expect(Math.abs(menuBox.x - clickX)).toBeLessThan(1.5);
+    expect(Math.abs(menuBox.y - clickY)).toBeLessThan(1.5);
+    expect(menuBox.x + menuBox.width).toBeLessThanOrEqual(page.viewportSize()?.width ?? 1280);
+    await page.keyboard.press("Escape");
+    await expect(menu).toBeHidden();
+
+    // Near the right edge the menu is pulled back just enough to stay on
+    // screen, still scaled in layout pixels rather than drifting left.
+    const edgeX = box.x + box.width - 4;
+    await page.mouse.click(edgeX, clickY, { button: "right" });
+    await expect(menu).toBeVisible();
+    const edgeBox = await menu.boundingBox();
+    if (edgeBox === null) {
+      throw new Error("edge layer context menu has no bounding box");
+    }
+    const viewportWidth = page.viewportSize()?.width ?? 1280;
+    expect(edgeBox.x).toBeLessThanOrEqual(edgeX + 1.5);
+    expect(Math.abs(edgeBox.x + edgeBox.width - (viewportWidth - 8))).toBeLessThanOrEqual(1.5);
+    await page.keyboard.press("Escape");
+    await expect(menu).toBeHidden();
+  }
+});
