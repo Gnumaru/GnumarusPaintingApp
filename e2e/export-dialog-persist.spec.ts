@@ -70,6 +70,9 @@ test("export dialog settings survive a project save and reopen @recent", async (
   await dialog.locator("#exportSheetLossless").uncheck();
   await dialog.locator("#exportSheetQuality").fill("77");
   await dialog.locator("#exportSheetSource").selectOption("all");
+  await dialog.locator("#exportBackgroundSheet").check();
+  await dialog.locator("#exportBackgroundTypeSheet").selectOption("paper");
+  await dialog.locator("#exportPaperTextureSheet").selectOption("b");
   await dialog.locator("#exportSheetOk").click();
   await acceptSheetNameDialog(page, "saved-sheet");
   const project = await stubProjectDirectory(page, "MockProject");
@@ -80,6 +83,7 @@ test("export dialog settings survive a project save and reopen @recent", async (
   expect(saved).toContain('"tab": "sheet"');
   expect(saved).toContain('"sheetLayout": "packed"');
   expect(saved).toContain('"sheetQuality": 77');
+  expect(saved).toContain('"backgroundPaper": "b"');
   expect(saved).toContain('"sheetNameStem": "saved-sheet"');
   // Change everything, then reopen: the saved values come back.
   dialog = await openExportTab(page, "frame");
@@ -92,6 +96,9 @@ test("export dialog settings survive a project save and reopen @recent", async (
   await expect(dialog.locator("#exportSheetLayout")).toHaveValue("packed");
   await expect(dialog.locator("#exportSheetQuality")).toHaveValue("77");
   await expect(dialog.locator("#exportSheetFormat")).toHaveValue("image/webp");
+  await expect(dialog.locator("#exportBackgroundSheet")).toBeChecked();
+  await expect(dialog.locator("#exportBackgroundTypeSheet")).toHaveValue("paper");
+  await expect(dialog.locator("#exportPaperTextureSheet")).toHaveValue("b");
   await dialog.locator("#exportSheetOk").click();
   const nameDialog = page.locator('gnumarus-shell [data-testid="sheet-name-dialog"]');
   await expect(nameDialog.locator('[data-testid="sheet-name-input"]')).toHaveValue("saved-sheet");

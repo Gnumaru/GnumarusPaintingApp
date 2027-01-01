@@ -284,6 +284,7 @@ describe("layer masks", () => {
   it("parses the export background type with a project fallback", () => {
     expect(parseExportBackgroundType("solid")).toBe("solid");
     expect(parseExportBackgroundType("checkers")).toBe("checkers");
+    expect(parseExportBackgroundType("paper")).toBe("paper");
     expect(parseExportBackgroundType("project")).toBe("project");
     expect(parseExportBackgroundType("nope")).toBe("project");
     expect(parseExportBackgroundType(undefined)).toBe("project");
@@ -347,5 +348,69 @@ describe("layer masks", () => {
     expect(bad?.sizeY).toBe(1);
     const badSolid = resolveExportBackground(true, { ...base, enabled: true, type: "solid", solidColor: "zzz" });
     expect(badSolid?.color).toBe("#808080");
+    const paperTexture = { width: 2, height: 2, buffer: new Uint8ClampedArray(16).fill(200) };
+    const paperBase: GnumarusExportBackgroundRequest = {
+      ...base,
+      enabled: true,
+      type: "paper",
+      backgroundPaper: "b",
+      paperTextures: {
+        a: { width: 1, height: 1, buffer: new Uint8ClampedArray([1, 2, 3, 255]) },
+        b: paperTexture,
+      },
+    };
+    expect(resolveExportBackground(true, paperBase)).toEqual({
+      ...project,
+      mode: "paper",
+      paper: paperTexture,
+    });
+    expect(resolveExportBackground(true, { ...paperBase, paperTextures: null })).toEqual({
+      ...project,
+      mode: "paper",
+      paper: null,
+    });
+  });
+
+  it("tiles a paper texture repeatedly across the project in final composition", () => {
+    const paper = {
+      width: 2,
+      height: 2,
+      buffer: new Uint8ClampedArray([
+        10, 20, 30, 255, 40, 50, 60, 255,
+        70, 80, 90, 255, 100, 110, 120, 255,
+      ]),
+    };
+    const flat = compositeFinalImage(5, 3, [], {
+      mode: "paper",
+      checkerMode: "image",
+      sizeX: 16,
+      sizeY: 16,
+      colorA: "#000000",
+      colorB: "#ffffff",
+      color: "#010203",
+      paper,
+    });
+    const at = (x: number, y: number): number[] => {
+      const index = (y * 5 + x) * 4;
+      return Array.from(flat.subarray(index, index + 4));
+    };
+    expect(at(0, 0)).toEqual([10, 20, 30, 255]);
+    expect(at(1, 0)).toEqual([40, 50, 60, 255]);
+    expect(at(2, 0)).toEqual([10, 20, 30, 255]);
+    expect(at(0, 1)).toEqual([70, 80, 90, 255]);
+    expect(at(1, 1)).toEqual([100, 110, 120, 255]);
+    expect(at(4, 2)).toEqual([10, 20, 30, 255]);
+    // Missing texture falls back to the solid backdrop color.
+    const fallback = compositeFinalImage(1, 1, [], {
+      mode: "paper",
+      checkerMode: "image",
+      sizeX: 16,
+      sizeY: 16,
+      colorA: "#000000",
+      colorB: "#ffffff",
+      color: "#010203",
+      paper: null,
+    });
+    expect(Array.from(fallback)).toEqual([1, 2, 3, 255]);
   });
 });

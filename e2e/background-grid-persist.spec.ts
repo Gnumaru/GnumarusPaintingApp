@@ -2,25 +2,25 @@ import { expect, test } from "@playwright/test";
 import { loadBlankProject, stubProjectDirectory } from "./e2e-helpers";
 
 interface CanvasSettingsSnapshot {
-  background: { mode: string; color: string; outOfCanvasColor: string };
+  background: { mode: string; color: string; outOfCanvasColor: string; paperTexture: string };
   checker: { mode: string; sizeX: number; sizeY: number; colorA: string; colorB: string };
   grid: { minZoom: number; opacityPercent: number };
 }
 
 const FAVORITE_SETTINGS: CanvasSettingsSnapshot = {
-  background: { mode: "solid", color: "#ffffff", outOfCanvasColor: "#123456" },
+  background: { mode: "paper", color: "#ffffff", outOfCanvasColor: "#123456", paperTexture: "b" },
   checker: { mode: "screen", sizeX: 24, sizeY: 12, colorA: "#ff0000", colorB: "#00ff00" },
   grid: { minZoom: 4, opacityPercent: 55 },
 };
 
 const LOCAL_DEFAULTS: CanvasSettingsSnapshot = {
-  background: { mode: "checkerboard", color: "#808080", outOfCanvasColor: "#333333" },
+  background: { mode: "checkerboard", color: "#808080", outOfCanvasColor: "#333333", paperTexture: "a" },
   checker: { mode: "image", sizeX: 16, sizeY: 16, colorA: "#c7c7c7", colorB: "#949494" },
   grid: { minZoom: 10, opacityPercent: 100 },
 };
 
 const LEGACY_LOCAL_SETTINGS: CanvasSettingsSnapshot = {
-  background: { mode: "solid", color: "#abcdef", outOfCanvasColor: "#654321" },
+  background: { mode: "solid", color: "#abcdef", outOfCanvasColor: "#654321", paperTexture: "a" },
   checker: { mode: "screen", sizeX: 20, sizeY: 8, colorA: "#112233", colorB: "#445566" },
   grid: { minZoom: 6, opacityPercent: 33 },
 };
@@ -41,7 +41,7 @@ async function applySettings(
   settings: CanvasSettingsSnapshot,
 ): Promise<void> {
   // Checker rows are only visible in checkerboard mode, so set them first.
-  if (await dialog.locator("select#backgroundMode").inputValue() === "solid") {
+  if (await dialog.locator("select#backgroundMode").inputValue() !== "checkerboard") {
     await dialog.locator("select#backgroundMode").selectOption("checkerboard");
   }
   await dialog.locator("select#checkerMode").selectOption(settings.checker.mode);
@@ -73,6 +73,8 @@ async function applySettings(
       outOfCanvas: settings.background.outOfCanvasColor,
     },
   );
+  await dialog.locator("select#backgroundMode").selectOption("paper");
+  await dialog.locator("select#backgroundPaper").selectOption(settings.background.paperTexture);
   await dialog.locator("select#backgroundMode").selectOption(settings.background.mode);
   const gridPercent = Math.round(settings.grid.minZoom * 100);
   await dialog
@@ -91,7 +93,7 @@ async function readEngineSettings(
       window as unknown as {
         __gnumarus?: {
           engine?: {
-            getBackgroundSettings(): { mode: string; color: string; outOfCanvasColor: string };
+            getBackgroundSettings(): { mode: string; color: string; outOfCanvasColor: string; paperTexture: string };
             getCheckerSettings(): { mode: string; sizeX: number; sizeY: number; colorA: string; colorB: string };
             getGridMinZoom(): number;
             getGridOpacityPercent(): number;
@@ -104,6 +106,7 @@ async function readEngineSettings(
         mode: "missing",
         color: "",
         outOfCanvasColor: "",
+        paperTexture: "",
       },
       checker: engine?.getCheckerSettings() ?? {
         mode: "missing",
@@ -131,6 +134,7 @@ async function readShellSettings(
             backgroundMode: string;
             backgroundColor: string;
             outOfCanvasColor: string;
+            backgroundPaper: string;
             checkerMode: string;
             checkerSizeX: number;
             checkerSizeY: number;
@@ -147,6 +151,7 @@ async function readShellSettings(
         mode: shell?.backgroundMode ?? "missing",
         color: shell?.backgroundColor ?? "",
         outOfCanvasColor: shell?.outOfCanvasColor ?? "",
+        paperTexture: shell?.backgroundPaper ?? "",
       },
       checker: {
         mode: shell?.checkerMode ?? "missing",
@@ -226,7 +231,8 @@ test("background, checkerboard and grid settings persist in the project across m
   expect(JSON.parse(stored.grid ?? "{}")).toEqual(FAVORITE_SETTINGS.grid);
 
   dialog = await openSettings(page);
-  await expect(dialog.locator("select#backgroundMode")).toHaveValue("solid");
+  await expect(dialog.locator("select#backgroundMode")).toHaveValue("paper");
+  await expect(dialog.locator("select#backgroundPaper")).toHaveValue("b");
   await expect(dialog.locator("input#gridMinZoom")).toHaveValue("400");
   await expect(dialog.locator("input#gridOpacity")).toHaveValue("55");
   await dialog.getByRole("button", { name: "Close" }).click();

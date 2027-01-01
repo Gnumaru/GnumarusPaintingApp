@@ -11,8 +11,13 @@ the mobile settings sheet):
   default, colors ``#c7c7c7``/``#949494``, configurable width/height
   1..128, and an image-space vs screen-space mode; image-space moves and
   zooms with the canvas while screen-space stays fixed on screen) or a
-  solid color (default ``#808080``), plus an out-of-canvas color
-  (default ``#333333``). The floating **Background** window exposes the
+  solid color (default ``#808080``), or a built-in paper texture
+  (**Paper A** or **Paper B**, two 128x128 textures shipped with the
+  application and tiled horizontally and vertically across the whole
+  project area), plus an out-of-canvas color (default ``#333333``). The
+  built-in paper textures are part of the application and are never
+  saved into the project folder; the project only stores which paper
+  texture was chosen. The floating **Background** window exposes the
   background and pixel-grid rows.
 * Pixel grid (shown from 200% zoom up regardless; minimum zoom
   default ``1000%``, opacity default ``100%``), rotation step

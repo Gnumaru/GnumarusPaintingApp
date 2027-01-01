@@ -37,8 +37,10 @@ import {
 } from "../settings/GnumarusStorageSettings";
 import {
   DEFAULT_BACKGROUND_SETTINGS,
+  parseBackgroundMode,
   type GnumarusBackgroundSettings,
 } from "../settings/GnumarusBackgroundSettings";
+import { parsePaperTextureId, type GnumarusPaperTextureId } from "../settings/GnumarusPaperTexture";
 import {
   DEFAULT_CHECKER_SETTINGS,
   clampCheckerSize,
@@ -943,12 +945,13 @@ export function parseProjectBackgroundSettings(
     return undefined;
   }
   return {
-    mode: value.mode === "solid" ? "solid" : "checkerboard",
+    mode: parseBackgroundMode(value.mode),
     color: exportHexColor(value.color, DEFAULT_BACKGROUND_SETTINGS.color),
     outOfCanvasColor: exportHexColor(
       value.outOfCanvasColor,
       DEFAULT_BACKGROUND_SETTINGS.outOfCanvasColor,
     ),
+    paperTexture: parsePaperTextureId(value.paperTexture),
   };
 }
 
@@ -1277,8 +1280,9 @@ export interface GnumarusExportDialogOptions {
   atlasAvifSpeed: number;
   atlasFolderName: string;
   background: boolean;
-  backgroundType: "project" | "solid" | "checkers";
+  backgroundType: "project" | "solid" | "checkers" | "paper";
   solidColor: string;
+  backgroundPaper: GnumarusPaperTextureId;
   checkerWidth: number;
   checkerHeight: number;
   checkerColorA: string;
@@ -1345,6 +1349,7 @@ export const GNUMARUS_DEFAULT_EXPORT_DIALOG_OPTIONS: GnumarusExportDialogOptions
   background: false,
   backgroundType: "project",
   solidColor: "#808080",
+  backgroundPaper: "a",
   checkerWidth: 16,
   checkerHeight: 16,
   checkerColorA: "#c7c7c7",
@@ -1464,8 +1469,13 @@ export function parseExportDialogOptions(value: unknown): GnumarusExportDialogOp
     atlasAvifSpeed: codecInt("atlasAvifSpeed", clampAvifSpeed, d.atlasAvifSpeed),
     atlasFolderName: exportString(value.atlasFolderName, d.atlasFolderName),
     background: exportBool(value.background, d.background),
-    backgroundType: exportEnum(value.backgroundType, ["project", "solid", "checkers"] as const, d.backgroundType),
+    backgroundType: exportEnum(
+      value.backgroundType,
+      ["project", "solid", "checkers", "paper"] as const,
+      d.backgroundType,
+    ),
     solidColor: exportHexColor(value.solidColor, d.solidColor),
+    backgroundPaper: exportEnum(value.backgroundPaper, ["a", "b"] as const, d.backgroundPaper),
     checkerWidth: typeof value.checkerWidth === "number" && Number.isInteger(value.checkerWidth) ? Math.min(128, Math.max(1, value.checkerWidth)) : d.checkerWidth,
     checkerHeight: typeof value.checkerHeight === "number" && Number.isInteger(value.checkerHeight) ? Math.min(128, Math.max(1, value.checkerHeight)) : d.checkerHeight,
     checkerColorA: exportHexColor(value.checkerColorA, d.checkerColorA),

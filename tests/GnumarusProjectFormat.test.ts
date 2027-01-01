@@ -1617,8 +1617,9 @@ describe("GnumarusExportDialogOptions", () => {
       atlasAvifSpeed: 4,
       atlasFolderName: "my-atlas",
       background: true,
-      backgroundType: "checkers",
+      backgroundType: "paper",
       solidColor: "#123456",
+      backgroundPaper: "b",
       checkerWidth: 32,
       checkerHeight: 8,
       checkerColorA: "#111111",
@@ -1698,6 +1699,7 @@ describe("GnumarusExportDialogOptions", () => {
       background: 1,
       backgroundType: "gradient",
       solidColor: "red",
+      backgroundPaper: "z",
       checkerWidth: 0,
       checkerHeight: 999,
       checkerColorA: "#12345",
@@ -1932,7 +1934,7 @@ describe("GnumarusHistoryManifest", () => {
     expect(legacy.background).toBeUndefined();
     expect(legacy.checker).toBeUndefined();
     expect(legacy.grid).toBeUndefined();
-    project.background = { mode: "solid", color: "#ffffff", outOfCanvasColor: "#112233" };
+    project.background = { mode: "solid", color: "#ffffff", outOfCanvasColor: "#112233", paperTexture: "b" };
     project.checker = { mode: "screen", sizeX: 8, sizeY: 24, colorA: "#000000", colorB: "#ffffff" };
     project.grid = { minZoom: 4, opacityPercent: 55 };
     const parsed = parseProject(serializeProject(project));
@@ -1949,11 +1951,25 @@ describe("GnumarusHistoryManifest", () => {
       mode: "checkerboard",
       color: "#808080",
       outOfCanvasColor: "#333333",
+      paperTexture: "a",
     });
     expect(parseProjectBackgroundSettings({ mode: "solid", color: "#ABCDEF", outOfCanvasColor: "#010203" })).toEqual({
       mode: "solid",
       color: "#ABCDEF",
       outOfCanvasColor: "#010203",
+      paperTexture: "a",
+    });
+    expect(parseProjectBackgroundSettings({ mode: "paper", color: "#ABCDEF", paperTexture: "b" })).toEqual({
+      mode: "paper",
+      color: "#ABCDEF",
+      outOfCanvasColor: "#333333",
+      paperTexture: "b",
+    });
+    expect(parseProjectBackgroundSettings({ mode: "paper", color: "#ABCDEF", paperTexture: "bad" })).toEqual({
+      mode: "paper",
+      color: "#ABCDEF",
+      outOfCanvasColor: "#333333",
+      paperTexture: "a",
     });
 
     expect(parseProjectCheckerSettings(undefined)).toBeUndefined();

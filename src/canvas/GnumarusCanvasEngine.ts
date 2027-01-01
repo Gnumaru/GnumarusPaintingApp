@@ -458,9 +458,16 @@ import {
 } from "../animation/GnumarusNamedAnimations";
 import {
   DEFAULT_BACKGROUND_SETTINGS,
+  parseBackgroundMode,
   type GnumarusBackgroundMode,
   type GnumarusBackgroundSettings,
 } from "../settings/GnumarusBackgroundSettings";
+import {
+  parsePaperTextureId,
+  type GnumarusPaperTexture,
+  type GnumarusPaperTextureId,
+  type GnumarusPaperTextureSet,
+} from "../settings/GnumarusPaperTexture";
 import { rgbaBytesToHex, type GnumarusGrayscaleMode } from "../color/GnumarusColorModels";
 import {
   adjustPixel,
@@ -1057,9 +1064,18 @@ const CHECKER_FRAGMENT_SHADER = [
   "uniform vec3 uColorA;",
   "uniform vec3 uColorB;",
   "uniform vec3 uSolidColor;",
+  "uniform sampler2D uPaperMap;",
+  "uniform float uPaperW;",
+  "uniform float uPaperH;",
   "void main() {",
-  "  if (uMode > 1.5) {",
+  "  if (uMode > 1.5 && uMode < 2.5) {",
   "    gl_FragColor = vec4(uSolidColor, 1.0);",
+  "    return;",
+  "  }",
+  "  if (uMode > 2.5) {",
+  "    vec2 paperPx = vec2(vUv.x * uImageW, (1.0 - vUv.y) * uImageH);",
+  "    vec2 paperUv = fract(paperPx / vec2(max(uPaperW, 1.0), max(uPaperH, 1.0)));",
+  "    gl_FragColor = vec4(texture2D(uPaperMap, paperUv).rgb, 1.0);",
   "    return;",
   "  }",
   "  vec2 cell = vec2(max(uSizeX, 1.0), max(uSizeY, 1.0));",
@@ -2386,6 +2402,10 @@ export class GnumarusCanvasEngine {
   private readonly checkerColorAVec: THREE.Vector3;
   private readonly checkerColorBVec: THREE.Vector3;
   private backgroundMode: GnumarusBackgroundMode;
+  private paperTextureId: GnumarusPaperTextureId;
+  private readonly paperTextures: Partial<Record<GnumarusPaperTextureId, GnumarusPaperTexture>> = {};
+  private readonly paperTextureMaps: Partial<Record<GnumarusPaperTextureId, THREE.DataTexture>> = {};
+  private readonly paperFallbackTexture: THREE.DataTexture;
   private backgroundColor: string;
   private readonly backgroundColorVec: THREE.Vector3;
   private outOfCanvasColor = "#333333";
@@ -2449,7 +2469,11 @@ export class GnumarusCanvasEngine {
     this.checkerColorAVec = checkerHexToVec(initialChecker.colorA);
     this.checkerColorBVec = checkerHexToVec(initialChecker.colorB);
     const initialBackground = options.background ?? DEFAULT_BACKGROUND_SETTINGS;
-    this.backgroundMode = initialBackground.mode === "solid" ? "solid" : "checkerboard";
+    this.backgroundMode = parseBackgroundMode(initialBackground.mode);
+    this.paperTextureId = parsePaperTextureId(initialBackground.paperTexture);
+    this.paperFallbackTexture = new THREE.DataTexture(new Uint8ClampedArray([255, 255, 255, 255]), 1, 1);
+    this.paperFallbackTexture.flipY = false;
+    this.paperFallbackTexture.needsUpdate = true;
     this.backgroundColor = initialBackground.color;
     this.backgroundColorVec = checkerHexToVec(initialBackground.color);
     this.outOfCanvasColor =
@@ -2909,13 +2933,25 @@ export class GnumarusCanvasEngine {
       uniforms: {
         uImageW: { value: this.imageWidth },
         uImageH: { value: this.imageHeight },
-        uMode: { value: this.backgroundMode === "solid" ? 2 : this.checkerMode === "screen" ? 1 : 0 },
+        uMode: {
+          value:
+            this.backgroundMode === "solid"
+              ? 2
+              : this.backgroundMode === "paper"
+                ? 3
+                : this.checkerMode === "screen"
+                  ? 1
+                  : 0,
+        },
         uSizeX: { value: this.checkerSizeX },
         uSizeY: { value: this.checkerSizeY },
         uPixelRatio: { value: 1 },
         uColorA: { value: this.checkerColorAVec },
         uColorB: { value: this.checkerColorBVec },
         uSolidColor: { value: this.backgroundColorVec },
+        uPaperMap: { value: this.paperFallbackTexture },
+        uPaperW: { value: 1 },
+        uPaperH: { value: 1 },
       },
       vertexShader: LAYER_VERTEX_SHADER,
       fragmentShader: CHECKER_FRAGMENT_SHADER,
@@ -35476,16 +35512,89 @@ export class GnumarusCanvasEngine {
 
   private syncBackgroundModeUniform(): void {
     this.backgroundMaterial.uniforms["uMode"]!.value =
-      this.backgroundMode === "solid" ? 2 : this.checkerMode === "screen" ? 1 : 0;
+      this.backgroundMode === "solid"
+        ? 2
+        : this.backgroundMode === "paper"
+          ? 3
+          : this.checkerMode === "screen"
+            ? 1
+            : 0;
+  }
+
+  private syncPaperTextureUniform(): void {
+    const map = this.paperTextureMaps[this.paperTextureId] ?? this.paperFallbackTexture;
+    const paper = this.paperTextures[this.paperTextureId];
+    const uniforms = this.backgroundMaterial.uniforms;
+    uniforms["uPaperMap"]!.value = map;
+    uniforms["uPaperW"]!.value = paper?.width ?? 1;
+    uniforms["uPaperH"]!.value = paper?.height ?? 1;
+  }
+
+  /** Replace the built-in paper tile textures (null clears them). */
+  applyPaperTextures(textures: GnumarusPaperTextureSet | null): void {
+    if (textures === null) {
+      for (const map of Object.values(this.paperTextureMaps)) {
+        map?.dispose();
+      }
+      for (const id of Object.keys(this.paperTextureMaps) as GnumarusPaperTextureId[]) {
+        delete this.paperTextureMaps[id];
+      }
+      for (const id of Object.keys(this.paperTextures) as GnumarusPaperTextureId[]) {
+        delete this.paperTextures[id];
+      }
+    } else {
+      for (const id of ["a", "b"] as const) {
+        const entry = textures[id];
+        if (entry.width < 1 || entry.height < 1 || entry.buffer.length !== entry.width * entry.height * 4) {
+          continue;
+        }
+        this.paperTextures[id] = entry;
+        const existing = this.paperTextureMaps[id];
+        if (
+          existing !== undefined &&
+          existing.image.width === entry.width &&
+          existing.image.height === entry.height &&
+          existing.image.data === entry.buffer
+        ) {
+          continue;
+        }
+        existing?.dispose();
+        const map = new THREE.DataTexture(entry.buffer, entry.width, entry.height);
+        map.flipY = false;
+        map.magFilter = THREE.NearestFilter;
+        map.minFilter = THREE.NearestFilter;
+        map.generateMipmaps = false;
+        map.needsUpdate = true;
+        this.paperTextureMaps[id] = map;
+      }
+    }
+    this.syncPaperTextureUniform();
+    this.render();
+  }
+
+  /** Test hook: true when the named built-in paper texture is loaded. */
+  hasPaperTexture(id: GnumarusPaperTextureId = this.paperTextureId): boolean {
+    return this.paperTextureMaps[id] !== undefined;
   }
 
   getBackgroundSettings(): GnumarusBackgroundSettings {
-    return { mode: this.backgroundMode, color: this.backgroundColor, outOfCanvasColor: this.outOfCanvasColor };
+    return {
+      mode: this.backgroundMode,
+      color: this.backgroundColor,
+      outOfCanvasColor: this.outOfCanvasColor,
+      paperTexture: this.paperTextureId,
+    };
   }
 
   setBackgroundMode(mode: GnumarusBackgroundMode): void {
-    this.backgroundMode = mode === "solid" ? "solid" : "checkerboard";
+    this.backgroundMode = parseBackgroundMode(mode);
     this.syncBackgroundModeUniform();
+    this.render();
+  }
+
+  setBackgroundPaperTexture(id: GnumarusPaperTextureId): void {
+    this.paperTextureId = parsePaperTextureId(id);
+    this.syncPaperTextureUniform();
     this.render();
   }
 
@@ -35514,7 +35623,8 @@ export class GnumarusCanvasEngine {
   }
 
   applyBackgroundSettings(settings: GnumarusBackgroundSettings): void {
-    this.backgroundMode = settings.mode === "solid" ? "solid" : "checkerboard";
+    this.backgroundMode = parseBackgroundMode(settings.mode);
+    this.paperTextureId = parsePaperTextureId(settings.paperTexture);
     const parsed = parseHexColor(settings.color);
     if (parsed !== null) {
       this.backgroundColor = settings.color;
@@ -35529,6 +35639,7 @@ export class GnumarusCanvasEngine {
       );
     }
     this.syncBackgroundModeUniform();
+    this.syncPaperTextureUniform();
     this.render();
   }
 

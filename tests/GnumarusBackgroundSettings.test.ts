@@ -12,16 +12,18 @@ describe("GnumarusBackgroundSettings", () => {
       mode: "checkerboard",
       color: "#808080",
       outOfCanvasColor: "#333333",
+      paperTexture: "a",
     });
   });
 
   it("round-trips settings", () => {
     expect(
-      parseBackgroundSettings(serializeBackgroundSettings({ mode: "solid", color: "#ff0000", outOfCanvasColor: "#112233" })),
+      parseBackgroundSettings(serializeBackgroundSettings({ mode: "solid", color: "#ff0000", outOfCanvasColor: "#112233", paperTexture: "b" })),
     ).toEqual({
       mode: "solid",
       color: "#ff0000",
       outOfCanvasColor: "#112233",
+      paperTexture: "b",
     });
     expect(parseBackgroundSettings(serializeBackgroundSettings(DEFAULT_BACKGROUND_SETTINGS))).toEqual(
       DEFAULT_BACKGROUND_SETTINGS,
@@ -33,6 +35,7 @@ describe("GnumarusBackgroundSettings", () => {
       mode: "solid",
       color: "#ff0000",
       outOfCanvasColor: "#333333",
+      paperTexture: "a",
     });
   });
 
@@ -48,5 +51,20 @@ describe("GnumarusBackgroundSettings", () => {
     expect(() =>
       parseBackgroundSettings(JSON.stringify({ mode: "solid", color: "#ffffff", outOfCanvasColor: "red" })),
     ).toThrow(GnumarusBackgroundSettingsError);
+    expect(() =>
+      parseBackgroundSettings(JSON.stringify({ mode: "paper", color: "#ffffff", paperTexture: "c" })),
+    ).toThrow(GnumarusBackgroundSettingsError);
+  });
+
+  it("round-trips paper texture mode and defaults legacy paper selections", () => {
+    expect(
+      parseBackgroundSettings(serializeBackgroundSettings({ mode: "paper", color: "#808080", outOfCanvasColor: "#333333", paperTexture: "b" })),
+    ).toEqual({ mode: "paper", color: "#808080", outOfCanvasColor: "#333333", paperTexture: "b" });
+    expect(parseBackgroundSettings(JSON.stringify({ mode: "paper", color: "#808080" }))).toEqual({
+      mode: "paper",
+      color: "#808080",
+      outOfCanvasColor: "#333333",
+      paperTexture: "a",
+    });
   });
 });

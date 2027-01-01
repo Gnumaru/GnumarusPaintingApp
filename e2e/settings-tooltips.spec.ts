@@ -91,6 +91,9 @@ test("every Settings dialog row explains its setting on the label and field hove
   await dialog.locator("select#backgroundMode").selectOption("checkerboard");
   await expect(dialog.locator("select#checkerMode")).toBeVisible();
   expect(await auditSettingRows(page, "#settingsDialog")).toEqual([]);
+  await dialog.locator("select#backgroundMode").selectOption("paper");
+  await expect(dialog.locator("select#backgroundPaper")).toBeVisible();
+  expect(await auditSettingRows(page, "#settingsDialog")).toEqual([]);
   // Every texture format reveals its own compression settings; audit each branch
   // (and both lossless/lossy modes where available).
   for (const format of ["jxl", "webp", "avif", "jpg", "png"]) {

@@ -67,6 +67,10 @@ test("background window edits match Edit > Settings @recent", async ({ page }) =
   // Background mode flips both dialogs (shared state).
   await bgWindow.locator("select#backgroundModeBg").selectOption("solid");
   await expect(page.locator('gnumarus-shell dialog#settingsDialog select#backgroundMode')).toHaveValue("solid");
+  await bgWindow.locator("select#backgroundModeBg").selectOption("paper");
+  await expect(page.locator('gnumarus-shell dialog#settingsDialog select#backgroundMode')).toHaveValue("paper");
+  await bgWindow.locator("select#backgroundPaperBg").selectOption("b");
+  await expect(page.locator('gnumarus-shell dialog#settingsDialog select#backgroundPaper')).toHaveValue("b");
   await bgWindow.locator("select#backgroundModeBg").selectOption("checkerboard");
   // Checker width applies live to the engine.
   await bgWindow.locator("input#checkerSizeXBg").fill("32");

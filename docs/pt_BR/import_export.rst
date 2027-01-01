@@ -18,8 +18,9 @@ sem perdas 0..100 padrão 100 = desligado), um instantâneo
 parâmetros de pincel lembrados por predefinição
 (``brushPresetStates``) e todas as configurações de ferramenta, um
 instantâneo do diálogo de exportação, instantâneos de
-``background`` (modo de fundo do canvas, cor sólida e cor fora do
-canvas), ``checker`` (modo/largura/altura/cores do quadriculado) e
+``background`` (modo de fundo do canvas, cor sólida, cor fora do canvas
+e textura de papel integrada escolhida), ``checker``
+(modo/largura/altura/cores do quadriculado) e
 ``grid`` (zoom mínimo e opacidade da grade de pixels), assistentes e
 (quando ativo) o histórico de desfazer, mais uma textura por entrada do
 acervo compartilhado de texturas em ``textures/`` (conteúdos de célula
@@ -134,8 +135,9 @@ perdas; WebP, AVIF e JPEG XL oferecem uma caixa **Sem perdas** e um
 campo de qualidade 1..100 quando com perdas; PNG não tem controle de
 qualidade. Marque **Exportar fundo** (compartilhado com as abas
 Animação e Spritesheet) para assar um fundo sob a imagem — igual ao
-projeto, cor sólida ou quadriculado personalizado; desmarcado mantém a
-transparência onde o formato suporta.
+projeto, cor sólida, quadriculado personalizado ou uma das texturas de
+papel integradas (**Papel A** / **Papel B**, repetidas por toda a área do
+projeto); desmarcado mantém a transparência onde o formato suporta.
 
 A aba **Exportar spritesheet** organiza quadros, animações ou regiões
 numa folha. O menu **Layout** oferece **Linha única**, **Coluna única**,

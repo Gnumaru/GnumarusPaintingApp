@@ -176,11 +176,19 @@ import {
 import {
   DEFAULT_BACKGROUND_SETTINGS,
   BACKGROUND_SETTINGS_STORAGE_KEY,
+  parseBackgroundMode,
   parseBackgroundSettings,
   serializeBackgroundSettings,
   type GnumarusBackgroundMode,
   type GnumarusBackgroundSettings,
 } from "../settings/GnumarusBackgroundSettings";
+import {
+  DEFAULT_PAPER_TEXTURE_ID,
+  parsePaperTextureId,
+  type GnumarusPaperTextureId,
+  type GnumarusPaperTextureSet,
+} from "../settings/GnumarusPaperTexture";
+import { loadGnumarusPaperTextures } from "../background/GnumarusPaperTextureLoader";
 import {
   DEFAULT_GRID_SETTINGS,
   GRID_SETTINGS_STORAGE_KEY,
@@ -2877,6 +2885,7 @@ export class GnumarusShell extends LitElement {
     zoomMinPercent: { type: Number },
     floatingActive: { type: Boolean },
     backgroundMode: { type: String },
+    backgroundPaper: { type: String },
     emptyCellMode: { type: String },
     backgroundColor: { type: String },
     outOfCanvasColor: { type: String },
@@ -3002,6 +3011,7 @@ export class GnumarusShell extends LitElement {
     videoSupportMp4: { type: Boolean },
     exportBackground: { type: Boolean },
     exportBackgroundType: { type: String },
+    exportBackgroundPaper: { type: String },
     exportSolidColor: { type: String },
     exportCheckerWidth: { type: Number },
     exportCheckerHeight: { type: Number },
@@ -3241,6 +3251,7 @@ export class GnumarusShell extends LitElement {
   declare zoomMinPercent: number;
   declare floatingActive: boolean;
   declare backgroundMode: GnumarusBackgroundMode;
+  declare backgroundPaper: GnumarusPaperTextureId;
   declare emptyCellMode: GnumarusEmptyCellMode;
   declare backgroundColor: string;
   declare outOfCanvasColor: string;
@@ -3420,7 +3431,8 @@ export class GnumarusShell extends LitElement {
   declare sheetNameStem: string;
   declare atlasFolderName: string;
   declare exportBackground: boolean;
-  declare exportBackgroundType: "project" | "solid" | "checkers";
+  declare exportBackgroundType: "project" | "solid" | "checkers" | "paper";
+  declare exportBackgroundPaper: GnumarusPaperTextureId;
   declare exportSolidColor: string;
   declare exportCheckerWidth: number;
   declare exportCheckerHeight: number;
@@ -3659,6 +3671,9 @@ export class GnumarusShell extends LitElement {
   /** Onion state to restore when playback stops; null when not suspended. */
   private onionBeforePlayback: boolean | null = null;
   private toastTimer: number | null = null;
+  /** Decoded built-in paper textures (loaded lazily when paper background/export is used). */
+  private paperTextures: GnumarusPaperTextureSet | null = null;
+  private paperTexturesPromise: Promise<GnumarusPaperTextureSet | null> | null = null;
   /** Decoded tip image waiting for the transparency interpretation choice. */
   private pendingTipImport: {
     kind: "tip" | "dual";
@@ -3772,6 +3787,7 @@ export class GnumarusShell extends LitElement {
     this.zoomMinPercent = DEFAULT_ZOOM_SETTINGS.minZoomPercent;
     this.floatingActive = false;
     this.backgroundMode = DEFAULT_BACKGROUND_SETTINGS.mode;
+    this.backgroundPaper = DEFAULT_BACKGROUND_SETTINGS.paperTexture;
     this.emptyCellMode = DEFAULT_EMPTY_CELL_SETTINGS.mode;
     this.backgroundColor = DEFAULT_BACKGROUND_SETTINGS.color;
     this.outOfCanvasColor = DEFAULT_BACKGROUND_SETTINGS.outOfCanvasColor;
@@ -3915,6 +3931,7 @@ export class GnumarusShell extends LitElement {
     this.exportSheetFullSize = exportDefaults.sheetFullSize;
     this.exportBackground = exportDefaults.background;
     this.exportBackgroundType = exportDefaults.backgroundType;
+    this.exportBackgroundPaper = exportDefaults.backgroundPaper;
     this.exportSolidColor = exportDefaults.solidColor;
     this.exportCheckerWidth = exportDefaults.checkerWidth;
     this.exportCheckerHeight = exportDefaults.checkerHeight;
@@ -8885,6 +8902,7 @@ export class GnumarusShell extends LitElement {
             <select title=${tr("setting.backgroundModeHint")} id="backgroundMode${sfx}" .value=${this.backgroundMode} @change=${(): void => this.applyBackgroundFromDialog(sfx)}>
               <option value="checkerboard">${tr("setting.checkerboard")}</option>
               <option value="solid">${tr("setting.solidColor")}</option>
+              <option value="paper">${tr("setting.paperTexture")}</option>
             </select>
           </label>
           ${this.backgroundMode !== DEFAULT_BACKGROUND_SETTINGS.mode
@@ -8922,6 +8940,35 @@ export class GnumarusShell extends LitElement {
                       aria-label=${tr("a11y.resetBackgroundColor")}
                       title=${tr("a11y.resetToDefault")}
                       @click=${(): void => this.resetBackgroundColorToDefault()}
+                    >
+                      ↻
+                    </button>`
+                  : html``}
+              </div>
+            `
+          : html``}
+        ${this.backgroundMode === "paper"
+          ? html`
+              <div class="settings-section">${tr("setting.paperTexture")}</div>
+              <div class="setting-row">
+                <label title=${tr("setting.paperTextureHint")}
+                  >${tr("setting.paperTexture")}
+                  <select
+                    title=${tr("setting.paperTextureHint")}
+                    id="backgroundPaper${sfx}"
+                    .value=${this.backgroundPaper}
+                    @change=${(): void => this.applyBackgroundFromDialog(sfx)}
+                  >
+                    <option value="a">${tr("setting.paperTextureA")}</option>
+                    <option value="b">${tr("setting.paperTextureB")}</option>
+                  </select>
+                </label>
+                ${this.backgroundPaper !== DEFAULT_PAPER_TEXTURE_ID
+                  ? html`<button
+                      class="reset-btn"
+                      aria-label=${tr("a11y.resetBackgroundPaper")}
+                      title=${tr("a11y.resetToDefault")}
+                      @click=${(): void => this.resetBackgroundPaperToDefault()}
                     >
                       ↻
                     </button>`
@@ -11313,6 +11360,7 @@ export class GnumarusShell extends LitElement {
     this.zoomMinPercent = storedZoom.minZoomPercent;
     const storedBackground = this.loadBackgroundSettings();
     this.backgroundMode = storedBackground.mode;
+    this.backgroundPaper = storedBackground.paperTexture;
     this.backgroundColor = storedBackground.color;
     this.outOfCanvasColor = storedBackground.outOfCanvasColor;
     const storedToast = this.loadToastSettings();
@@ -11588,6 +11636,9 @@ export class GnumarusShell extends LitElement {
         shell: this,
         engine: this.engine,
       };
+      if (storedBackground.mode === "paper") {
+        void this.ensurePaperTextures();
+      }
       this.startUpdateChecker();
       this.lastBrowserZoomDpr = readBrowserZoomMetrics().devicePixelRatio;
       this.showBrowserZoomWarningIfNeeded();
@@ -16088,7 +16139,12 @@ export class GnumarusShell extends LitElement {
     try {
       window.localStorage.setItem(
         BACKGROUND_SETTINGS_STORAGE_KEY,
-        serializeBackgroundSettings({ mode: this.backgroundMode, color: this.backgroundColor, outOfCanvasColor: this.outOfCanvasColor }),
+        serializeBackgroundSettings({
+          mode: this.backgroundMode,
+          color: this.backgroundColor,
+          outOfCanvasColor: this.outOfCanvasColor,
+          paperTexture: this.backgroundPaper,
+        }),
       );
     } catch {
       // Storage failures must not break the settings flow.
@@ -16125,14 +16181,16 @@ export class GnumarusShell extends LitElement {
 
   private currentDialogBackground(sfx: "" | "Bg" | "Mobile" = ""): GnumarusBackgroundSettings {
     const modeInput = this.shadowRoot?.getElementById(`backgroundMode${sfx}`) as HTMLSelectElement | null;
+    const paperInput = this.shadowRoot?.getElementById(`backgroundPaper${sfx}`) as HTMLSelectElement | null;
     const colorInput = this.shadowRoot?.getElementById(`backgroundColor${sfx}`) as HTMLInputElement | null;
-    const mode: GnumarusBackgroundMode = modeInput?.value === "solid" ? "solid" : "checkerboard";
+    const mode: GnumarusBackgroundMode = parseBackgroundMode(modeInput?.value ?? this.backgroundMode);
     const raw = colorInput?.value ?? this.backgroundColor;
     const outInput = this.shadowRoot?.getElementById(`outOfCanvasColor${sfx}`) as HTMLElement | null;
     const outRaw =
       (outInput as unknown as { value?: unknown } | null)?.value ?? this.outOfCanvasColor;
     return {
       mode,
+      paperTexture: parsePaperTextureId(paperInput?.value ?? this.backgroundPaper),
       color: typeof raw === "string" ? raw.slice(0, 7) : this.backgroundColor,
       outOfCanvasColor: typeof outRaw === "string" ? outRaw.slice(0, 7) : this.outOfCanvasColor,
     };
@@ -16141,17 +16199,61 @@ export class GnumarusShell extends LitElement {
   private applyBackgroundFromDialog(sfx: "" | "Bg" | "Mobile" = ""): void {
     const settings = this.currentDialogBackground(sfx);
     this.backgroundMode = settings.mode;
+    this.backgroundPaper = settings.paperTexture;
     this.backgroundColor = settings.color;
     this.outOfCanvasColor = settings.outOfCanvasColor;
     this.engine?.applyBackgroundSettings(settings);
+    if (settings.mode === "paper") {
+      void this.ensurePaperTextures();
+    }
     this.persistBackground();
     void this.refreshPreview();
     this.statusMessage = tr("status.canvasBackground", {
-      value:
-        settings.mode === "solid"
-          ? tr("status.backgroundSolid", { value: settings.color })
-          : tr("status.backgroundChecker"),
+      value: this.backgroundModeDescription(settings),
     });
+  }
+
+  private backgroundModeDescription(settings: GnumarusBackgroundSettings): string {
+    if (settings.mode === "solid") {
+      return tr("status.backgroundSolid", { value: settings.color });
+    }
+    if (settings.mode === "paper") {
+      return tr("status.backgroundPaper", {
+        name: tr(settings.paperTexture === "b" ? "setting.paperTextureB" : "setting.paperTextureA"),
+      });
+    }
+    return tr("status.backgroundChecker");
+  }
+
+  /** Lazily decode the bundled paper textures and hand them to the engine. */
+  private async ensurePaperTextures(): Promise<GnumarusPaperTextureSet | null> {
+    if (this.paperTextures !== null) {
+      return this.paperTextures;
+    }
+    if (this.paperTexturesPromise === null) {
+      this.paperTexturesPromise = loadGnumarusPaperTextures()
+        .then((textures) => {
+          this.paperTextures = textures;
+          this.engine?.applyPaperTextures(textures);
+          void this.refreshPreview();
+          return textures;
+        })
+        .catch(() => {
+          this.paperTexturesPromise = null;
+          return null;
+        });
+    }
+    return this.paperTexturesPromise;
+  }
+
+  private async ensurePaperTexturesForExport(options?: GnumarusExportDialogOptions | null): Promise<void> {
+    const projectMode = this.engine?.getBackgroundSettings().mode ?? this.backgroundMode;
+    const enabled = options?.background ?? this.exportBackground;
+    const type = parseExportBackgroundType(options?.backgroundType ?? this.exportBackgroundType);
+    const needsPaper = projectMode === "paper" || (enabled && type === "paper");
+    if (needsPaper) {
+      await this.ensurePaperTextures();
+    }
   }
 
   private resetBackgroundModeToDefault(): void {
@@ -16168,6 +16270,14 @@ export class GnumarusShell extends LitElement {
     this.persistBackground();
     void this.refreshPreview();
     this.statusMessage = tr("status.bgColorReset");
+  }
+
+  private resetBackgroundPaperToDefault(): void {
+    this.backgroundPaper = DEFAULT_PAPER_TEXTURE_ID;
+    this.engine?.setBackgroundPaperTexture(this.backgroundPaper);
+    this.persistBackground();
+    void this.refreshPreview();
+    this.statusMessage = tr("status.backgroundPaperReset");
   }
 
   private resetOutOfCanvasColorToDefault(): void {
@@ -17935,9 +18045,13 @@ export class GnumarusShell extends LitElement {
     if (project.background !== undefined) {
       const background = project.background;
       this.backgroundMode = background.mode;
+      this.backgroundPaper = background.paperTexture;
       this.backgroundColor = background.color;
       this.outOfCanvasColor = background.outOfCanvasColor;
       this.engine?.applyBackgroundSettings(background);
+      if (background.mode === "paper") {
+        void this.ensurePaperTextures();
+      }
       this.persistBackground();
     }
     if (project.checker !== undefined) {
@@ -18110,6 +18224,7 @@ export class GnumarusShell extends LitElement {
       background: this.exportBackground,
       backgroundType: this.exportBackgroundType,
       solidColor: this.exportSolidColor,
+      backgroundPaper: this.exportBackgroundPaper,
       checkerWidth: this.exportCheckerWidth,
       checkerHeight: this.exportCheckerHeight,
       checkerColorA: this.exportCheckerColorA,
@@ -18179,6 +18294,7 @@ export class GnumarusShell extends LitElement {
     this.exportBackground = options.background;
     this.exportBackgroundType = options.backgroundType;
     this.exportSolidColor = options.solidColor;
+    this.exportBackgroundPaper = options.backgroundPaper;
     this.exportCheckerWidth = options.checkerWidth;
     this.exportCheckerHeight = options.checkerHeight;
     this.exportCheckerColorA = options.checkerColorA;
@@ -18960,11 +19076,21 @@ export class GnumarusShell extends LitElement {
       return;
     }
     this.backgroundColor = six;
-    this.engine?.applyBackgroundSettings({ mode: this.backgroundMode, color: this.backgroundColor, outOfCanvasColor: this.outOfCanvasColor });
+    this.engine?.applyBackgroundSettings({
+      mode: this.backgroundMode,
+      color: this.backgroundColor,
+      outOfCanvasColor: this.outOfCanvasColor,
+      paperTexture: this.backgroundPaper,
+    });
     this.persistBackground();
     void this.refreshPreview();
     this.statusMessage = tr("status.canvasBackground", {
-      value: this.backgroundMode === "solid" ? tr("status.backgroundSolid", { value: six }) : tr("status.backgroundChecker"),
+      value: this.backgroundModeDescription({
+        mode: this.backgroundMode,
+        color: this.backgroundColor,
+        outOfCanvasColor: this.outOfCanvasColor,
+        paperTexture: this.backgroundPaper,
+      }),
     });
   }
 
@@ -19042,6 +19168,7 @@ export class GnumarusShell extends LitElement {
     this.persistGrid();
     const backgroundSettings = { ...DEFAULT_BACKGROUND_SETTINGS };
     this.backgroundMode = backgroundSettings.mode;
+    this.backgroundPaper = backgroundSettings.paperTexture;
     this.backgroundColor = backgroundSettings.color;
     this.outOfCanvasColor = backgroundSettings.outOfCanvasColor;
     this.engine?.applyBackgroundSettings(backgroundSettings);
@@ -19257,6 +19384,7 @@ export class GnumarusShell extends LitElement {
       colorA: checker.colorA,
       colorB: checker.colorB,
       color: background.color,
+      paper: this.paperTextures?.[background.paperTexture] ?? null,
     };
   }
 
@@ -19289,6 +19417,9 @@ export class GnumarusShell extends LitElement {
         masks: engine.getMaskFlattenInputs(info.id),
       };
     });
+    if (this.engine.getBackgroundSettings().mode === "paper") {
+      await this.ensurePaperTextures();
+    }
     const checker = this.engine.getCheckerSettings();
     const background = this.engine.getBackgroundSettings();
     const flat = compositeFinalImage(size.width, size.height, inputs, this.canvasBackground(checker, background));
@@ -24870,6 +25001,25 @@ export class GnumarusShell extends LitElement {
               <option value="project">${tr("dialog.backgroundProject")}</option>
               <option value="solid">${tr("dialog.backgroundSolid")}</option>
               <option value="checkers">${tr("dialog.backgroundCheckers")}</option>
+              <option value="paper">${tr("dialog.backgroundPaper")}</option>
+            </select>
+          </label>`
+        : html``}
+      ${this.exportBackground && this.exportBackgroundType === "paper"
+        ? html`<label title=${tr("setting.paperTextureHint")}
+            >${tr("dialog.paperTexture")}
+            <select
+              id="exportPaperTexture${sfx}"
+              .value=${this.exportBackgroundPaper}
+              @change=${(event: Event): void => {
+                this.exportBackgroundPaper = parsePaperTextureId(
+                  (event.target as HTMLSelectElement | null)?.value,
+                );
+                void this.ensurePaperTextures();
+              }}
+            >
+              <option value="a">${tr("setting.paperTextureA")}</option>
+              <option value="b">${tr("setting.paperTextureB")}</option>
             </select>
           </label>`
         : html``}
@@ -24971,6 +25121,8 @@ export class GnumarusShell extends LitElement {
       type: parseExportBackgroundType(options?.backgroundType ?? this.exportBackgroundType),
       project: this.canvasBackground(checker, background),
       solidColor: options?.solidColor ?? this.exportSolidColor,
+      backgroundPaper: options?.backgroundPaper ?? this.exportBackgroundPaper,
+      paperTextures: this.paperTextures,
       checkerSizeX: options?.checkerWidth ?? this.exportCheckerWidth,
       checkerSizeY: options?.checkerHeight ?? this.exportCheckerHeight,
       checkerColorA: options?.checkerColorA ?? this.exportCheckerColorA,
@@ -25001,6 +25153,7 @@ export class GnumarusShell extends LitElement {
       return false;
     }
     const override = optionsOverride ?? null;
+    await this.ensurePaperTexturesForExport(override);
     const live = override === null;
     const frameCount = this.engine.getFrameCount();
     let frame: number;
@@ -25195,6 +25348,7 @@ export class GnumarusShell extends LitElement {
       return;
     }
     const override = optionsOverride ?? null;
+    await this.ensurePaperTexturesForExport(override);
     let startedAt = performance.now();
     const formatSelect = this.shadowRoot?.getElementById("exportAnimatedFormat") as HTMLSelectElement | null;
     const formatValue = override?.animatedFormat ?? (formatSelect?.value ?? this.exportAnimatedFormat);
@@ -25754,6 +25908,7 @@ export class GnumarusShell extends LitElement {
       return;
     }
     const override = optionsOverride ?? null;
+    await this.ensurePaperTexturesForExport(override);
     let startedAt = performance.now();
     const options = override ?? this.readExportSheetOptionsFromControls();
     const codec = this.exportCodecValues("sheet", options);
@@ -26546,6 +26701,7 @@ export class GnumarusShell extends LitElement {
       await this.withLoadingOverlay("status.exporting", async () => {
         const startedAt = performance.now();
         const codec = this.exportCodecValues("atlas", pending.options);
+        await this.ensurePaperTexturesForExport(pending.options);
         const dir = await parent.getDirectoryHandle(folderName, { create: true });
         const background = this.exportBackgroundForFormat(format.alpha, pending.options);
         const htmlTiles: Array<{ tx: number; ty: number; fileName: string }> = [];
@@ -31206,6 +31362,7 @@ export class GnumarusShell extends LitElement {
         mode: this.backgroundMode,
         color: this.backgroundColor,
         outOfCanvasColor: this.outOfCanvasColor,
+        paperTexture: this.backgroundPaper,
       },
       checker: {
         mode: this.checkerMode,

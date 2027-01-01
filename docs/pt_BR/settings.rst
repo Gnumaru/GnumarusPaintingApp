@@ -12,8 +12,13 @@ de configurações móvel):
   imagem por padrão, cores ``#c7c7c7``/``#949494``, largura/altura
   configuráveis de 1..128, e modo espaço da imagem vs espaço da tela; o
   espaço da imagem move e dá zoom com o canvas enquanto o espaço da tela
-  fica fixo) ou cor sólida (padrão ``#808080``), mais a cor fora do
-  canvas (padrão ``#333333``). A janela flutuante **Fundo** expõe as
+  fica fixo), cor sólida (padrão ``#808080``) ou uma textura de papel
+  integrada (**Papel A** ou **Papel B**, duas texturas 128x128 que
+  acompanham a aplicação e são repetidas horizontal e verticalmente por
+  toda a área do projeto), mais a cor fora do canvas (padrão
+  ``#333333``). As texturas de papel integradas fazem parte da aplicação
+  e nunca são salvas na pasta do projeto; o projeto guarda apenas qual
+  textura de papel foi escolhida. A janela flutuante **Fundo** expõe as
   linhas de fundo e de grade de pixels.
 * Grade de pixels (aparece a partir de 200% de zoom de qualquer
   jeito; zoom mínimo padrão ``1000%``, opacidade padrão ``100%``),

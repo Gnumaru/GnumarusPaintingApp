@@ -8,6 +8,12 @@ import {
 } from "../canvas/GnumarusPixelBuffer";
 import { layerPixelCenterToProject, projectToLayerPixel, IDENTITY_LAYER_TRANSFORM, layerLinearMatrix } from "../canvas/GnumarusViewportMath";
 import type { GnumarusLayerTransform } from "../canvas/GnumarusViewportMath";
+import {
+  parsePaperTextureId,
+  type GnumarusPaperTexture,
+  type GnumarusPaperTextureId,
+  type GnumarusPaperTextureSet,
+} from "../settings/GnumarusPaperTexture";
 
 export interface GnumarusFlattenMaskInput {
   width: number;
@@ -40,17 +46,19 @@ export interface GnumarusFlattenLayerInput {
  * Sizes outside 1..128 fall back to the 16px default.
  */
 export interface GnumarusPreviewBackground {
-  mode: "solid" | "checkerboard";
+  mode: "solid" | "checkerboard" | "paper";
   checkerMode: "image" | "screen";
   sizeX: number;
   sizeY: number;
   colorA: string;
   colorB: string;
   color: string;
+  /** Resolved built-in paper tile when mode is "paper" (absent/null falls back to color). */
+  paper?: GnumarusPaperTexture | null;
 }
 
 /** Export background source picked in the export dialog. */
-export type GnumarusExportBackgroundType = "project" | "solid" | "checkers";
+export type GnumarusExportBackgroundType = "project" | "solid" | "checkers" | "paper";
 
 /** Parse an export background type, defaulting to the project background. */
 export function parseExportBackgroundType(value: unknown): GnumarusExportBackgroundType {
@@ -59,6 +67,9 @@ export function parseExportBackgroundType(value: unknown): GnumarusExportBackgro
   }
   if (value === "checkers") {
     return "checkers";
+  }
+  if (value === "paper") {
+    return "paper";
   }
   return "project";
 }
@@ -71,6 +82,10 @@ export interface GnumarusExportBackgroundRequest {
   project: GnumarusPreviewBackground;
   /** Solid color hex when type is "solid". */
   solidColor: string;
+  /** Built-in paper texture when type is "paper". */
+  backgroundPaper?: GnumarusPaperTextureId;
+  /** Loaded built-in paper textures, or null while unavailable. */
+  paperTextures?: GnumarusPaperTextureSet | null;
   /** Checker geometry/colors when type is "checkers". */
   checkerSizeX: number;
   checkerSizeY: number;
@@ -107,6 +122,14 @@ export function resolveExportBackground(
         ? request.solidColor
         : request.project.color;
     return { ...request.project, mode: "solid", color };
+  }
+  if (request.type === "paper") {
+    const id = parsePaperTextureId(request.backgroundPaper);
+    return {
+      ...request.project,
+      mode: "paper",
+      paper: request.paperTextures?.[id] ?? null,
+    };
   }
   if (request.type === "checkers") {
     const colorA =
@@ -176,6 +199,39 @@ function compositePreviewBackground(
     }
     for (let i = 0; i < dst.length; i += 4) {
       blendBackground(i, parsed.r, parsed.g, parsed.b);
+    }
+    return;
+  }
+  if (background.mode === "paper") {
+    const paper = background.paper;
+    if (
+      paper === null ||
+      paper === undefined ||
+      paper.width < 1 ||
+      paper.height < 1 ||
+      paper.buffer.length !== paper.width * paper.height * 4
+    ) {
+      const parsed = parseHexColor(background.color);
+      if (parsed === null) {
+        return;
+      }
+      for (let i = 0; i < dst.length; i += 4) {
+        blendBackground(i, parsed.r, parsed.g, parsed.b);
+      }
+      return;
+    }
+    for (let y = 0; y < height; y += 1) {
+      const paperRow = (y % paper.height) * paper.width * 4;
+      const row = y * width * 4;
+      for (let x = 0; x < width; x += 1) {
+        const source = paperRow + (x % paper.width) * 4;
+        blendBackground(
+          row + x * 4,
+          paper.buffer[source] ?? 0,
+          paper.buffer[source + 1] ?? 0,
+          paper.buffer[source + 2] ?? 0,
+        );
+      }
     }
     return;
   }

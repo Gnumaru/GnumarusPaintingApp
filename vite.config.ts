@@ -61,7 +61,7 @@ export default defineConfig({
         // Precache the hashed app shell plus the WASM codecs; the
         // 2.5 MB JS bundle and the 2.5/3.5 MB shims exceed the 2 MB
         // default cap. Test fixtures under public/ stay out of the cache.
-        globPatterns: ["**/*.{js,css,html,svg,png,wasm,webmanifest}"],
+        globPatterns: ["**/*.{js,css,html,svg,png,jxl,wasm,webmanifest}"],
         globIgnores: ["**/test-fixtures/**"],
         maximumFileSizeToCacheInBytes: 12 * 1024 * 1024,
         navigateFallback: "index.html",

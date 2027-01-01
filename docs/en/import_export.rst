@@ -16,7 +16,8 @@ effort level 0..9 default 6, near lossless 0..100 default 100 = off), a
 ``toolOptions`` snapshot with the brush preset, every remembered
 per-preset brush parameter set (``brushPresetStates``) and every tool
 setting, an export dialog snapshot, ``background`` (canvas background mode,
-solid color and out-of-canvas color), ``checker`` (checkerboard
+solid color, out-of-canvas color and chosen built-in paper texture),
+``checker`` (checkerboard
 mode/width/height/colors) and ``grid`` (pixel grid minimum zoom and
 opacity) snapshots, assistants and (when enabled) the undo
 history, plus one texture per entry of the shared texture pool under
@@ -122,8 +123,10 @@ truly encodes them. JPEG is always lossy; WebP, AVIF and JPEG XL offer a
 **Lossless** checkbox and a 1..100 quality field when lossy; PNG has no
 quality control. Tick **Export background** (shared with the
 Animation and Spritesheet tabs) to bake a background under the image —
-same as project, a solid color, or a custom checkerboard; unticked
-keeps transparency where the format supports it.
+same as project, a solid color, a custom checkerboard, or one of the
+built-in paper textures (**Paper A** / **Paper B**, tiled across the
+project area); unticked keeps transparency where the format supports
+it.
 
 The **Export spritesheet** tab arranges frames, animations or regions on
 a sheet. The **Layout** dropdown offers **Single line**, **Single
