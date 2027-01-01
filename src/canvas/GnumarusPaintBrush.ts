@@ -52,6 +52,19 @@ export function clampBrushSpacing(value: number): number {
   return Math.min(GNUMARUS_MAX_BRUSH_SPACING, Math.max(GNUMARUS_MIN_BRUSH_SPACING, value));
 }
 
+/** How imported tip images turn pixels into brush coverage. */
+export type GnumarusTipTransparencyMode =
+  | "alpha-only"
+  | "black-is-transparent"
+  | "white-is-transparent";
+
+export function parseTipTransparencyMode(value: unknown): GnumarusTipTransparencyMode {
+  if (value === "alpha-only" || value === "black-is-transparent" || value === "white-is-transparent") {
+    return value;
+  }
+  return "alpha-only";
+}
+
 /** Grayscale alpha mask used as a tintable brush tip. */
 export interface GnumarusPaintTipImage {
   width: number;
@@ -60,21 +73,93 @@ export interface GnumarusPaintTipImage {
   alpha: Uint8Array;
 }
 
+function tipLuminance(buffer: Uint8ClampedArray, index: number): number {
+  const r = buffer[index * 4] ?? 0;
+  const g = buffer[index * 4 + 1] ?? 0;
+  const b = buffer[index * 4 + 2] ?? 0;
+  return Math.round(0.299 * r + 0.587 * g + 0.114 * b);
+}
+
 /**
- * Build an image tip from RGBA pixels. Images with real transparency use
- * their alpha channel as the mask, so a black or colored opaque shape on
- * a transparent background paints with the selected color regardless of
- * the RGB under its transparent pixels. Fully opaque images keep the
- * luminance mask (white paints fully, black paints nothing), so grayscale
- * drawings work as a tip as before. `useAlpha` can be forced when a caller
- * already detected transparency before cropping the buffer. Fully
- * transparent images return null (there is no usable tip shape).
+ * Guess how an imported tip image should be read. Real transparency (any
+ * alpha below 255) means the alpha channel carries the shape. Fully opaque
+ * images fall back to luminance: a dark border suggests a light shape on
+ * a black background ("black-is-transparent"), a light border suggests a
+ * dark shape on a white background ("white-is-transparent"), and a uniform
+ * image picks whichever luminance reading keeps it visible.
+ */
+export function guessTipTransparencyMode(
+  buffer: Uint8ClampedArray,
+  width: number,
+  height: number,
+): GnumarusTipTransparencyMode {
+  if (
+    !Number.isInteger(width) ||
+    !Number.isInteger(height) ||
+    width < 1 ||
+    height < 1 ||
+    buffer.length !== width * height * 4
+  ) {
+    return "alpha-only";
+  }
+  const pixels = width * height;
+  for (let i = 0; i < pixels; i += 1) {
+    if ((buffer[i * 4 + 3] ?? 255) !== 255) {
+      return "alpha-only";
+    }
+  }
+  let minLum = 255;
+  let maxLum = 0;
+  for (let i = 0; i < pixels; i += 1) {
+    const lum = tipLuminance(buffer, i);
+    if (lum < minLum) {
+      minLum = lum;
+    }
+    if (lum > maxLum) {
+      maxLum = lum;
+    }
+  }
+  if (minLum === maxLum) {
+    return maxLum <= 127 ? "white-is-transparent" : "black-is-transparent";
+  }
+  let borderSum = 0;
+  let borderCount = 0;
+  const addBorder = (x: number, y: number): void => {
+    borderSum += tipLuminance(buffer, y * width + x);
+    borderCount += 1;
+  };
+  for (let x = 0; x < width; x += 1) {
+    addBorder(x, 0);
+    if (height > 1) {
+      addBorder(x, height - 1);
+    }
+  }
+  for (let y = 1; y < height - 1; y += 1) {
+    addBorder(0, y);
+    if (width > 1) {
+      addBorder(width - 1, y);
+    }
+  }
+  const average = borderCount > 0 ? borderSum / borderCount : 127.5;
+  return average <= 127.5 ? "black-is-transparent" : "white-is-transparent";
+}
+
+/**
+ * Build an image tip from RGBA pixels. Modes:
+ * - `alpha-only`: coverage is the alpha channel (opaque/no-alpha images
+ *   become a solid rectangle; fully transparent returns null).
+ * - `black-is-transparent`: coverage is luminance (white paints, black is
+ *   transparent), ignoring alpha.
+ * - `white-is-transparent`: coverage is inverted luminance (black paints,
+ *   white is transparent), ignoring alpha.
+ * When `mode` is omitted the legacy auto rule applies (alpha when the
+ * source has transparency, luminance otherwise).
  */
 export function paintTipImageFromRgba(
   buffer: Uint8ClampedArray,
   width: number,
   height: number,
-  useAlpha?: boolean,
+  mode?: GnumarusTipTransparencyMode,
 ): GnumarusPaintTipImage | null {
   if (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1) {
     return null;
@@ -83,34 +168,37 @@ export function paintTipImageFromRgba(
     return null;
   }
   const pixels = width * height;
-  let alphaMode = useAlpha === true;
-  if (!alphaMode) {
+  let effectiveMode = mode;
+  if (effectiveMode === undefined) {
+    let hasTransparency = false;
     for (let i = 0; i < pixels; i += 1) {
       if ((buffer[i * 4 + 3] ?? 255) !== 255) {
-        alphaMode = true;
+        hasTransparency = true;
         break;
       }
     }
+    effectiveMode = hasTransparency ? "alpha-only" : "black-is-transparent";
   }
   const alpha = new Uint8Array(pixels);
-  if (alphaMode) {
+  if (effectiveMode === "alpha-only") {
     let hasCoverage = false;
     for (let i = 0; i < pixels; i += 1) {
-      const a = buffer[i * 4 + 3] ?? 255;
-      alpha[i] = a;
-      if (a !== 0) {
+      const value = buffer[i * 4 + 3] ?? 255;
+      alpha[i] = value;
+      if (value !== 0) {
         hasCoverage = true;
       }
     }
     if (!hasCoverage) {
       return null;
     }
+  } else if (effectiveMode === "black-is-transparent") {
+    for (let i = 0; i < pixels; i += 1) {
+      alpha[i] = tipLuminance(buffer, i);
+    }
   } else {
     for (let i = 0; i < pixels; i += 1) {
-      const r = buffer[i * 4] ?? 0;
-      const g = buffer[i * 4 + 1] ?? 0;
-      const b = buffer[i * 4 + 2] ?? 0;
-      alpha[i] = Math.round(0.299 * r + 0.587 * g + 0.114 * b);
+      alpha[i] = 255 - tipLuminance(buffer, i);
     }
   }
   return { width, height, alpha };

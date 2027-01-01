@@ -533,15 +533,19 @@ import {
   clampPaintSmudgeRate,
   clampPaintSmudgeWet,
   clampTipFixedAngle,
+  guessTipTransparencyMode,
   paintTipImageFromRgba,
   parseBrushTipKind,
   parsePressureCurve,
   parseSymmetryMode,
   parseTipAngleMode,
+  parseTipTransparencyMode,
   type GnumarusBrushTipKind,
+  type GnumarusPaintTipImage,
   type GnumarusPressureCurve,
   type GnumarusSymmetryMode,
   type GnumarusTipAngleMode,
+  type GnumarusTipTransparencyMode,
 } from "../canvas/GnumarusPaintBrush";
 import { IDENTITY_LAYER_TRANSFORM, parseWrapMode, scrollIntoViewDelta, type GnumarusWrapMode } from "../canvas/GnumarusViewportMath";
 import {
@@ -3598,6 +3602,15 @@ export class GnumarusShell extends LitElement {
   /** Onion state to restore when playback stops; null when not suspended. */
   private onionBeforePlayback: boolean | null = null;
   private toastTimer: number | null = null;
+  /** Decoded tip image waiting for the transparency interpretation choice. */
+  private pendingTipImport: {
+    kind: "tip" | "dual";
+    fileLabel: string;
+    pixels: Uint8ClampedArray;
+    width: number;
+    height: number;
+    guess: GnumarusTipTransparencyMode;
+  } | null = null;
   /** Last observed devicePixelRatio for detecting browser zoom changes. */
   private lastBrowserZoomDpr: number | null = null;
   /** Native mobile-zoom guards installed on document-level event targets. */
@@ -4589,6 +4602,7 @@ export class GnumarusShell extends LitElement {
               </div>
             `
           : html``}
+        ${this.renderTipTransparencyDialog()}
         ${this.embeddedOpenList !== null ? this.renderEmbeddedOpenDialog() : html``}
         ${this.toastMessage !== ""
           ? html`<div class="toast" data-testid="toast">${this.toastMessage}</div>`
@@ -5910,6 +5924,7 @@ export class GnumarusShell extends LitElement {
           </button>
         </div>
       </dialog>
+      ${this.renderTipTransparencyDialog()}
       <dialog id="sheetNameDialog" data-testid="sheet-name-dialog">
         <h3>${tr("dialog.sheetNameTitle")}</h3>
         <label
@@ -16377,20 +16392,120 @@ export class GnumarusShell extends LitElement {
         context.drawImage(source, 0, 0, targetWidth, targetHeight);
         pixels = context.getImageData(0, 0, targetWidth, targetHeight).data as Uint8ClampedArray;
       }
-      const installed = this.installImageTip("tip", file.name, new Uint8ClampedArray(pixels), targetWidth, targetHeight);
-      if (!installed) {
-        throw new Error(tr("status.tipNoPixels"));
-      }
+      const copy = new Uint8ClampedArray(pixels);
+      await this.openTipTransparencyDialog({
+        kind: "tip",
+        fileLabel: file.name,
+        pixels: copy,
+        width: targetWidth,
+        height: targetHeight,
+        guess: guessTipTransparencyMode(copy, targetWidth, targetHeight),
+      });
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);
       this.statusMessage = tr("status.tipImportFailed", { reason });
     }
   }
 
+  private async openTipTransparencyDialog(pending: {
+    kind: "tip" | "dual";
+    fileLabel: string;
+    pixels: Uint8ClampedArray;
+    width: number;
+    height: number;
+    guess: GnumarusTipTransparencyMode;
+  }): Promise<void> {
+    this.pendingTipImport = pending;
+    this.requestUpdate();
+    await this.updateComplete;
+    const dialog = this.shadowRoot?.getElementById("tipTransparencyDialog") as HTMLDialogElement | null;
+    const select = this.shadowRoot?.getElementById("tipTransparencyMode") as HTMLSelectElement | null;
+    if (select !== null) {
+      select.value = pending.guess;
+    }
+    dialog?.showModal();
+    select?.focus();
+  }
+
+  private cancelTipTransparencyDialog(): void {
+    const dialog = this.shadowRoot?.getElementById("tipTransparencyDialog") as HTMLDialogElement | null;
+    if (dialog?.open === true) {
+      dialog.close();
+    }
+    this.pendingTipImport = null;
+  }
+
+  private closeTipTransparencyDialog(): void {
+    const dialog = this.shadowRoot?.getElementById("tipTransparencyDialog") as HTMLDialogElement | null;
+    if (dialog?.open === true) {
+      dialog.close();
+    }
+    this.pendingTipImport = null;
+  }
+
+  private confirmTipTransparencyDialog(): void {
+    const pending = this.pendingTipImport;
+    const select = this.shadowRoot?.getElementById("tipTransparencyMode") as HTMLSelectElement | null;
+    const mode = parseTipTransparencyMode(select?.value ?? pending?.guess);
+    this.closeTipTransparencyDialog();
+    if (pending === null) {
+      return;
+    }
+    const installed = this.installImageTip(
+      pending.kind,
+      pending.fileLabel,
+      pending.pixels,
+      pending.width,
+      pending.height,
+      mode,
+    );
+    if (!installed) {
+      const reason = tr(pending.kind === "tip" ? "status.tipNoPixels" : "status.dualNoPixels");
+      this.statusMessage = tr(
+        pending.kind === "tip" ? "status.tipImportFailed" : "status.dualImportFailed",
+        { reason },
+      );
+    }
+  }
+
+  private renderTipTransparencyDialog() {
+    return html`
+      <dialog
+        id="tipTransparencyDialog"
+        data-testid="tip-transparency-dialog"
+        @cancel=${(event: Event): void => {
+          event.preventDefault();
+          this.cancelTipTransparencyDialog();
+        }}
+      >
+        <h3>${tr("dialog.tipTransparencyTitle")}</h3>
+        <label
+          >${tr("dialog.tipTransparencyMode")}
+          <select id="tipTransparencyMode" data-testid="tip-transparency-mode">
+            <option value="alpha-only">${tr("tipInterpret.alphaOnly")}</option>
+            <option value="black-is-transparent">${tr("tipInterpret.blackIsTransparent")}</option>
+            <option value="white-is-transparent">${tr("tipInterpret.whiteIsTransparent")}</option>
+          </select>
+        </label>
+        <div class="dialog-actions">
+          <button data-testid="tip-transparency-cancel" @click=${(): void => this.cancelTipTransparencyDialog()}>
+            ${tr("btn.cancel")}
+          </button>
+          <button data-testid="tip-transparency-ok" @click=${(): void => this.confirmTipTransparencyDialog()}>
+            ${tr("btn.import")}
+          </button>
+        </div>
+      </dialog>
+    `;
+  }
+
   /**
-   * Fit brush pixels (alpha threshold 0), install them as an image or dual
-   * tip, and archive the fitted pixels as lossy JXL under OPFS `brushes/`.
-   * Returns false for invalid dimensions or buffers.
+   * Fit brush pixels, install them as an image or dual tip, and archive the
+   * fitted pixels as lossy JXL under OPFS `brushes/`. When `mode` is given
+   * (the user's transparency choice) coverage is built strictly from it and
+   * auto-fit uses the coverage bounding box; hook callers omit it and keep
+   * the legacy alpha/luminance auto rule. Returns false for invalid buffers
+   * or empty coverage.
    */
   private installImageTip(
     kind: "tip" | "dual",
@@ -16398,13 +16513,12 @@ export class GnumarusShell extends LitElement {
     buffer: Uint8ClampedArray,
     width: number,
     height: number,
+    mode?: GnumarusTipTransparencyMode,
+    allowEmpty = false,
   ): boolean {
     let pixels = buffer;
     let fittedWidth = width;
     let fittedHeight = height;
-    // Detect transparency before auto-fit cropping: a shape that fills its
-    // alpha bounding box becomes fully opaque after the crop, so the alpha
-    // mask mode must be remembered from the original image.
     let usesAlphaMask = false;
     for (let index = 3; index < buffer.length; index += 4) {
       if ((buffer[index] ?? 255) !== 255) {
@@ -16412,28 +16526,82 @@ export class GnumarusShell extends LitElement {
         break;
       }
     }
-    const box = findAlphaBoundingBox(buffer, width, height, 0);
-    if (box !== null && (box.width !== width || box.height !== height)) {
-      const cropped = cropBufferBox(buffer, width, height, box.left, box.top, box.width, box.height);
-      if (cropped !== null) {
-        pixels = cropped.buffer;
-        fittedWidth = cropped.width;
-        fittedHeight = cropped.height;
+    const effectiveMode = mode ?? (usesAlphaMask ? "alpha-only" : "black-is-transparent");
+    let tip: GnumarusPaintTipImage | null;
+    if (mode === undefined) {
+      const box = findAlphaBoundingBox(buffer, width, height, 0);
+      if (box !== null && (box.width !== width || box.height !== height)) {
+        const cropped = cropBufferBox(buffer, width, height, box.left, box.top, box.width, box.height);
+        if (cropped !== null) {
+          pixels = cropped.buffer;
+          fittedWidth = cropped.width;
+          fittedHeight = cropped.height;
+        }
       }
-    }
-    let tip = paintTipImageFromRgba(
-      new Uint8ClampedArray(pixels),
-      fittedWidth,
-      fittedHeight,
-      usesAlphaMask,
-    );
-    if (tip === null) {
-      return false;
-    }
-    if (kind === "tip" && !usesAlphaMask && !tip.alpha.some((value) => value !== 0)) {
-      // A fully opaque solid black image has zero luminance everywhere;
-      // treat it as a full solid stamp instead of a tip that paints nothing.
-      tip = { width: tip.width, height: tip.height, alpha: new Uint8Array(tip.width * tip.height).fill(255) };
+      tip = paintTipImageFromRgba(new Uint8ClampedArray(pixels), fittedWidth, fittedHeight, effectiveMode);
+      if (tip === null) {
+        return false;
+      }
+      if (!tip.alpha.some((value) => value !== 0)) {
+        if (kind === "tip") {
+          tip = { width: tip.width, height: tip.height, alpha: new Uint8Array(tip.width * tip.height).fill(255) };
+        } else if (!allowEmpty) {
+          return false;
+        }
+      }
+    } else {
+      const full = paintTipImageFromRgba(buffer, width, height, effectiveMode);
+      if (full === null) {
+        return false;
+      }
+      let minX = width;
+      let minY = height;
+      let maxX = -1;
+      let maxY = -1;
+      for (let y = 0; y < height; y += 1) {
+        for (let x = 0; x < width; x += 1) {
+          if ((full.alpha[y * width + x] ?? 0) !== 0) {
+            if (x < minX) {
+              minX = x;
+            }
+            if (x > maxX) {
+              maxX = x;
+            }
+            if (y < minY) {
+              minY = y;
+            }
+            if (y > maxY) {
+              maxY = y;
+            }
+          }
+        }
+      }
+      if (maxX < 0) {
+        if (!allowEmpty) {
+          return false;
+        }
+        tip = full;
+      } else {
+        const boxWidth = maxX - minX + 1;
+        const boxHeight = maxY - minY + 1;
+        if (boxWidth !== width || boxHeight !== height || minX !== 0 || minY !== 0) {
+          const croppedPixels = cropBufferBox(buffer, width, height, minX, minY, boxWidth, boxHeight);
+          if (croppedPixels === null) {
+            return false;
+          }
+          pixels = croppedPixels.buffer;
+          fittedWidth = boxWidth;
+          fittedHeight = boxHeight;
+          const croppedAlpha = new Uint8Array(boxWidth * boxHeight);
+          for (let y = 0; y < boxHeight; y += 1) {
+            const sourceStart = (minY + y) * width + minX;
+            croppedAlpha.set(full.alpha.subarray(sourceStart, sourceStart + boxWidth), y * boxWidth);
+          }
+          tip = { width: boxWidth, height: boxHeight, alpha: croppedAlpha };
+        } else {
+          tip = full;
+        }
+      }
     }
     const stored = { width: tip.width, height: tip.height, alpha: tip.alpha };
     const label = `${fileLabel} (${fittedWidth}x${fittedHeight})`;
@@ -17263,7 +17431,15 @@ export class GnumarusShell extends LitElement {
    * Returns false for invalid dimensions or buffers.
    */
   setPaintDualTipFromPixels(width: number, height: number, rgba: number[]): boolean {
-    return this.installImageTip("dual", `${width}x${height} dual`, new Uint8ClampedArray(rgba), width, height);
+    return this.installImageTip(
+      "dual",
+      `${width}x${height} dual`,
+      new Uint8ClampedArray(rgba),
+      width,
+      height,
+      undefined,
+      true,
+    );
   }
 
   /** Test hook: tune the dual tip size (25..400 percent) and strength (0..100). */
@@ -18128,11 +18304,15 @@ export class GnumarusShell extends LitElement {
         context.drawImage(source, 0, 0, targetWidth, targetHeight);
         pixels = context.getImageData(0, 0, targetWidth, targetHeight).data as Uint8ClampedArray;
       }
-      const tip = paintTipImageFromRgba(new Uint8ClampedArray(pixels), targetWidth, targetHeight);
-      if (tip === null || !tip.alpha.some((value) => value !== 0)) {
-        throw new Error(tr("status.dualNoPixels"));
-      }
-      this.installImageTip("dual", file.name, new Uint8ClampedArray(pixels), targetWidth, targetHeight);
+      const copy = new Uint8ClampedArray(pixels);
+      await this.openTipTransparencyDialog({
+        kind: "dual",
+        fileLabel: file.name,
+        pixels: copy,
+        width: targetWidth,
+        height: targetHeight,
+        guess: guessTipTransparencyMode(copy, targetWidth, targetHeight),
+      });
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);
       this.statusMessage = tr("status.dualImportFailed", { reason });

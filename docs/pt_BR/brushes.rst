@@ -104,14 +104,25 @@ remove. **Importar** carrega uma imagem como ponta: qualquer formato de
 imagem que o navegador decodifica (``createImageBitmap``, p.ex. PNG, JPEG,
 WebP, GIF, BMP) funciona e escolhas inválidas falham, com limiar de
 auto-ajuste, limite de 128 px e arquivo em JXL com perdas em
-``brushes/`` do OPFS. Imagens com pixels transparentes usam o canal alfa
-como máscara de forma, então formas opacas pretas ou coloridas sobre
-fundo transparente pintam com a cor selecionada; imagens totalmente
-opacas usam luminância (branco pinta tudo, preto não pinta), exceto uma
-imagem totalmente opaca e totalmente preta (ou com luminância zero em
-todos os pixels), que vira um carimbo sólido cheio. Imagens totalmente
-transparentes são rejeitadas. Não há biblioteca de pontas:
-importe o arquivo de novo para reusar.
+``brushes/`` do OPFS. Logo após escolher a imagem, um diálogo **Como
+interpretar a transparência** abre com três opções:
+
+* **Somente alfa**: a cobertura vem apenas do canal alfa, então imagens
+  opacas ou sem alfa viram um retângulo sólido cheio.
+* **Preto é transparente**: ignora o alfa e transforma pixels mais claros
+  em cobertura (branco pinta tudo, preto é transparente).
+* **Branco é transparente**: ignora o alfa e transforma pixels mais
+  escuros em cobertura (preto pinta tudo, branco é transparente).
+
+A opção padrão é adivinhada pela imagem: imagens com transparência real
+(alfa menor que 255) começam em **Somente alfa**; imagens opacas começam
+na direção de luminância sugerida pela borda/conteúdo (por exemplo, uma
+forma branca sobre preto cai em **Preto é transparente**, uma forma
+escura sobre branco em **Branco é transparente**, e uma imagem preta
+uniforme vira um carimbo sólido). A escolha vale só para a importação;
+resultados totalmente transparentes são rejeitados com o erro de
+nenhum pixel. Não há biblioteca de pontas: importe o arquivo de novo para
+reusar.
 
 Seletor de cores e paletas
 --------------------------

@@ -59,11 +59,12 @@ suave) usa uma campana gaussiana normalizada que desvanece por todo o
 raio em qualquer tamanho, enquanto durezas médias/altas mantêm o halo
 limitado calibrado para pincéis grandes (borda estreita no tamanho 200)
 e tamanhos até 48 ficam exatamente como antes; pontas de **imagem** carimbam uma máscara
-importada como alfa tingível (imagens transparentes usam o canal alfa,
-então formas pretas ou coloridas sobre fundo transparente funcionam;
-imagens totalmente opacas usam luminância, com uma imagem totalmente
-preta e opaca virando um carimbo sólido cheio; recortada, arquivada como
-JXL com perdas em ``brushes/`` do OPFS). O preset padrão **Soft Round** usa 10% de
+importada como alfa tingível. Depois de escolher a imagem, um modal
+pergunta como interpretar a transparência: **Somente alfa** (canal alfa;
+sem alfa vira retângulo sólido), **Preto é transparente** (luminância) ou
+**Branco é transparente** (luminância invertida); o padrão é adivinhado
+pelo conteúdo e o modo escolhido ignora o outro canal. As pontas são
+recortadas e arquivadas como JXL com perdas em ``brushes/`` do OPFS. O preset padrão **Soft Round** usa 10% de
 espaçamento, fluxo 100%, pressão->opacidade e Acumular desligado
 (lavagem/wash), então traços grandes com caneta sensível à pressão ficam
 homogêneos em vez de construir dabs visíveis; ligue Acumular para

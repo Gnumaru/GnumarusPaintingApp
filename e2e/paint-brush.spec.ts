@@ -2,6 +2,54 @@ import { expect, test } from "@playwright/test";
 import { layerPixelToScreen } from "../src/canvas/GnumarusViewportMath";
 import { backgroundPlaneSize, blurActiveElement, canvasCenter, canvasScreenPixel, getViewState, layerScreenTarget, loadBlankProject, outsideLayerTarget, paintCenter, paintedPixelCount, penDot, penTiltDot, readLayerPixel, readPixel, selectTool, setPaintDynamics, setPaintTip, setBrushColor, stubPenPointerCapture } from "./e2e-helpers";
 
+async function uploadTipPng(
+  page: import("@playwright/test").Page,
+  fileName: string,
+  pattern: "alpha-shape" | "opaque-black",
+): Promise<void> {
+  await page.evaluate(async ([name, kind]: [string, string]) => {
+    const canvas = document.createElement("canvas");
+    const context = canvas.getContext("2d");
+    if (context === null) {
+      throw new Error("no 2d context");
+    }
+    if (kind === "alpha-shape") {
+      canvas.width = 10;
+      canvas.height = 10;
+      context.clearRect(0, 0, 10, 10);
+      // Opaque black shape on a transparent background, like a brush-tip
+      // PNG: alpha defines the shape. The single pixel on the right keeps
+      // transparent columns inside the auto-fit box.
+      context.fillStyle = "#000000";
+      context.fillRect(1, 1, 4, 8);
+      context.fillRect(8, 1, 1, 1);
+    } else {
+      canvas.width = 6;
+      canvas.height = 6;
+      context.fillStyle = "#000000";
+      context.fillRect(0, 0, 6, 6);
+    }
+    const blob = await new Promise<Blob>((resolve, reject) => {
+      canvas.toBlob((result) => {
+        if (result === null) {
+          reject(new Error("PNG encoding failed"));
+          return;
+        }
+        resolve(result);
+      }, "image/png");
+    });
+    const shell = document.querySelector("gnumarus-shell");
+    const input = shell?.shadowRoot?.getElementById("paintTipImport") as HTMLInputElement | null;
+    if (input === null || input === undefined) {
+      throw new Error("tip input is missing");
+    }
+    const transfer = new DataTransfer();
+    transfer.items.add(new File([blob], name, { type: "image/png" }));
+    input.files = transfer.files;
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  }, [fileName, pattern] as [string, string]);
+}
+
 test("bucket fill fills a contiguous region without crossing barriers", async ({ page }) => {
   await page.goto("/");
   await page.waitForSelector("gnumarus-shell canvas");
@@ -287,40 +335,23 @@ test("importing a transparent PNG tip paints with its alpha shape @recent", asyn
   await loadBlankProject(page, 64);
   await setBrushColor(page, "#ff0000");
   await setPaintTip(page, "image", 16, 100, 15);
-  await page.evaluate(async () => {
-    const canvas = document.createElement("canvas");
-    canvas.width = 10;
-    canvas.height = 10;
-    const context = canvas.getContext("2d");
-    if (context === null) {
-      throw new Error("no 2d context");
-    }
-    context.clearRect(0, 0, 10, 10);
-    // Opaque black shape on a transparent background, like a brush-tip
-    // PNG: alpha must define the mask, not luminance. The single pixel on
-    // the right keeps transparent columns inside the auto-fit box.
-    context.fillStyle = "#000000";
-    context.fillRect(1, 1, 4, 8);
-    context.fillRect(8, 1, 1, 1);
-    const blob = await new Promise<Blob>((resolve, reject) => {
-      canvas.toBlob((result) => {
-        if (result === null) {
-          reject(new Error("PNG encoding failed"));
-          return;
-        }
-        resolve(result);
-      }, "image/png");
-    });
-    const shell = document.querySelector("gnumarus-shell");
-    const input = shell?.shadowRoot?.getElementById("paintTipImport") as HTMLInputElement | null;
-    if (input === null || input === undefined) {
-      throw new Error("tip input is missing");
-    }
-    const transfer = new DataTransfer();
-    transfer.items.add(new File([blob], "shape.png", { type: "image/png" }));
-    input.files = transfer.files;
-    input.dispatchEvent(new Event("change", { bubbles: true }));
-  });
+  await uploadTipPng(page, "shape.png", "alpha-shape");
+  const dialog = page.locator('gnumarus-shell [data-testid="tip-transparency-dialog"]');
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText("How to interpret transparency");
+  const mode = dialog.locator('[data-testid="tip-transparency-mode"]');
+  await expect(mode.locator("option")).toHaveText([
+    "Alpha only",
+    "Black is transparent",
+    "White is transparent",
+  ]);
+  await expect(mode).toHaveValue("alpha-only");
+  await dialog.locator('[data-testid="tip-transparency-cancel"]').click();
+  await expect(dialog).toBeHidden();
+  await uploadTipPng(page, "shape.png", "alpha-shape");
+  await expect(dialog).toBeVisible();
+  await dialog.locator('[data-testid="tip-transparency-ok"]').click();
+  await expect(dialog).toBeHidden();
   await expect(page.locator("gnumarus-shell")).toContainText("Image tip: shape.png (8x8)");
   await paintCenter(page);
   expect(await readPixel(page, 26, 32)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
@@ -333,38 +364,38 @@ test("importing an opaque black PNG tip paints a solid stamp @recent", async ({ 
   await loadBlankProject(page, 64);
   await setBrushColor(page, "#ff0000");
   await setPaintTip(page, "image", 16, 100, 15);
-  await page.evaluate(async () => {
-    const canvas = document.createElement("canvas");
-    canvas.width = 6;
-    canvas.height = 6;
-    const context = canvas.getContext("2d");
-    if (context === null) {
-      throw new Error("no 2d context");
-    }
-    context.fillStyle = "#000000";
-    context.fillRect(0, 0, 6, 6);
-    const blob = await new Promise<Blob>((resolve, reject) => {
-      canvas.toBlob((result) => {
-        if (result === null) {
-          reject(new Error("PNG encoding failed"));
-          return;
-        }
-        resolve(result);
-      }, "image/png");
-    });
-    const shell = document.querySelector("gnumarus-shell");
-    const input = shell?.shadowRoot?.getElementById("paintTipImport") as HTMLInputElement | null;
-    if (input === null || input === undefined) {
-      throw new Error("tip input is missing");
-    }
-    const transfer = new DataTransfer();
-    transfer.items.add(new File([blob], "solid.png", { type: "image/png" }));
-    input.files = transfer.files;
-    input.dispatchEvent(new Event("change", { bubbles: true }));
-  });
+  await uploadTipPng(page, "solid.png", "opaque-black");
+  const dialog = page.locator('gnumarus-shell [data-testid="tip-transparency-dialog"]');
+  await expect(dialog).toBeVisible();
+  const mode = dialog.locator('[data-testid="tip-transparency-mode"]');
+  await expect(mode).toHaveValue("white-is-transparent");
+  await dialog.locator('[data-testid="tip-transparency-ok"]').click();
+  await expect(dialog).toBeHidden();
   await expect(page.locator("gnumarus-shell")).toContainText("Image tip: solid.png (6x6)");
   await paintCenter(page);
   expect(await readPixel(page, 32, 32)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
+});
+
+test("tip import dialog lets the user override the transparency interpretation @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  await setBrushColor(page, "#ff0000");
+  await setPaintTip(page, "image", 16, 100, 15);
+  await uploadTipPng(page, "shape.png", "alpha-shape");
+  const dialog = page.locator('gnumarus-shell [data-testid="tip-transparency-dialog"]');
+  await expect(dialog).toBeVisible();
+  const mode = dialog.locator('[data-testid="tip-transparency-mode"]');
+  await expect(mode).toHaveValue("alpha-only");
+  await mode.selectOption("white-is-transparent");
+  await dialog.locator('[data-testid="tip-transparency-ok"]').click();
+  await expect(dialog).toBeHidden();
+  // Ignoring alpha treats the all-black RGB (including transparent pixels)
+  // as opaque under "white is transparent", so the tip becomes a full square.
+  await expect(page.locator("gnumarus-shell")).toContainText("Image tip: shape.png (10x10)");
+  await paintCenter(page);
+  expect(await readPixel(page, 26, 32)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
+  expect(await readPixel(page, 38, 32)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
 });
 
 test("low flow paints translucent dabs", async ({ page }) => {

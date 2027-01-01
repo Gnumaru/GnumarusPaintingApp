@@ -98,13 +98,24 @@ passes) with its own strength/size; **Clear** removes it. **Import**
 loads an image as the tip: any image format the browser can decode
 (``createImageBitmap``, e.g. PNG, JPEG, WebP, GIF, BMP) works and invalid
 picks fail, with auto-fit threshold, a 128 px cap and an archive as
-lossy JXL under OPFS ``brushes/``. Images with transparent pixels use
-their alpha channel as the shape mask, so black or colored opaque shapes
-on a transparent background paint with the selected color; fully opaque
-images use luminance (white paints fully, black paints nothing), except
-a fully opaque solid black image (or one with zero luminance everywhere),
-which becomes a full solid stamp. Fully transparent images are rejected. There is no tip library UI:
-re-import the file to use it again.
+lossy JXL under OPFS ``brushes/``. Right after choosing an image, a
+**How to interpret transparency** dialog opens with three choices:
+
+* **Alpha only**: coverage comes only from the alpha channel, so opaque
+  or no-alpha images become a full solid rectangle.
+* **Black is transparent**: ignores alpha and turns lighter pixels into
+  coverage (white paints fully, black is transparent).
+* **White is transparent**: ignores alpha and turns darker pixels into
+  coverage (black paints fully, white is transparent).
+
+The default selection is guessed from the image: images with any real
+transparency (alpha below 255) default to **Alpha only**; opaque images
+default to the luminance direction suggested by their border/content
+(for example a white shape on black defaults to **Black is transparent**,
+a dark shape on white to **White is transparent**, and a uniform dark or
+black image to a solid stamp). The choice applies to the import only;
+fully transparent results are rejected with the no-pixels error. There
+is no tip library UI: re-import the file to use it again.
 
 Color picker and palettes
 -------------------------

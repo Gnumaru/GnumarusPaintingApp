@@ -54,11 +54,13 @@ import {
   paintSoftDab,
   paintSpeedFlowGain,
   paintTiltSizeGain,
+  guessTipTransparencyMode,
   paintTipImageFromRgba,
   parseBrushTipKind,
   parsePressureCurve,
   parseSymmetryMode,
   parseTipAngleMode,
+  parseTipTransparencyMode,
   resolveTipDabCount,
   rotateDabUV,
   samplePaintTipAlpha,
@@ -217,20 +219,69 @@ describe("GnumarusPaintBrush", () => {
     ]);
     const tip = paintTipImageFromRgba(buffer, 2, 2);
     expect(tip === null ? [] : Array.from(tip.alpha)).toEqual([255, 0, 128, 0]);
-    // A cropped all-opaque shape remembers that the source had transparency.
-    const forced = paintTipImageFromRgba(new Uint8ClampedArray([0, 0, 0, 255]), 1, 1, true);
+    // Explicit alpha-only treats an opaque image as a solid rectangle.
+    const forced = paintTipImageFromRgba(new Uint8ClampedArray([0, 0, 0, 255]), 1, 1, "alpha-only");
     expect(forced === null ? [] : Array.from(forced.alpha)).toEqual([255]);
     // Fully transparent images have no usable tip shape.
     expect(paintTipImageFromRgba(new Uint8ClampedArray([255, 255, 255, 0]), 1, 1)).toBeNull();
-    // Opaque images still use luminance (white paints, black blocks).
+    // Opaque images use luminance by default (white paints, black blocks).
     const opaque = paintTipImageFromRgba(new Uint8ClampedArray([
       255, 255, 255, 255, 0, 0, 0, 255,
     ]), 2, 1);
     expect(opaque === null ? [] : Array.from(opaque.alpha)).toEqual([255, 0]);
     // An all-black opaque matrix is still a zero luminance mask at this
-    // layer; the shell promotes it to a solid stamp for primary tips.
+    // layer; the shell promotes it to a solid stamp for legacy hook paths.
     const black = paintTipImageFromRgba(new Uint8ClampedArray([0, 0, 0, 255]), 1, 1);
     expect(black === null ? [] : Array.from(black.alpha)).toEqual([0]);
+  });
+
+  it("applies explicit transparency interpretation modes", () => {
+    const buffer = new Uint8ClampedArray([
+      255, 255, 255, 255, 0, 0, 0, 255,
+    ]);
+    const alpha = paintTipImageFromRgba(buffer, 2, 1, "alpha-only");
+    expect(alpha === null ? [] : Array.from(alpha.alpha)).toEqual([255, 255]);
+    const blackTransparent = paintTipImageFromRgba(buffer, 2, 1, "black-is-transparent");
+    expect(blackTransparent === null ? [] : Array.from(blackTransparent.alpha)).toEqual([255, 0]);
+    const whiteTransparent = paintTipImageFromRgba(buffer, 2, 1, "white-is-transparent");
+    expect(whiteTransparent === null ? [] : Array.from(whiteTransparent.alpha)).toEqual([0, 255]);
+    expect(parseTipTransparencyMode("black-is-transparent")).toBe("black-is-transparent");
+    expect(parseTipTransparencyMode("bogus")).toBe("alpha-only");
+    // Mode ignores the alpha channel completely.
+    const translucent = new Uint8ClampedArray([
+      0, 0, 0, 0, 255, 255, 255, 0,
+    ]);
+    const alphaOnly = paintTipImageFromRgba(translucent, 2, 1, "alpha-only");
+    expect(alphaOnly).toBeNull();
+    const blackMode = paintTipImageFromRgba(translucent, 2, 1, "black-is-transparent");
+    expect(blackMode === null ? [] : Array.from(blackMode.alpha)).toEqual([0, 255]);
+  });
+
+  it("guesses transparency interpretation from image content", () => {
+    const white = [255, 255, 255, 255];
+    const black = [0, 0, 0, 255];
+    const clear = [0, 0, 0, 0];
+    expect(guessTipTransparencyMode(new Uint8ClampedArray([...white, ...clear]), 2, 1)).toBe("alpha-only");
+    expect(guessTipTransparencyMode(new Uint8ClampedArray([...black, ...black]), 2, 1)).toBe(
+      "white-is-transparent",
+    );
+    expect(guessTipTransparencyMode(new Uint8ClampedArray([...white, ...white]), 2, 1)).toBe(
+      "black-is-transparent",
+    );
+    // White border with black center reads as black shape on white paper.
+    const whiteBorder = new Uint8ClampedArray([
+      ...white, ...white, ...white,
+      ...white, ...black, ...white,
+      ...white, ...white, ...white,
+    ]);
+    expect(guessTipTransparencyMode(whiteBorder, 3, 3)).toBe("white-is-transparent");
+    // Black border with white center reads as white shape on black.
+    const blackBorder = new Uint8ClampedArray([
+      ...black, ...black, ...black,
+      ...black, ...white, ...black,
+      ...black, ...black, ...black,
+    ]);
+    expect(guessTipTransparencyMode(blackBorder, 3, 3)).toBe("black-is-transparent");
   });
 
   it("strokeDabPositions spaces dabs by diameter fraction with carry", () => {    const first = strokeDabPositions(0, 0, 10, 0, 10, 0.5, 0, true);
