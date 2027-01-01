@@ -1833,6 +1833,7 @@ export const UK_STRINGS: Record<GnumarusMessageKey, string> = {
   "status.exportBadFrame": "Експорт не вдався: некоректний кадр",
   "status.exportUnsupported": "Експорт не вдався: кодування {label} тут не підтримується",
   "status.exported": "Експортовано {file}",
+  "status.exporting": "Експорт...",
   "status.elapsedSecs": "({secs} с)",
   "status.noLastExport": "Ще немає експорту для повторення",
   "status.exportFailed": "Експорт не вдався: {reason}",

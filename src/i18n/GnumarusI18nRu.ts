@@ -1833,6 +1833,7 @@ export const RU_STRINGS: Record<GnumarusMessageKey, string> = {
   "status.exportBadFrame": "Ошибка экспорта: недопустимый кадр",
   "status.exportUnsupported": "Ошибка экспорта: кодирование {label} здесь не поддерживается",
   "status.exported": "Экспортировано: {file}",
+  "status.exporting": "Экспорт...",
   "status.elapsedSecs": "({secs} с)",
   "status.noLastExport": "Ещё нет экспорта для повторения",
   "status.exportFailed": "Ошибка экспорта: {reason}",

@@ -1833,6 +1833,7 @@ export const DE_STRINGS: Record<GnumarusMessageKey, string> = {
   "status.exportBadFrame": "Export fehlgeschlagen: ungültiges Bild",
   "status.exportUnsupported": "Export fehlgeschlagen: {label}-Kodierung wird hier nicht unterstützt",
   "status.exported": "{file} exportiert",
+  "status.exporting": "Exportieren...",
   "status.elapsedSecs": "({secs} s)",
   "status.noLastExport": "Noch kein Export zum Wiederholen",
   "status.exportFailed": "Export fehlgeschlagen: {reason}",

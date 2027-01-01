@@ -61,9 +61,15 @@ and spritesheet-sidecar exports open the directory picker; where those
 pickers are unavailable the same files are downloaded instead. The
 destination picker opens as soon as you confirm the export, before
 frames are composited or encoded, so the browser's user-gesture
-requirement is met even for long animations. Exports never write into
-the project folder (projects imported from ``.clip`` or browser storage
-export the same way).
+requirement is met even for long animations. Once the destination is
+chosen, every export (single still frame, GIF/APNG/WebP/AVIF/JXL
+animation, WebM/MKV/MP4 video, numbered still sequence, spritesheet,
+spritesheet with JSON sidecar, atlas and full ``.gpp`` project) shows a
+centered "Exporting..." spinner while frames are composited, encoded
+and written, and hides it only when the export finishes (including
+failures); cancelling the picker never shows the spinner. Exports never
+write into the project folder (projects imported from ``.clip`` or
+browser storage export the same way).
 
 **File > Export project** (or ``Ctrl+Shift+E``) opens a tabbed dialog
 with five tabs:

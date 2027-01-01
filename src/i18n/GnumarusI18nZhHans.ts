@@ -1833,6 +1833,7 @@ export const ZH_HANS_STRINGS: Record<GnumarusMessageKey, string> = {
   "status.exportBadFrame": "导出失败：无效的帧",
   "status.exportUnsupported": "导出失败：此处不支持 {label} 编码",
   "status.exported": "已导出 {file}",
+  "status.exporting": "正在导出...",
   "status.elapsedSecs": "（{secs} 秒）",
   "status.noLastExport": "尚无可重复的导出",
   "status.exportFailed": "导出失败：{reason}",

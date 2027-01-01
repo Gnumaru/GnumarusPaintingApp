@@ -1833,6 +1833,7 @@ export const KO_STRINGS: Record<GnumarusMessageKey, string> = {
   "status.exportBadFrame": "내보내기 실패: 잘못된 프레임",
   "status.exportUnsupported": "내보내기 실패: 이 환경에서는 {label} 인코딩이 지원되지 않습니다",
   "status.exported": "내보냄: {file}",
+  "status.exporting": "내보내는 중...",
   "status.elapsedSecs": "({secs}초)",
   "status.noLastExport": "아직 반복할 내보내기가 없습니다",
   "status.exportFailed": "내보내기 실패: {reason}",

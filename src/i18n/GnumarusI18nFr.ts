@@ -1833,6 +1833,7 @@ export const FR_STRINGS: Record<GnumarusMessageKey, string> = {
   "status.exportBadFrame": "Échec de l'exportation : image invalide",
   "status.exportUnsupported": "Échec de l'exportation : l'encodage {label} n'est pas pris en charge ici",
   "status.exported": "{file} exporté",
+  "status.exporting": "Exportation...",
   "status.elapsedSecs": "({secs} s)",
   "status.noLastExport": "Aucune exportation à répéter pour l'instant",
   "status.exportFailed": "Échec de l'exportation : {reason}",

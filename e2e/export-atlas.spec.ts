@@ -641,6 +641,30 @@ test("Ctrl+Alt+Shift+E repeats the last atlas export with the saved settings @re
   expect(state.files["atlas-two/atlas.html"]).toBeDefined();
 });
 
+test("atlas export shows the loading spinner until finished @recent", async ({ page }) => {
+  await setupAtlas(page);
+  await stubAtlasExportDirectory(page);
+  await page.evaluate(() => {
+    const root = window as unknown as { __gnumarus?: { shell?: Record<string, unknown> } };
+    if (root.__gnumarus?.shell !== undefined) {
+      root.__gnumarus.shell["projectLoadingMinMs"] = 3000;
+    }
+  });
+  const dialog = await openAtlasExportTab(page);
+  await dialog.locator("#exportAtlasOk").click();
+  const nameDialog = page.locator('gnumarus-shell [data-testid="atlas-export-name-dialog"]');
+  await expect(nameDialog).toBeVisible();
+  await nameDialog.locator('[data-testid="atlas-export-name-ok"]').click();
+  await expect(nameDialog).toBeHidden();
+  const overlay = page.locator('[data-testid="project-loading-overlay"]');
+  await expect(overlay).toBeVisible({ timeout: 3000 });
+  await expect(overlay).toContainText("Exporting...");
+  await page.waitForTimeout(400);
+  await expect(overlay).toBeVisible();
+  await expect(overlay).toBeHidden({ timeout: 15000 });
+  await waitForToast(page, "Exported 2 files to AT1");
+});
+
 test("Export atlas tab explains when the project has no atlas @recent", async ({ page }) => {
   await page.goto("/");
   await page.waitForSelector("gnumarus-shell canvas");

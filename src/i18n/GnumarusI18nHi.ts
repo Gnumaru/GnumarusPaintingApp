@@ -1833,6 +1833,7 @@ export const HI_STRINGS: Record<GnumarusMessageKey, string> = {
   "status.exportBadFrame": "निर्यात विफल: अमान्य फ़्रेम",
   "status.exportUnsupported": "निर्यात विफल: {label} एन्कोडिंग यहाँ समर्थित नहीं है",
   "status.exported": "{file} निर्यात किया गया",
+  "status.exporting": "निर्यात हो रहा है...",
   "status.elapsedSecs": "({secs} सेकंड)",
   "status.noLastExport": "दोहराने के लिए अभी कोई निर्यात नहीं",
   "status.exportFailed": "निर्यात विफल: {reason}",

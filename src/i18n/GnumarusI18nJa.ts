@@ -1833,6 +1833,7 @@ export const JA_STRINGS: Record<GnumarusMessageKey, string> = {
   "status.exportBadFrame": "エクスポートに失敗しました: 無効なフレームです",
   "status.exportUnsupported": "エクスポートに失敗しました: この環境では{label}エンコードはサポートされていません",
   "status.exported": "エクスポートしました: {file}",
+  "status.exporting": "エクスポート中...",
   "status.elapsedSecs": "（{secs} 秒）",
   "status.noLastExport": "まだ繰り返せるエクスポートがありません",
   "status.exportFailed": "エクスポートに失敗しました: {reason}",

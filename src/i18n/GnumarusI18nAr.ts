@@ -1835,6 +1835,7 @@ export const AR_STRINGS: Record<GnumarusMessageKey, string> = {
   "status.exportBadFrame": "فشل التصدير: إطار غير صالح",
   "status.exportUnsupported": "فشل التصدير: ترميز {label} غير مدعوم هنا",
   "status.exported": "تم تصدير {file}",
+  "status.exporting": "جارٍ التصدير...",
   "status.elapsedSecs": "({secs} ث)",
   "status.noLastExport": "لا يوجد تصدير سابق لتكراره بعد",
   "status.exportFailed": "فشل التصدير: {reason}",

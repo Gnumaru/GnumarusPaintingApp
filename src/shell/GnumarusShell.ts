@@ -3448,7 +3448,7 @@ export class GnumarusShell extends LitElement {
    */
   projectLoadingMinMs = 0;
   /** Localized status key shown inside the centered loading overlay. */
-  private loadingOverlayLabelKey: "status.opening" | "status.importing" | "status.uploading" = "status.opening";
+  private loadingOverlayLabelKey: "status.opening" | "status.importing" | "status.uploading" | "status.exporting" = "status.opening";
   /** Nesting depth and start time for `withLoadingOverlay` sessions. */
   private loadingOverlayDepth = 0;
   private loadingOverlayStartedAt = 0;
@@ -11035,7 +11035,7 @@ export class GnumarusShell extends LitElement {
    * display time is the shared `projectLoadingMinMs` test hook.
    */
   private async withLoadingOverlay<T>(
-    labelKey: "status.importing" | "status.uploading",
+    labelKey: "status.importing" | "status.uploading" | "status.exporting",
     work: () => Promise<T>,
   ): Promise<T> {
     this.loadingOverlayDepth += 1;
@@ -24029,17 +24029,19 @@ export class GnumarusShell extends LitElement {
       if (target === null) {
         return false;
       }
-      startedAt = performance.now();
-      const { blobs } = await this.buildProjectFileBlobs();
-      const raw: Record<string, Uint8Array> = {};
-      for (const [path, blob] of blobs) {
-        raw[`${rootName}/${path}`] = new Uint8Array(await blob.arrayBuffer());
-      }
-      const zipped = zipSync(raw, { level: 9 });
-      const blob = new Blob([zipped as Uint8Array<ArrayBuffer>], { type: "application/zip" });
-      await target.write(blob);
-      this.recordLastExport("full", override ?? this.collectExportDialogOptions());
-      this.showTimedExportSuccess(tr("status.exported", { file: fileName }), startedAt);
+      await this.withLoadingOverlay("status.exporting", async () => {
+        startedAt = performance.now();
+        const { blobs } = await this.buildProjectFileBlobs();
+        const raw: Record<string, Uint8Array> = {};
+        for (const [path, blob] of blobs) {
+          raw[`${rootName}/${path}`] = new Uint8Array(await blob.arrayBuffer());
+        }
+        const zipped = zipSync(raw, { level: 9 });
+        const blob = new Blob([zipped as Uint8Array<ArrayBuffer>], { type: "application/zip" });
+        await target.write(blob);
+        this.recordLastExport("full", override ?? this.collectExportDialogOptions());
+        this.showTimedExportSuccess(tr("status.exported", { file: fileName }), startedAt);
+      });
       return true;
     } catch (error) {
       if (override === null) {
@@ -24529,29 +24531,31 @@ export class GnumarusShell extends LitElement {
       if (target === null) {
         return false;
       }
-      const startedAt = performance.now();
-      const flat = compositeFinalImage(size.width, size.height, inputs, background);
-      const blob = await this.encodeExportStill(
-        flat,
-        size.width,
-        size.height,
-        format,
-        format.mime === "image/png" ? undefined : quality,
-        lossless,
-      );
-      if (blob === null) {
-        if (live) {
-          this.closeExportDialog();
+      return await this.withLoadingOverlay("status.exporting", async (): Promise<boolean> => {
+        const startedAt = performance.now();
+        const flat = compositeFinalImage(size.width, size.height, inputs, background);
+        const blob = await this.encodeExportStill(
+          flat,
+          size.width,
+          size.height,
+          format,
+          format.mime === "image/png" ? undefined : quality,
+          lossless,
+        );
+        if (blob === null) {
+          if (live) {
+            this.closeExportDialog();
+          }
+          this.statusMessage = tr("status.exportUnsupported", { label: format.label });
+          this.showToast(tr("status.exportUnsupported", { label: format.label }));
+          return false;
         }
-        this.statusMessage = tr("status.exportUnsupported", { label: format.label });
-        this.showToast(tr("status.exportUnsupported", { label: format.label }));
-        return false;
-      }
-      await target.write(blob);
-      const snapshot = override ?? { ...this.collectExportDialogOptions(), frame };
-      this.recordLastExport("frame", snapshot);
-      this.showTimedExportSuccess(tr("status.exported", { file: fileName }), startedAt);
-      return true;
+        await target.write(blob);
+        const snapshot = override ?? { ...this.collectExportDialogOptions(), frame };
+        this.recordLastExport("frame", snapshot);
+        this.showTimedExportSuccess(tr("status.exported", { file: fileName }), startedAt);
+        return true;
+      });
     } catch (error) {
       if (live) {
         this.closeExportDialog();
@@ -24701,20 +24705,27 @@ export class GnumarusShell extends LitElement {
         if (target === null) {
           return;
         }
-        const size = this.engine.size;
-        const encoder = createGifEncoder(size.width, size.height, resolved.loop);
-        for (const entry of resolved.frames) {
-          const inputs = this.engine.getFrameFlattenInputs(entry.frame);
-          if (inputs === null) {
-            this.failAnimatedExport(tr("status.exportBadFrame"));
+        await this.withLoadingOverlay("status.exporting", async () => {
+          const engine = this.engine;
+          if (engine === null) {
             return;
           }
-          encoder.addFrame(compositeFinalImage(size.width, size.height, inputs, this.exportBackgroundForFormat(true, override ?? undefined)), entry.delayMs);
-        }
-        const blob = new Blob([encoder.finish() as Uint8Array<ArrayBuffer>], { type: "image/gif" });
-        await target.write(blob);
-        this.recordLastExport("animation", override ?? this.collectExportDialogOptions());
-        this.showTimedExportSuccess(tr("status.exported", { file: fileName }), startedAt);
+          startedAt = performance.now();
+          const size = engine.size;
+          const encoder = createGifEncoder(size.width, size.height, resolved.loop);
+          for (const entry of resolved.frames) {
+            const inputs = engine.getFrameFlattenInputs(entry.frame);
+            if (inputs === null) {
+              this.failAnimatedExport(tr("status.exportBadFrame"));
+              return;
+            }
+            encoder.addFrame(compositeFinalImage(size.width, size.height, inputs, this.exportBackgroundForFormat(true, override ?? undefined)), entry.delayMs);
+          }
+          const blob = new Blob([encoder.finish() as Uint8Array<ArrayBuffer>], { type: "image/gif" });
+          await target.write(blob);
+          this.recordLastExport("animation", override ?? this.collectExportDialogOptions());
+          this.showTimedExportSuccess(tr("status.exported", { file: fileName }), startedAt);
+        });
         return;
       }
       if (formatValue === "apng") {
@@ -24723,27 +24734,34 @@ export class GnumarusShell extends LitElement {
         if (target === null) {
           return;
         }
-        const size = this.engine.size;
-        const background = this.exportBackgroundForFormat(true, override ?? undefined);
-        const frames: Array<{ pixels: Uint8ClampedArray; delayMs: number }> = [];
-        for (const entry of resolved.frames) {
-          const inputs = this.engine.getFrameFlattenInputs(entry.frame);
-          if (inputs === null) {
-            this.failAnimatedExport(tr("status.exportBadFrame"));
+        await this.withLoadingOverlay("status.exporting", async () => {
+          const engine = this.engine;
+          if (engine === null) {
             return;
           }
-          frames.push({ pixels: compositeFinalImage(size.width, size.height, inputs, background), delayMs: entry.delayMs });
-        }
-        try {
-          const bytes = await encodeAnimatedPng({ frames, width: size.width, height: size.height, loop: resolved.loop });
-          const blob = new Blob([bytes as Uint8Array<ArrayBuffer>], { type: "image/apng" });
-          await target.write(blob);
-          this.recordLastExport("animation", override ?? this.collectExportDialogOptions());
-          this.showTimedExportSuccess(tr("status.exported", { file: fileName }), startedAt);
-        } catch (error) {
-          const reason = error instanceof Error ? error.message : String(error);
-          this.failAnimatedExport(tr("status.exportFailed", { reason }));
-        }
+          startedAt = performance.now();
+          const size = engine.size;
+          const background = this.exportBackgroundForFormat(true, override ?? undefined);
+          const frames: Array<{ pixels: Uint8ClampedArray; delayMs: number }> = [];
+          for (const entry of resolved.frames) {
+            const inputs = engine.getFrameFlattenInputs(entry.frame);
+            if (inputs === null) {
+              this.failAnimatedExport(tr("status.exportBadFrame"));
+              return;
+            }
+            frames.push({ pixels: compositeFinalImage(size.width, size.height, inputs, background), delayMs: entry.delayMs });
+          }
+          try {
+            const bytes = await encodeAnimatedPng({ frames, width: size.width, height: size.height, loop: resolved.loop });
+            const blob = new Blob([bytes as Uint8Array<ArrayBuffer>], { type: "image/apng" });
+            await target.write(blob);
+            this.recordLastExport("animation", override ?? this.collectExportDialogOptions());
+            this.showTimedExportSuccess(tr("status.exported", { file: fileName }), startedAt);
+          } catch (error) {
+            const reason = error instanceof Error ? error.message : String(error);
+            this.failAnimatedExport(tr("status.exportFailed", { reason }));
+          }
+        });
         return;
       }
       if (formatValue === "webm-video" || formatValue === "mkv-video" || formatValue === "mp4-video") {
@@ -24761,61 +24779,68 @@ export class GnumarusShell extends LitElement {
         if (target === null) {
           return;
         }
-        const buffers: Uint8ClampedArray[] = [];
-        const delays: number[] = [];
-        for (const entry of resolved.frames) {
-          const inputs = this.engine.getFrameFlattenInputs(entry.frame);
-          if (inputs === null) {
-            this.failAnimatedExport(tr("status.exportBadFrame"));
+        await this.withLoadingOverlay("status.exporting", async () => {
+          const engine = this.engine;
+          if (engine === null) {
             return;
           }
-          buffers.push(compositeFinalImage(size.width, size.height, inputs, background));
-          delays.push(entry.delayMs);
-        }
-        const codec: GnumarusVideoCodec = formatValue === "mp4-video" ? "avc" : "vp9";
-        try {
-          const encoded = await encodeAnimationVideo({
-            frames: buffers,
-            width: size.width,
-            height: size.height,
-            codec,
-            delaysMs: delays,
-            quality01: videoQuality / 100,
-          });
-          const samples = encoded.chunks.map((chunk) => ({
-            data: chunk.data,
-            timestampMs: chunk.timestampUs / 1000,
-            durationMs: Math.max(1, Math.round(chunk.durationUs / 1000)),
-            key: chunk.key,
-          }));
-          // Invisible 1 ms tail duplicate so VLC shows the true last frame.
-          const videoSamples = withTailFrame(samples);
-          let videoBlob: Blob;
-          if (formatValue === "mp4-video") {
-            if (encoded.description === null) {
-              throw new Error(tr("status.exportNoAvcDescription"));
+          startedAt = performance.now();
+          const buffers: Uint8ClampedArray[] = [];
+          const delays: number[] = [];
+          for (const entry of resolved.frames) {
+            const inputs = engine.getFrameFlattenInputs(entry.frame);
+            if (inputs === null) {
+              this.failAnimatedExport(tr("status.exportBadFrame"));
+              return;
             }
-            const avc = parseAvcDecoderConfig(encoded.description);
-            const file = muxProgressiveMp4(
-              { width: encoded.width, height: encoded.height, avc },
-              videoSamples,
-            );
-            videoBlob = new Blob([file as Uint8Array<ArrayBuffer>], { type: videoFormat.mime });
-          } else {
-            const track = { width: size.width, height: size.height };
-            const file =
-              formatValue === "mkv-video"
-                ? muxMatroska(track, videoSamples, "V_VP9")
-                : muxWebM(track, videoSamples, "V_VP9");
-            videoBlob = new Blob([file as Uint8Array<ArrayBuffer>], { type: videoFormat.mime });
+            buffers.push(compositeFinalImage(size.width, size.height, inputs, background));
+            delays.push(entry.delayMs);
           }
-          await target.write(videoBlob);
-          this.recordLastExport("animation", override ?? this.collectExportDialogOptions());
-          this.showTimedExportSuccess(tr("status.exported", { file: fileName }), startedAt);
-        } catch (error) {
-          const reason = error instanceof Error ? error.message : String(error);
-          this.failAnimatedExport(tr("status.exportFailed", { reason }));
-        }
+          const codec: GnumarusVideoCodec = formatValue === "mp4-video" ? "avc" : "vp9";
+          try {
+            const encoded = await encodeAnimationVideo({
+              frames: buffers,
+              width: size.width,
+              height: size.height,
+              codec,
+              delaysMs: delays,
+              quality01: videoQuality / 100,
+            });
+            const samples = encoded.chunks.map((chunk) => ({
+              data: chunk.data,
+              timestampMs: chunk.timestampUs / 1000,
+              durationMs: Math.max(1, Math.round(chunk.durationUs / 1000)),
+              key: chunk.key,
+            }));
+            // Invisible 1 ms tail duplicate so VLC shows the true last frame.
+            const videoSamples = withTailFrame(samples);
+            let videoBlob: Blob;
+            if (formatValue === "mp4-video") {
+              if (encoded.description === null) {
+                throw new Error(tr("status.exportNoAvcDescription"));
+              }
+              const avc = parseAvcDecoderConfig(encoded.description);
+              const file = muxProgressiveMp4(
+                { width: encoded.width, height: encoded.height, avc },
+                videoSamples,
+              );
+              videoBlob = new Blob([file as Uint8Array<ArrayBuffer>], { type: videoFormat.mime });
+            } else {
+              const track = { width: size.width, height: size.height };
+              const file =
+                formatValue === "mkv-video"
+                  ? muxMatroska(track, videoSamples, "V_VP9")
+                  : muxWebM(track, videoSamples, "V_VP9");
+              videoBlob = new Blob([file as Uint8Array<ArrayBuffer>], { type: videoFormat.mime });
+            }
+            await target.write(videoBlob);
+            this.recordLastExport("animation", override ?? this.collectExportDialogOptions());
+            this.showTimedExportSuccess(tr("status.exported", { file: fileName }), startedAt);
+          } catch (error) {
+            const reason = error instanceof Error ? error.message : String(error);
+            this.failAnimatedExport(tr("status.exportFailed", { reason }));
+          }
+        });
         return;
       }
       if (formatValue === "jxl") {
@@ -24826,31 +24851,38 @@ export class GnumarusShell extends LitElement {
         if (target === null) {
           return;
         }
-        const frames: Array<{ buffer: Uint8ClampedArray; delayMs: number }> = [];
-        for (const entry of resolved.frames) {
-          const inputs = this.engine.getFrameFlattenInputs(entry.frame);
-          if (inputs === null) {
-            this.failAnimatedExport(tr("status.exportBadFrame"));
+        await this.withLoadingOverlay("status.exporting", async () => {
+          const engine = this.engine;
+          if (engine === null) {
             return;
           }
-          frames.push({
-            buffer: compositeFinalImage(size.width, size.height, inputs, this.exportBackgroundForFormat(true, override ?? undefined)),
-            delayMs: entry.delayMs,
-          });
-        }
-        try {
-          const bytes = await encodeJxlAnimation(frames, size.width, size.height, resolved.loop, {
-            lossless,
-            quality: animatedQuality,
-          });
-          const blob = new Blob([bytes as Uint8Array<ArrayBuffer>], { type: JXL_MIME });
-          await target.write(blob);
-          this.recordLastExport("animation", override ?? this.collectExportDialogOptions());
-          this.showTimedExportSuccess(tr("status.exported", { file: fileName }), startedAt);
-        } catch (error) {
-          const reason = error instanceof Error ? error.message : String(error);
-          this.failAnimatedExport(tr("status.exportFailed", { reason }));
-        }
+          startedAt = performance.now();
+          const frames: Array<{ buffer: Uint8ClampedArray; delayMs: number }> = [];
+          for (const entry of resolved.frames) {
+            const inputs = engine.getFrameFlattenInputs(entry.frame);
+            if (inputs === null) {
+              this.failAnimatedExport(tr("status.exportBadFrame"));
+              return;
+            }
+            frames.push({
+              buffer: compositeFinalImage(size.width, size.height, inputs, this.exportBackgroundForFormat(true, override ?? undefined)),
+              delayMs: entry.delayMs,
+            });
+          }
+          try {
+            const bytes = await encodeJxlAnimation(frames, size.width, size.height, resolved.loop, {
+              lossless,
+              quality: animatedQuality,
+            });
+            const blob = new Blob([bytes as Uint8Array<ArrayBuffer>], { type: JXL_MIME });
+            await target.write(blob);
+            this.recordLastExport("animation", override ?? this.collectExportDialogOptions());
+            this.showTimedExportSuccess(tr("status.exported", { file: fileName }), startedAt);
+          } catch (error) {
+            const reason = error instanceof Error ? error.message : String(error);
+            this.failAnimatedExport(tr("status.exportFailed", { reason }));
+          }
+        });
         return;
       }
       if (formatValue === "webp") {
@@ -24861,31 +24893,38 @@ export class GnumarusShell extends LitElement {
         if (target === null) {
           return;
         }
-        const frames: Array<{ buffer: Uint8ClampedArray; delayMs: number }> = [];
-        for (const entry of resolved.frames) {
-          const inputs = this.engine.getFrameFlattenInputs(entry.frame);
-          if (inputs === null) {
-            this.failAnimatedExport(tr("status.exportBadFrame"));
+        await this.withLoadingOverlay("status.exporting", async () => {
+          const engine = this.engine;
+          if (engine === null) {
             return;
           }
-          frames.push({
-            buffer: compositeFinalImage(size.width, size.height, inputs, this.exportBackgroundForFormat(true, override ?? undefined)),
-            delayMs: entry.delayMs,
-          });
-        }
-        try {
-          const bytes = await encodeWebpAnimation(frames, size.width, size.height, resolved.loop, {
-            lossless,
-            quality: animatedQuality,
-          });
-          const blob = new Blob([bytes as Uint8Array<ArrayBuffer>], { type: WEBP_MIME });
-          await target.write(blob);
-          this.recordLastExport("animation", override ?? this.collectExportDialogOptions());
-          this.showTimedExportSuccess(tr("status.exported", { file: fileName }), startedAt);
-        } catch (error) {
-          const reason = error instanceof Error ? error.message : String(error);
-          this.failAnimatedExport(tr("status.exportFailed", { reason }));
-        }
+          startedAt = performance.now();
+          const frames: Array<{ buffer: Uint8ClampedArray; delayMs: number }> = [];
+          for (const entry of resolved.frames) {
+            const inputs = engine.getFrameFlattenInputs(entry.frame);
+            if (inputs === null) {
+              this.failAnimatedExport(tr("status.exportBadFrame"));
+              return;
+            }
+            frames.push({
+              buffer: compositeFinalImage(size.width, size.height, inputs, this.exportBackgroundForFormat(true, override ?? undefined)),
+              delayMs: entry.delayMs,
+            });
+          }
+          try {
+            const bytes = await encodeWebpAnimation(frames, size.width, size.height, resolved.loop, {
+              lossless,
+              quality: animatedQuality,
+            });
+            const blob = new Blob([bytes as Uint8Array<ArrayBuffer>], { type: WEBP_MIME });
+            await target.write(blob);
+            this.recordLastExport("animation", override ?? this.collectExportDialogOptions());
+            this.showTimedExportSuccess(tr("status.exported", { file: fileName }), startedAt);
+          } catch (error) {
+            const reason = error instanceof Error ? error.message : String(error);
+            this.failAnimatedExport(tr("status.exportFailed", { reason }));
+          }
+        });
         return;
       }
       if (formatValue === "avif") {
@@ -24896,31 +24935,38 @@ export class GnumarusShell extends LitElement {
         if (target === null) {
           return;
         }
-        const frames: Array<{ buffer: Uint8ClampedArray; delayMs: number }> = [];
-        for (const entry of resolved.frames) {
-          const inputs = this.engine.getFrameFlattenInputs(entry.frame);
-          if (inputs === null) {
-            this.failAnimatedExport(tr("status.exportBadFrame"));
+        await this.withLoadingOverlay("status.exporting", async () => {
+          const engine = this.engine;
+          if (engine === null) {
             return;
           }
-          frames.push({
-            buffer: compositeFinalImage(size.width, size.height, inputs, this.exportBackgroundForFormat(true, override ?? undefined)),
-            delayMs: entry.delayMs,
-          });
-        }
-        try {
-          const bytes = await encodeAvifAnimation(frames, size.width, size.height, resolved.loop, {
-            lossless,
-            quality: animatedQuality,
-          });
-          const blob = new Blob([bytes as Uint8Array<ArrayBuffer>], { type: AVIF_MIME });
-          await target.write(blob);
-          this.recordLastExport("animation", override ?? this.collectExportDialogOptions());
-          this.showTimedExportSuccess(tr("status.exported", { file: fileName }), startedAt);
-        } catch (error) {
-          const reason = error instanceof Error ? error.message : String(error);
-          this.failAnimatedExport(tr("status.exportFailed", { reason }));
-        }
+          startedAt = performance.now();
+          const frames: Array<{ buffer: Uint8ClampedArray; delayMs: number }> = [];
+          for (const entry of resolved.frames) {
+            const inputs = engine.getFrameFlattenInputs(entry.frame);
+            if (inputs === null) {
+              this.failAnimatedExport(tr("status.exportBadFrame"));
+              return;
+            }
+            frames.push({
+              buffer: compositeFinalImage(size.width, size.height, inputs, this.exportBackgroundForFormat(true, override ?? undefined)),
+              delayMs: entry.delayMs,
+            });
+          }
+          try {
+            const bytes = await encodeAvifAnimation(frames, size.width, size.height, resolved.loop, {
+              lossless,
+              quality: animatedQuality,
+            });
+            const blob = new Blob([bytes as Uint8Array<ArrayBuffer>], { type: AVIF_MIME });
+            await target.write(blob);
+            this.recordLastExport("animation", override ?? this.collectExportDialogOptions());
+            this.showTimedExportSuccess(tr("status.exported", { file: fileName }), startedAt);
+          } catch (error) {
+            const reason = error instanceof Error ? error.message : String(error);
+            this.failAnimatedExport(tr("status.exportFailed", { reason }));
+          }
+        });
         return;
       }
       const format = findStillFormat(this.exportFormats, formatValue) ?? null;
@@ -24940,32 +24986,38 @@ export class GnumarusShell extends LitElement {
       if (dirTarget === null) {
         return;
       }
-      startedAt = performance.now();
-      const blobs: Blob[] = [];
-      for (const entry of resolved.frames) {
-        const inputs = this.engine.getFrameFlattenInputs(entry.frame);
-        if (inputs === null) {
-          this.failAnimatedExport(tr("status.exportBadFrame"));
+      await this.withLoadingOverlay("status.exporting", async () => {
+        const engine = this.engine;
+        if (engine === null) {
           return;
         }
-        const flat = compositeFinalImage(size.width, size.height, inputs, background);
-        const blob = await this.encodeExportStill(
-          flat,
-          size.width,
-          size.height,
-          format,
-          animatedQualityOrDefault,
-          lossless,
-        );
-        if (blob === null) {
-          this.failAnimatedExport(tr("status.exportUnsupported", { label: format.label }));
-          return;
+        startedAt = performance.now();
+        const blobs: Blob[] = [];
+        for (const entry of resolved.frames) {
+          const inputs = engine.getFrameFlattenInputs(entry.frame);
+          if (inputs === null) {
+            this.failAnimatedExport(tr("status.exportBadFrame"));
+            return;
+          }
+          const flat = compositeFinalImage(size.width, size.height, inputs, background);
+          const blob = await this.encodeExportStill(
+            flat,
+            size.width,
+            size.height,
+            format,
+            animatedQualityOrDefault,
+            lossless,
+          );
+          if (blob === null) {
+            this.failAnimatedExport(tr("status.exportUnsupported", { label: format.label }));
+            return;
+          }
+          blobs.push(blob);
         }
-        blobs.push(blob);
-      }
-      if (await this.saveStillSequence(blobs, stem, format, startedAt, dirTarget)) {
-        this.recordLastExport("animation", override ?? this.collectExportDialogOptions());
-      }
+        if (await this.saveStillSequence(blobs, stem, format, startedAt, dirTarget)) {
+          this.recordLastExport("animation", override ?? this.collectExportDialogOptions());
+        }
+      });
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);
       this.failAnimatedExport(tr("status.exportFailed", { reason }));
@@ -25243,21 +25295,50 @@ export class GnumarusShell extends LitElement {
         if (dirTarget === null) {
           return;
         }
-        startedAt = performance.now();
-        const blobs: Blob[] = [];
-        for (const strip of strips) {
-          for (const slot of strip.frames) {
-            const entry = slots[slot] as GnumarusSheetExportSlot | undefined;
-            if (entry !== undefined && entry.kind === "region") {
-              const cropped = this.engine.readRegionPixels(entry.region.id, background, includeHidden);
-              if (cropped === null) {
+        await this.withLoadingOverlay("status.exporting", async () => {
+          const engine = this.engine;
+          if (engine === null) {
+            return;
+          }
+          startedAt = performance.now();
+          const blobs: Blob[] = [];
+          for (const strip of strips) {
+            for (const slot of strip.frames) {
+              const entry = slots[slot] as GnumarusSheetExportSlot | undefined;
+              if (entry !== undefined && entry.kind === "region") {
+                const cropped = engine.readRegionPixels(entry.region.id, background, includeHidden);
+                if (cropped === null) {
+                  fail(tr("status.exportBadFrame"));
+                  return;
+                }
+                const blob = await this.encodeExportStill(
+                  cropped.buffer,
+                  cropped.width,
+                  cropped.height,
+                  format,
+                  sheetQualityValue,
+                  options.sheetLossless,
+                );
+                if (blob === null) {
+                  fail(tr("status.exportUnsupported", { label: format.label }));
+                  return;
+                }
+                blobs.push(blob);
+                continue;
+              }
+              const frame = entry !== undefined && entry.kind === "frame" ? entry.frame : slot;
+              const flatPixels = this.compositeSheetFrame(frame, background, includeHidden);
+              if (flatPixels === null) {
                 fail(tr("status.exportBadFrame"));
                 return;
               }
+              if (debugCorners) {
+                paintSheetDebugCorners(flatPixels, size.width, size.height);
+              }
               const blob = await this.encodeExportStill(
-                cropped.buffer,
-                cropped.width,
-                cropped.height,
+                flatPixels,
+                size.width,
+                size.height,
                 format,
                 sheetQualityValue,
                 options.sheetLossless,
@@ -25267,176 +25348,303 @@ export class GnumarusShell extends LitElement {
                 return;
               }
               blobs.push(blob);
-              continue;
             }
-            const frame = entry !== undefined && entry.kind === "frame" ? entry.frame : slot;
-            const flatPixels = this.compositeSheetFrame(frame, background, includeHidden);
-            if (flatPixels === null) {
-              fail(tr("status.exportBadFrame"));
-              return;
-            }
-            if (debugCorners) {
-              paintSheetDebugCorners(flatPixels, size.width, size.height);
-            }
-            const blob = await this.encodeExportStill(
-              flatPixels,
-              size.width,
-              size.height,
-              format,
-              sheetQualityValue,
-              options.sheetLossless,
-            );
-            if (blob === null) {
-              fail(tr("status.exportUnsupported", { label: format.label }));
-              return;
-            }
-            blobs.push(blob);
           }
-        }
-        if (await this.saveStillSequence(blobs, `${base}-sheet`, format, startedAt, dirTarget)) {
-          this.recordLastExport("sheet", options);
-        }
+          if (await this.saveStillSequence(blobs, `${base}-sheet`, format, startedAt, dirTarget)) {
+            this.recordLastExport("sheet", options);
+          }
+        });
         return;
       }
-      const geometry = computeSheetGeometry(strips, layoutValue as GnumarusSheetLayout, options.sheetCount, this.wideSpritesheetPacks, options.sheetFullSize);
-      // Unique project frames across all strips, in first-seen order, plus
-      // region slots. Geometry cells reference slot indices.
-      const frameForSlot = new Map<number, number>();
-      const regionForSlot = new Map<number, GnumarusRegion>();
-      const compositeOrder: number[] = [];
-      {
-        const seenFrames = new Set<number>();
-        for (const strip of strips) {
-          for (const slot of strip.frames) {
-            const entry = slots[slot] as GnumarusSheetExportSlot | undefined;
-            if (entry !== undefined && entry.kind === "region") {
-              if (!regionForSlot.has(slot)) {
-                regionForSlot.set(slot, entry.region);
+      if (withAnimationData) {
+        if (override === null) {
+          this.closeExportDialog();
+        }
+        startedAt = performance.now();
+      }
+      const pendingNameDialogs: Array<() => void> = [];
+      await this.withLoadingOverlay("status.exporting", async () => {
+        const engine = this.engine;
+        if (engine === null) {
+          return;
+        }
+        const geometry = computeSheetGeometry(strips, layoutValue as GnumarusSheetLayout, options.sheetCount, this.wideSpritesheetPacks, options.sheetFullSize);
+        // Unique project frames across all strips, in first-seen order, plus
+        // region slots. Geometry cells reference slot indices.
+        const frameForSlot = new Map<number, number>();
+        const regionForSlot = new Map<number, GnumarusRegion>();
+        const compositeOrder: number[] = [];
+        {
+          const seenFrames = new Set<number>();
+          for (const strip of strips) {
+            for (const slot of strip.frames) {
+              const entry = slots[slot] as GnumarusSheetExportSlot | undefined;
+              if (entry !== undefined && entry.kind === "region") {
+                if (!regionForSlot.has(slot)) {
+                  regionForSlot.set(slot, entry.region);
+                }
+                continue;
               }
-              continue;
-            }
-            const frame = entry !== undefined && entry.kind === "frame" ? entry.frame : slot;
-            frameForSlot.set(slot, frame);
-            if (!seenFrames.has(frame)) {
-              seenFrames.add(frame);
-              compositeOrder.push(frame);
+              const frame = entry !== undefined && entry.kind === "frame" ? entry.frame : slot;
+              frameForSlot.set(slot, frame);
+              if (!seenFrames.has(frame)) {
+                seenFrames.add(frame);
+                compositeOrder.push(frame);
+              }
             }
           }
         }
-      }
-      const flatFramePixels = new Map<number, Uint8ClampedArray>();
-      for (const frame of compositeOrder) {
-        const flatPixels = this.compositeSheetFrame(frame, background, includeHidden);
-        if (flatPixels === null) {
-          fail(tr("status.exportBadFrame"));
+        const flatFramePixels = new Map<number, Uint8ClampedArray>();
+        for (const frame of compositeOrder) {
+          const flatPixels = this.compositeSheetFrame(frame, background, includeHidden);
+          if (flatPixels === null) {
+            fail(tr("status.exportBadFrame"));
+            return;
+          }
+          flatFramePixels.set(frame, flatPixels);
+        }
+        const regionPixels = new Map<number, { buffer: Uint8ClampedArray; width: number; height: number }>();
+        for (const [slot] of regionForSlot) {
+          const entry = slots[slot] as GnumarusSheetExportSlot | undefined;
+          const cropped = entry !== undefined && entry.kind === "region" ? engine.readRegionPixels(entry.region.id, background, includeHidden) : null;
+          if (cropped === null) {
+            fail(tr("status.exportBadFrame"));
+            return;
+          }
+          regionPixels.set(slot, cropped);
+        }
+        // Grid cells share one size: pad smaller items with transparency
+        // (top-left anchored). Pure-frame exports keep the project size.
+        let cellWidth = flatFramePixels.size > 0 ? size.width : 1;
+        let cellHeight = flatFramePixels.size > 0 ? size.height : 1;
+        for (const cropped of regionPixels.values()) {
+          cellWidth = Math.max(cellWidth, cropped.width);
+          cellHeight = Math.max(cellHeight, cropped.height);
+        }
+        const pixels = new Map<number, Uint8ClampedArray>();
+        const slotSizes = new Map<number, { w: number; h: number }>();
+        for (const [slot, frame] of frameForSlot) {
+          const full = flatFramePixels.get(frame) as Uint8ClampedArray;
+          const padded = padSheetPixels(full, size.width, size.height, cellWidth, cellHeight);
+          pixels.set(slot, padded.pixels);
+          slotSizes.set(slot, { w: padded.width, h: padded.height });
+        }
+        for (const [slot, cropped] of regionPixels) {
+          const padded = padSheetPixels(cropped.buffer, cropped.width, cropped.height, cellWidth, cellHeight);
+          pixels.set(slot, padded.pixels);
+          slotSizes.set(slot, { w: padded.width, h: padded.height });
+        }
+        if (trimValue === "individual") {
+          // Crop every slot to its own content, then pack the crops into
+          // the smallest-area texture. Fully transparent slots become a
+          // single transparent pixel so every slot stays placeable.
+          const boxes = new Map<number, { x: number; y: number; w: number; h: number }>();
+          const crops = new Map<number, { pixels: Uint8ClampedArray; w: number; h: number }>();
+          for (const [slot, full] of pixels) {
+            const dims = slotSizes.get(slot) as { w: number; h: number };
+            const box = frameContentBox(full, dims.w, dims.h) ?? { x: 0, y: 0, w: 1, h: 1 };
+            const cropped =
+              box.x === 0 && box.y === 0 && box.w === dims.w && box.h === dims.h
+                ? full
+                : cropPixels(full, dims.w, box);
+            boxes.set(slot, box);
+            crops.set(slot, { pixels: cropped, w: box.w, h: box.h });
+          }
+          if (debugCorners) {
+            // Painted pre-rotation so packed/rotated frames carry their
+            // corners along; only frame slots (regions stay untouched).
+            for (const [slot, crop] of crops) {
+              if (frameForSlot.has(slot)) {
+                paintSheetDebugCorners(crop.pixels, crop.w, crop.h);
+              }
+            }
+          }
+          const packing = packSheetRects(
+            [...pixels.keys()].map((slot) => {
+              const box = boxes.get(slot) as { w: number; h: number };
+              return { frame: slot, w: box.w + 2 * inner + 2 * edge + gap, h: box.h + 2 * inner + 2 * edge + gap };
+            }),
+            undefined,
+            allowRotation,
+          );
+          // Expand every crop (extrude outward, then transparent pad where
+          // rotation moves it under the trailing crop) so the composer blits
+          // it as-is; rotated blocks carry their gutters along correctly.
+          const expanded = new Map<number, { pixels: Uint8ClampedArray; w: number; h: number }>();
+          for (const placement of packing.placements) {
+            const crop = crops.get(placement.frame) as { pixels: Uint8ClampedArray; w: number; h: number };
+            let entryPixels = crop.pixels;
+            let entryW = crop.w;
+            let entryH = crop.h;
+            if (inner > 0) {
+              const paddedInner = padRectMargins(entryPixels, entryW, entryH, { left: true, top: true, right: true, bottom: true });
+              entryPixels = paddedInner.pixels;
+              entryW = paddedInner.width;
+              entryH = paddedInner.height;
+            }
+            if (edge > 0) {
+              const grown = extrudeRectPixels(entryPixels, entryW, entryH);
+              entryPixels = grown.pixels;
+              entryW = grown.width;
+              entryH = grown.height;
+            }
+            if (gap > 0) {
+              const sides = placement.rotated ? { right: true, top: true } : { right: true, bottom: true };
+              const padded = padRectMargins(entryPixels, entryW, entryH, sides);
+              entryPixels = padded.pixels;
+              entryW = padded.width;
+              entryH = padded.height;
+            }
+            expanded.set(placement.frame, { pixels: entryPixels, w: entryW, h: entryH });
+          }
+          let packedSheet = composePackedSheet(expanded, packing);
+          if (gap > 0 && packedSheet.width > 1 && packedSheet.height > 1) {
+            packedSheet = cropSheetTrailing(packedSheet.buffer, packedSheet.width, packedSheet.height, 1, 1);
+          }
+          let packedBorder = 0;
+          if (addBorder) {
+            packedSheet = addSheetBorder(packedSheet.buffer, packedSheet.width, packedSheet.height);
+            packedBorder = 1;
+          }
+          const sheet = packedSheet;
+          const blob = await this.encodeExportStill(
+            sheet.buffer,
+            sheet.width,
+            sheet.height,
+            format,
+            sheetQualityValue,
+            options.sheetLossless,
+          );
+          if (blob === null) {
+            fail(tr("status.exportUnsupported", { label: format.label }));
+            return;
+          }
+          const fileName = `${base}-sheet.${format.ext}`;
+          if (withAnimationData) {
+            const placements: GnumarusSheetPackedPlacement[] = packing.placements.map((placement) => {
+              const box = boxes.get(placement.frame) as { x: number; y: number; w: number; h: number };
+              return {
+                ...placement,
+                x: placement.x + edge + packedBorder,
+                y: placement.y + edge + packedBorder,
+                w: (placement.rotated ? box.h : box.w) + 2 * inner,
+                h: (placement.rotated ? box.w : box.h) + 2 * inner,
+                ox: box.x - inner,
+                oy: box.y - inner,
+              };
+            });
+            pendingNameDialogs.push(() => this.openSheetNameDialog(
+              blob,
+              format.ext,
+              [],
+              0,
+              0,
+              sheet.width,
+              sheet.height,
+              base,
+              placements,
+              undefined,
+              slotKey,
+              sourceValue === "regions",
+              cellWidth,
+              cellHeight,
+              undefined,
+              options,
+              startedAt,
+            ));
+            return;
+          }
+          if (sheetTarget === null) {
+            throw new Error(tr("status.exportBadSheet"));
+          }
+          await sheetTarget.write(blob);
+          this.recordLastExport("sheet", options);
+          this.showTimedExportSuccess(tr("status.exported", { file: fileName }), startedAt);
           return;
         }
-        flatFramePixels.set(frame, flatPixels);
-      }
-      const regionPixels = new Map<number, { buffer: Uint8ClampedArray; width: number; height: number }>();
-      for (const [slot] of regionForSlot) {
-        const entry = slots[slot] as GnumarusSheetExportSlot | undefined;
-        const cropped = entry !== undefined && entry.kind === "region" ? this.engine.readRegionPixels(entry.region.id, background, includeHidden) : null;
-        if (cropped === null) {
-          fail(tr("status.exportBadFrame"));
-          return;
-        }
-        regionPixels.set(slot, cropped);
-      }
-      // Grid cells share one size: pad smaller items with transparency
-      // (top-left anchored). Pure-frame exports keep the project size.
-      let cellWidth = flatFramePixels.size > 0 ? size.width : 1;
-      let cellHeight = flatFramePixels.size > 0 ? size.height : 1;
-      for (const cropped of regionPixels.values()) {
-        cellWidth = Math.max(cellWidth, cropped.width);
-        cellHeight = Math.max(cellHeight, cropped.height);
-      }
-      const pixels = new Map<number, Uint8ClampedArray>();
-      const slotSizes = new Map<number, { w: number; h: number }>();
-      for (const [slot, frame] of frameForSlot) {
-        const full = flatFramePixels.get(frame) as Uint8ClampedArray;
-        const padded = padSheetPixels(full, size.width, size.height, cellWidth, cellHeight);
-        pixels.set(slot, padded.pixels);
-        slotSizes.set(slot, { w: padded.width, h: padded.height });
-      }
-      for (const [slot, cropped] of regionPixels) {
-        const padded = padSheetPixels(cropped.buffer, cropped.width, cropped.height, cellWidth, cellHeight);
-        pixels.set(slot, padded.pixels);
-        slotSizes.set(slot, { w: padded.width, h: padded.height });
-      }
-      if (trimValue === "individual") {
-        // Crop every slot to its own content, then pack the crops into
-        // the smallest-area texture. Fully transparent slots become a
-        // single transparent pixel so every slot stays placeable.
-        const boxes = new Map<number, { x: number; y: number; w: number; h: number }>();
-        const crops = new Map<number, { pixels: Uint8ClampedArray; w: number; h: number }>();
-        for (const [slot, full] of pixels) {
-          const dims = slotSizes.get(slot) as { w: number; h: number };
-          const box = frameContentBox(full, dims.w, dims.h) ?? { x: 0, y: 0, w: 1, h: 1 };
-          const cropped =
-            box.x === 0 && box.y === 0 && box.w === dims.w && box.h === dims.h
-              ? full
-              : cropPixels(full, dims.w, box);
-          boxes.set(slot, box);
-          crops.set(slot, { pixels: cropped, w: box.w, h: box.h });
+        // Grid sheet: `none` keeps full items, `uniform` crops every item to
+        // the common content box first. The arrangement is identical.
+        let frameWidth = cellWidth;
+        let frameHeight = cellHeight;
+        let framePixels = pixels;
+        let frameOffsets: Record<string, { ox: number; oy: number }> | undefined;
+        if (trimValue === "uniform") {
+          const union = uniformCropBox(
+            [...pixels].map(([slot, full]) => {
+              const dims = slotSizes.get(slot) as { w: number; h: number };
+              return frameContentBox(full, dims.w, dims.h);
+            }),
+            cellWidth,
+            cellHeight,
+          );
+          frameWidth = union.w;
+          frameHeight = union.h;
+          if (!(union.x === 0 && union.y === 0 && union.w === cellWidth && union.h === cellHeight)) {
+            const cropped = new Map<number, Uint8ClampedArray>();
+            for (const [slot, full] of pixels) {
+              const dims = slotSizes.get(slot) as { w: number; h: number };
+              cropped.set(slot, cropPixels(full, dims.w, union));
+            }
+            framePixels = cropped;
+          }
+          frameOffsets = {};
+          for (const slot of pixels.keys()) {
+            frameOffsets[slotKey(slot).key] = { ox: union.x, oy: union.y };
+          }
         }
         if (debugCorners) {
-          // Painted pre-rotation so packed/rotated frames carry their
-          // corners along; only frame slots (regions stay untouched).
-          for (const [slot, crop] of crops) {
+          for (const [slot, full] of framePixels) {
             if (frameForSlot.has(slot)) {
-              paintSheetDebugCorners(crop.pixels, crop.w, crop.h);
+              const dims = slotSizes.get(slot) as { w: number; h: number };
+              paintSheetDebugCorners(full, dims.w, dims.h);
             }
           }
         }
-        const packing = packSheetRects(
-          [...pixels.keys()].map((slot) => {
-            const box = boxes.get(slot) as { w: number; h: number };
-            return { frame: slot, w: box.w + 2 * inner + 2 * edge + gap, h: box.h + 2 * inner + 2 * edge + gap };
-          }),
-          undefined,
-          allowRotation,
-        );
-        // Expand every crop (extrude outward, then transparent pad where
-        // rotation moves it under the trailing crop) so the composer blits
-        // it as-is; rotated blocks carry their gutters along correctly.
-        const expanded = new Map<number, { pixels: Uint8ClampedArray; w: number; h: number }>();
-        for (const placement of packing.placements) {
-          const crop = crops.get(placement.frame) as { pixels: Uint8ClampedArray; w: number; h: number };
-          let entryPixels = crop.pixels;
-          let entryW = crop.w;
-          let entryH = crop.h;
-          if (inner > 0) {
-            const paddedInner = padRectMargins(entryPixels, entryW, entryH, { left: true, top: true, right: true, bottom: true });
-            entryPixels = paddedInner.pixels;
-            entryW = paddedInner.width;
-            entryH = paddedInner.height;
+        const fragW = frameWidth + 2 * inner;
+        const fragH = frameHeight + 2 * inner;
+        let gridPixels = framePixels;
+        let pitchX = fragW;
+        let pitchY = fragH;
+        if (edge > 0 || gap > 0 || inner > 0) {
+          const expanded = new Map<number, Uint8ClampedArray>();
+          for (const [slot, full] of framePixels) {
+            let entryPixels = full;
+            let entryW = frameWidth;
+            let entryH = frameHeight;
+            if (inner > 0) {
+              const paddedInner = padRectMargins(entryPixels, entryW, entryH, { left: true, top: true, right: true, bottom: true });
+              entryPixels = paddedInner.pixels;
+              entryW = paddedInner.width;
+              entryH = paddedInner.height;
+            }
+            if (edge > 0) {
+              const grown = extrudeRectPixels(entryPixels, entryW, entryH);
+              entryPixels = grown.pixels;
+              entryW = grown.width;
+              entryH = grown.height;
+            }
+            if (gap > 0) {
+              const padded = padRectMargins(entryPixels, entryW, entryH, { right: true, bottom: true });
+              entryPixels = padded.pixels;
+              entryW = padded.width;
+              entryH = padded.height;
+            }
+            expanded.set(slot, entryPixels);
           }
-          if (edge > 0) {
-            const grown = extrudeRectPixels(entryPixels, entryW, entryH);
-            entryPixels = grown.pixels;
-            entryW = grown.width;
-            entryH = grown.height;
-          }
-          if (gap > 0) {
-            const sides = placement.rotated ? { right: true, top: true } : { right: true, bottom: true };
-            const padded = padRectMargins(entryPixels, entryW, entryH, sides);
-            entryPixels = padded.pixels;
-            entryW = padded.width;
-            entryH = padded.height;
-          }
-          expanded.set(placement.frame, { pixels: entryPixels, w: entryW, h: entryH });
+          gridPixels = expanded;
+          pitchX = fragW + 2 * edge + gap;
+          pitchY = fragH + 2 * edge + gap;
         }
-        let packedSheet = composePackedSheet(expanded, packing);
-        if (gap > 0 && packedSheet.width > 1 && packedSheet.height > 1) {
-          packedSheet = cropSheetTrailing(packedSheet.buffer, packedSheet.width, packedSheet.height, 1, 1);
+        let sheet = composeSheet(gridPixels, geometry, pitchX, pitchY);
+        if (gap > 0 && sheet.width > 1 && sheet.height > 1) {
+          sheet = cropSheetTrailing(sheet.buffer, sheet.width, sheet.height, 1, 1);
         }
-        let packedBorder = 0;
+        let gridBorder = 0;
         if (addBorder) {
-          packedSheet = addSheetBorder(packedSheet.buffer, packedSheet.width, packedSheet.height);
-          packedBorder = 1;
+          sheet = addSheetBorder(sheet.buffer, sheet.width, sheet.height);
+          gridBorder = 1;
         }
-        const sheet = packedSheet;
+        const contentPitch = { x: pitchX, y: pitchY, inset: edge + gridBorder };
         const blob = await this.encodeExportStill(
           sheet.buffer,
           sheet.width,
@@ -25451,37 +25659,25 @@ export class GnumarusShell extends LitElement {
         }
         const fileName = `${base}-sheet.${format.ext}`;
         if (withAnimationData) {
-          const placements: GnumarusSheetPackedPlacement[] = packing.placements.map((placement) => {
-            const box = boxes.get(placement.frame) as { x: number; y: number; w: number; h: number };
-            return {
-              ...placement,
-              x: placement.x + edge + packedBorder,
-              y: placement.y + edge + packedBorder,
-              w: (placement.rotated ? box.h : box.w) + 2 * inner,
-              h: (placement.rotated ? box.w : box.h) + 2 * inner,
-              ox: box.x - inner,
-              oy: box.y - inner,
-            };
-          });
-          this.openSheetNameDialog(
+          pendingNameDialogs.push(() => this.openSheetNameDialog(
             blob,
             format.ext,
-            [],
-            0,
-            0,
+            geometry.cells,
+            frameWidth,
+            frameHeight,
             sheet.width,
             sheet.height,
             base,
-            placements,
             undefined,
+            frameOffsets,
             slotKey,
             sourceValue === "regions",
             cellWidth,
             cellHeight,
-            undefined,
+            contentPitch,
             options,
             startedAt,
-          );
+          ));
           return;
         }
         if (sheetTarget === null) {
@@ -25490,132 +25686,10 @@ export class GnumarusShell extends LitElement {
         await sheetTarget.write(blob);
         this.recordLastExport("sheet", options);
         this.showTimedExportSuccess(tr("status.exported", { file: fileName }), startedAt);
-        return;
+      });
+      for (const openNameDialog of pendingNameDialogs) {
+        openNameDialog();
       }
-      // Grid sheet: `none` keeps full items, `uniform` crops every item to
-      // the common content box first. The arrangement is identical.
-      let frameWidth = cellWidth;
-      let frameHeight = cellHeight;
-      let framePixels = pixels;
-      let frameOffsets: Record<string, { ox: number; oy: number }> | undefined;
-      if (trimValue === "uniform") {
-        const union = uniformCropBox(
-          [...pixels].map(([slot, full]) => {
-            const dims = slotSizes.get(slot) as { w: number; h: number };
-            return frameContentBox(full, dims.w, dims.h);
-          }),
-          cellWidth,
-          cellHeight,
-        );
-        frameWidth = union.w;
-        frameHeight = union.h;
-        if (!(union.x === 0 && union.y === 0 && union.w === cellWidth && union.h === cellHeight)) {
-          const cropped = new Map<number, Uint8ClampedArray>();
-          for (const [slot, full] of pixels) {
-            const dims = slotSizes.get(slot) as { w: number; h: number };
-            cropped.set(slot, cropPixels(full, dims.w, union));
-          }
-          framePixels = cropped;
-        }
-        frameOffsets = {};
-        for (const slot of pixels.keys()) {
-          frameOffsets[slotKey(slot).key] = { ox: union.x, oy: union.y };
-        }
-      }
-      if (debugCorners) {
-        for (const [slot, full] of framePixels) {
-          if (frameForSlot.has(slot)) {
-            const dims = slotSizes.get(slot) as { w: number; h: number };
-            paintSheetDebugCorners(full, dims.w, dims.h);
-          }
-        }
-      }
-      const fragW = frameWidth + 2 * inner;
-      const fragH = frameHeight + 2 * inner;
-      let gridPixels = framePixels;
-      let pitchX = fragW;
-      let pitchY = fragH;
-      if (edge > 0 || gap > 0 || inner > 0) {
-        const expanded = new Map<number, Uint8ClampedArray>();
-        for (const [slot, full] of framePixels) {
-          let entryPixels = full;
-          let entryW = frameWidth;
-          let entryH = frameHeight;
-          if (inner > 0) {
-            const paddedInner = padRectMargins(entryPixels, entryW, entryH, { left: true, top: true, right: true, bottom: true });
-            entryPixels = paddedInner.pixels;
-            entryW = paddedInner.width;
-            entryH = paddedInner.height;
-          }
-          if (edge > 0) {
-            const grown = extrudeRectPixels(entryPixels, entryW, entryH);
-            entryPixels = grown.pixels;
-            entryW = grown.width;
-            entryH = grown.height;
-          }
-          if (gap > 0) {
-            const padded = padRectMargins(entryPixels, entryW, entryH, { right: true, bottom: true });
-            entryPixels = padded.pixels;
-            entryW = padded.width;
-            entryH = padded.height;
-          }
-          expanded.set(slot, entryPixels);
-        }
-        gridPixels = expanded;
-        pitchX = fragW + 2 * edge + gap;
-        pitchY = fragH + 2 * edge + gap;
-      }
-      let sheet = composeSheet(gridPixels, geometry, pitchX, pitchY);
-      if (gap > 0 && sheet.width > 1 && sheet.height > 1) {
-        sheet = cropSheetTrailing(sheet.buffer, sheet.width, sheet.height, 1, 1);
-      }
-      let gridBorder = 0;
-      if (addBorder) {
-        sheet = addSheetBorder(sheet.buffer, sheet.width, sheet.height);
-        gridBorder = 1;
-      }
-      const contentPitch = { x: pitchX, y: pitchY, inset: edge + gridBorder };
-      const blob = await this.encodeExportStill(
-        sheet.buffer,
-        sheet.width,
-        sheet.height,
-        format,
-        sheetQualityValue,
-        options.sheetLossless,
-      );
-      if (blob === null) {
-        fail(tr("status.exportUnsupported", { label: format.label }));
-        return;
-      }
-      const fileName = `${base}-sheet.${format.ext}`;
-      if (withAnimationData) {
-        this.openSheetNameDialog(
-          blob,
-          format.ext,
-          geometry.cells,
-          frameWidth,
-          frameHeight,
-          sheet.width,
-          sheet.height,
-          base,
-          undefined,
-          frameOffsets,
-          slotKey,
-          sourceValue === "regions",
-          cellWidth,
-          cellHeight,
-          contentPitch,
-          options,
-          startedAt,
-        );
-        return;
-      }
-      if (sheetTarget === null) {
-        throw new Error(tr("status.exportBadSheet"));
-      }
-      await sheetTarget.write(blob);
-      this.recordLastExport("sheet", options);
-      this.showTimedExportSuccess(tr("status.exported", { file: fileName }), startedAt);
     } catch (error) {
       fail(error instanceof Error ? error.message : tr("status.exportBadSheet"));
     }
@@ -25708,88 +25782,91 @@ export class GnumarusShell extends LitElement {
     if (dirTarget === null) {
       return;
     }
-    const startedAt = performance.now();
-    const namePrefix = pending.options.sheetAnimationNamePrefix;
-    const nameSuffix = pending.options.sheetAnimationNameSuffix;
-    const names = new Set(pending.options.sheetAnimations);
-    const animations: Array<{ name: string; loop: boolean; pingpong: boolean; reverse: boolean; sequence: Array<{ frame: number; secs: number }> }> = [];
-    for (const animation of engine.getNamedAnimations()) {
-      if (skipAnimations === true || !names.has(animation.name)) {
-        continue;
+    const target = dirTarget;
+    await this.withLoadingOverlay("status.exporting", async () => {
+      const startedAt = performance.now();
+      const namePrefix = pending.options.sheetAnimationNamePrefix;
+      const nameSuffix = pending.options.sheetAnimationNameSuffix;
+      const names = new Set(pending.options.sheetAnimations);
+      const animations: Array<{ name: string; loop: boolean; pingpong: boolean; reverse: boolean; sequence: Array<{ frame: number; secs: number }> }> = [];
+      for (const animation of engine.getNamedAnimations()) {
+        if (skipAnimations === true || !names.has(animation.name)) {
+          continue;
+        }
+        animations.push({
+          name: namePrefix + animation.name + nameSuffix,
+          loop: animation.loop,
+          pingpong: animation.pingpong,
+          reverse: animation.reverse,
+          sequence: resolveExportSequence(animation).map((entry) => ({
+            frame: entry.frame,
+            secs: entry.duration ?? engine.getEffectiveFrameDuration(entry.frame),
+          })),
+        });
       }
-      animations.push({
-        name: namePrefix + animation.name + nameSuffix,
-        loop: animation.loop,
-        pingpong: animation.pingpong,
-        reverse: animation.reverse,
-        sequence: resolveExportSequence(animation).map((entry) => ({
-          frame: entry.frame,
-          secs: entry.duration ?? engine.getEffectiveFrameDuration(entry.frame),
-        })),
-      });
-    }
-    // Sidecar timing: project default on the root, per-frame overrides by
-    // 1-based sidecar key (frames without their own copy the default), and
-    // per-animation `secs` already resolved as animation > frame > default.
-    const defaultFrameTime = engine.getDefaultFrameDuration();
-    const frameTimes: Record<string, number> = {};
-    for (let frame = 0; frame < engine.getFrameCount(); frame += 1) {
-      const own = engine.getFrameDuration(frame);
-      if (own !== null) {
-        frameTimes[String(frame + 1)] = own;
+      // Sidecar timing: project default on the root, per-frame overrides by
+      // 1-based sidecar key (frames without their own copy the default), and
+      // per-animation `secs` already resolved as animation > frame > default.
+      const defaultFrameTime = engine.getDefaultFrameDuration();
+      const frameTimes: Record<string, number> = {};
+      for (let frame = 0; frame < engine.getFrameCount(); frame += 1) {
+        const own = engine.getFrameDuration(frame);
+        if (own !== null) {
+          frameTimes[String(frame + 1)] = own;
+        }
       }
-    }
-    const data = packed !== undefined
-      ? buildPackedSheetAnimationData({
-        sheetWidth,
-        sheetHeight,
-        fullWidth: fullWidth ?? sheetWidth,
-        fullHeight: fullHeight ?? sheetHeight,
-        sheet: "./" + stem + "." + ext,
-        placements: packed,
-        animations,
-        resolve,
-        defaultFrameTime,
-        frameTimes,
-      })
-      : buildSheetAnimationData({
-        sheetWidth,
-        sheetHeight,
-        frameWidth,
-        frameHeight,
-        pitchX: contentPitch?.x,
-        pitchY: contentPitch?.y,
-        contentInset: contentPitch?.inset,
-        innerPad: pending.options.sheetInnerPadding ? 1 : 0,
-        fullWidth: fullWidth ?? frameWidth,
-        fullHeight: fullHeight ?? frameHeight,
-        sheet: "./" + stem + "." + ext,
-        cells,
-        animations,
-        offsets,
-        resolve,
-        defaultFrameTime,
-        frameTimes,
-      });
-    const textureName = `${stem}.${ext}`;
-    const jsonName = `${stem}.json`;
-    const jsonBlob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
-    const finalOptions: GnumarusExportDialogOptions = { ...pending.options, tab: "sheet", sheetNameStem: stem };
-    try {
-      await dirTarget.write(textureName, blob);
-      await dirTarget.write(jsonName, jsonBlob);
-    } catch (error) {
-      if (!(error instanceof DOMException && error.name === "AbortError")) {
-        fail(error instanceof Error ? error.message : tr("status.exportBadSheet"));
+      const data = packed !== undefined
+        ? buildPackedSheetAnimationData({
+          sheetWidth,
+          sheetHeight,
+          fullWidth: fullWidth ?? sheetWidth,
+          fullHeight: fullHeight ?? sheetHeight,
+          sheet: "./" + stem + "." + ext,
+          placements: packed,
+          animations,
+          resolve,
+          defaultFrameTime,
+          frameTimes,
+        })
+        : buildSheetAnimationData({
+          sheetWidth,
+          sheetHeight,
+          frameWidth,
+          frameHeight,
+          pitchX: contentPitch?.x,
+          pitchY: contentPitch?.y,
+          contentInset: contentPitch?.inset,
+          innerPad: pending.options.sheetInnerPadding ? 1 : 0,
+          fullWidth: fullWidth ?? frameWidth,
+          fullHeight: fullHeight ?? frameHeight,
+          sheet: "./" + stem + "." + ext,
+          cells,
+          animations,
+          offsets,
+          resolve,
+          defaultFrameTime,
+          frameTimes,
+        });
+      const textureName = `${stem}.${ext}`;
+      const jsonName = `${stem}.json`;
+      const jsonBlob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+      const finalOptions: GnumarusExportDialogOptions = { ...pending.options, tab: "sheet", sheetNameStem: stem };
+      try {
+        await target.write(textureName, blob);
+        await target.write(jsonName, jsonBlob);
+      } catch (error) {
+        if (!(error instanceof DOMException && error.name === "AbortError")) {
+          fail(error instanceof Error ? error.message : tr("status.exportBadSheet"));
+        }
+        return;
       }
-      return;
-    }
-    this.recordLastExport("sheet", finalOptions);
-    if (dirTarget.name !== null) {
-      this.showTimedExportSuccess(tr("status.exportedMany", { count: 2, dir: dirTarget.name }), startedAt);
-    } else {
-      this.showTimedExportSuccess(tr("status.exportedManyNoDir", { count: 2 }), startedAt);
-    }
+      this.recordLastExport("sheet", finalOptions);
+      if (target.name !== null) {
+        this.showTimedExportSuccess(tr("status.exportedMany", { count: 2, dir: target.name }), startedAt);
+      } else {
+        this.showTimedExportSuccess(tr("status.exportedManyNoDir", { count: 2 }), startedAt);
+      }
+    });
   }
 
   private failAtlasExport(message: string): void {
@@ -25890,7 +25967,6 @@ export class GnumarusShell extends LitElement {
   private async confirmAtlasExportName(): Promise<void> {
     const engine = this.engine;
     const pending = this.atlasNamePending;
-    const startedAt = performance.now();
     const input = this.shadowRoot?.getElementById("atlasExportNameInput") as HTMLInputElement | null;
     const typed = input?.value ?? this.atlasFolderName;
     this.closeAtlasExportNameDialog();
@@ -25929,66 +26005,69 @@ export class GnumarusShell extends LitElement {
     };
     try {
       const parent = await pickProjectDirectory();
-      const dir = await parent.getDirectoryHandle(folderName, { create: true });
-      const background = this.exportBackgroundForFormat(format.alpha, pending.options);
-      const htmlTiles: Array<{ tx: number; ty: number; fileName: string }> = [];
-      let count = 0;
-      for (const tile of tiles) {
-        const fileName = atlasTileExportFileName(tile.tx, tile.ty, format.ext);
-        let buffer: Uint8ClampedArray = tile.buffer;
-        if (background !== undefined) {
-          buffer = compositeFinalImage(
+      await this.withLoadingOverlay("status.exporting", async () => {
+        const startedAt = performance.now();
+        const dir = await parent.getDirectoryHandle(folderName, { create: true });
+        const background = this.exportBackgroundForFormat(format.alpha, pending.options);
+        const htmlTiles: Array<{ tx: number; ty: number; fileName: string }> = [];
+        let count = 0;
+        for (const tile of tiles) {
+          const fileName = atlasTileExportFileName(tile.tx, tile.ty, format.ext);
+          let buffer: Uint8ClampedArray = tile.buffer;
+          if (background !== undefined) {
+            buffer = compositeFinalImage(
+              tile.width,
+              tile.height,
+              [
+                {
+                  width: tile.width,
+                  height: tile.height,
+                  buffer: tile.buffer,
+                  transform: { ...IDENTITY_LAYER_TRANSFORM },
+                  visible: true,
+                  opacity: 1,
+                },
+              ],
+              background,
+            );
+          }
+          const blob = await this.encodeExportStill(
+            buffer,
             tile.width,
             tile.height,
-            [
-              {
-                width: tile.width,
-                height: tile.height,
-                buffer: tile.buffer,
-                transform: { ...IDENTITY_LAYER_TRANSFORM },
-                visible: true,
-                opacity: 1,
-              },
-            ],
-            background,
+            format,
+            format.mime === "image/png" ? undefined : pending.quality,
+            pending.lossless,
           );
+          if (blob === null) {
+            failMessage(tr("status.exportUnsupported", { label: format.label }));
+            return;
+          }
+          await writeBlobToDirectory(dir, fileName, blob);
+          htmlTiles.push({ tx: tile.tx, ty: tile.ty, fileName });
+          count += 1;
         }
-        const blob = await this.encodeExportStill(
-          buffer,
-          tile.width,
-          tile.height,
-          format,
-          format.mime === "image/png" ? undefined : pending.quality,
-          pending.lossless,
+        const htmlText = buildAtlasExportHtml({
+          name: atlas.name,
+          tileSize: atlas.tileSize,
+          tiles: htmlTiles,
+        });
+        await writeBlobToDirectory(
+          dir,
+          GNUMARUS_ATLAS_EXPORT_HTML_FILE,
+          new Blob([htmlText], { type: "text/html" }),
         );
-        if (blob === null) {
-          failMessage(tr("status.exportUnsupported", { label: format.label }));
-          return;
-        }
-        await writeBlobToDirectory(dir, fileName, blob);
-        htmlTiles.push({ tx: tile.tx, ty: tile.ty, fileName });
         count += 1;
-      }
-      const htmlText = buildAtlasExportHtml({
-        name: atlas.name,
-        tileSize: atlas.tileSize,
-        tiles: htmlTiles,
+        this.recordLastExport("atlas", {
+          ...pending.options,
+          atlasId: pending.atlasId,
+          atlasFormat: format.mime,
+          atlasLossless: pending.lossless,
+          atlasQuality: pending.quality,
+          atlasFolderName: folderName,
+        });
+        this.showTimedExportSuccess(tr("status.exportedMany", { count, dir: dir.name }), startedAt);
       });
-      await writeBlobToDirectory(
-        dir,
-        GNUMARUS_ATLAS_EXPORT_HTML_FILE,
-        new Blob([htmlText], { type: "text/html" }),
-      );
-      count += 1;
-      this.recordLastExport("atlas", {
-        ...pending.options,
-        atlasId: pending.atlasId,
-        atlasFormat: format.mime,
-        atlasLossless: pending.lossless,
-        atlasQuality: pending.quality,
-        atlasFolderName: folderName,
-      });
-      this.showTimedExportSuccess(tr("status.exportedMany", { count, dir: dir.name }), startedAt);
     } catch (error) {
       if (error instanceof DOMException && error.name === "AbortError") {
         return;

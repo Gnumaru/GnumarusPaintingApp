@@ -66,9 +66,16 @@ abrem o seletor de diretório; onde esses seletores não estão disponíveis,
 os mesmos arquivos são baixados. O seletor de destino abre assim que você
 confirma a exportação, antes de os quadros serem compostos ou codificados,
 atendendo ao requisito de gesto do usuário do navegador mesmo em
-animações longas. Exportações nunca gravam na pasta do projeto (projetos
-importados de ``.clip`` ou do armazenamento do navegador são exportados
-do mesmo jeito).
+animações longas. Depois de escolher o destino, toda exportação (quadro
+estático, animação GIF/APNG/WebP/AVIF/JXL, vídeo WebM/MKV/MP4, sequência
+numerada de imagens, spritesheet, spritesheet com JSON auxiliar, atlas e
+projeto completo ``.gpp``) exibe um spinner centralizado
+"Exportando..." enquanto os quadros são compostos, codificados e
+gravados, e só o esconde quando a exportação termina (inclusive em
+falhas); cancelar o seletor de destino não mostra o spinner.
+Exportações nunca gravam na pasta do projeto (projetos importados de
+``.clip`` ou do armazenamento do navegador são exportados do mesmo
+jeito).
 
 **Arquivo > Exportar projeto** (ou ``Ctrl+Shift+E``) abre um diálogo
 com cinco abas:

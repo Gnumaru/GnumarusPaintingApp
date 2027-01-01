@@ -1835,6 +1835,7 @@ export const ES_STRINGS: Record<GnumarusMessageKey, string> = {
   "status.exportBadFrame": "Error al exportar: fotograma no válido",
   "status.exportUnsupported": "Error al exportar: la codificación {label} no es compatible aquí",
   "status.exported": "Se exportó {file}",
+  "status.exporting": "Exportando...",
   "status.elapsedSecs": "({secs} s)",
   "status.noLastExport": "Aún no hay ninguna exportación para repetir",
   "status.exportFailed": "Error al exportar: {reason}",
