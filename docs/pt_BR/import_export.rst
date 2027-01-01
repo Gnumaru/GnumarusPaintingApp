@@ -77,6 +77,19 @@ Exportações nunca gravam na pasta do projeto (projetos importados de
 ``.clip`` ou do armazenamento do navegador são exportados do mesmo
 jeito).
 
+Para exportações WebP, JPEG XL e AVIF, cada aba também expõe as opções
+extras do codec além de qualidade/sem perdas (exibidas apenas quando o
+formato selecionado corresponde, lembradas por aba no instantâneo de
+exportação do projeto e reutilizadas por **Repetir última exportação**):
+**WebP** método de compressão de 0 (mais rápido/maior) a 6 (mais
+lento/menor), nível de esforço sem perdas 0..9 e quase sem perdas 0..100
+(100 desliga); **JPEG XL** esforço de codificação de 1 (mais rápido) a 10
+(mais lento/menor); **AVIF** velocidade de codificação de 0 (mais
+lento/menor) a 10 (mais rápido/maior). Esses controles aparecem em todas
+as abas que produzem o formato (Exportar quadro, Exportar animação em
+WebP/JXL/AVIF em arquivo único e sequências de imagens, Exportar
+spritesheet e Exportar atlas WebP/AVIF).
+
 **Arquivo > Exportar projeto** (ou ``Ctrl+Shift+E``) abre um diálogo
 com cinco abas:
 

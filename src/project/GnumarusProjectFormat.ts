@@ -1224,10 +1224,20 @@ export interface GnumarusExportDialogOptions {
   format: string;
   lossless: boolean;
   quality: number;
+  webpMethod: number;
+  webpEffortLevel: number;
+  webpNearLossless: number;
+  jxlEffort: number;
+  avifSpeed: number;
   animation: string;
   animatedFormat: string;
   animatedLossless: boolean;
   animatedQuality: number;
+  animatedWebpMethod: number;
+  animatedWebpEffortLevel: number;
+  animatedWebpNearLossless: number;
+  animatedJxlEffort: number;
+  animatedAvifSpeed: number;
   sheetSource: "all" | "animations" | "regions" | "both";
   sheetAnimations: string[];
   sheetRegions: string[];
@@ -1250,12 +1260,21 @@ export interface GnumarusExportDialogOptions {
   sheetFormat: string;
   sheetLossless: boolean;
   sheetQuality: number;
+  sheetWebpMethod: number;
+  sheetWebpEffortLevel: number;
+  sheetWebpNearLossless: number;
+  sheetJxlEffort: number;
+  sheetAvifSpeed: number;
   sheetNameStem: string;
   /** Atlas-export tab: selected atlas id, texture format/compression and folder name. */
   atlasId: string;
   atlasFormat: string;
   atlasLossless: boolean;
   atlasQuality: number;
+  atlasWebpMethod: number;
+  atlasWebpEffortLevel: number;
+  atlasWebpNearLossless: number;
+  atlasAvifSpeed: number;
   atlasFolderName: string;
   background: boolean;
   backgroundType: "project" | "solid" | "checkers";
@@ -1273,10 +1292,20 @@ export const GNUMARUS_DEFAULT_EXPORT_DIALOG_OPTIONS: GnumarusExportDialogOptions
   format: "image/png",
   lossless: true,
   quality: 92,
+  webpMethod: 4,
+  webpEffortLevel: 6,
+  webpNearLossless: 100,
+  jxlEffort: 7,
+  avifSpeed: 6,
   animation: "",
   animatedFormat: "gif",
   animatedLossless: true,
   animatedQuality: 92,
+  animatedWebpMethod: 4,
+  animatedWebpEffortLevel: 6,
+  animatedWebpNearLossless: 100,
+  animatedJxlEffort: 7,
+  animatedAvifSpeed: 6,
   sheetSource: "animations",
   sheetAnimations: [],
   sheetRegions: [],
@@ -1298,11 +1327,20 @@ export const GNUMARUS_DEFAULT_EXPORT_DIALOG_OPTIONS: GnumarusExportDialogOptions
   sheetFormat: "image/png",
   sheetLossless: true,
   sheetQuality: 92,
+  sheetWebpMethod: 4,
+  sheetWebpEffortLevel: 6,
+  sheetWebpNearLossless: 100,
+  sheetJxlEffort: 7,
+  sheetAvifSpeed: 6,
   sheetNameStem: "",
   atlasId: "",
   atlasFormat: "image/png",
   atlasLossless: true,
   atlasQuality: 92,
+  atlasWebpMethod: 4,
+  atlasWebpEffortLevel: 6,
+  atlasWebpNearLossless: 100,
+  atlasAvifSpeed: 6,
   atlasFolderName: "",
   background: false,
   backgroundType: "project",
@@ -1358,16 +1396,30 @@ export function parseExportDialogOptions(value: unknown): GnumarusExportDialogOp
     const raw = value[field];
     return typeof raw === "number" && Number.isFinite(raw) ? Math.min(100, Math.max(1, Math.round(raw))) : d.quality;
   };
+  const codecInt = (field: string, clamp: (raw: number) => number, fallback: number): number => {
+    const raw = value[field];
+    return typeof raw === "number" && Number.isFinite(raw) ? clamp(Math.floor(raw)) : fallback;
+  };
   return {
     tab: exportEnum(value.tab, ["frame", "animation", "sheet", "full", "atlas"] as const, d.tab),
     frame: Math.max(1, exportInt(value.frame, d.frame)),
     format: exportString(value.format, d.format) === "" ? d.format : exportString(value.format, d.format),
     lossless: exportBool(value.lossless, d.lossless),
     quality: quality("quality"),
+    webpMethod: codecInt("webpMethod", clampWebpMethod, d.webpMethod),
+    webpEffortLevel: codecInt("webpEffortLevel", clampWebpEffortLevel, d.webpEffortLevel),
+    webpNearLossless: codecInt("webpNearLossless", clampWebpNearLossless, d.webpNearLossless),
+    jxlEffort: codecInt("jxlEffort", clampJxlEffort, d.jxlEffort),
+    avifSpeed: codecInt("avifSpeed", clampAvifSpeed, d.avifSpeed),
     animation: exportString(value.animation, d.animation),
     animatedFormat: exportString(value.animatedFormat, d.animatedFormat) === "" ? d.animatedFormat : exportString(value.animatedFormat, d.animatedFormat),
     animatedLossless: exportBool(value.animatedLossless, d.animatedLossless),
     animatedQuality: quality("animatedQuality"),
+    animatedWebpMethod: codecInt("animatedWebpMethod", clampWebpMethod, d.animatedWebpMethod),
+    animatedWebpEffortLevel: codecInt("animatedWebpEffortLevel", clampWebpEffortLevel, d.animatedWebpEffortLevel),
+    animatedWebpNearLossless: codecInt("animatedWebpNearLossless", clampWebpNearLossless, d.animatedWebpNearLossless),
+    animatedJxlEffort: codecInt("animatedJxlEffort", clampJxlEffort, d.animatedJxlEffort),
+    animatedAvifSpeed: codecInt("animatedAvifSpeed", clampAvifSpeed, d.animatedAvifSpeed),
     sheetSource: exportEnum(value.sheetSource, ["all", "animations", "regions", "both"] as const, d.sheetSource),
     sheetAnimations: exportStringList(value.sheetAnimations),
     sheetRegions: exportStringList(value.sheetRegions),
@@ -1393,6 +1445,11 @@ export function parseExportDialogOptions(value: unknown): GnumarusExportDialogOp
     sheetFormat: exportString(value.sheetFormat, d.sheetFormat) === "" ? d.sheetFormat : exportString(value.sheetFormat, d.sheetFormat),
     sheetLossless: exportBool(value.sheetLossless, d.sheetLossless),
     sheetQuality: quality("sheetQuality"),
+    sheetWebpMethod: codecInt("sheetWebpMethod", clampWebpMethod, d.sheetWebpMethod),
+    sheetWebpEffortLevel: codecInt("sheetWebpEffortLevel", clampWebpEffortLevel, d.sheetWebpEffortLevel),
+    sheetWebpNearLossless: codecInt("sheetWebpNearLossless", clampWebpNearLossless, d.sheetWebpNearLossless),
+    sheetJxlEffort: codecInt("sheetJxlEffort", clampJxlEffort, d.sheetJxlEffort),
+    sheetAvifSpeed: codecInt("sheetAvifSpeed", clampAvifSpeed, d.sheetAvifSpeed),
     sheetNameStem: exportString(value.sheetNameStem, d.sheetNameStem),
     atlasId: exportString(value.atlasId, d.atlasId),
     atlasFormat:
@@ -1401,6 +1458,10 @@ export function parseExportDialogOptions(value: unknown): GnumarusExportDialogOp
         : exportString(value.atlasFormat, d.atlasFormat),
     atlasLossless: exportBool(value.atlasLossless, d.atlasLossless),
     atlasQuality: quality("atlasQuality"),
+    atlasWebpMethod: codecInt("atlasWebpMethod", clampWebpMethod, d.atlasWebpMethod),
+    atlasWebpEffortLevel: codecInt("atlasWebpEffortLevel", clampWebpEffortLevel, d.atlasWebpEffortLevel),
+    atlasWebpNearLossless: codecInt("atlasWebpNearLossless", clampWebpNearLossless, d.atlasWebpNearLossless),
+    atlasAvifSpeed: codecInt("atlasAvifSpeed", clampAvifSpeed, d.atlasAvifSpeed),
     atlasFolderName: exportString(value.atlasFolderName, d.atlasFolderName),
     background: exportBool(value.background, d.background),
     backgroundType: exportEnum(value.backgroundType, ["project", "solid", "checkers"] as const, d.backgroundType),

@@ -744,6 +744,25 @@ interface GnumarusExportDirectoryTarget {
   write(fileName: string, blob: Blob): Promise<void>;
 }
 
+/** Export dialog tab whose codec options are being addressed. */
+type GnumarusExportCodecScope = "frame" | "animation" | "sheet" | "atlas";
+
+/** Codec-specific export option names (mirrors the storage settings). */
+type GnumarusExportCodecField =
+  | "webpMethod"
+  | "webpEffortLevel"
+  | "webpNearLossless"
+  | "jxlEffort"
+  | "avifSpeed";
+
+interface GnumarusExportCodecValues {
+  webpMethod: number;
+  webpEffortLevel: number;
+  webpNearLossless: number;
+  jxlEffort: number;
+  avifSpeed: number;
+}
+
 /** What to do with a raster image dropped onto the app window. */
 type GnumarusImageDropAction =
   | "new-project"
@@ -2946,10 +2965,20 @@ export class GnumarusShell extends LitElement {
     exportFormats: { type: Array },
     exportQuality: { type: Number },
     exportLossless: { type: Boolean },
+    exportWebpMethod: { type: Number },
+    exportWebpEffortLevel: { type: Number },
+    exportWebpNearLossless: { type: Number },
+    exportJxlEffort: { type: Number },
+    exportAvifSpeed: { type: Number },
     exportAnimation: { type: String },
     exportAnimatedFormat: { type: String },
     exportAnimatedQuality: { type: Number },
     exportAnimatedLossless: { type: Boolean },
+    exportAnimatedWebpMethod: { type: Number },
+    exportAnimatedWebpEffortLevel: { type: Number },
+    exportAnimatedWebpNearLossless: { type: Number },
+    exportAnimatedJxlEffort: { type: Number },
+    exportAnimatedAvifSpeed: { type: Number },
     exportSheetLayout: { type: String },
     exportSheetTrim: { type: String },
     exportSheetExtrude: { type: Boolean },
@@ -2980,10 +3009,19 @@ export class GnumarusShell extends LitElement {
     exportCheckerColorB: { type: String },
     exportSheetQuality: { type: Number },
     exportSheetLossless: { type: Boolean },
+    exportSheetWebpMethod: { type: Number },
+    exportSheetWebpEffortLevel: { type: Number },
+    exportSheetWebpNearLossless: { type: Number },
+    exportSheetJxlEffort: { type: Number },
+    exportSheetAvifSpeed: { type: Number },
     exportAtlasId: { type: String },
     exportAtlasFormat: { type: String },
     exportAtlasQuality: { type: Number },
     exportAtlasLossless: { type: Boolean },
+    exportAtlasWebpMethod: { type: Number },
+    exportAtlasWebpEffortLevel: { type: Number },
+    exportAtlasWebpNearLossless: { type: Number },
+    exportAtlasAvifSpeed: { type: Number },
     sheetNameStem: { type: String },
     atlasFolderName: { type: String },
     playing: { type: Boolean },
@@ -3329,10 +3367,20 @@ export class GnumarusShell extends LitElement {
   declare exportFormats: GnumarusStillFormat[];
   declare exportQuality: number;
   declare exportLossless: boolean;
+  declare exportWebpMethod: number;
+  declare exportWebpEffortLevel: number;
+  declare exportWebpNearLossless: number;
+  declare exportJxlEffort: number;
+  declare exportAvifSpeed: number;
   declare exportAnimation: string;
   declare exportAnimatedFormat: string;
   declare exportAnimatedQuality: number;
   declare exportAnimatedLossless: boolean;
+  declare exportAnimatedWebpMethod: number;
+  declare exportAnimatedWebpEffortLevel: number;
+  declare exportAnimatedWebpNearLossless: number;
+  declare exportAnimatedJxlEffort: number;
+  declare exportAnimatedAvifSpeed: number;
   declare exportSheetLayout: GnumarusSheetLayout | "individual";
   declare exportSheetTrim: GnumarusSheetTrim;
   declare exportSheetExtrude: boolean;
@@ -3356,10 +3404,19 @@ export class GnumarusShell extends LitElement {
   declare videoSupportMp4: boolean;
   declare exportSheetQuality: number;
   declare exportSheetLossless: boolean;
+  declare exportSheetWebpMethod: number;
+  declare exportSheetWebpEffortLevel: number;
+  declare exportSheetWebpNearLossless: number;
+  declare exportSheetJxlEffort: number;
+  declare exportSheetAvifSpeed: number;
   declare exportAtlasId: string;
   declare exportAtlasFormat: string;
   declare exportAtlasQuality: number;
   declare exportAtlasLossless: boolean;
+  declare exportAtlasWebpMethod: number;
+  declare exportAtlasWebpEffortLevel: number;
+  declare exportAtlasWebpNearLossless: number;
+  declare exportAtlasAvifSpeed: number;
   declare sheetNameStem: string;
   declare atlasFolderName: string;
   declare exportBackground: boolean;
@@ -3821,10 +3878,20 @@ export class GnumarusShell extends LitElement {
     this.atlasFolderName = exportDefaults.atlasFolderName;
     this.exportQuality = exportDefaults.quality;
     this.exportLossless = exportDefaults.lossless;
+    this.exportWebpMethod = exportDefaults.webpMethod;
+    this.exportWebpEffortLevel = exportDefaults.webpEffortLevel;
+    this.exportWebpNearLossless = exportDefaults.webpNearLossless;
+    this.exportJxlEffort = exportDefaults.jxlEffort;
+    this.exportAvifSpeed = exportDefaults.avifSpeed;
     this.exportAnimation = exportDefaults.animation;
     this.exportAnimatedFormat = exportDefaults.animatedFormat;
     this.exportAnimatedQuality = exportDefaults.animatedQuality;
     this.exportAnimatedLossless = exportDefaults.animatedLossless;
+    this.exportAnimatedWebpMethod = exportDefaults.animatedWebpMethod;
+    this.exportAnimatedWebpEffortLevel = exportDefaults.animatedWebpEffortLevel;
+    this.exportAnimatedWebpNearLossless = exportDefaults.animatedWebpNearLossless;
+    this.exportAnimatedJxlEffort = exportDefaults.animatedJxlEffort;
+    this.exportAnimatedAvifSpeed = exportDefaults.animatedAvifSpeed;
     this.videoSupportWebm = true;
     this.videoSupportMp4 = true;
     this.exportSheetLayout = exportDefaults.sheetLayout;
@@ -3855,11 +3922,20 @@ export class GnumarusShell extends LitElement {
     this.exportCheckerColorB = exportDefaults.checkerColorB;
     this.exportSheetQuality = exportDefaults.sheetQuality;
     this.exportSheetLossless = exportDefaults.sheetLossless;
+    this.exportSheetWebpMethod = exportDefaults.sheetWebpMethod;
+    this.exportSheetWebpEffortLevel = exportDefaults.sheetWebpEffortLevel;
+    this.exportSheetWebpNearLossless = exportDefaults.sheetWebpNearLossless;
+    this.exportSheetJxlEffort = exportDefaults.sheetJxlEffort;
+    this.exportSheetAvifSpeed = exportDefaults.sheetAvifSpeed;
     this.sheetNameStem = exportDefaults.sheetNameStem;
     this.exportAtlasId = exportDefaults.atlasId;
     this.exportAtlasFormat = exportDefaults.atlasFormat;
     this.exportAtlasQuality = exportDefaults.atlasQuality;
     this.exportAtlasLossless = exportDefaults.atlasLossless;
+    this.exportAtlasWebpMethod = exportDefaults.atlasWebpMethod;
+    this.exportAtlasWebpEffortLevel = exportDefaults.atlasWebpEffortLevel;
+    this.exportAtlasWebpNearLossless = exportDefaults.atlasWebpNearLossless;
+    this.exportAtlasAvifSpeed = exportDefaults.atlasAvifSpeed;
     this.atlasFolderName = exportDefaults.atlasFolderName;
     this.allowChangesWhilePlaying = DEFAULT_PLAYBACK_SETTINGS.allowChangesWhilePlaying;
     this.wideSpritesheetPacks = DEFAULT_SHEET_PACK_SETTINGS.wideSpritesheetPacks;
@@ -7419,6 +7495,7 @@ export class GnumarusShell extends LitElement {
                 }}
               />
             </label>`}
+        ${this.renderExportCodecOptions("frame", this.exportFormat)}
         ${this.renderExportBackgroundOptions("Frame")}
         <div class="dialog-actions">
           <button @click=${(): void => this.closeExportDialog()}>${tr("btn.cancel")}</button>
@@ -7497,6 +7574,7 @@ export class GnumarusShell extends LitElement {
                 }}
               />
             </label>`}
+        ${this.renderExportCodecOptions("animation", this.exportAnimatedFormat)}
         ${this.renderExportBackgroundOptions("Animated")}
         <div class="dialog-actions">
           <button @click=${(): void => this.closeExportDialog()}>${tr("btn.cancel")}</button>
@@ -7825,6 +7903,7 @@ export class GnumarusShell extends LitElement {
                 }}
               />
             </label>`}
+        ${this.renderExportCodecOptions("sheet", this.exportSheetFormat)}
         ${this.renderExportBackgroundOptions("Sheet")}
         <div class="dialog-actions">
           <button @click=${(): void => this.closeExportDialog()}>${tr("btn.cancel")}</button>
@@ -17978,10 +18057,20 @@ export class GnumarusShell extends LitElement {
       format: this.exportFormat,
       lossless: this.exportLossless,
       quality: this.exportQuality,
+      webpMethod: this.exportWebpMethod,
+      webpEffortLevel: this.exportWebpEffortLevel,
+      webpNearLossless: this.exportWebpNearLossless,
+      jxlEffort: this.exportJxlEffort,
+      avifSpeed: this.exportAvifSpeed,
       animation: this.exportAnimation,
       animatedFormat: this.exportAnimatedFormat,
       animatedLossless: this.exportAnimatedLossless,
       animatedQuality: this.exportAnimatedQuality,
+      animatedWebpMethod: this.exportAnimatedWebpMethod,
+      animatedWebpEffortLevel: this.exportAnimatedWebpEffortLevel,
+      animatedWebpNearLossless: this.exportAnimatedWebpNearLossless,
+      animatedJxlEffort: this.exportAnimatedJxlEffort,
+      animatedAvifSpeed: this.exportAnimatedAvifSpeed,
       sheetSource: this.exportSheetSource,
       sheetAnimations: [...this.exportSheetAnimations],
       sheetRegions: [...this.exportSheetRegions],
@@ -18003,11 +18092,20 @@ export class GnumarusShell extends LitElement {
       sheetFormat: this.exportSheetFormat,
       sheetLossless: this.exportSheetLossless,
       sheetQuality: this.exportSheetQuality,
+      sheetWebpMethod: this.exportSheetWebpMethod,
+      sheetWebpEffortLevel: this.exportSheetWebpEffortLevel,
+      sheetWebpNearLossless: this.exportSheetWebpNearLossless,
+      sheetJxlEffort: this.exportSheetJxlEffort,
+      sheetAvifSpeed: this.exportSheetAvifSpeed,
       sheetNameStem: this.sheetNameStem,
       atlasId: this.exportAtlasId,
       atlasFormat: this.exportAtlasFormat,
       atlasLossless: this.exportAtlasLossless,
       atlasQuality: this.exportAtlasQuality,
+      atlasWebpMethod: this.exportAtlasWebpMethod,
+      atlasWebpEffortLevel: this.exportAtlasWebpEffortLevel,
+      atlasWebpNearLossless: this.exportAtlasWebpNearLossless,
+      atlasAvifSpeed: this.exportAtlasAvifSpeed,
       atlasFolderName: this.atlasFolderName,
       background: this.exportBackground,
       backgroundType: this.exportBackgroundType,
@@ -18028,10 +18126,20 @@ export class GnumarusShell extends LitElement {
     this.exportFormat = options.format;
     this.exportLossless = options.lossless;
     this.exportQuality = options.quality;
+    this.exportWebpMethod = options.webpMethod;
+    this.exportWebpEffortLevel = options.webpEffortLevel;
+    this.exportWebpNearLossless = options.webpNearLossless;
+    this.exportJxlEffort = options.jxlEffort;
+    this.exportAvifSpeed = options.avifSpeed;
     this.exportAnimation = options.animation;
     this.exportAnimatedFormat = options.animatedFormat;
     this.exportAnimatedLossless = options.animatedLossless;
     this.exportAnimatedQuality = options.animatedQuality;
+    this.exportAnimatedWebpMethod = options.animatedWebpMethod;
+    this.exportAnimatedWebpEffortLevel = options.animatedWebpEffortLevel;
+    this.exportAnimatedWebpNearLossless = options.animatedWebpNearLossless;
+    this.exportAnimatedJxlEffort = options.animatedJxlEffort;
+    this.exportAnimatedAvifSpeed = options.animatedAvifSpeed;
     this.exportSheetSource = options.sheetSource;
     this.exportSheetAnimations = [...options.sheetAnimations];
     this.exportSheetRegions = [...options.sheetRegions];
@@ -18053,11 +18161,20 @@ export class GnumarusShell extends LitElement {
     this.exportSheetFormat = options.sheetFormat;
     this.exportSheetLossless = options.sheetLossless;
     this.exportSheetQuality = options.sheetQuality;
+    this.exportSheetWebpMethod = options.sheetWebpMethod;
+    this.exportSheetWebpEffortLevel = options.sheetWebpEffortLevel;
+    this.exportSheetWebpNearLossless = options.sheetWebpNearLossless;
+    this.exportSheetJxlEffort = options.sheetJxlEffort;
+    this.exportSheetAvifSpeed = options.sheetAvifSpeed;
     this.sheetNameStem = options.sheetNameStem;
     this.exportAtlasId = options.atlasId;
     this.exportAtlasFormat = options.atlasFormat;
     this.exportAtlasLossless = options.atlasLossless;
     this.exportAtlasQuality = options.atlasQuality;
+    this.exportAtlasWebpMethod = options.atlasWebpMethod;
+    this.exportAtlasWebpEffortLevel = options.atlasWebpEffortLevel;
+    this.exportAtlasWebpNearLossless = options.atlasWebpNearLossless;
+    this.exportAtlasAvifSpeed = options.atlasAvifSpeed;
     this.atlasFolderName = options.atlasFolderName;
     this.exportBackground = options.background;
     this.exportBackgroundType = options.backgroundType;
@@ -24388,12 +24505,14 @@ export class GnumarusShell extends LitElement {
     format: GnumarusStillFormat,
     qualityPercent: number | undefined,
     wasmLossless: boolean,
+    codec?: GnumarusExportCodecValues,
   ): Promise<Blob | null> {
     if (format.mime === JXL_MIME) {
       try {
         const bytes = await encodeJxlStill(buffer, width, height, {
           lossless: wasmLossless,
           quality: qualityPercent ?? GNUMARUS_DEFAULT_STILL_QUALITY,
+          effort: codec?.jxlEffort,
         });
         return new Blob([bytes as Uint8Array<ArrayBuffer>], { type: JXL_MIME });
       } catch {
@@ -24405,6 +24524,9 @@ export class GnumarusShell extends LitElement {
         const bytes = await encodeWebpStill(buffer, width, height, {
           lossless: wasmLossless,
           quality: qualityPercent ?? GNUMARUS_DEFAULT_STILL_QUALITY,
+          method: codec?.webpMethod,
+          effortLevel: codec?.webpEffortLevel,
+          nearLossless: codec?.webpNearLossless,
         });
         return new Blob([bytes as Uint8Array<ArrayBuffer>], { type: WEBP_MIME });
       } catch {
@@ -24416,6 +24538,7 @@ export class GnumarusShell extends LitElement {
         const bytes = await encodeAvifStill(buffer, width, height, {
           lossless: wasmLossless,
           quality: qualityPercent ?? GNUMARUS_DEFAULT_STILL_QUALITY,
+          speed: codec?.avifSpeed,
         });
         return new Blob([bytes as Uint8Array<ArrayBuffer>], { type: AVIF_MIME });
       } catch {
@@ -24424,6 +24547,195 @@ export class GnumarusShell extends LitElement {
     }
     const fraction = qualityPercent === undefined ? undefined : qualityPercent / 100;
     return encodeStillImage(buffer, width, height, format.mime, fraction);
+  }
+
+  /** Read one codec option from the reactive export dialog state. */
+  private exportCodecValue(scope: GnumarusExportCodecScope, field: GnumarusExportCodecField): number {
+    if (scope === "frame") {
+      if (field === "webpMethod") return this.exportWebpMethod;
+      if (field === "webpEffortLevel") return this.exportWebpEffortLevel;
+      if (field === "webpNearLossless") return this.exportWebpNearLossless;
+      if (field === "jxlEffort") return this.exportJxlEffort;
+      return this.exportAvifSpeed;
+    }
+    if (scope === "animation") {
+      if (field === "webpMethod") return this.exportAnimatedWebpMethod;
+      if (field === "webpEffortLevel") return this.exportAnimatedWebpEffortLevel;
+      if (field === "webpNearLossless") return this.exportAnimatedWebpNearLossless;
+      if (field === "jxlEffort") return this.exportAnimatedJxlEffort;
+      return this.exportAnimatedAvifSpeed;
+    }
+    if (scope === "sheet") {
+      if (field === "webpMethod") return this.exportSheetWebpMethod;
+      if (field === "webpEffortLevel") return this.exportSheetWebpEffortLevel;
+      if (field === "webpNearLossless") return this.exportSheetWebpNearLossless;
+      if (field === "jxlEffort") return this.exportSheetJxlEffort;
+      return this.exportSheetAvifSpeed;
+    }
+    if (field === "webpMethod") return this.exportAtlasWebpMethod;
+    if (field === "webpEffortLevel") return this.exportAtlasWebpEffortLevel;
+    if (field === "webpNearLossless") return this.exportAtlasWebpNearLossless;
+    if (field === "jxlEffort") return DEFAULT_STORAGE_SETTINGS.jxlEffort;
+    return this.exportAtlasAvifSpeed;
+  }
+
+  /** Clamp and store one codec option in the reactive export dialog state. */
+  private setExportCodecValue(scope: GnumarusExportCodecScope, field: GnumarusExportCodecField, raw: number): void {
+    if (!Number.isFinite(raw)) {
+      return;
+    }
+    const value =
+      field === "webpMethod"
+        ? clampWebpMethod(Math.floor(raw))
+        : field === "webpEffortLevel"
+          ? clampWebpEffortLevel(Math.floor(raw))
+          : field === "webpNearLossless"
+            ? clampWebpNearLossless(Math.floor(raw))
+            : field === "jxlEffort"
+              ? clampJxlEffort(Math.floor(raw))
+              : clampAvifSpeed(Math.floor(raw));
+    if (scope === "frame") {
+      if (field === "webpMethod") this.exportWebpMethod = value;
+      else if (field === "webpEffortLevel") this.exportWebpEffortLevel = value;
+      else if (field === "webpNearLossless") this.exportWebpNearLossless = value;
+      else if (field === "jxlEffort") this.exportJxlEffort = value;
+      else this.exportAvifSpeed = value;
+      return;
+    }
+    if (scope === "animation") {
+      if (field === "webpMethod") this.exportAnimatedWebpMethod = value;
+      else if (field === "webpEffortLevel") this.exportAnimatedWebpEffortLevel = value;
+      else if (field === "webpNearLossless") this.exportAnimatedWebpNearLossless = value;
+      else if (field === "jxlEffort") this.exportAnimatedJxlEffort = value;
+      else this.exportAnimatedAvifSpeed = value;
+      return;
+    }
+    if (scope === "sheet") {
+      if (field === "webpMethod") this.exportSheetWebpMethod = value;
+      else if (field === "webpEffortLevel") this.exportSheetWebpEffortLevel = value;
+      else if (field === "webpNearLossless") this.exportSheetWebpNearLossless = value;
+      else if (field === "jxlEffort") this.exportSheetJxlEffort = value;
+      else this.exportSheetAvifSpeed = value;
+      return;
+    }
+    if (field === "webpMethod") this.exportAtlasWebpMethod = value;
+    else if (field === "webpEffortLevel") this.exportAtlasWebpEffortLevel = value;
+    else if (field === "webpNearLossless") this.exportAtlasWebpNearLossless = value;
+    else if (field === "avifSpeed") this.exportAtlasAvifSpeed = value;
+  }
+
+  /** Codec options for one export, taking a repeat-export snapshot into account. */
+  private exportCodecValues(
+    scope: GnumarusExportCodecScope,
+    override?: GnumarusExportDialogOptions | null,
+  ): GnumarusExportCodecValues {
+    if (override !== null && override !== undefined) {
+      if (scope === "frame") {
+        return {
+          webpMethod: override.webpMethod,
+          webpEffortLevel: override.webpEffortLevel,
+          webpNearLossless: override.webpNearLossless,
+          jxlEffort: override.jxlEffort,
+          avifSpeed: override.avifSpeed,
+        };
+      }
+      if (scope === "animation") {
+        return {
+          webpMethod: override.animatedWebpMethod,
+          webpEffortLevel: override.animatedWebpEffortLevel,
+          webpNearLossless: override.animatedWebpNearLossless,
+          jxlEffort: override.animatedJxlEffort,
+          avifSpeed: override.animatedAvifSpeed,
+        };
+      }
+      if (scope === "sheet") {
+        return {
+          webpMethod: override.sheetWebpMethod,
+          webpEffortLevel: override.sheetWebpEffortLevel,
+          webpNearLossless: override.sheetWebpNearLossless,
+          jxlEffort: override.sheetJxlEffort,
+          avifSpeed: override.sheetAvifSpeed,
+        };
+      }
+      return {
+        webpMethod: override.atlasWebpMethod,
+        webpEffortLevel: override.atlasWebpEffortLevel,
+        webpNearLossless: override.atlasWebpNearLossless,
+        jxlEffort: DEFAULT_STORAGE_SETTINGS.jxlEffort,
+        avifSpeed: override.atlasAvifSpeed,
+      };
+    }
+    return {
+      webpMethod: this.exportCodecValue(scope, "webpMethod"),
+      webpEffortLevel: this.exportCodecValue(scope, "webpEffortLevel"),
+      webpNearLossless: this.exportCodecValue(scope, "webpNearLossless"),
+      jxlEffort: this.exportCodecValue(scope, "jxlEffort"),
+      avifSpeed: this.exportCodecValue(scope, "avifSpeed"),
+    };
+  }
+
+  /** Format-specific codec controls for one export dialog tab. */
+  private renderExportCodecOptions(scope: GnumarusExportCodecScope, format: string): unknown {
+    const isWebp = format === WEBP_MIME || format === "webp";
+    const isJxl = format === JXL_MIME || format === "jxl";
+    const isAvif = format === AVIF_MIME || format === "avif";
+    if (!isWebp && !isJxl && !isAvif) {
+      return html``;
+    }
+    const prefix =
+      scope === "frame"
+        ? "export"
+        : scope === "animation"
+          ? "exportAnimated"
+          : scope === "sheet"
+            ? "exportSheet"
+            : "exportAtlas";
+    const suffixes: Record<GnumarusExportCodecField, string> = {
+      webpMethod: "WebpMethod",
+      webpEffortLevel: "WebpEffortLevel",
+      webpNearLossless: "WebpNearLossless",
+      jxlEffort: "JxlEffort",
+      avifSpeed: "AvifSpeed",
+    };
+    const fieldInput = (
+      field: GnumarusExportCodecField,
+      labelKey: Parameters<typeof tr>[0],
+      hintKey: Parameters<typeof tr>[0],
+      min: number,
+      max: number,
+    ) => {
+      const id = prefix + suffixes[field];
+      return html`<label title=${tr(hintKey)}
+        >${tr(labelKey)}
+        <input
+          type="number"
+          id=${id}
+          min=${String(min)}
+          max=${String(max)}
+          step="1"
+          .value=${String(this.exportCodecValue(scope, field))}
+          @input=${(event: Event): void => {
+            const raw = Number((event.target as HTMLInputElement).value);
+            if (Number.isFinite(raw)) {
+              this.setExportCodecValue(scope, field, raw);
+            }
+          }}
+        />
+      </label>`;
+    };
+    return html`
+      ${isWebp
+        ? html`${fieldInput("webpMethod", "setting.webpMethod", "setting.webpMethodHint", 0, 6)}
+          ${fieldInput("webpEffortLevel", "setting.webpEffortLevel", "setting.webpEffortLevelHint", 0, 9)}
+          ${fieldInput("webpNearLossless", "setting.webpNearLossless", "setting.webpNearLosslessHint", 0, 100)}`
+        : html``}
+      ${isJxl && scope !== "atlas"
+        ? fieldInput("jxlEffort", "setting.jxlEffort", "setting.jxlEffortHint", 1, 10)
+        : html``}
+      ${isAvif
+        ? fieldInput("avifSpeed", "setting.avifSpeed", "setting.avifSpeedHint", 0, 10)
+        : html``}
+    `;
   }
 
   /** Atlas export tab: atlas dropdown, texture format/compression, action. */
@@ -24510,6 +24822,7 @@ export class GnumarusShell extends LitElement {
                 }}
               />
             </label>`}
+        ${this.renderExportCodecOptions("atlas", formatMime)}
         <p>${tr("dialog.atlasHint")}</p>
         `}
         <div class="dialog-actions">
@@ -24730,6 +25043,7 @@ export class GnumarusShell extends LitElement {
         quality = normalizeStillQualityPercent(override.quality);
       }
       const lossless = override?.lossless ?? this.exportLossless;
+      const codec = this.exportCodecValues("frame", override);
       const fileName = `${exportBaseName(this.projectName)}-frame-${frame}.${format.ext}`;
       if (live) {
         this.closeExportDialog();
@@ -24752,6 +25066,7 @@ export class GnumarusShell extends LitElement {
           format,
           format.mime === "image/png" ? undefined : quality,
           lossless,
+          codec,
         );
         if (blob === null) {
           if (live) {
@@ -24897,6 +25212,7 @@ export class GnumarusShell extends LitElement {
     }
     const base = exportBaseName(this.projectName);
     const lossless = override?.lossless ?? this.exportAnimatedLossless;
+    const codec = this.exportCodecValues("animation", override);
     const reserveFile = async (
       fileName: string,
       description: string,
@@ -25084,6 +25400,7 @@ export class GnumarusShell extends LitElement {
             const bytes = await encodeJxlAnimation(frames, size.width, size.height, resolved.loop, {
               lossless,
               quality: animatedQuality,
+              effort: codec.jxlEffort,
             });
             const blob = new Blob([bytes as Uint8Array<ArrayBuffer>], { type: JXL_MIME });
             await target.write(blob);
@@ -25126,6 +25443,9 @@ export class GnumarusShell extends LitElement {
             const bytes = await encodeWebpAnimation(frames, size.width, size.height, resolved.loop, {
               lossless,
               quality: animatedQuality,
+              method: codec.webpMethod,
+              effortLevel: codec.webpEffortLevel,
+              nearLossless: codec.webpNearLossless,
             });
             const blob = new Blob([bytes as Uint8Array<ArrayBuffer>], { type: WEBP_MIME });
             await target.write(blob);
@@ -25168,6 +25488,7 @@ export class GnumarusShell extends LitElement {
             const bytes = await encodeAvifAnimation(frames, size.width, size.height, resolved.loop, {
               lossless,
               quality: animatedQuality,
+              speed: codec.avifSpeed,
             });
             const blob = new Blob([bytes as Uint8Array<ArrayBuffer>], { type: AVIF_MIME });
             await target.write(blob);
@@ -25218,6 +25539,7 @@ export class GnumarusShell extends LitElement {
             format,
             animatedQualityOrDefault,
             lossless,
+            codec,
           );
           if (blob === null) {
             this.failAnimatedExport(tr("status.exportUnsupported", { label: format.label }));
@@ -25434,6 +25756,7 @@ export class GnumarusShell extends LitElement {
     const override = optionsOverride ?? null;
     let startedAt = performance.now();
     const options = override ?? this.readExportSheetOptionsFromControls();
+    const codec = this.exportCodecValues("sheet", options);
     const layoutValue: GnumarusSheetLayout | "individual" = options.sheetLayout;
     const trimValue: GnumarusSheetTrim = options.sheetTrim;
     const allowRotation =
@@ -25529,6 +25852,7 @@ export class GnumarusShell extends LitElement {
                   format,
                   sheetQualityValue,
                   options.sheetLossless,
+                  codec,
                 );
                 if (blob === null) {
                   fail(tr("status.exportUnsupported", { label: format.label }));
@@ -25553,6 +25877,7 @@ export class GnumarusShell extends LitElement {
                 format,
                 sheetQualityValue,
                 options.sheetLossless,
+                codec,
               );
               if (blob === null) {
                 fail(tr("status.exportUnsupported", { label: format.label }));
@@ -25725,6 +26050,7 @@ export class GnumarusShell extends LitElement {
             format,
             sheetQualityValue,
             options.sheetLossless,
+            codec,
           );
           if (blob === null) {
             fail(tr("status.exportUnsupported", { label: format.label }));
@@ -25863,6 +26189,7 @@ export class GnumarusShell extends LitElement {
           format,
           sheetQualityValue,
           options.sheetLossless,
+          codec,
         );
         if (blob === null) {
           fail(tr("status.exportUnsupported", { label: format.label }));
@@ -26218,6 +26545,7 @@ export class GnumarusShell extends LitElement {
       const parent = await pickProjectDirectory();
       await this.withLoadingOverlay("status.exporting", async () => {
         const startedAt = performance.now();
+        const codec = this.exportCodecValues("atlas", pending.options);
         const dir = await parent.getDirectoryHandle(folderName, { create: true });
         const background = this.exportBackgroundForFormat(format.alpha, pending.options);
         const htmlTiles: Array<{ tx: number; ty: number; fileName: string }> = [];
@@ -26249,6 +26577,7 @@ export class GnumarusShell extends LitElement {
             format,
             format.mime === "image/png" ? undefined : pending.quality,
             pending.lossless,
+            codec,
           );
           if (blob === null) {
             failMessage(tr("status.exportUnsupported", { label: format.label }));

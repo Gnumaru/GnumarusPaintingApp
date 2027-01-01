@@ -71,6 +71,17 @@ failures); cancelling the picker never shows the spinner. Exports never
 write into the project folder (projects imported from ``.clip`` or
 browser storage export the same way).
 
+For WebP, JPEG XL and AVIF exports each tab also exposes the codec's
+extra options beyond quality/lossless (shown only when the selected format
+matches, remembered per tab in the project's export snapshot and reused by
+**Repeat last export**): **WebP** compression method 0 (fastest/largest)
+to 6 (slowest/smallest), lossless effort level 0..9, and near-lossless
+0..100 (100 disables it); **JPEG XL** encoding effort 1 (fastest) to 10
+(slowest, smallest); **AVIF** encoding speed 0 (slowest, smallest) to 10
+(fastest, largest). These controls appear in every export tab that can
+produce the format (Export frame, Export animation single-file WebP/JXL/AVIF
+and still sequences, Export spritesheet and Export atlas WebP/AVIF).
+
 **File > Export project** (or ``Ctrl+Shift+E``) opens a tabbed dialog
 with five tabs:
 
