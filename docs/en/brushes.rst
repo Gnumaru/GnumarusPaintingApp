@@ -114,8 +114,10 @@ default to the luminance direction suggested by their border/content
 (for example a white shape on black defaults to **Black is transparent**,
 a dark shape on white to **White is transparent**, and a uniform dark or
 black image to a solid stamp). The choice applies to the import only;
-fully transparent results are rejected with the no-pixels error. There
-is no tip library UI: re-import the file to use it again.
+fully transparent results are rejected with the no-pixels error. After
+confirming, the brush size is automatically set to the largest dimension
+of the chosen image (clamped to the brush size ceiling). There is no tip
+library UI: re-import the file to use it again.
 
 Color picker and palettes
 -------------------------

@@ -63,8 +63,10 @@ importada como alfa tingível. Depois de escolher a imagem, um modal
 pergunta como interpretar a transparência: **Somente alfa** (canal alfa;
 sem alfa vira retângulo sólido), **Preto é transparente** (luminância) ou
 **Branco é transparente** (luminância invertida); o padrão é adivinhado
-pelo conteúdo e o modo escolhido ignora o outro canal. As pontas são
-recortadas e arquivadas como JXL com perdas em ``brushes/`` do OPFS. O preset padrão **Soft Round** usa 10% de
+pelo conteúdo e o modo escolhido ignora o outro canal. Confirmar uma
+ponta importada também ajusta o tamanho do pincel para a maior dimensão
+da imagem escolhida. As pontas são recortadas e arquivadas como JXL com
+perdas em ``brushes/`` do OPFS. O preset padrão **Soft Round** usa 10% de
 espaçamento, fluxo 100%, pressão->opacidade e Acumular desligado
 (lavagem/wash), então traços grandes com caneta sensível à pressão ficam
 homogêneos em vez de construir dabs visíveis; ligue Acumular para

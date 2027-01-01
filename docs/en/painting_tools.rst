@@ -60,8 +60,9 @@ asks how to interpret transparency: **Alpha only** (alpha channel; no
 alpha becomes a solid rectangle), **Black is transparent** (luminance),
 or **White is transparent** (inverted luminance); the default is guessed
 from the image content and the chosen mode ignores the other channel.
-Tips are auto-trimmed and archived as lossy JXL under OPFS
-``brushes/``). The default **Soft Round** preset
+Confirming an imported tip also sets the brush size to the largest
+dimension of the chosen image. Tips are auto-trimmed and archived as
+lossy JXL under OPFS ``brushes/``). The default **Soft Round** preset
 uses 10% spacing, 100% flow, pressure-to-opacity and Accumulate off
 (wash), so large pressure-sensitive strokes stay homogeneous instead of
 building visible dabs; enable Accumulate for deliberate buildup. On top

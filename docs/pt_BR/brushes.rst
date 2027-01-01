@@ -121,8 +121,10 @@ forma branca sobre preto cai em **Preto é transparente**, uma forma
 escura sobre branco em **Branco é transparente**, e uma imagem preta
 uniforme vira um carimbo sólido). A escolha vale só para a importação;
 resultados totalmente transparentes são rejeitados com o erro de
-nenhum pixel. Não há biblioteca de pontas: importe o arquivo de novo para
-reusar.
+nenhum pixel. Depois de confirmar, o tamanho do pincel é ajustado
+automaticamente para a maior dimensão da imagem escolhida (limitado ao
+teto de tamanho do pincel). Não há biblioteca de pontas: importe o
+arquivo de novo para reusar.
 
 Seletor de cores e paletas
 --------------------------

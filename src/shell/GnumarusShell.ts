@@ -3609,6 +3609,7 @@ export class GnumarusShell extends LitElement {
     pixels: Uint8ClampedArray;
     width: number;
     height: number;
+    maxDimension: number;
     guess: GnumarusTipTransparencyMode;
   } | null = null;
   /** Last observed devicePixelRatio for detecting browser zoom changes. */
@@ -16399,6 +16400,7 @@ export class GnumarusShell extends LitElement {
         pixels: copy,
         width: targetWidth,
         height: targetHeight,
+        maxDimension: Math.max(decoded.width, decoded.height),
         guess: guessTipTransparencyMode(copy, targetWidth, targetHeight),
       });
     } catch (error) {
@@ -16413,6 +16415,7 @@ export class GnumarusShell extends LitElement {
     pixels: Uint8ClampedArray;
     width: number;
     height: number;
+    maxDimension: number;
     guess: GnumarusTipTransparencyMode;
   }): Promise<void> {
     this.pendingTipImport = pending;
@@ -16465,6 +16468,12 @@ export class GnumarusShell extends LitElement {
         pending.kind === "tip" ? "status.tipImportFailed" : "status.dualImportFailed",
         { reason },
       );
+      return;
+    }
+    if (pending.kind === "tip") {
+      const tipStatus = this.statusMessage;
+      this.setBrushSize(pending.maxDimension);
+      this.statusMessage = tipStatus;
     }
   }
 
@@ -18311,6 +18320,7 @@ export class GnumarusShell extends LitElement {
         pixels: copy,
         width: targetWidth,
         height: targetHeight,
+        maxDimension: Math.max(decoded.width, decoded.height),
         guess: guessTipTransparencyMode(copy, targetWidth, targetHeight),
       });
     } catch (error) {

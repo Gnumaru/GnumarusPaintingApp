@@ -1,11 +1,11 @@
 import { expect, test } from "@playwright/test";
 import { layerPixelToScreen } from "../src/canvas/GnumarusViewportMath";
-import { backgroundPlaneSize, blurActiveElement, canvasCenter, canvasScreenPixel, getViewState, layerScreenTarget, loadBlankProject, outsideLayerTarget, paintCenter, paintedPixelCount, penDot, penTiltDot, readLayerPixel, readPixel, selectTool, setPaintDynamics, setPaintTip, setBrushColor, stubPenPointerCapture } from "./e2e-helpers";
+import { backgroundPlaneSize, blurActiveElement, canvasCenter, canvasScreenPixel, engineBrushSize, getViewState, layerScreenTarget, loadBlankProject, outsideLayerTarget, paintCenter, paintedPixelCount, penDot, penTiltDot, readLayerPixel, readPixel, selectTool, setPaintDynamics, setPaintTip, setBrushColor, stubPenPointerCapture } from "./e2e-helpers";
 
 async function uploadTipPng(
   page: import("@playwright/test").Page,
   fileName: string,
-  pattern: "alpha-shape" | "opaque-black",
+  pattern: "alpha-shape" | "opaque-black" | "wide-rect",
 ): Promise<void> {
   await page.evaluate(async ([name, kind]: [string, string]) => {
     const canvas = document.createElement("canvas");
@@ -23,6 +23,12 @@ async function uploadTipPng(
       context.fillStyle = "#000000";
       context.fillRect(1, 1, 4, 8);
       context.fillRect(8, 1, 1, 1);
+    } else if (kind === "wide-rect") {
+      canvas.width = 30;
+      canvas.height = 40;
+      context.clearRect(0, 0, 30, 40);
+      context.fillStyle = "#000000";
+      context.fillRect(1, 1, 28, 38);
     } else {
       canvas.width = 6;
       canvas.height = 6;
@@ -353,6 +359,9 @@ test("importing a transparent PNG tip paints with its alpha shape @recent", asyn
   await dialog.locator('[data-testid="tip-transparency-ok"]').click();
   await expect(dialog).toBeHidden();
   await expect(page.locator("gnumarus-shell")).toContainText("Image tip: shape.png (8x8)");
+  // Importing the image auto-sets the brush size to its largest dimension
+  // (10); restore 16 to sample the left/right halves of the dab footprint.
+  await setPaintTip(page, "image", 16, 100, 15);
   await paintCenter(page);
   expect(await readPixel(page, 26, 32)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
   expect(await readPixel(page, 38, 32)).toEqual({ r: 0, g: 0, b: 0, a: 0 });
@@ -393,9 +402,31 @@ test("tip import dialog lets the user override the transparency interpretation @
   // Ignoring alpha treats the all-black RGB (including transparent pixels)
   // as opaque under "white is transparent", so the tip becomes a full square.
   await expect(page.locator("gnumarus-shell")).toContainText("Image tip: shape.png (10x10)");
+  await setPaintTip(page, "image", 16, 100, 15);
   await paintCenter(page);
   expect(await readPixel(page, 26, 32)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
   expect(await readPixel(page, 38, 32)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
+});
+
+test("importing a tip image sets the brush size to its largest dimension @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  await setPaintTip(page, "image", 5, 100, 15);
+  expect(await engineBrushSize(page)).toBe(5);
+  await uploadTipPng(page, "wide.png", "wide-rect");
+  const dialog = page.locator('gnumarus-shell [data-testid="tip-transparency-dialog"]');
+  await expect(dialog).toBeVisible();
+  await dialog.locator('[data-testid="tip-transparency-cancel"]').click();
+  await expect(dialog).toBeHidden();
+  expect(await engineBrushSize(page)).toBe(5);
+  await uploadTipPng(page, "wide.png", "wide-rect");
+  await expect(dialog).toBeVisible();
+  await dialog.locator('[data-testid="tip-transparency-ok"]').click();
+  await expect(dialog).toBeHidden();
+  await expect(page.locator("gnumarus-shell")).toContainText("Image tip: wide.png (28x38)");
+  expect(await engineBrushSize(page)).toBe(40);
+  await expect(page.locator("gnumarus-shell input#brushSize")).toHaveValue("40");
 });
 
 test("low flow paints translucent dabs", async ({ page }) => {
