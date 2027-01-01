@@ -10632,7 +10632,9 @@ export class GnumarusShell extends LitElement {
       return;
     }
     const tags = scroller.querySelector(".anim-tags") as HTMLElement | null;
-    const height = tags === null ? 0 : Math.ceil(tags.getBoundingClientRect().height);
+    // offsetHeight is in layout CSS pixels, matching the sticky `top` that
+    // consumes --tagsH even when the root CSS app zoom scales the viewport.
+    const height = tags === null ? 0 : Math.ceil(tags.offsetHeight);
     if (scroller.style.getPropertyValue("--tagsH") !== `${height}px`) {
       scroller.style.setProperty("--tagsH", `${height}px`);
     }
@@ -18968,19 +18970,24 @@ export class GnumarusShell extends LitElement {
     if (area.width <= 0 || area.height <= 0) {
       return;
     }
+    // getBoundingClientRect reports visual CSS pixels scaled by the root CSS
+    // app zoom, while client*/offset/size and scrollLeft/scrollTop use layout
+    // CSS pixels. Normalize both rects to layout pixels before comparing so
+    // the minimum scroll delta is correct at every UI zoom.
+    const zoom = this.readRootAppZoom();
     const rect = child.getBoundingClientRect();
     const delta = scrollIntoViewDelta(
       {
-        left: area.left + container.clientLeft + insetLeft,
-        top: area.top + container.clientTop + insetTop,
-        right: area.left + container.clientLeft + container.clientWidth,
-        bottom: area.top + container.clientTop + container.clientHeight,
+        left: area.left / zoom + container.clientLeft + insetLeft,
+        top: area.top / zoom + container.clientTop + insetTop,
+        right: area.left / zoom + container.clientLeft + container.clientWidth,
+        bottom: area.top / zoom + container.clientTop + container.clientHeight,
       },
       {
-        left: rect.left,
-        top: rect.top,
-        right: rect.right,
-        bottom: rect.bottom,
+        left: rect.left / zoom,
+        top: rect.top / zoom,
+        right: rect.right / zoom,
+        bottom: rect.bottom / zoom,
         empty: rect.width <= 0 && rect.height <= 0,
       },
     );
@@ -18996,15 +19003,26 @@ export class GnumarusShell extends LitElement {
     }
     this.scrollChildIntoView(root.querySelector(".layers-list"), root.querySelector(".layer-row.active"));
     // The sticky corner overlays the scrolled cells: keep the current cell
-    // clear of the layer-name column (left) and the frame-header row (top).
+    // clear of the layer-name column (left) and the sticky corner plus tag
+    // panel / frame-header row above it (top), all in layout CSS pixels.
+    const scroller = root.querySelector(".anim-scroll");
     const corner = root.querySelector(".anim-corner");
-    const cornerRect = corner instanceof HTMLElement ? corner.getBoundingClientRect() : null;
-    this.scrollChildIntoView(
-      root.querySelector(".anim-scroll"),
-      root.querySelector(".anim-cell.active-cell"),
-      cornerRect?.width ?? 0,
-      cornerRect?.height ?? 0,
-    );
+    let insetLeft = 0;
+    let insetTop = 0;
+    if (scroller instanceof HTMLElement && corner instanceof HTMLElement) {
+      const zoom = this.readRootAppZoom();
+      const scrollerRect = scroller.getBoundingClientRect();
+      const cornerRect = corner.getBoundingClientRect();
+      insetLeft = Math.max(
+        0,
+        (cornerRect.right - scrollerRect.left) / zoom - scroller.clientLeft,
+      );
+      insetTop = Math.max(
+        0,
+        (cornerRect.bottom - scrollerRect.top) / zoom - scroller.clientTop,
+      );
+    }
+    this.scrollChildIntoView(scroller, root.querySelector(".anim-cell.active-cell"), insetLeft, insetTop);
   }
 
   private onCellClick(layerId: string, frame: number): void {

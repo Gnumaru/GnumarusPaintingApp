@@ -73,9 +73,11 @@ the mobile settings sheet):
   layout stays full-viewport at every zoom level like browser zoom (the
   status bar stays on the bottom edge and the layers panel on the right
   edge), and the canvas plus its brush previews and overlays remain
-  aligned with the pointer and fill the central host. It is persisted in
-  the browser and mirrored in the global editor options bar next to the
-  Tool options button and the language dropdown.
+  aligned with the pointer and fill the central host. Matrix and layers
+  auto-scroll keeps the active cell and row clear of sticky headers and
+  scrollbars at every zoom. It is persisted in the browser and mirrored
+  in the global editor options bar next to the Tool options button and
+  the language dropdown.
 
 Each storage row's reset arrow resets **only that row's value** back to
 its default (texture format, lossy quality, PNG compression, JXL effort,

@@ -93,6 +93,119 @@ test("changing frame/layer scrolls the matrix and layers list into view @recent"
   await expect.poll(async () => scrollState(), { timeout: 10000 }).toMatchObject({ cellVisible: true, rowVisible: true });
 });
 
+test("matrix and layers auto-scroll stay in view under UI zoom @recent", async ({ page }) => {
+  test.setTimeout(180_000);
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  const matrix = page.locator('gnumarus-shell [data-testid="animation-matrix"]');
+  for (let i = 0; i < 19; i += 1) {
+    await matrix.getByRole("button", { name: "Add frame", exact: true }).click();
+  }
+  for (let i = 0; i < 8; i += 1) {
+    await page.keyboard.press("Insert");
+  }
+  const zoomInput = page.locator(
+    'gnumarus-shell [data-testid="editor-options"] [data-testid="editor-app-zoom"]',
+  );
+  const scrollState = (): Promise<{
+    listTop: number;
+    scrollLeft: number;
+    scrollTop: number;
+    matrixOverflows: boolean;
+    listOverflows: boolean;
+    activeFrame: number;
+    activeLayer: string;
+    cellVisible: boolean;
+    rowVisible: boolean;
+  }> =>
+    page.evaluate(() => {
+      const root = document.querySelector("gnumarus-shell")?.shadowRoot ?? null;
+      const list = root?.querySelector(".layers-list") as HTMLElement | null;
+      const scroller = root?.querySelector(".anim-scroll") as HTMLElement | null;
+      const cell = root?.querySelector(".anim-cell.active-cell") as HTMLElement | null;
+      const row = root?.querySelector(".layer-row.active") as HTMLElement | null;
+      const corner = root?.querySelector(".anim-corner") as HTMLElement | null;
+      if (list === null || scroller === null || cell === null || row === null || corner === null) {
+        throw new Error("scroll nodes are missing");
+      }
+      const zoom = Number.parseFloat(document.documentElement.style.zoom) || 1;
+      const inView = (box: DOMRect, area: DOMRect): boolean =>
+        box.top >= area.top - 1.5 &&
+        box.bottom <= area.bottom + 1.5 &&
+        box.left >= area.left - 1.5 &&
+        box.right <= area.right + 1.5;
+      // All boxes are visual CSS pixels (scaled by zoom); client* sizes are
+      // layout CSS pixels and are multiplied back to visual pixels here.
+      const scrollerBox = scroller.getBoundingClientRect();
+      const cornerBox = corner.getBoundingClientRect();
+      const usableRight = scrollerBox.left + (scroller.clientLeft + scroller.clientWidth) * zoom;
+      const usableBottom = scrollerBox.top + (scroller.clientTop + scroller.clientHeight) * zoom;
+      const usable = new DOMRect(
+        cornerBox.right,
+        cornerBox.bottom,
+        Math.max(0, usableRight - cornerBox.right),
+        Math.max(0, usableBottom - cornerBox.bottom),
+      );
+      const listBox = list.getBoundingClientRect();
+      const listUsable = new DOMRect(
+        listBox.left + list.clientLeft * zoom,
+        listBox.top + list.clientTop * zoom,
+        list.clientWidth * zoom,
+        list.clientHeight * zoom,
+      );
+      return {
+        listTop: list.scrollTop,
+        scrollLeft: scroller.scrollLeft,
+        scrollTop: scroller.scrollTop,
+        matrixOverflows: scroller.scrollWidth > scroller.clientWidth,
+        listOverflows: list.scrollHeight > list.clientHeight,
+        activeFrame: Number(cell.dataset.matrixFrame),
+        activeLayer: row.dataset.layerId ?? "",
+        cellVisible: inView(cell.getBoundingClientRect(), usable),
+        rowVisible: inView(row.getBoundingClientRect(), listUsable),
+      };
+    });
+  const expectVisible = async (): Promise<ReturnType<typeof scrollState>> => {
+    await expect
+      .poll(async () => scrollState(), { timeout: 3000, intervals: [10, 25, 50] })
+      .toMatchObject({ cellVisible: true, rowVisible: true });
+    return scrollState();
+  };
+  for (const percent of ["80", "120"]) {
+    await zoomInput.fill(percent);
+    await expect(zoomInput).toHaveValue(percent);
+    await zoomInput.evaluate((element) => (element as HTMLElement).blur());
+    const initial = await scrollState();
+    expect(initial.matrixOverflows).toBe(true);
+    expect(initial.listOverflows).toBe(true);
+    // Add frame/Insert leave the last frame and top layer active. Wrap
+    // around with one key press per direction: right -> first frame,
+    // left -> last frame (must scroll horizontally), up -> bottom layer
+    // (wraps from top, must scroll the layers list and matrix vertically),
+    // down -> back to the top layer.
+    const frameCount = 20;
+    await page.keyboard.press("ArrowRight");
+    const first = await expectVisible();
+    expect(first.activeFrame).toBe(0);
+    expect(first.scrollLeft).toBe(0);
+    await page.keyboard.press("ArrowLeft");
+    const last = await expectVisible();
+    expect(last.activeFrame).toBe(frameCount - 1);
+    expect(last.scrollLeft).toBeGreaterThan(0);
+    await page.keyboard.press("ArrowUp");
+    const bottom = await expectVisible();
+    expect(bottom.activeFrame).toBe(frameCount - 1);
+    expect(bottom.activeLayer).not.toBe(last.activeLayer);
+    expect(bottom.scrollLeft).toBeGreaterThan(0);
+    expect(bottom.scrollTop).toBeGreaterThan(0);
+    expect(bottom.listTop).toBeGreaterThan(0);
+    await page.keyboard.press("ArrowDown");
+    const top = await expectVisible();
+    expect(top.activeFrame).toBe(frameCount - 1);
+    expect(top.activeLayer).toBe(last.activeLayer);
+  }
+});
+
 test("browser context menu is suppressed on toolbar buttons and menus @recent", async ({ page }) => {
   await page.goto("/");
   await page.waitForSelector("gnumarus-shell canvas");

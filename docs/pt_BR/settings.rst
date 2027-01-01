@@ -78,9 +78,11 @@ de configurações móvel):
   como o zoom do navegador (a barra de status fica na borda inferior e o
   painel de camadas na borda direita), e o canvas com suas prévias de
   pincel e sobreposições continua alinhado ao ponteiro e preenchendo a
-  área central. Fica persistido no navegador e espelhado na barra global de
-  opções do editor, ao lado do botão de opções da ferramenta e do dropdown
-  de idioma.
+  área central. A rolagem automática da matriz e da lista de camadas
+  mantém a célula e a linha ativas visíveis, longe dos cabeçalhos fixos
+  e das barras de rolagem, em qualquer nível de zoom. Fica persistido no
+  navegador e espelhado na barra global de opções do editor, ao lado do
+  botão de opções da ferramenta e do dropdown de idioma.
 
 A seta de redefinição de cada linha de armazenamento redefine **apenas
 o valor daquela linha** para o padrão (formato da textura, qualidade com

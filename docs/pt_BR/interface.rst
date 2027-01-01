@@ -95,7 +95,10 @@ para menus de contexto. Selecionar uma célula destaca todas as outras
 que compartilham seu conteúdo, mostrando as células ligadas de relance;
 ``Ctrl``/``Shift`` fazem multisseleção de células, e o menu da célula
 pode duplicar o conteúdo da célula ou abrir seu seletor de conteúdo.
-Veja :doc:`animation` e :doc:`content_manager`.
+Trocar de quadro ou camada rola automaticamente a lista de camadas e a
+matriz para manter a célula ativa visível, longe dos cabeçalhos fixos e
+das barras de rolagem, inclusive sob zoom da UI. Veja :doc:`animation` e
+:doc:`content_manager`.
 
 Barra de status e diálogos
 --------------------------

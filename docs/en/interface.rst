@@ -84,7 +84,9 @@ toggle and active-animation dropdown. Right-click layer names, frame
 headers and cells for context menus. Selecting a cell highlights every
 other cell sharing its content, so linked cells are visible at a
 glance; ``Ctrl``/``Shift`` multi-select cells, and the cell menu can
-duplicate the cell content or open its content picker. See
+duplicate the cell content or open its content picker. Changing frame or
+layer auto-scrolls the layers list and matrix to keep the active cell
+clear of the sticky headers and scrollbars, including under UI zoom. See
 :doc:`animation` and :doc:`content_manager`.
 
 Status bar and dialogs
