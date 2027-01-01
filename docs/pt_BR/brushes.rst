@@ -5,10 +5,10 @@ Usando predefinições
 --------------------
 
 O seletor na barra de opções aplica uma configuração completa de uma
-vez (21 embutidas: Pixel Hard, Pixel Hard (Pressure = Size), Pixel Spray, Pixel Spray (Pressure = Size), Pixel Dither, Palette
+vez (22 embutidas: Pixel Hard, Pixel Hard (Pressure = Size), Pixel Spray, Pixel Spray (Pressure = Size), Pixel Dither, Palette
 Shade, Soft Round, Chalk, Ink, Airbrush, Smudge, borrachas dura/suave,
 Glaze, Dry Brush, Charcoal, Blender, Spray, Chisel Marker, Velocity
-Ink, Tilt Brush). Depois ajuste à vontade.
+Ink, Tilt Brush, Pencil). Depois ajuste à vontade.
 
 Cada predefinição lembra os próprios parâmetros: todo ajuste da barra
 de pincel (tamanho/mínimo, forma/ângulo, ponta/dureza/espaçamento/
@@ -23,8 +23,11 @@ ajustada usa sua definição embutida/personalizada. Esses instantâneos
 por predefinição são salvos em ``project.json`` em
 ``toolOptions.brushPresetStates``, então reabrir o projeto restaura os
 parâmetros ajustados de cada predefinição; projetos novos começam com os
-padrões limpos. Bitmaps de ponta/segunda ponta continuam globais à
-sessão.
+padrões limpos. Bitmaps importados de ponta/segunda ponta continuam
+globais à sessão; a predefinição embutida **Pencil** guarda ids de
+textura que recarregam os assets de ponta empacotados (as texturas
+acompanham o aplicativo e nunca ficam na pasta do projeto nem no JSON da
+predefinição).
 
 O preset **Airbrush** é ajustado para uma faixa macia e uniforme de
 lavagem (wash), em vez de dabs visíveis: ponta totalmente suave (dureza
@@ -48,6 +51,20 @@ action como **Alternar última predefinição de pincel**. Projetos novos
 começam sem predefinição anterior; escolher uma predefinição tira o foco
 do dropdown de predefinições para os atalhos funcionarem na hora, e ``Z``
 também funciona com um dropdown ou outro controle não-textual focado.
+
+A predefinição **Pencil** pinta um traço de grafite de 4 px com tamanho
+e tamanho mínimo fixos em 4 e pressão da caneta mapeada para opacidade
+(curva de alfa suave, curva de tamanho linear). Usa o asset embutido
+`PencilTextureA128q100.jxl` (128x128) como ponta de imagem principal e
+`CircleMask128.jxl` como máscara dupla circular, com 100% de força e
+100% de escala. Os outros parâmetros seguem as predefinições de lápis da
+biblioteca padrão do Krita: espaçamento de 20% do diâmetro (Pencil-1/2/4/6),
+fluxo de 40% (Pencil-1 Hard), resposta de opacidade à pressão côncava
+(curva suave aproximando a curva de opacidade do Krita), dispersão de 9%
+nos dois eixos (scatter do Pencil-1/2), rotação da ponta acompanhando a
+direção do traço e dabs acumulativos para construir o tom de grafite em
+passadas repetidas. O grão do lápis vem da textura embutida, não do
+grão procedural de papel.
 
 O preset **Eraser Soft** é uma borracha totalmente suave com perfil
 gaussiano, espaçamento de 10% do diâmetro, fluxo 100%, Acumular

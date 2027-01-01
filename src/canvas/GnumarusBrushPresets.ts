@@ -20,6 +20,10 @@ import type { GnumarusTipAngleMode } from "./GnumarusPaintBrush";
 import type { GnumarusWrapMode } from "./GnumarusViewportMath";
 import type { GnumarusBrushShape, GnumarusShadeDirection } from "./GnumarusPixelBuffer";
 import { GNUMARUS_MAX_MAX_BRUSH_SIZE } from "../settings/GnumarusBrushSettings";
+import {
+  isBuiltInBrushTipId,
+  type GnumarusBuiltInBrushTipId,
+} from "../settings/GnumarusBrushTipTextures";
 import type { GnumarusLocale } from "../i18n/GnumarusI18n";
 
 /** Brush color source: solid foreground or stepping through a palette. */
@@ -57,6 +61,10 @@ export interface GnumarusBrushPreset {
   brushSizeMin?: number;
   brushShape: GnumarusBrushShape;
   brushTipKind: GnumarusBrushTipKind;
+  /** Built-in bundled main image tip id; absent keeps the session tip. */
+  brushTipTexture?: GnumarusBuiltInBrushTipId;
+  /** Built-in bundled secondary (dual) image tip id; absent keeps the session tip. */
+  dualTipTexture?: GnumarusBuiltInBrushTipId;
   brushHardness: number;
   brushSpacing: number;
   brushFlow: number;
@@ -197,6 +205,19 @@ function optionalBoolean(value: unknown, field: string): boolean | undefined {
     return undefined;
   }
   if (typeof value !== "boolean") {
+    throw new GnumarusBrushPresetError(`preset has an invalid ${field}`);
+  }
+  return value;
+}
+
+function optionalBuiltInBrushTip(
+  value: unknown,
+  field: string,
+): GnumarusBuiltInBrushTipId | undefined {
+  if (value === undefined) {
+    return undefined;
+  }
+  if (!isBuiltInBrushTipId(value)) {
     throw new GnumarusBrushPresetError(`preset has an invalid ${field}`);
   }
   return value;
@@ -361,6 +382,8 @@ export function parseBrushPreset(jsonText: string): GnumarusBrushPreset {
   if (typeof accumulate !== "boolean") {
     throw new GnumarusBrushPresetError("preset has an invalid accumulate flag");
   }
+  const brushTipTexture = optionalBuiltInBrushTip(parsed["brushTipTexture"], "brushTipTexture");
+  const dualTipTexture = optionalBuiltInBrushTip(parsed["dualTipTexture"], "dualTipTexture");
   const brushAngle = optionalNumber(parsed["brushAngle"], "brushAngle", -180, 180);
   const brushAntialias = optionalBoolean(parsed["brushAntialias"], "brushAntialias");
   const brushPixelPerfect = optionalBoolean(parsed["brushPixelPerfect"], "brushPixelPerfect");
@@ -396,6 +419,8 @@ export function parseBrushPreset(jsonText: string): GnumarusBrushPreset {
     brushSizeMin: numeric["brushSizeMin"] ?? numeric["brushSize"] ?? 1,
     brushShape: checkString(parsed["brushShape"], "brushShape", ["square", "circle", "line"]) as GnumarusBrushShape,
     brushTipKind: checkString(parsed["brushTipKind"], "brushTipKind", ["pixel", "soft", "image"]) as GnumarusBrushTipKind,
+    ...(brushTipTexture === undefined ? {} : { brushTipTexture }),
+    ...(dualTipTexture === undefined ? {} : { dualTipTexture }),
     brushHardness: numeric["brushHardness"] ?? 0.5,
     brushSpacing: numeric["brushSpacing"] ?? 0.15,
     brushFlow: numeric["brushFlow"] ?? 1,
@@ -1747,6 +1772,67 @@ export const BUILT_IN_BRUSH_PRESETS: GnumarusBrushPreset[] = [  {
     tipAngleMode: "none",
     paintScatter: 0,
     paintScatterBothAxes: false,
+    paintCount: 1,
+    paintCountJitter: 0,
+    tipFixedAngle: 0,
+    paintAngleJitter: 0,
+    paintRoundness: 1,
+    paintRoundnessJitter: 0,
+    paintRoundnessMin: 1,
+    paintSizeJitter: 0,
+    paintSizeMin: 1,
+    paintHueJitter: 0,
+    paintSatJitter: 0,
+    paintBrightJitter: 0,
+    airbrushRate: 0,
+    smudgeRate: 0,
+    smudgeWet: 0,
+    paintDualScale: 1,
+    paintDualStrength: 1,
+    pixelSprayDensity: 1,
+    brushDither: false,
+    brushColorMode: "solid",
+    shadeDirection: "forward",
+    blendMode: "normal",
+    accumulate: true,
+    symmetryMode: "off",
+    wrapMode: "off",
+  },
+  {
+    version: 1,
+    name: "Pencil",
+    labelPt: "Lápis",
+    labelEs: "Lápiz",
+    labelFr: "Crayon",
+    labelDe: "Bleistift",
+    labelIt: "Matita",
+    labelUk: "Олівець",
+    labelRu: "Карандаш",
+    labelZhHans: "铅笔",
+    labelJa: "鉛筆",
+    labelKo: "연필",
+    labelAr: "قلم رصاص",
+    labelHi: "पेंसिल",
+    brushSize: 4,
+    brushSizeMin: 4,
+    brushShape: "circle",
+    brushTipKind: "image",
+    brushTipTexture: "pencil-texture",
+    dualTipTexture: "circle-mask",
+    brushHardness: 0.5,
+    brushSpacing: 0.2,
+    brushFlow: 0.4,
+    pressureResponse: "opacity",
+    pressureSizeCurve: "linear",
+    pressureAlphaCurve: "soft",
+    paintFuzzy: 0,
+    paintGrainStrength: 0,
+    paintGrainScale: 8,
+    tiltSizeAmount: 0,
+    speedFadeAmount: 0,
+    tipAngleMode: "direction",
+    paintScatter: 0.09,
+    paintScatterBothAxes: true,
     paintCount: 1,
     paintCountJitter: 0,
     tipFixedAngle: 0,

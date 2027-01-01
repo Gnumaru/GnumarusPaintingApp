@@ -54,6 +54,7 @@ describe("GnumarusBrushPresets", () => {
       "Pixel Spray (Pressure = Size)",
       "Pixel Dither",
       "Palette Shade",
+      "Pencil",
     ]) {
       expect(names).toContain(expected);
     }
@@ -82,6 +83,29 @@ describe("GnumarusBrushPresets", () => {
     expect(preset.brushFlow).toBe(1);
     expect(preset.pressureResponse).toBe("opacity");
     expect(preset.accumulate).toBe(false);
+  });
+
+  it("ships Pencil with bundled tip textures and Krita-like graphite parameters", () => {
+    const preset = BUILT_IN_BRUSH_PRESETS.find((entry) => entry.name === "Pencil");
+    if (preset === undefined) {
+      throw new Error("missing Pencil preset");
+    }
+    expect(preset.brushSize).toBe(4);
+    expect(preset.brushSizeMin).toBe(4);
+    expect(preset.brushTipKind).toBe("image");
+    expect(preset.brushTipTexture).toBe("pencil-texture");
+    expect(preset.dualTipTexture).toBe("circle-mask");
+    expect(preset.pressureResponse).toBe("opacity");
+    expect(preset.pressureAlphaCurve).toBe("soft");
+    expect(preset.brushSpacing).toBe(0.2);
+    expect(preset.brushFlow).toBe(0.4);
+    expect(preset.paintScatter).toBe(0.09);
+    expect(preset.paintScatterBothAxes).toBe(true);
+    expect(preset.tipAngleMode).toBe("direction");
+    expect(preset.paintDualScale).toBe(1);
+    expect(preset.paintDualStrength).toBe(1);
+    expect(preset.accumulate).toBe(true);
+    expect(parseBrushPreset(serializeBrushPreset(preset))).toEqual(preset);
   });
 
   it("ships Airbrush as a dense, full-soft wash preset with pressure opacity", () => {
@@ -482,6 +506,15 @@ describe("GnumarusBrushPresets", () => {
     expect(() => parseBrushPreset(JSON.stringify({ ...base, brushSize: 9999 }))).toThrow(GnumarusBrushPresetError);
     expect(parseBrushPreset(JSON.stringify({ ...base, brushSize: 999 })).brushSize).toBe(999);
     expect(() => parseBrushPreset(JSON.stringify({ ...base, brushTipKind: "fancy" }))).toThrow(GnumarusBrushPresetError);
+    expect(() => parseBrushPreset(JSON.stringify({ ...base, brushTipTexture: "missing-texture" }))).toThrow(
+      GnumarusBrushPresetError,
+    );
+    expect(() => parseBrushPreset(JSON.stringify({ ...base, dualTipTexture: 42 }))).toThrow(
+      GnumarusBrushPresetError,
+    );
+    expect(
+      parseBrushPreset(JSON.stringify({ ...base, brushTipTexture: "pencil-texture", dualTipTexture: "circle-mask" })),
+    ).toMatchObject({ brushTipTexture: "pencil-texture", dualTipTexture: "circle-mask" });
     expect(() => parseBrushPreset(JSON.stringify({ ...base, accumulate: "yes" }))).toThrow(GnumarusBrushPresetError);
     expect(parseBrushPreset(JSON.stringify({ ...base, brushShape: "line" })).brushShape).toBe("line");
     expect(() => parseBrushPreset(JSON.stringify({ ...base, brushShape: "triangle" }))).toThrow(GnumarusBrushPresetError);
@@ -535,6 +568,9 @@ describe("tip dynamics preset fields", () => {
 
   it("every built-in carries identity dynamics", () => {
     for (const preset of BUILT_IN_BRUSH_PRESETS) {
+      if (preset.name === "Pencil") {
+        continue;
+      }
       expect(preset.paintScatter).toBe(0);
       expect(preset.paintScatterBothAxes).toBe(false);
       expect(preset.paintCount).toBe(1);

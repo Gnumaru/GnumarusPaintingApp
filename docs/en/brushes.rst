@@ -5,10 +5,10 @@ Using presets
 -------------
 
 The preset select in the tool options bar applies a full brush setup at
-once (21 built-ins: Pixel Hard, Pixel Hard (Pressure = Size), Pixel Spray, Pixel Spray (Pressure = Size), Pixel Dither, Palette
+once (22 built-ins: Pixel Hard, Pixel Hard (Pressure = Size), Pixel Spray, Pixel Spray (Pressure = Size), Pixel Dither, Palette
 Shade, Soft Round, Chalk, Ink, Airbrush, Smudge, hard/soft Erasers,
 Glaze, Dry Brush, Charcoal, Blender, Spray, Chisel Marker, Velocity
-Ink, Tilt Brush). Tweak anything afterwards freely.
+Ink, Tilt Brush, Pencil). Tweak anything afterwards freely.
 
 Each preset remembers its own parameters: every brush-bar setting
 (size/min, shape/angle, tip/hardness/spacing/flow, pressure response and
@@ -21,8 +21,10 @@ target preset's remembered values; a preset that was never adjusted uses
 its built-in/custom definition. The per-preset snapshots are saved in
 ``project.json`` under ``toolOptions.brushPresetStates``, so reopening
 the project restores every preset's tweaked parameters; new projects
-start with clean preset defaults. Image/dual tip bitmaps remain
-session-global resources.
+start with clean preset defaults. Imported image/dual tip bitmaps
+remain session-global resources; the built-in **Pencil** preset instead
+stores texture ids that reload bundled brush-tip assets (the textures
+ship with the app, never in project folders or preset JSON).
 
 The **Airbrush** preset is tuned for a smooth soft wash band rather
 than visible dabs: full-soft tip (hardness 0), dense 10% dab spacing,
@@ -44,6 +46,19 @@ dialog as **Toggle last brush preset**. Fresh projects start without a
 previous preset; choosing a preset releases focus from the preset dropdown
 so shortcuts work immediately, and ``Z`` also works while a dropdown or
 other non-text control is focused.
+
+The **Pencil** preset paints a graphite-like 4 px line with fixed
+size/min size 4 and pen pressure mapped to opacity (soft alpha curve,
+linear size curve). It uses the bundled 128x128 `PencilTextureA128q100.jxl`
+as its main image tip and `CircleMask128.jxl` as its circular dual mask
+at 100% strength and 100% scale. Its other parameters follow the pencil
+presets from Krita's default brush library: 20% dab spacing (Krita
+Pencil-1/2/4/6), 40% flow (Krita Pencil-1 Hard), a concave pressure
+opacity response (soft curve approximating Krita's opacity pressure
+curve), 9% scatter on both axes (Krita Pencil-1/2 scatter), tip rotation
+following the stroke direction, and accumulating dabs so repeated passes
+build graphite tone. The pencil grain comes from the bundled texture
+rather than procedural paper grain.
 
 The **Eraser Soft** preset is a full-soft Gaussian-like eraser with 10%
 dab spacing, 100% flow, Accumulate off and pen pressure mapped to both

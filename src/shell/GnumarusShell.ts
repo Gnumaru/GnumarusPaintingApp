@@ -190,6 +190,15 @@ import {
 } from "../settings/GnumarusPaperTexture";
 import { loadGnumarusPaperTextures } from "../background/GnumarusPaperTextureLoader";
 import {
+  getLoadedGnumarusBuiltInBrushTips,
+  loadGnumarusBuiltInBrushTips,
+  type GnumarusBuiltInBrushTipSet,
+} from "../canvas/GnumarusBuiltInBrushTips";
+import {
+  GNUMARUS_BUILT_IN_BRUSH_TIP_META,
+  type GnumarusBuiltInBrushTipId,
+} from "../settings/GnumarusBrushTipTextures";
+import {
   DEFAULT_GRID_SETTINGS,
   GRID_SETTINGS_STORAGE_KEY,
   GNUMARUS_GRID_MAX_OPACITY_PERCENT,
@@ -3706,6 +3715,11 @@ export class GnumarusShell extends LitElement {
   private previousBrushPresetName: string | null = null;
   /** Remembered brush parameters for each preset used in this project. */
   private brushPresetStates = new Map<string, GnumarusBrushPreset>();
+  /** Built-in bundled texture currently backing the installed main/dual tips. */
+  private paintTipBuiltInId: GnumarusBuiltInBrushTipId | null = null;
+  private paintDualBuiltInId: GnumarusBuiltInBrushTipId | null = null;
+  /** Invalidates stale async built-in tip installs after a preset switch. */
+  private brushPresetApplicationToken = 0;
   /** Currently held main keys (lowercased key or code) for drag-gesture matching. */
   private shortcutHeldKeys = new Set<string>();
   /** Last non-none grayscale mode (restored by the toggle shortcut/action). */
@@ -16584,6 +16598,7 @@ export class GnumarusShell extends LitElement {
   clearPaintTip(): void {
     this.engine?.setPaintTipImage(null);
     this.paintTipName = "";
+    this.paintTipBuiltInId = null;
     this.statusMessage = tr("status.imageTipCleared");
   }
 
@@ -16857,10 +16872,12 @@ export class GnumarusShell extends LitElement {
     if (kind === "tip") {
       this.engine?.setPaintTipImage(stored);
       this.paintTipName = label;
+      this.paintTipBuiltInId = null;
       this.statusMessage = tr("status.imageTipName", { value: label });
     } else {
       this.engine?.setPaintDualTip(stored);
       this.paintDualName = label;
+      this.paintDualBuiltInId = null;
       this.statusMessage = tr("status.dualTipName", { value: label });
     }
     void this.archiveBrushTip(fileLabel, fittedWidth, fittedHeight, new Uint8ClampedArray(pixels));
@@ -17707,6 +17724,7 @@ export class GnumarusShell extends LitElement {
   clearPaintDual(): void {
     this.engine?.setPaintDualTip(null);
     this.paintDualName = "";
+    this.paintDualBuiltInId = null;
     this.statusMessage = tr("status.dualCleared");
   }
 
@@ -17719,6 +17737,8 @@ export class GnumarusShell extends LitElement {
       brushSizeMin: this.brushSizeMin,
       brushShape: this.brushShape,
       brushTipKind: this.brushTipKind,
+      ...(this.paintTipBuiltInId === null ? {} : { brushTipTexture: this.paintTipBuiltInId }),
+      ...(this.paintDualBuiltInId === null ? {} : { dualTipTexture: this.paintDualBuiltInId }),
       brushHardness: this.brushHardness,
       brushSpacing: this.brushSpacing,
       brushFlow: this.brushFlow,
@@ -17771,6 +17791,7 @@ export class GnumarusShell extends LitElement {
 
   /** Apply a preset to the shell fields and the engine. */
   private applyBrushPreset(preset: GnumarusBrushPreset, rememberPrevious = true): void {
+    const applicationToken = ++this.brushPresetApplicationToken;
     if (rememberPrevious && preset.name !== this.brushPresetName) {
       this.previousBrushPresetName = this.brushPresetName === "" ? null : this.brushPresetName;
     }
@@ -17889,9 +17910,62 @@ export class GnumarusShell extends LitElement {
     this.engine?.setRopeLength(this.ropeLength);
     this.engine?.setFollowStrength(this.followStrength);
     this.brushPresetName = preset.name;
+    this.syncBuiltInPresetTips(preset, applicationToken);
     this.syncBrushPresetSelects();
     const definition = this.allBrushPresets().find((entry) => entry.name === preset.name) ?? preset;
     this.statusMessage = tr("status.preset", { value: displayBrushPresetName(definition, getActiveLocale()) });
+  }
+
+  /**
+   * Installs the bundled main/dual image tips referenced by a preset.
+   * Preset bitmaps are never stored in JSON: the ids resolve to shipped
+   * JXL assets decoded once and cached for the session. Stale async loads
+   * are ignored after another preset has been applied.
+   */
+  private syncBuiltInPresetTips(preset: GnumarusBrushPreset, applicationToken: number): void {
+    const tipId = preset.brushTipTexture ?? null;
+    const dualId = preset.dualTipTexture ?? null;
+    this.paintTipBuiltInId = tipId;
+    this.paintDualBuiltInId = dualId;
+    if (tipId !== null) {
+      this.paintTipName = GNUMARUS_BUILT_IN_BRUSH_TIP_META[tipId].displayName;
+    }
+    if (dualId !== null) {
+      this.paintDualName = GNUMARUS_BUILT_IN_BRUSH_TIP_META[dualId].displayName;
+    }
+    if (tipId === null && dualId === null) {
+      return;
+    }
+    const apply = (textures: GnumarusBuiltInBrushTipSet): void => {
+      if (applicationToken !== this.brushPresetApplicationToken) {
+        return;
+      }
+      if (tipId !== null && this.paintTipBuiltInId === tipId) {
+        const tip = textures[tipId];
+        this.engine?.setPaintTipImage({ width: tip.width, height: tip.height, alpha: tip.alpha });
+        this.paintTipName = GNUMARUS_BUILT_IN_BRUSH_TIP_META[tipId].displayName;
+      }
+      if (dualId !== null && this.paintDualBuiltInId === dualId) {
+        const dual = textures[dualId];
+        this.engine?.setPaintDualTip({ width: dual.width, height: dual.height, alpha: dual.alpha });
+        this.paintDualName = GNUMARUS_BUILT_IN_BRUSH_TIP_META[dualId].displayName;
+      }
+      this.requestUpdate();
+    };
+    const loaded = getLoadedGnumarusBuiltInBrushTips();
+    if (loaded !== null) {
+      apply(loaded);
+      return;
+    }
+    if (tipId !== null) {
+      this.engine?.setPaintTipImage(null);
+    }
+    if (dualId !== null) {
+      this.engine?.setPaintDualTip(null);
+    }
+    void loadGnumarusBuiltInBrushTips()
+      .then(apply)
+      .catch(() => undefined);
   }
 
   /** Remember the active preset's live parameters before leaving it. */
@@ -18189,20 +18263,31 @@ export class GnumarusShell extends LitElement {
     this.engine?.setTileBrushTileset(tools.tileTilesetId);
     // Image/dual tips are session pixels (not stored in the project): keep
     // the saved names only when the pixels are still installed, otherwise
-    // fall back to empty so the UI never names a missing tip.
-    if (this.engine?.getPaintTipImage() != null) {
+    // fall back to empty so the UI never names a missing tip. A preset that
+    // references a bundled built-in texture reloads it asynchronously and
+    // keeps its display name in the meantime.
+    if (tools.brush.brushTipTexture !== undefined) {
+      this.paintTipName = GNUMARUS_BUILT_IN_BRUSH_TIP_META[tools.brush.brushTipTexture].displayName;
+    } else if (this.engine?.getPaintTipImage() != null) {
       this.paintTipName = tools.paintTipName;
     } else {
       this.paintTipName = "";
     }
-    if (this.engine?.getPaintDualTip() != null) {
+    if (tools.brush.dualTipTexture !== undefined) {
+      this.paintDualName = GNUMARUS_BUILT_IN_BRUSH_TIP_META[tools.brush.dualTipTexture].displayName;
+    } else if (this.engine?.getPaintDualTip() != null) {
       this.paintDualName = tools.paintDualName;
     } else {
       this.paintDualName = "";
     }
     // An "image" tip kind without installed pixels paints nothing; fall
-    // back to pixels so a reopened project stays paintable.
-    if (this.brushTipKind === "image" && this.engine?.getPaintTipImage() == null) {
+    // back to pixels so a reopened project stays paintable unless a bundled
+    // built-in texture is still loading for this preset.
+    if (
+      this.brushTipKind === "image" &&
+      this.engine?.getPaintTipImage() == null &&
+      tools.brush.brushTipTexture === undefined
+    ) {
       this.brushTipKind = "pixel";
       this.engine?.setBrushTipKind("pixel");
     }
