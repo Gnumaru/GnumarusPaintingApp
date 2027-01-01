@@ -207,4 +207,7 @@ test("brush options follow the requested order and keep conditional visibility @
   await expect(bar.locator('label', { hasText: "Image tip" })).toBeHidden();
   await bar.locator("#brushTipKind").selectOption("image");
   await expect(bar.locator('label', { hasText: "Image tip" })).toBeVisible();
+  // Image tips stamp their own mask; the soft-edge hardness slider only
+  // applies to the Soft Round tip.
+  await expect(bar.locator("#brushHardness")).toBeHidden();
 });

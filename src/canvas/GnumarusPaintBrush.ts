@@ -622,36 +622,6 @@ export function paintSoftDab(  buffer: Uint8ClampedArray,
       }
       const u = (x + 0.5 - centerX) * radiusInv;
       const v = (y + 0.5 - centerY) * radiusInv;
-      let su = (x + 0.5 - centerX) * fallInv;
-      let sv = (y + 0.5 - centerY) * fallInv;
-      if (hasAngle || hasSquash) {
-        const ru = su * cosA + sv * sinA;
-        const rv = sv * cosA - su * sinA;
-        su = ru;
-        sv = hasSquash ? rv / roundClamped : rv;
-      }
-      const sq = su * su + sv * sv;
-      let coverage: number;
-      if (sq < 1) {
-        if (isHardDisk) {
-          coverage = 1;
-        } else if (lut !== null) {
-          coverage = softLutCoverage(lut, Math.sqrt(sq));
-        } else {
-          coverage = softTipCoverage(su, sv, hardClamped);
-        }
-      } else {
-        // Rim anti-aliasing: the pixel box can still overlap the dab disk.
-        const rim = 1 + 0.25 * fallInv;
-        if (Math.abs(su) >= rim || Math.abs(sv) >= rim) {
-          continue;
-        }
-        coverage = softRimCoverage(su, sv, 0.25 * fallInv, hardClamped, lut);
-      }
-      coverage *= dabGain;
-      if (coverage <= 0) {
-        continue;
-      }
       let lu = u;
       let lv = v;
       if (hasAngle || hasSquash) {
@@ -660,8 +630,44 @@ export function paintSoftDab(  buffer: Uint8ClampedArray,
         lu = ru;
         lv = hasSquash ? rv / roundClamped : rv;
       }
+      let coverage: number;
       if (useImage && tipImage !== null) {
-        coverage *= samplePaintTipAlpha(tipImage, lu, lv);
+        // Image tips stamp their own mask across the full square footprint;
+        // the circular soft falloff/dab gain applies only to soft tips.
+        if (!(lu >= -1 && lu < 1 && lv >= -1 && lv < 1)) {
+          continue;
+        }
+        coverage = samplePaintTipAlpha(tipImage, lu, lv);
+        if (coverage <= 0) {
+          continue;
+        }
+      } else {
+        let su = (x + 0.5 - centerX) * fallInv;
+        let sv = (y + 0.5 - centerY) * fallInv;
+        if (hasAngle || hasSquash) {
+          const ru = su * cosA + sv * sinA;
+          const rv = sv * cosA - su * sinA;
+          su = ru;
+          sv = hasSquash ? rv / roundClamped : rv;
+        }
+        const sq = su * su + sv * sv;
+        if (sq < 1) {
+          if (isHardDisk) {
+            coverage = 1;
+          } else if (lut !== null) {
+            coverage = softLutCoverage(lut, Math.sqrt(sq));
+          } else {
+            coverage = softTipCoverage(su, sv, hardClamped);
+          }
+        } else {
+          // Rim anti-aliasing: the pixel box can still overlap the dab disk.
+          const rim = 1 + 0.25 * fallInv;
+          if (Math.abs(su) >= rim || Math.abs(sv) >= rim) {
+            continue;
+          }
+          coverage = softRimCoverage(su, sv, 0.25 * fallInv, hardClamped, lut);
+        }
+        coverage *= dabGain;
         if (coverage <= 0) {
           continue;
         }
@@ -775,36 +781,6 @@ export function stampPaintDabCoverage(
       }
       const u = (x + 0.5 - centerX) * radiusInv;
       const v = (y + 0.5 - centerY) * radiusInv;
-      let su = (x + 0.5 - centerX) * fallInv;
-      let sv = (y + 0.5 - centerY) * fallInv;
-      if (hasAngle || hasSquash) {
-        const ru = su * cosA + sv * sinA;
-        const rv = sv * cosA - su * sinA;
-        su = ru;
-        sv = hasSquash ? rv / roundClamped : rv;
-      }
-      const sq = su * su + sv * sv;
-      let coverage: number;
-      if (sq < 1) {
-        if (isHardDisk) {
-          coverage = 1;
-        } else if (lut !== null) {
-          coverage = softLutCoverage(lut, Math.sqrt(sq));
-        } else {
-          coverage = softTipCoverage(su, sv, hardClamped);
-        }
-      } else {
-        // Rim anti-aliasing: the pixel box can still overlap the dab disk.
-        const rim = 1 + 0.25 * fallInv;
-        if (Math.abs(su) >= rim || Math.abs(sv) >= rim) {
-          continue;
-        }
-        coverage = softRimCoverage(su, sv, 0.25 * fallInv, hardClamped, lut);
-      }
-      coverage *= dabGain;
-      if (coverage <= 0) {
-        continue;
-      }
       let lu = u;
       let lv = v;
       if (hasAngle || hasSquash) {
@@ -813,8 +789,44 @@ export function stampPaintDabCoverage(
         lu = ru;
         lv = hasSquash ? rv / roundClamped : rv;
       }
+      let coverage: number;
       if (useImage && tipImage !== null) {
-        coverage *= samplePaintTipAlpha(tipImage, lu, lv);
+        // Image tips stamp their own mask across the full square footprint;
+        // the circular soft falloff/dab gain applies only to soft tips.
+        if (!(lu >= -1 && lu < 1 && lv >= -1 && lv < 1)) {
+          continue;
+        }
+        coverage = samplePaintTipAlpha(tipImage, lu, lv);
+        if (coverage <= 0) {
+          continue;
+        }
+      } else {
+        let su = (x + 0.5 - centerX) * fallInv;
+        let sv = (y + 0.5 - centerY) * fallInv;
+        if (hasAngle || hasSquash) {
+          const ru = su * cosA + sv * sinA;
+          const rv = sv * cosA - su * sinA;
+          su = ru;
+          sv = hasSquash ? rv / roundClamped : rv;
+        }
+        const sq = su * su + sv * sv;
+        if (sq < 1) {
+          if (isHardDisk) {
+            coverage = 1;
+          } else if (lut !== null) {
+            coverage = softLutCoverage(lut, Math.sqrt(sq));
+          } else {
+            coverage = softTipCoverage(su, sv, hardClamped);
+          }
+        } else {
+          // Rim anti-aliasing: the pixel box can still overlap the dab disk.
+          const rim = 1 + 0.25 * fallInv;
+          if (Math.abs(su) >= rim || Math.abs(sv) >= rim) {
+            continue;
+          }
+          coverage = softRimCoverage(su, sv, 0.25 * fallInv, hardClamped, lut);
+        }
+        coverage *= dabGain;
         if (coverage <= 0) {
           continue;
         }

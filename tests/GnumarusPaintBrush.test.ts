@@ -312,6 +312,18 @@ describe("GnumarusPaintBrush", () => {
     );
     const maskedCenter = masked[(8 * 16 + 8) * 4 + 3] ?? 0;
     expect(maskedCenter).toBeLessThanOrEqual(center);
+    // Image tips stamp their own mask across the full square footprint,
+    // without the circular soft falloff at the corners.
+    const solidTip = { width: 1, height: 1, alpha: new Uint8Array([255]) };
+    const square = new Uint8ClampedArray(16 * 16 * 4);
+    paintSoftDab(
+      square, 16, 16, 8, 8, 8, "image", 1, solidTip,
+      { r: 255, g: 0, b: 0, a: 255 }, 1,
+    );
+    expect((square[(4 * 16 + 4) * 4 + 3] ?? 0)).toBe(255);
+    expect((square[(4 * 16 + 11) * 4 + 3] ?? 0)).toBe(255);
+    expect((square[(3 * 16 + 3) * 4 + 3] ?? 0)).toBe(0);
+    expect((square[(12 * 16 + 12) * 4 + 3] ?? 0)).toBe(0);
     // A null image tip paints nothing, and pixel kind is a no-op here.
     const empty = new Uint8ClampedArray(16 * 16 * 4);
     paintSoftDab(empty, 16, 16, 8, 8, 8, "image", 1, null, { r: 255, g: 0, b: 0, a: 255 }, 1);

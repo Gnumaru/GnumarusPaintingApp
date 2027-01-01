@@ -54,12 +54,14 @@ Dinâmicas de pixel
 Pontas suaves e de imagem
 -------------------------
 
-A **redonda suave** adiciona queda de dureza: dureza 0 (totalmente
+A **redonda suave** adiciona queda de dureza (somente a ponta redonda
+suave usa o controle Suavidade da ponta): dureza 0 (totalmente
 suave) usa uma campana gaussiana normalizada que desvanece por todo o
 raio em qualquer tamanho, enquanto durezas médias/altas mantêm o halo
 limitado calibrado para pincéis grandes (borda estreita no tamanho 200)
 e tamanhos até 48 ficam exatamente como antes; pontas de **imagem** carimbam uma máscara
-importada como alfa tingível. Depois de escolher a imagem, um modal
+importada como alfa tingível em toda a área quadrada do pincel (a
+própria máscara define as bordas, sem queda circular suave). Depois de escolher a imagem, um modal
 pergunta como interpretar a transparência: **Somente alfa** (canal alfa;
 sem alfa vira retângulo sólido), **Preto é transparente** (luminância) ou
 **Branco é transparente** (luminância invertida); o padrão é adivinhado

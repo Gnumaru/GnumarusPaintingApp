@@ -9410,18 +9410,20 @@ export class GnumarusShell extends LitElement {
               </label>
               ${this.brushTipKind === "pixel"
                 ? html``
-                : html`<label title=${tr("opt.softnessHint")}
-                    >${tr("opt.softness")}
-                    <input
-                      type="number"
-                      id="brushHardness${sfx}"
-                      min="0"
-                      max="100"
-                      step="1"
-                      .value=${String(Math.round(this.brushHardness * 100))}
-                      @input=${(): void => this.applyBrushHardnessFromDialog(sfx)}
-                    />
-                  </label>
+                : html`${this.brushTipKind === "soft"
+                    ? html`<label title=${tr("opt.softnessHint")}
+                        >${tr("opt.softness")}
+                        <input
+                          type="number"
+                          id="brushHardness${sfx}"
+                          min="0"
+                          max="100"
+                          step="1"
+                          .value=${String(Math.round(this.brushHardness * 100))}
+                          @input=${(): void => this.applyBrushHardnessFromDialog(sfx)}
+                        />
+                      </label>`
+                    : html``}
                   <label title=${tr("opt.spacingHint")}
                     >${tr("opt.spacing")}
                     <input

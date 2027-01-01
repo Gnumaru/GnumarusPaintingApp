@@ -50,12 +50,14 @@ Pixel dynamics
 Soft and image tips
 -------------------
 
-**Soft round** adds hardness falloff: hardness 0 (full soft) uses a
+**Soft round** adds hardness falloff (only the Soft Round tip uses the
+Tip softness slider): hardness 0 (full soft) uses a
 normalized Gaussian-like bell that fades across the whole radius at any
 size, while medium/high hardnesses keep the capped halo calibration for
 big brushes (a narrow edge at size 200) and sizes up to 48 stay exactly
 as before; **image** tips stamp an
-imported mask as a tintable alpha. After choosing the image, a modal
+imported mask as a tintable alpha across the full square brush footprint
+(the mask itself defines the edges, without circular soft falloff). After choosing the image, a modal
 asks how to interpret transparency: **Alpha only** (alpha channel; no
 alpha becomes a solid rectangle), **Black is transparent** (luminance),
 or **White is transparent** (inverted luminance); the default is guessed

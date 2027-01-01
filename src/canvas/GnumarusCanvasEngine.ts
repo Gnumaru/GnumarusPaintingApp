@@ -10469,37 +10469,43 @@ export class GnumarusCanvasEngine {
       for (let x = minX; x <= maxX; x += 1) {
         const u = (x + 0.5 - centerX) * radiusInv;
         const v = (y + 0.5 - centerY) * radiusInv;
-        const su = (x + 0.5 - centerX) * fallInv;
-        const sv = (y + 0.5 - centerY) * fallInv;
-        const sq = su * su + sv * sv;
-        let coverage: number;
-        if (sq < 1) {
-          if (isHardDisk) {
-            coverage = 1;
-          } else if (lut !== null) {
-            coverage = softLutCoverage(lut, Math.sqrt(sq));
-          } else {
-            coverage = softTipCoverage(su, sv, hardClamped);
-          }
-        } else {
-          const rim = 1 + 0.25 * fallInv;
-          if (Math.abs(su) >= rim || Math.abs(sv) >= rim) {
-            continue;
-          }
-          coverage = softRimCoverage(su, sv, 0.25 * fallInv, hardClamped, lut);
-        }
-        coverage *= dabGain;
-        if (!(coverage > 0)) {
-          continue;
-        }
         let lu = u;
         let lv = v;
         if (hasAngle) {
           lu = u * cosA + v * sinA;
           lv = v * cosA - u * sinA;
         }
+        let coverage: number;
         if (useImage && tipImage !== null) {
-          coverage *= samplePaintTipAlpha(tipImage, lu, lv);
+          // Image tips stamp their own mask across the full square footprint;
+          // the circular soft falloff/dab gain applies only to soft tips.
+          if (!(lu >= -1 && lu < 1 && lv >= -1 && lv < 1)) {
+            continue;
+          }
+          coverage = samplePaintTipAlpha(tipImage, lu, lv);
+          if (!(coverage > 0)) {
+            continue;
+          }
+        } else {
+          const su = (x + 0.5 - centerX) * fallInv;
+          const sv = (y + 0.5 - centerY) * fallInv;
+          const sq = su * su + sv * sv;
+          if (sq < 1) {
+            if (isHardDisk) {
+              coverage = 1;
+            } else if (lut !== null) {
+              coverage = softLutCoverage(lut, Math.sqrt(sq));
+            } else {
+              coverage = softTipCoverage(su, sv, hardClamped);
+            }
+          } else {
+            const rim = 1 + 0.25 * fallInv;
+            if (Math.abs(su) >= rim || Math.abs(sv) >= rim) {
+              continue;
+            }
+            coverage = softRimCoverage(su, sv, 0.25 * fallInv, hardClamped, lut);
+          }
+          coverage *= dabGain;
           if (!(coverage > 0)) {
             continue;
           }
@@ -29390,37 +29396,43 @@ export class GnumarusCanvasEngine {
       for (let x = sx; x <= ex; x += 1) {
         const u = (x + 0.5 - centerX) * radiusInv;
         const v = (y + 0.5 - centerY) * radiusInv;
-        const su = (x + 0.5 - centerX) * fallInv;
-        const sv = (y + 0.5 - centerY) * fallInv;
-        const sq = su * su + sv * sv;
-        let coverage: number;
-        if (sq < 1) {
-          if (isHardDisk) {
-            coverage = 1;
-          } else if (lut !== null) {
-            coverage = softLutCoverage(lut, Math.sqrt(sq));
-          } else {
-            coverage = softTipCoverage(su, sv, hardClamped);
-          }
-        } else {
-          const rim = 1 + 0.25 * fallInv;
-          if (Math.abs(su) >= rim || Math.abs(sv) >= rim) {
-            continue;
-          }
-          coverage = softRimCoverage(su, sv, 0.25 * fallInv, hardClamped, lut);
-        }
-        coverage *= dabGain;
-        if (!(coverage > 0)) {
-          continue;
-        }
         let lu = u;
         let lv = v;
         if (hasAngle) {
           lu = u * cosA + v * sinA;
           lv = v * cosA - u * sinA;
         }
+        let coverage: number;
         if (useImage && tipImage !== null) {
-          coverage *= samplePaintTipAlpha(tipImage, lu, lv);
+          // Image tips stamp their own mask across the full square footprint;
+          // the circular soft falloff/dab gain applies only to soft tips.
+          if (!(lu >= -1 && lu < 1 && lv >= -1 && lv < 1)) {
+            continue;
+          }
+          coverage = samplePaintTipAlpha(tipImage, lu, lv);
+          if (!(coverage > 0)) {
+            continue;
+          }
+        } else {
+          const su = (x + 0.5 - centerX) * fallInv;
+          const sv = (y + 0.5 - centerY) * fallInv;
+          const sq = su * su + sv * sv;
+          if (sq < 1) {
+            if (isHardDisk) {
+              coverage = 1;
+            } else if (lut !== null) {
+              coverage = softLutCoverage(lut, Math.sqrt(sq));
+            } else {
+              coverage = softTipCoverage(su, sv, hardClamped);
+            }
+          } else {
+            const rim = 1 + 0.25 * fallInv;
+            if (Math.abs(su) >= rim || Math.abs(sv) >= rim) {
+              continue;
+            }
+            coverage = softRimCoverage(su, sv, 0.25 * fallInv, hardClamped, lut);
+          }
+          coverage *= dabGain;
           if (!(coverage > 0)) {
             continue;
           }
@@ -30145,37 +30157,43 @@ export class GnumarusCanvasEngine {
       for (let x = minX; x <= maxX; x += 1) {
         const u = (x + 0.5 - centerX) * radiusInv;
         const v = (y + 0.5 - centerY) * radiusInv;
-        const su = (x + 0.5 - centerX) * fallInv;
-        const sv = (y + 0.5 - centerY) * fallInv;
-        const sq = su * su + sv * sv;
-        let coverage: number;
-        if (sq < 1) {
-          if (isHardDisk) {
-            coverage = 1;
-          } else if (lut !== null) {
-            coverage = softLutCoverage(lut, Math.sqrt(sq));
-          } else {
-            coverage = softTipCoverage(su, sv, hardClamped);
-          }
-        } else {
-          const rim = 1 + 0.25 * fallInv;
-          if (Math.abs(su) >= rim || Math.abs(sv) >= rim) {
-            continue;
-          }
-          coverage = softRimCoverage(su, sv, 0.25 * fallInv, hardClamped, lut);
-        }
-        coverage *= dabGain;
-        if (!(coverage > 0)) {
-          continue;
-        }
         let lu = u;
         let lv = v;
         if (hasAngle) {
           lu = u * cosA + v * sinA;
           lv = v * cosA - u * sinA;
         }
+        let coverage: number;
         if (useImage && tipImage !== null) {
-          coverage *= samplePaintTipAlpha(tipImage, lu, lv);
+          // Image tips stamp their own mask across the full square footprint;
+          // the circular soft falloff/dab gain applies only to soft tips.
+          if (!(lu >= -1 && lu < 1 && lv >= -1 && lv < 1)) {
+            continue;
+          }
+          coverage = samplePaintTipAlpha(tipImage, lu, lv);
+          if (!(coverage > 0)) {
+            continue;
+          }
+        } else {
+          const su = (x + 0.5 - centerX) * fallInv;
+          const sv = (y + 0.5 - centerY) * fallInv;
+          const sq = su * su + sv * sv;
+          if (sq < 1) {
+            if (isHardDisk) {
+              coverage = 1;
+            } else if (lut !== null) {
+              coverage = softLutCoverage(lut, Math.sqrt(sq));
+            } else {
+              coverage = softTipCoverage(su, sv, hardClamped);
+            }
+          } else {
+            const rim = 1 + 0.25 * fallInv;
+            if (Math.abs(su) >= rim || Math.abs(sv) >= rim) {
+              continue;
+            }
+            coverage = softRimCoverage(su, sv, 0.25 * fallInv, hardClamped, lut);
+          }
+          coverage *= dabGain;
           if (!(coverage > 0)) {
             continue;
           }
@@ -30747,37 +30765,43 @@ export class GnumarusCanvasEngine {
       for (let x = minX; x <= maxX; x += 1) {
         const u = (x + 0.5 - centerX) * radiusInv;
         const v = (y + 0.5 - centerY) * radiusInv;
-        const su = (x + 0.5 - centerX) * fallInv;
-        const sv = (y + 0.5 - centerY) * fallInv;
-        const sq = su * su + sv * sv;
-        let coverage: number;
-        if (sq < 1) {
-          if (isHardDisk) {
-            coverage = 1;
-          } else if (lut !== null) {
-            coverage = softLutCoverage(lut, Math.sqrt(sq));
-          } else {
-            coverage = softTipCoverage(su, sv, hardClamped);
-          }
-        } else {
-          const rim = 1 + 0.25 * fallInv;
-          if (Math.abs(su) >= rim || Math.abs(sv) >= rim) {
-            continue;
-          }
-          coverage = softRimCoverage(su, sv, 0.25 * fallInv, hardClamped, lut);
-        }
-        coverage *= dabGain;
-        if (!(coverage > 0)) {
-          continue;
-        }
         let lu = u;
         let lv = v;
         if (hasAngle) {
           lu = u * cosA + v * sinA;
           lv = v * cosA - u * sinA;
         }
+        let coverage: number;
         if (useImage && tipImage !== null) {
-          coverage *= samplePaintTipAlpha(tipImage, lu, lv);
+          // Image tips stamp their own mask across the full square footprint;
+          // the circular soft falloff/dab gain applies only to soft tips.
+          if (!(lu >= -1 && lu < 1 && lv >= -1 && lv < 1)) {
+            continue;
+          }
+          coverage = samplePaintTipAlpha(tipImage, lu, lv);
+          if (!(coverage > 0)) {
+            continue;
+          }
+        } else {
+          const su = (x + 0.5 - centerX) * fallInv;
+          const sv = (y + 0.5 - centerY) * fallInv;
+          const sq = su * su + sv * sv;
+          if (sq < 1) {
+            if (isHardDisk) {
+              coverage = 1;
+            } else if (lut !== null) {
+              coverage = softLutCoverage(lut, Math.sqrt(sq));
+            } else {
+              coverage = softTipCoverage(su, sv, hardClamped);
+            }
+          } else {
+            const rim = 1 + 0.25 * fallInv;
+            if (Math.abs(su) >= rim || Math.abs(sv) >= rim) {
+              continue;
+            }
+            coverage = softRimCoverage(su, sv, 0.25 * fallInv, hardClamped, lut);
+          }
+          coverage *= dabGain;
           if (!(coverage > 0)) {
             continue;
           }
@@ -31275,37 +31299,43 @@ export class GnumarusCanvasEngine {
       for (let x = minX; x <= maxX; x += 1) {
         const u = (x + 0.5 - centerX) * radiusInv;
         const v = (y + 0.5 - centerY) * radiusInv;
-        const su = (x + 0.5 - centerX) * fallInv;
-        const sv = (y + 0.5 - centerY) * fallInv;
-        const sq = su * su + sv * sv;
-        let coverage: number;
-        if (sq < 1) {
-          if (isHardDisk) {
-            coverage = 1;
-          } else if (lut !== null) {
-            coverage = softLutCoverage(lut, Math.sqrt(sq));
-          } else {
-            coverage = softTipCoverage(su, sv, hardClamped);
-          }
-        } else {
-          const rim = 1 + 0.25 * fallInv;
-          if (Math.abs(su) >= rim || Math.abs(sv) >= rim) {
-            continue;
-          }
-          coverage = softRimCoverage(su, sv, 0.25 * fallInv, hardClamped, lut);
-        }
-        coverage *= dabGain;
-        if (!(coverage > 0)) {
-          continue;
-        }
         let lu = u;
         let lv = v;
         if (hasAngle) {
           lu = u * cosA + v * sinA;
           lv = v * cosA - u * sinA;
         }
+        let coverage: number;
         if (useImage && tipImage !== null) {
-          coverage *= samplePaintTipAlpha(tipImage, lu, lv);
+          // Image tips stamp their own mask across the full square footprint;
+          // the circular soft falloff/dab gain applies only to soft tips.
+          if (!(lu >= -1 && lu < 1 && lv >= -1 && lv < 1)) {
+            continue;
+          }
+          coverage = samplePaintTipAlpha(tipImage, lu, lv);
+          if (!(coverage > 0)) {
+            continue;
+          }
+        } else {
+          const su = (x + 0.5 - centerX) * fallInv;
+          const sv = (y + 0.5 - centerY) * fallInv;
+          const sq = su * su + sv * sv;
+          if (sq < 1) {
+            if (isHardDisk) {
+              coverage = 1;
+            } else if (lut !== null) {
+              coverage = softLutCoverage(lut, Math.sqrt(sq));
+            } else {
+              coverage = softTipCoverage(su, sv, hardClamped);
+            }
+          } else {
+            const rim = 1 + 0.25 * fallInv;
+            if (Math.abs(su) >= rim || Math.abs(sv) >= rim) {
+              continue;
+            }
+            coverage = softRimCoverage(su, sv, 0.25 * fallInv, hardClamped, lut);
+          }
+          coverage *= dabGain;
           if (!(coverage > 0)) {
             continue;
           }
@@ -31771,37 +31801,43 @@ export class GnumarusCanvasEngine {
       for (let x = minX; x <= maxX; x += 1) {
         const u = (x + 0.5 - centerX) * radiusInv;
         const v = (y + 0.5 - centerY) * radiusInv;
-        const su = (x + 0.5 - centerX) * fallInv;
-        const sv = (y + 0.5 - centerY) * fallInv;
-        const sq = su * su + sv * sv;
-        let coverage: number;
-        if (sq < 1) {
-          if (isHardDisk) {
-            coverage = 1;
-          } else if (lut !== null) {
-            coverage = softLutCoverage(lut, Math.sqrt(sq));
-          } else {
-            coverage = softTipCoverage(su, sv, hardClamped);
-          }
-        } else {
-          const rim = 1 + 0.25 * fallInv;
-          if (Math.abs(su) >= rim || Math.abs(sv) >= rim) {
-            continue;
-          }
-          coverage = softRimCoverage(su, sv, 0.25 * fallInv, hardClamped, lut);
-        }
-        coverage *= dabGain;
-        if (!(coverage > 0)) {
-          continue;
-        }
         let lu = u;
         let lv = v;
         if (hasAngle) {
           lu = u * cosA + v * sinA;
           lv = v * cosA - u * sinA;
         }
+        let coverage: number;
         if (useImage && tipImage !== null) {
-          coverage *= samplePaintTipAlpha(tipImage, lu, lv);
+          // Image tips stamp their own mask across the full square footprint;
+          // the circular soft falloff/dab gain applies only to soft tips.
+          if (!(lu >= -1 && lu < 1 && lv >= -1 && lv < 1)) {
+            continue;
+          }
+          coverage = samplePaintTipAlpha(tipImage, lu, lv);
+          if (!(coverage > 0)) {
+            continue;
+          }
+        } else {
+          const su = (x + 0.5 - centerX) * fallInv;
+          const sv = (y + 0.5 - centerY) * fallInv;
+          const sq = su * su + sv * sv;
+          if (sq < 1) {
+            if (isHardDisk) {
+              coverage = 1;
+            } else if (lut !== null) {
+              coverage = softLutCoverage(lut, Math.sqrt(sq));
+            } else {
+              coverage = softTipCoverage(su, sv, hardClamped);
+            }
+          } else {
+            const rim = 1 + 0.25 * fallInv;
+            if (Math.abs(su) >= rim || Math.abs(sv) >= rim) {
+              continue;
+            }
+            coverage = softRimCoverage(su, sv, 0.25 * fallInv, hardClamped, lut);
+          }
+          coverage *= dabGain;
           if (!(coverage > 0)) {
             continue;
           }

@@ -30,10 +30,10 @@ async function uploadTipPng(
       context.fillStyle = "#000000";
       context.fillRect(1, 1, 28, 38);
     } else {
-      canvas.width = 6;
-      canvas.height = 6;
+      canvas.width = 50;
+      canvas.height = 50;
       context.fillStyle = "#000000";
-      context.fillRect(0, 0, 6, 6);
+      context.fillRect(0, 0, 50, 50);
     }
     const blob = await new Promise<Blob>((resolve, reject) => {
       canvas.toBlob((result) => {
@@ -380,9 +380,14 @@ test("importing an opaque black PNG tip paints a solid stamp @recent", async ({ 
   await expect(mode).toHaveValue("white-is-transparent");
   await dialog.locator('[data-testid="tip-transparency-ok"]').click();
   await expect(dialog).toBeHidden();
-  await expect(page.locator("gnumarus-shell")).toContainText("Image tip: solid.png (6x6)");
+  await expect(page.locator("gnumarus-shell")).toContainText("Image tip: solid.png (50x50)");
   await paintCenter(page);
   expect(await readPixel(page, 32, 32)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
+  // The image mask covers the full square footprint, not a circular falloff:
+  // corners inside the 50x50 stamp keep painting.
+  expect(await readPixel(page, 10, 10)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
+  expect(await readPixel(page, 54, 54)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
+  expect(await readPixel(page, 2, 2)).toEqual({ r: 0, g: 0, b: 0, a: 0 });
 });
 
 test("tip import dialog lets the user override the transparency interpretation @recent", async ({ page }) => {

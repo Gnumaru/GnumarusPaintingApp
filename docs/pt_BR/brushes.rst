@@ -123,8 +123,11 @@ uniforme vira um carimbo sólido). A escolha vale só para a importação;
 resultados totalmente transparentes são rejeitados com o erro de
 nenhum pixel. Depois de confirmar, o tamanho do pincel é ajustado
 automaticamente para a maior dimensão da imagem escolhida (limitado ao
-teto de tamanho do pincel). Não há biblioteca de pontas: importe o
-arquivo de novo para reusar.
+teto de tamanho do pincel). Pontas de imagem carimbam a máscara em toda a
+área quadrada do tamanho do pincel (a imagem define as bordas; não há
+queda circular suave nem máscara de forma do pincel, e o controle
+Suavidade da ponta fica oculto para pontas de imagem). Não há biblioteca
+de pontas: importe o arquivo de novo para reusar.
 
 Seletor de cores e paletas
 --------------------------
