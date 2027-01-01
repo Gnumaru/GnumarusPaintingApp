@@ -294,11 +294,15 @@ track curves, sharing held frames, with the timeline range as frames and its
 frame rate as the default frame duration. Unsupported or empty layers are
 skipped; files without importable layers fail cleanly. All imports report
 per-file occupancy, corruption and cancellation handling — failed imports
-never touch the current project. Drag-and-drop accepts only one item at a
-time: dropping multiple files or folders shows a toast and changes
-nothing. Dropping a single raster image file anywhere onto the app
-shows a centered "Importing..." spinner immediately while the image is
-read and decoded, then opens a dialog with eight options: **Open image as new project**
+never touch the current project. Project and content imports show the same
+centered "Importing..." spinner from the moment the file is picked or the
+dropped-project **Import** button is clicked until decoding and project
+replacement finish (including failures); browser-storage ``.gpp`` uploads
+show the spinner while the package is read and unpacked. Drag-and-drop
+accepts only one item at a time: dropping multiple files or folders shows
+a toast and changes nothing. Dropping a single raster image file anywhere
+onto the app shows the spinner immediately while the image is read and
+decoded, then opens a dialog with eight options: **Open image as new project**
 (closes the current project, creates a fresh project sized to the image
 with WebP lossless texture storage and places the image in its only
 cell), **Insert as floating selection content** (creates a materialized

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Gnumaru's Painting and Animation App
+Exec=/opt/google/chrome/google-chrome --profile-directory=Default --ignore-profile-directory-if-not-exists --app=https://gnumaru.github.io/GnumarusPaintingApp/
+Icon=/home/user/.config/google-chrome/Default/Web Shortcut Icons/shortcut-2d455daa601b290dbab6e28fcec2a56b592ccb645d6ebdc641db51057cb47dbb.png
+URL=https://gnumaru.github.io/GnumarusPaintingApp/
+Comment=Open https://gnumaru.github.io/GnumarusPaintingApp/ in a new tab in Google Chrome.
+
+# The sample file is here just for you to know how a desktop file for opening a website in chrome as an app should look like. Instead of using the sample file you should generate one from chrome since it will download the app icon and use the correct icon path. To do that, click in the three-dots button on chrome, then "cast, save and share" and then "create shortcut". This will create a .desktop file in your ~/Destkop directory, wich you might need to right click and select "allow launching" before start using

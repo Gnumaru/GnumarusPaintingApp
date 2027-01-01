@@ -287,6 +287,12 @@ test("embedded upload unpacks a .gpp and opens it @recent", async ({ page }) => 
   await removeEmbeddedProject(page, "UpSrc");
   await loadBlankProject(page, 64);
   expect(await readPixel(page, 32, 32)).toBeNull();
+  await page.evaluate(() => {
+    const root = window as unknown as { __gnumarus?: { shell?: Record<string, unknown> } };
+    if (root.__gnumarus?.shell !== undefined) {
+      root.__gnumarus.shell["projectLoadingMinMs"] = 1500;
+    }
+  });
   // Feed the package through the real hidden file input (same path as the OS picker).
   await page.evaluate((payload: string) => {
     const shell = document.querySelector("gnumarus-shell") as unknown as HTMLElement | null;
@@ -305,7 +311,10 @@ test("embedded upload unpacks a .gpp and opens it @recent", async ({ page }) => 
     input.files = transfer.files;
     input.dispatchEvent(new Event("change", { bubbles: true }));
   }, packaged);
-  await expect(page.locator("gnumarus-shell")).toContainText("Opened UpSrc");
+  const overlay = page.locator('[data-testid="project-loading-overlay"]');
+  await expect(overlay).toContainText("Uploading project...", { timeout: 5000 });
+  await expect(page.locator("gnumarus-shell")).toContainText("Opened UpSrc", { timeout: 15000 });
+  await expect(overlay).toBeHidden({ timeout: 15000 });
   expect(await readPixel(page, 32, 32)).toEqual({ r: 0, g: 255, b: 0, a: 255 });
   await removeEmbeddedProject(page, "UpSrc");
 });

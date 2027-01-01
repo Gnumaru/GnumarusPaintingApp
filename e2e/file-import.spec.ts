@@ -133,6 +133,13 @@ test("File > Import loads layers, pixels and frames from .kra", async ({ page })
   await page.goto("/");
   await page.waitForSelector("gnumarus-shell");
   await setImportCleanup(page, "none");
+  // Keep the success toast on screen long enough to assert under parallel load.
+  await page.evaluate(() => {
+    const root = window as unknown as { __gnumarus?: { shell?: { toastDurationSec?: number } } };
+    if (root.__gnumarus?.shell !== undefined) {
+      root.__gnumarus.shell.toastDurationSec = 8;
+    }
+  });
   await stubAsepritePicker(page, "art.kra", bytes);
   await page.getByRole("button", { name: "File" }).click();
   await page.locator('gnumarus-shell .menubar .dropdown').getByRole("button", { name: "Import full project", exact: true }).click();
@@ -257,6 +264,35 @@ test("File > Import loads layers and pixels from .clip @recent", async ({ page }
   await page.locator('gnumarus-shell [data-layer-id="layer0"] .layer-name').click();
   expect(await readPixel(page, 3, 3)).toEqual({ r: 0, g: 0, b: 255, a: 255 });
   expect(await animationFrameCount(page)).toBe(1);
+});
+
+test("File > Import shows the loading spinner until the import finishes @recent", async ({ page }) => {
+  const bytes = buildClipBytes({
+    width: 8,
+    height: 8,
+    layers: [
+      { name: "SpinnerLayer", pixels: [{ x: 1, y: 1, r: 0, g: 255, b: 0, a: 255 }] },
+    ],
+  });
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell");
+  await stubAsepritePicker(page, "spin.clip", bytes);
+  await page.evaluate(() => {
+    const root = window as unknown as { __gnumarus?: { shell?: Record<string, unknown> } };
+    if (root.__gnumarus?.shell !== undefined) {
+      root.__gnumarus.shell["projectLoadingMinMs"] = 5000;
+    }
+  });
+  await page.getByRole("button", { name: "File" }).click();
+  await page.locator('gnumarus-shell .menubar .dropdown').getByRole("button", { name: "Import full project", exact: true }).click();
+  const overlay = page.locator('[data-testid="project-loading-overlay"]');
+  await expect(overlay).toBeVisible({ timeout: 2000 });
+  await expect(overlay).toContainText("Importing...");
+  await page.waitForTimeout(400);
+  await expect(overlay).toBeVisible();
+  await expect(overlay).toBeHidden({ timeout: 15000 });
+  await expect(page.locator("gnumarus-shell .statusbar")).toContainText("Imported spin.clip (1 layer, 1 frame)");
+  expect(await readPixel(page, 0, 0)).toEqual({ r: 0, g: 255, b: 0, a: 255 });
 });
 
 test("File > Import loads animation cels and frame rate from .clip @recent", async ({ page }) => {

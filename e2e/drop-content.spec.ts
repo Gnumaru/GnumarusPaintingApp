@@ -52,6 +52,28 @@ test("dropping a 3d model imports it as model content @recent", async ({ page })
   await expect(page.locator("gnumarus-shell")).toContainText('3D model "cube" imported');
 });
 
+test("dropping content shows the loading spinner until the import finishes @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  await page.evaluate(() => {
+    const root = window as unknown as { __gnumarus?: { shell?: Record<string, unknown> } };
+    if (root.__gnumarus?.shell !== undefined) {
+      root.__gnumarus.shell["projectLoadingMinMs"] = 5000;
+    }
+  });
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8" fill="red"/></svg>';
+  const bytes = Array.from(new TextEncoder().encode(svg));
+  await dropFiles(page, [{ name: "red.svg", type: "image/svg+xml", bytes }]);
+  const overlay = page.locator('[data-testid="project-loading-overlay"]');
+  await expect(overlay).toBeVisible({ timeout: 2000 });
+  await expect(overlay).toContainText("Importing...");
+  await page.waitForTimeout(300);
+  await expect(overlay).toBeVisible();
+  await expect(overlay).toBeHidden({ timeout: 15000 });
+  await expect(page.locator("gnumarus-shell .statusbar")).toContainText('Vector graphic "red" imported');
+});
+
 test("dropping content onto an occupied cell is refused @recent", async ({ page }) => {
   await page.goto("/");
   await page.waitForSelector("gnumarus-shell canvas");

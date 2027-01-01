@@ -31,7 +31,9 @@ async function openMockProject(page: import("@playwright/test").Page): Promise<v
 
 test("project loading overlay shows immediately and holds the minimum time @recent", async ({ page }) => {
   await saveMockProject(page);
-  await setMinLoadingMs(page, 1500);
+  // Generous minimum so slow click dispatch/actionability under parallel
+  // load cannot let the load finish before the mid-load check below runs.
+  await setMinLoadingMs(page, 8000);
   await openMockProject(page);
   const overlay = page.locator('[data-testid="project-loading-overlay"]');
   // Visible right away, while the project still loads.
@@ -40,7 +42,7 @@ test("project loading overlay shows immediately and holds the minimum time @rece
   await page.waitForTimeout(900);
   await expect(overlay).toBeVisible();
   // ...and it only goes away once loading (plus the minimum) is done.
-  await expect(overlay).toBeHidden();
+  await expect(overlay).toBeHidden({ timeout: 12000 });
   await expect(page.locator("gnumarus-shell")).toContainText("Opened MockProject");
 });
 

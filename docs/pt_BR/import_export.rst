@@ -315,11 +315,16 @@ curvas `ImageCelName`, compartilhando quadros segurados, com o intervalo da
 linha do tempo como quadros e sua taxa como duração padrão de quadro. Camadas
 não suportadas ou vazias são ignoradas; arquivos sem camadas importáveis
 falham com uma mensagem clara. Todas as importações tratam ocupação, corrupção
-e cancelamento — importação falha nunca toca o projeto atual. Arrastar e soltar aceita apenas um item por
-vez: soltar vários arquivos ou pastas mostra um aviso e não altera
-nada. Soltar um arquivo de imagem raster em qualquer lugar do app mostra
-imediatamente um spinner centralizado "Importando..." enquanto a imagem
-é lida e decodificada, e depois abre um diálogo com oito opções: **Abrir imagem
+e cancelamento — importação falha nunca toca o projeto atual. Importações de
+projetos e conteúdos mostram o mesmo spinner centralizado "Importando..."
+desde o momento em que o arquivo é escolhido ou o botão **Importar** do
+projeto solto é clicado até a decodificação e a substituição do projeto
+terminarem (inclusive em falhas); uploads ``.gpp`` do armazenamento do
+navegador mostram o spinner enquanto o pacote é lido e descompactado.
+Arrastar e soltar aceita apenas um item por vez: soltar vários arquivos ou
+pastas mostra um aviso e não altera nada. Soltar um arquivo de imagem raster
+em qualquer lugar do app mostra imediatamente o spinner enquanto a imagem é
+lida e decodificada, e depois abre um diálogo com oito opções: **Abrir imagem
 como novo projeto** (fecha o projeto atual, cria um novo projeto com as
 dimensões da imagem, storage de textura WebP sem perdas e a imagem na
 única célula), **Inserir como conteúdo da seleção flutuante** (cria uma

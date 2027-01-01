@@ -879,6 +879,28 @@ test("import image as layer lands on the current layer when the cell is empty @r
   expect(await readPixel(page, 0, 0)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
 });
 
+test("import image as layer shows the loading spinner until the import finishes @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await stubImagePicker(page, "red.png", await redPngBytes(page, 8));
+  await page.evaluate(() => {
+    const root = window as unknown as { __gnumarus?: { shell?: Record<string, unknown> } };
+    if (root.__gnumarus?.shell !== undefined) {
+      root.__gnumarus.shell["projectLoadingMinMs"] = 5000;
+    }
+  });
+  await page.getByRole("button", { name: "File" }).click();
+  await page.getByRole("button", { name: "Import raster image as layer" }).click();
+  const overlay = page.locator('[data-testid="project-loading-overlay"]');
+  await expect(overlay).toBeVisible({ timeout: 2000 });
+  await expect(overlay).toContainText("Importing...");
+  await page.waitForTimeout(400);
+  await expect(overlay).toBeVisible();
+  await expect(overlay).toBeHidden({ timeout: 15000 });
+  await expect(page.locator("gnumarus-shell .statusbar")).toContainText('Image "red" imported as layer "L1"');
+  expect(await readPixel(page, 0, 0)).toEqual({ r: 255, g: 0, b: 0, a: 255 });
+});
+
 test("import image as layer skips fit and crop cleanup @recent", async ({ page }) => {
   await page.goto("/");
   await page.waitForSelector("gnumarus-shell canvas");

@@ -209,6 +209,39 @@ test("confirming a dropped .clip imports it as a new project @recent", async ({ 
   expect(await readPixel(page, 0, 0)).toEqual({ r: 0, g: 255, b: 0, a: 255 });
 });
 
+test("confirming a dropped .clip shows the loading spinner until the import finishes @recent", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell canvas");
+  await loadBlankProject(page, 64);
+  const bytes = Array.from(
+    buildClipBytes({
+      width: 8,
+      height: 8,
+      layers: [
+        { name: "SpinnerLayer", pixels: [{ x: 1, y: 1, r: 0, g: 255, b: 0, a: 255 }] },
+      ],
+    }),
+  );
+  await dropFiles(page, [{ name: "spin.clip", type: "", bytes }]);
+  const dialog = await dropProjectDialog(page);
+  await page.evaluate(() => {
+    const root = window as unknown as { __gnumarus?: { shell?: Record<string, unknown> } };
+    if (root.__gnumarus?.shell !== undefined) {
+      root.__gnumarus.shell["projectLoadingMinMs"] = 5000;
+    }
+  });
+  await dialog.getByRole("button", { name: "Import", exact: true }).click();
+  await expect(dialog).toBeHidden();
+  const overlay = page.locator('[data-testid="project-loading-overlay"]');
+  await expect(overlay).toBeVisible({ timeout: 2000 });
+  await expect(overlay).toContainText("Importing...");
+  await page.waitForTimeout(400);
+  await expect(overlay).toBeVisible();
+  await expect(overlay).toBeHidden({ timeout: 15000 });
+  await expect(page.locator("gnumarus-shell .statusbar")).toContainText("Imported spin.clip (1 layer, 1 frame)");
+  expect(await readPixel(page, 0, 0)).toEqual({ r: 0, g: 255, b: 0, a: 255 });
+});
+
 test("dropping a project directory opens it without a probe write when already permitted @recent", async ({ page }) => {
   await page.goto("/");
   await page.waitForSelector("gnumarus-shell canvas");

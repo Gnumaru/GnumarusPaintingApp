@@ -3448,7 +3448,10 @@ export class GnumarusShell extends LitElement {
    */
   projectLoadingMinMs = 0;
   /** Localized status key shown inside the centered loading overlay. */
-  private loadingOverlayLabelKey: "status.opening" | "status.importing" = "status.opening";
+  private loadingOverlayLabelKey: "status.opening" | "status.importing" | "status.uploading" = "status.opening";
+  /** Nesting depth and start time for `withLoadingOverlay` sessions. */
+  private loadingOverlayDepth = 0;
+  private loadingOverlayStartedAt = 0;
   declare embeddedOpenList: string[] | null;
   declare embeddedOpenSelected: string;
   declare embeddedSaveOpen: boolean;
@@ -10890,13 +10893,12 @@ export class GnumarusShell extends LitElement {
         isTextDropFile(file.name, file.type),
     );
     // Show the spinner overlay immediately (synchronously in the drop
-    // event) while a dropped raster image is read and decoded, before the
-    // image-drop action dialog opens. The same overlay is reused for
-    // project loads; leading directories/projects keep their own path.
-    const imageLoading = !directoryWithoutHandle &&
-      projectFile === undefined &&
-      dropped !== undefined &&
-      isRasterDropFile(dropped.name, dropped.type);
+    // event) while a dropped project file or content file is read and
+    // imported. For dropped raster images it stays visible until decoding
+    // finishes and hides before the image-drop action dialog opens; for
+    // project files it hides before the import-confirmation dialog opens.
+    // Leading directories keep their own project-loading path.
+    const imageLoading = !directoryWithoutHandle && (projectFile !== undefined || dropped !== undefined);
     const imageLoadingStart = imageLoading ? Date.now() : 0;
     let loadingVisible = imageLoading;
     if (loadingVisible) {
@@ -10925,8 +10927,23 @@ export class GnumarusShell extends LitElement {
         return;
       }
       if (projectFile !== undefined) {
-        const buffer = await projectFile.arrayBuffer();
-        this.openProjectDropDialog(projectFile.name, new Uint8Array(buffer));
+        if (loadingVisible) {
+          await this.updateComplete;
+          await this.nextPaintedFrame();
+        }
+        try {
+          const buffer = await projectFile.arrayBuffer();
+          if (loadingVisible) {
+            loadingVisible = false;
+            await this.hideLoadingOverlay(imageLoadingStart);
+          }
+          this.openProjectDropDialog(projectFile.name, new Uint8Array(buffer));
+        } finally {
+          if (loadingVisible) {
+            loadingVisible = false;
+            await this.hideLoadingOverlay(imageLoadingStart);
+          }
+        }
         return;
       }
       if (dropped === undefined) {
@@ -10987,8 +11004,7 @@ export class GnumarusShell extends LitElement {
       } finally {
         if (loadingVisible) {
           loadingVisible = false;
-          this.projectLoading = false;
-          this.requestUpdate();
+          await this.hideLoadingOverlay(imageLoadingStart);
         }
       }
     })();
@@ -11008,6 +11024,45 @@ export class GnumarusShell extends LitElement {
     this.projectLoading = false;
     this.requestUpdate();
     await this.updateComplete;
+  }
+
+  /**
+   * Run an import/upload work callback with the centered loading overlay.
+   * The overlay paints for two frames before the callback starts (so heavy
+   * synchronous decoders never starve the spinner) and stays visible until
+   * the callback settles, including failures. Nested sessions keep the
+   * overlay up until the outermost call finishes. The optional minimum
+   * display time is the shared `projectLoadingMinMs` test hook.
+   */
+  private async withLoadingOverlay<T>(
+    labelKey: "status.importing" | "status.uploading",
+    work: () => Promise<T>,
+  ): Promise<T> {
+    this.loadingOverlayDepth += 1;
+    if (this.loadingOverlayDepth === 1) {
+      this.loadingOverlayStartedAt = Date.now();
+      this.loadingOverlayLabelKey = labelKey;
+      this.statusMessage = tr(labelKey);
+      this.projectLoading = true;
+      this.requestUpdate();
+      try {
+        await this.updateComplete;
+        await this.nextPaintedFrame();
+      } catch (error) {
+        this.loadingOverlayDepth = 0;
+        this.projectLoading = false;
+        this.requestUpdate();
+        throw error;
+      }
+    }
+    try {
+      return await work();
+    } finally {
+      this.loadingOverlayDepth = Math.max(0, this.loadingOverlayDepth - 1);
+      if (this.loadingOverlayDepth === 0) {
+        await this.hideLoadingOverlay(this.loadingOverlayStartedAt);
+      }
+    }
   }
 
   /**
@@ -23622,20 +23677,22 @@ export class GnumarusShell extends LitElement {
     this.stopPlayback();
     this.exitFlycam();
     try {
-      const kind = projectDropKind(fileName);
-      if (kind === "psd") {
-        await this.loadPsdDocument(fileName, dot, bytes);
-      } else if (kind === "xcf") {
-        await this.loadXcfDocument(fileName, dot, bytes);
-      } else if (kind === "kra") {
-        await this.loadKraDocument(fileName, dot, bytes);
-      } else if (kind === "ase") {
-        await this.loadAseDocument(fileName, dot, bytes);
-      } else if (kind === "clip") {
-        await this.loadClipDocument(fileName, dot, bytes);
-      } else {
-        throw new Error(tr("status.importUnsupportedProjectFile", { file: fileName }));
-      }
+      await this.withLoadingOverlay("status.importing", async () => {
+        const kind = projectDropKind(fileName);
+        if (kind === "psd") {
+          await this.loadPsdDocument(fileName, dot, bytes);
+        } else if (kind === "xcf") {
+          await this.loadXcfDocument(fileName, dot, bytes);
+        } else if (kind === "kra") {
+          await this.loadKraDocument(fileName, dot, bytes);
+        } else if (kind === "ase") {
+          await this.loadAseDocument(fileName, dot, bytes);
+        } else if (kind === "clip") {
+          await this.loadClipDocument(fileName, dot, bytes);
+        } else {
+          throw new Error(tr("status.importUnsupportedProjectFile", { file: fileName }));
+        }
+      });
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);
       this.statusMessage = tr("status.importFailed", { reason });
@@ -28829,44 +28886,47 @@ export class GnumarusShell extends LitElement {
       this.statusMessage = tr("status.importNeedsFs");
       return;
     }
-    const fileName = await this.svgPickerFileName(handle);
-    const raw = new Uint8Array(await (await handle.getFile()).arrayBuffer());
-    let text: string;
-    try {
-      text = fileName.toLowerCase().endsWith(".svgz")
-        ? new TextDecoder().decode(gunzipSync(raw))
-        : new TextDecoder().decode(raw);
-    } catch {
-      this.statusMessage = tr("status.svgArchiveInvalid");
-      this.showToast(tr("status.svgArchiveInvalid"));
-      return;
-    }
-    const parsed = new DOMParser().parseFromString(text, "image/svg+xml");
-    if (
-      parsed.getElementsByTagName("parsererror").length > 0 ||
-      parsed.documentElement?.tagName.toLowerCase() !== "svg"
-    ) {
-      this.statusMessage = tr("status.svgInvalid");
-      this.showToast(tr("status.svgInvalid"));
-      return;
-    }
-    const unsupported = detectUnsupportedSvgFeatures(text);
-    const svg = sanitizeSvg(text);
-    const name = fileName.replace(/\.(svg|svgz)$/i, "").slice(0, 64) || "Vector";
-    const created = this.engine.ensureSvgContent(layerId, frame, svg, name);
-    if (created === null) {
-      this.statusMessage = tr("status.svgCellOccupied");
-      this.showToast(tr("status.svgCellOccupied"));
-      return;
-    }
-    this.refreshLayers();
-    this.dirty = true;
-    if (unsupported.length > 0) {
-      this.statusMessage = tr("status.svgImportedWithWarnings", { name, features: unsupported.join(", ") });
-    } else {
-      this.statusMessage = tr("status.svgImported", { name });
-    }
-    this.showToast(this.statusMessage);
+    const pickedHandle = handle;
+    await this.withLoadingOverlay("status.importing", async () => {
+      const fileName = await this.svgPickerFileName(pickedHandle);
+      const raw = new Uint8Array(await (await pickedHandle.getFile()).arrayBuffer());
+      let text: string;
+      try {
+        text = fileName.toLowerCase().endsWith(".svgz")
+          ? new TextDecoder().decode(gunzipSync(raw))
+          : new TextDecoder().decode(raw);
+      } catch {
+        this.statusMessage = tr("status.svgArchiveInvalid");
+        this.showToast(tr("status.svgArchiveInvalid"));
+        return;
+      }
+      const parsed = new DOMParser().parseFromString(text, "image/svg+xml");
+      if (
+        parsed.getElementsByTagName("parsererror").length > 0 ||
+        parsed.documentElement?.tagName.toLowerCase() !== "svg"
+      ) {
+        this.statusMessage = tr("status.svgInvalid");
+        this.showToast(tr("status.svgInvalid"));
+        return;
+      }
+      const unsupported = detectUnsupportedSvgFeatures(text);
+      const svg = sanitizeSvg(text);
+      const name = fileName.replace(/\.(svg|svgz)$/i, "").slice(0, 64) || "Vector";
+      const created = this.engine?.ensureSvgContent(layerId, frame, svg, name) ?? null;
+      if (created === null) {
+        this.statusMessage = tr("status.svgCellOccupied");
+        this.showToast(tr("status.svgCellOccupied"));
+        return;
+      }
+      this.refreshLayers();
+      this.dirty = true;
+      if (unsupported.length > 0) {
+        this.statusMessage = tr("status.svgImportedWithWarnings", { name, features: unsupported.join(", ") });
+      } else {
+        this.statusMessage = tr("status.svgImported", { name });
+      }
+      this.showToast(this.statusMessage);
+    });
   }
 
   /**
@@ -28912,49 +28972,52 @@ export class GnumarusShell extends LitElement {
       this.statusMessage = tr("status.importNeedsFs");
       return;
     }
-    const fileName = await this.svgPickerFileName(handle);
-    const ext = parseModel3dExtension(fileName);
-    if (ext === null) {
-      this.statusMessage = tr("status.model3dUnsupported", { name: fileName });
-      this.showToast(tr("status.model3dUnsupported", { name: fileName }));
-      return;
-    }
-    const bytes = new Uint8Array(await (await handle.getFile()).arrayBuffer());
-    if (bytes.length === 0) {
-      this.statusMessage = tr("status.model3dInvalid");
-      this.showToast(tr("status.model3dInvalid"));
-      return;
-    }
-    // .blend files are validated up front so version/compression problems
-    // surface their specific reason instead of the generic invalid-model
-    // message (the engine converts to in-memory glb on decode).
-    if (ext === "blend") {
-      try {
-        const { parseBlendFile } = await import("../project/GnumarusBlend");
-        const doc = parseBlendFile(bytes);
-        if (doc.meshes.length === 0) {
-          this.statusMessage = tr("status.importFailed", { reason: tr("status.noBlendMeshes") });
-          this.showToast(tr("status.importFailed", { reason: tr("status.noBlendMeshes") }));
-          return;
-        }
-      } catch (error) {
-        const reason = error instanceof Error ? error.message : String(error);
-        this.statusMessage = tr("status.importFailed", { reason });
-        this.showToast(tr("status.importFailed", { reason }));
+    const pickedHandle = handle;
+    await this.withLoadingOverlay("status.importing", async () => {
+      const fileName = await this.svgPickerFileName(pickedHandle);
+      const ext = parseModel3dExtension(fileName);
+      if (ext === null) {
+        this.statusMessage = tr("status.model3dUnsupported", { name: fileName });
+        this.showToast(tr("status.model3dUnsupported", { name: fileName }));
         return;
       }
-    }
-    const name = fileName.replace(/\.[^.]+$/, "").slice(0, 64) || "Model";
-    const created = await this.engine.ensureModel3dContent(layerId, frame, name, ext, bytes);
-    if (created === null) {
-      this.statusMessage = tr("status.model3dInvalid");
-      this.showToast(tr("status.model3dInvalid"));
-      return;
-    }
-    this.refreshLayers();
-    this.dirty = true;
-    this.statusMessage = tr("status.model3dImported", { name });
-    this.showToast(this.statusMessage);
+      const bytes = new Uint8Array(await (await pickedHandle.getFile()).arrayBuffer());
+      if (bytes.length === 0) {
+        this.statusMessage = tr("status.model3dInvalid");
+        this.showToast(tr("status.model3dInvalid"));
+        return;
+      }
+      // .blend files are validated up front so version/compression problems
+      // surface their specific reason instead of the generic invalid-model
+      // message (the engine converts to in-memory glb on decode).
+      if (ext === "blend") {
+        try {
+          const { parseBlendFile } = await import("../project/GnumarusBlend");
+          const doc = parseBlendFile(bytes);
+          if (doc.meshes.length === 0) {
+            this.statusMessage = tr("status.importFailed", { reason: tr("status.noBlendMeshes") });
+            this.showToast(tr("status.importFailed", { reason: tr("status.noBlendMeshes") }));
+            return;
+          }
+        } catch (error) {
+          const reason = error instanceof Error ? error.message : String(error);
+          this.statusMessage = tr("status.importFailed", { reason });
+          this.showToast(tr("status.importFailed", { reason }));
+          return;
+        }
+      }
+      const name = fileName.replace(/\.[^.]+$/, "").slice(0, 64) || "Model";
+      const created = await this.engine?.ensureModel3dContent(layerId, frame, name, ext, bytes) ?? null;
+      if (created === null) {
+        this.statusMessage = tr("status.model3dInvalid");
+        this.showToast(tr("status.model3dInvalid"));
+        return;
+      }
+      this.refreshLayers();
+      this.dirty = true;
+      this.statusMessage = tr("status.model3dImported", { name });
+      this.showToast(this.statusMessage);
+    });
   }
 
   /** HDRI content name derived from the file name (extension stripped, capped). */
@@ -29037,9 +29100,12 @@ export class GnumarusShell extends LitElement {
       this.statusMessage = tr("status.importNeedsFs");
       return;
     }
-    const fileName = await this.svgPickerFileName(handle);
-    const bytes = new Uint8Array(await (await handle.getFile()).arrayBuffer());
-    await this.placeHdriOnCurrentCell(fileName, bytes);
+    const pickedHandle = handle;
+    await this.withLoadingOverlay("status.importing", async () => {
+      const fileName = await this.svgPickerFileName(pickedHandle);
+      const bytes = new Uint8Array(await (await pickedHandle.getFile()).arrayBuffer());
+      await this.placeHdriOnCurrentCell(fileName, bytes);
+    });
   }
 
   /** Drag/drop one raw .hdr/.exr file into the current empty cell. */
@@ -29316,17 +29382,20 @@ export class GnumarusShell extends LitElement {
       this.statusMessage = tr("status.importNeedsFs");
       return;
     }
-    const fileName = await this.svgPickerFileName(handle);
-    const picked = await handle.getFile();
-    let decoded: { width: number; height: number; buffer: Uint8ClampedArray };
-    try {
-      decoded = await this.decodeRasterBytes(new Uint8Array(await picked.arrayBuffer()));
-    } catch {
-      this.statusMessage = tr("status.imageInvalid");
-      this.showToast(tr("status.imageInvalid"));
-      return;
-    }
-    await this.placeRasterOnCurrentCell(decoded, fileName);
+    const pickedHandle = handle;
+    await this.withLoadingOverlay("status.importing", async () => {
+      const fileName = await this.svgPickerFileName(pickedHandle);
+      const picked = await pickedHandle.getFile();
+      let decoded: { width: number; height: number; buffer: Uint8ClampedArray };
+      try {
+        decoded = await this.decodeRasterBytes(new Uint8Array(await picked.arrayBuffer()));
+      } catch {
+        this.statusMessage = tr("status.imageInvalid");
+        this.showToast(tr("status.imageInvalid"));
+        return;
+      }
+      await this.placeRasterOnCurrentCell(decoded, fileName);
+    });
   }
 
   /** Decode raster bytes (browser decoder plus bundled JXL/AVIF/WebP codecs). */
@@ -29750,31 +29819,33 @@ export class GnumarusShell extends LitElement {
     if (handle === null) {
       return;
     }
+    const pickedHandle = handle;
     try {
-      this.statusMessage = tr("status.importing");
-      const picked = await handle.getFile();
-      const bytes = new Uint8Array(await picked.arrayBuffer());
-      const fileName = picked.name;
-      const dot = fileName.lastIndexOf(".");
-      if (isPhotoshopFile(bytes)) {
-        await this.loadPsdDocument(fileName, dot, bytes);
-        return;
-      }
-      if (isGimpFile(bytes)) {
-        await this.loadXcfDocument(fileName, dot, bytes);
-        return;
-      }
-      const { isKritaFile } = await import("../project/GnumarusKra");
-      if (isKritaFile(bytes)) {
-        await this.loadKraDocument(fileName, dot, bytes);
-        return;
-      }
-      const { isClipFile } = await import("../project/GnumarusClip");
-      if (isClipFile(bytes)) {
-        await this.loadClipDocument(fileName, dot, bytes);
-        return;
-      }
-      await this.loadAseDocument(fileName, dot, bytes);
+      await this.withLoadingOverlay("status.importing", async () => {
+        const picked = await pickedHandle.getFile();
+        const bytes = new Uint8Array(await picked.arrayBuffer());
+        const fileName = picked.name;
+        const dot = fileName.lastIndexOf(".");
+        if (isPhotoshopFile(bytes)) {
+          await this.loadPsdDocument(fileName, dot, bytes);
+          return;
+        }
+        if (isGimpFile(bytes)) {
+          await this.loadXcfDocument(fileName, dot, bytes);
+          return;
+        }
+        const { isKritaFile } = await import("../project/GnumarusKra");
+        if (isKritaFile(bytes)) {
+          await this.loadKraDocument(fileName, dot, bytes);
+          return;
+        }
+        const { isClipFile } = await import("../project/GnumarusClip");
+        if (isClipFile(bytes)) {
+          await this.loadClipDocument(fileName, dot, bytes);
+          return;
+        }
+        await this.loadAseDocument(fileName, dot, bytes);
+      });
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);
       console.error(tr("status.importFailed", { reason }));
@@ -30694,15 +30765,11 @@ export class GnumarusShell extends LitElement {
     if (file === null) {
       return;
     }
-    let bytes: Uint8Array;
     try {
-      bytes = new Uint8Array(await file.arrayBuffer());
-    } catch {
-      return;
-    }
-    try {
-      this.statusMessage = tr("status.uploading");
-      const store = await unpackGppToEmbedded(bytes);
+      const store = await this.withLoadingOverlay("status.uploading", async () => {
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        return await unpackGppToEmbedded(bytes);
+      });
       await this.loadProjectFromDirectory(store.root, store.name, store.name);
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);
