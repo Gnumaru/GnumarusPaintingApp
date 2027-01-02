@@ -28,8 +28,10 @@ Menu bar
   loupe/pan/rotate/assistants).
 * **Filters**: all destructive filters grouped by theme (blur, enhance,
   artistic, edge, noise, colors, decor, distort).
-* **Help**: this manual, the third-party licenses list, the source
-  code page, **Open new clean window** (opens or reuses a minimal
+* **Help**: this manual, **About** (a modal with the build's sequential
+  commit number, short commit hash and long commit hash),
+  the third-party licenses list, the source code page,
+  **Open new clean window** (opens or reuses a minimal
   1280x720 popup of the current page without browser chrome; the app
   interface itself is unchanged), the mobile version switch, and — outside
   the GitHub Pages build — a shortcut to the public GitHub Pages build.

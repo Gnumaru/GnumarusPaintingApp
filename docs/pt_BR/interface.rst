@@ -33,8 +33,10 @@ Barra de menus
 * **Filtros**: todos os filtros destrutivos agrupados por tema
   (desfoque, realce, artístico, bordas, ruído, cores, decoração,
   distorção).
-* **Ajuda**: este manual, a lista de licenças
-  de terceiros, a página do código-fonte, **Abrir nova janela limpa**
+* **Ajuda**: este manual, **Sobre** (uma modal com o número
+  sequencial do commit, hash curto do commit e hash longo do commit da
+  compilação), a lista de licenças de terceiros, a página do
+  código-fonte, **Abrir nova janela limpa**
   (abre ou reusa um popup mínimo de 1280x720 da página atual sem o
   navegador; a interface do app continua igual), a troca para a versão
   móvel e — fora da versão do GitHub Pages — um atalho para a versão

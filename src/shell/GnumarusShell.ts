@@ -2223,6 +2223,12 @@ export class GnumarusShell extends LitElement {
     .shortcut-mouse-note {
       opacity: 0.85;
     }
+    .about-text {
+      white-space: pre-line;
+      margin: 0;
+      line-height: 1.5;
+      max-width: min(560px, 80vw);
+    }
     .licenses-list {
       max-height: min(60vh, 420px);
       min-width: min(480px, 80vw);
@@ -4947,6 +4953,7 @@ export class GnumarusShell extends LitElement {
             ? html`
                 <div class="dropdown">
                   <button title=${tr("menu.manualTitle")} @click=${(): void => void this.runAction("manual")}>${tr("menu.manual")}</button>
+                  <button data-testid="menu-about" title=${tr("menu.aboutTitle")} @click=${(): void => void this.runAction("about")}>${tr("menu.about")}</button>
                   <button title=${tr("menu.licensesTitle")} @click=${(): void => void this.runAction("licenses")}>${tr("menu.licenses")}</button>
                   <button title=${tr("menu.sourceCodeTitle")} @click=${(): void => void this.runAction("source-code")}>${tr("menu.sourceCode")}</button>
                   <button title=${tr("menu.cleanWindowTitle")} @click=${(): void => void this.runAction("clean-window")}>${tr("menu.cleanWindow")}</button>
@@ -6116,6 +6123,13 @@ export class GnumarusShell extends LitElement {
         <div class="dialog-actions">
           <button @click=${(): void => this.closeFitTextureDialog()}>${tr("btn.cancel")}</button>
           <button id="fitTextureOk" @click=${(): void => this.confirmFitTexture()}>${tr("btn.ok")}</button>
+        </div>
+      </dialog>
+      <dialog id="aboutDialog" data-testid="about-dialog">
+        <h3>${tr("dialog.about")}</h3>
+        <p class="about-text" data-testid="about-text">${this.aboutText()}</p>
+        <div class="dialog-actions">
+          <button data-testid="about-close" @click=${(): void => this.closeAboutDialog()}>${tr("btn.close")}</button>
         </div>
       </dialog>
       <dialog id="licensesDialog">
@@ -12085,6 +12099,36 @@ export class GnumarusShell extends LitElement {
     }
   }
 
+  /** Embedded sequential commit number for the About dialog. */
+  private buildCommitNumber(): string {
+    try {
+      const number =
+        typeof __GNUMARUS_BUILD_COMMIT_NUMBER__ !== "undefined" ? __GNUMARUS_BUILD_COMMIT_NUMBER__ : "";
+      return /^\d+$/.test(number) ? number : "unknown";
+    } catch {
+      return "unknown";
+    }
+  }
+
+  /** Current build commit details shown in Help > About. */
+  private aboutCommitInfo(): { number: string; shortHash: string; longHash: string } {
+    const longHash = this.buildSha() || "unknown";
+    return {
+      number: this.buildCommitNumber(),
+      shortHash: longHash === "unknown" ? "unknown" : longHash.slice(0, 7),
+      longHash,
+    };
+  }
+
+  private aboutText(): string {
+    const info = this.aboutCommitInfo();
+    return tr("dialog.aboutText", {
+      number: info.number,
+      shortHash: info.shortHash,
+      longHash: info.longHash,
+    });
+  }
+
   /**
    * Test hook for e2e: force one update check now and report the status.
    * Bypasses the localhost skip so the suite can mock the commits API.
@@ -13344,6 +13388,14 @@ export class GnumarusShell extends LitElement {
       requirements: [],
       run: (): void => {
         this.togglePlayback();
+      },
+    });
+    this.actionRegistry.register({
+      id: "about",
+      name: tr("menu.about"),
+      requirements: [],
+      run: (): void => {
+        this.openAboutDialog();
       },
     });
     this.actionRegistry.register({
@@ -29059,6 +29111,18 @@ export class GnumarusShell extends LitElement {
     } else {
       this.statusMessage = tr("status.expandNoTexture");
     }
+  }
+
+  private openAboutDialog(): void {
+    this.helpMenuOpen = false;
+    this.requestUpdate();
+    const dialog = this.shadowRoot?.getElementById("aboutDialog") as HTMLDialogElement | null;
+    dialog?.showModal();
+  }
+
+  private closeAboutDialog(): void {
+    const dialog = this.shadowRoot?.getElementById("aboutDialog") as HTMLDialogElement | null;
+    dialog?.close();
   }
 
   private openLicensesDialog(): void {

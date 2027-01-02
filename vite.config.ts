@@ -20,10 +20,24 @@ function buildCommitSha(): string {
   }
 }
 
+/** Sequential commit count baked into the build for the About dialog. */
+function buildCommitNumber(): string {
+  try {
+    const count = execSync("git rev-list --count HEAD", {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    }).trim();
+    return /^\d+$/.test(count) ? count : "unknown";
+  } catch {
+    return "unknown";
+  }
+}
+
 export default defineConfig({
   base: "./",
   define: {
     __GNUMARUS_BUILD_SHA__: JSON.stringify(buildCommitSha()),
+    __GNUMARUS_BUILD_COMMIT_NUMBER__: JSON.stringify(buildCommitNumber()),
   },
   plugins: [
     // Installable PWA: web manifest (relative URLs so nested hosting
