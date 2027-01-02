@@ -2437,7 +2437,7 @@ export const DE_STRINGS: Record<GnumarusMessageKey, string> = {
   "newPreset.sketchesHq": "Skizzen HQ",
   "newPreset.digitalPaintingLossless": "Digitale Malerei verlustfrei",
   "newPreset.digitalPaintingLossy": "Digitale Malerei verlustbehaftet",
-  "picker.importProject": "Aseprite-, Photoshop-, GIMP- oder Krita-Dateien",
+  "picker.importProject": "psd, clip, ase, kra, xcf",
   "picker.svg": "SVG-Vektorgrafiken",
   "picker.model3d": "3D-Modelle (three.js-Formate)",
   "picker.image": "Rasterbilder",

@@ -2439,7 +2439,7 @@ export const AR_STRINGS: Record<GnumarusMessageKey, string> = {
   "newPreset.sketchesHq": "رسومات HQ",
   "newPreset.digitalPaintingLossless": "رسم رقمي بلا فقدان",
   "newPreset.digitalPaintingLossy": "رسم رقمي مع فقدان",
-  "picker.importProject": "ملفات Aseprite، Photoshop، GIMP أو Krita",
+  "picker.importProject": "psd, clip, ase, kra, xcf",
   "picker.svg": "رسومات متجهية SVG",
   "picker.model3d": "نماذج ثلاثية الأبعاد (صيغ three.js)",
   "picker.image": "صور نقطية",

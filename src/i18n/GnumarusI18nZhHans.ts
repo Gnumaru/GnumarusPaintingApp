@@ -2437,7 +2437,7 @@ export const ZH_HANS_STRINGS: Record<GnumarusMessageKey, string> = {
   "newPreset.sketchesHq": "草图 HQ",
   "newPreset.digitalPaintingLossless": "无损数字绘画",
   "newPreset.digitalPaintingLossy": "有损数字绘画",
-  "picker.importProject": "Aseprite、Photoshop、GIMP 或 Krita 文件",
+  "picker.importProject": "psd, clip, ase, kra, xcf",
   "picker.svg": "SVG 矢量图形",
   "picker.model3d": "3D 模型（three.js 格式）",
   "picker.image": "栅格图像",

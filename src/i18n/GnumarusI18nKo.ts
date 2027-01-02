@@ -2437,7 +2437,7 @@ export const KO_STRINGS: Record<GnumarusMessageKey, string> = {
   "newPreset.sketchesHq": "스케치 HQ",
   "newPreset.digitalPaintingLossless": "디지털 페인팅 무손실",
   "newPreset.digitalPaintingLossy": "디지털 페인팅 손실",
-  "picker.importProject": "Aseprite, Photoshop, GIMP 또는 Krita 파일",
+  "picker.importProject": "psd, clip, ase, kra, xcf",
   "picker.svg": "SVG 벡터 그래픽",
   "picker.model3d": "3D 모델(three.js 형식)",
   "picker.image": "래스터 이미지",

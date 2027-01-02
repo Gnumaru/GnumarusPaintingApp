@@ -2437,7 +2437,7 @@ export const RU_STRINGS: Record<GnumarusMessageKey, string> = {
   "newPreset.sketchesHq": "Наброски HQ",
   "newPreset.digitalPaintingLossless": "цифровая живопись без потерь",
   "newPreset.digitalPaintingLossy": "цифровая живопись с потерями",
-  "picker.importProject": "Файлы Aseprite, Photoshop, GIMP или Krita",
+  "picker.importProject": "psd, clip, ase, kra, xcf",
   "picker.svg": "Векторная графика SVG",
   "picker.model3d": "3D-модели (форматы three.js)",
   "picker.image": "Растровые изображения",

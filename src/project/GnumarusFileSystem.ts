@@ -255,8 +255,11 @@ export async function ensureDirectoryWritable(
 }
 
 /**
- * Open the operating system file dialog to pick an Aseprite, Photoshop,
- * GIMP, Krita or Clip Studio Paint file. Returns null when the dialog
+ * Open the operating system file dialog to pick a PSD, Clip Studio
+ * (.clip), Aseprite, Krita or GIMP project file. The picker description
+ * advertises the main extensions while the accept map keeps every
+ * previously supported format (.ase, .aseprite, .clip, .psd, .xcf, .kra,
+ * .krz). Returns null when the dialog
  * supports it; throws AbortError when the user cancels (callers treat
  * cancellation as silent).
  */

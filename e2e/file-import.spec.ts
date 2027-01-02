@@ -266,6 +266,52 @@ test("File > Import loads layers and pixels from .clip @recent", async ({ page }
   expect(await animationFrameCount(page)).toBe(1);
 });
 
+test("File > Import full project picker advertises psd, clip, ase, kra, xcf and still imports .clip @recent", async ({ page }) => {
+  const bytes = buildClipBytes({
+    width: 8,
+    height: 8,
+    layers: [
+      { name: "Picker", pixels: [{ x: 1, y: 1, r: 255, g: 0, b: 0, a: 255 }] },
+    ],
+  });
+  await page.goto("/");
+  await page.waitForSelector("gnumarus-shell");
+  await page.evaluate(
+    ([name, data]: [string, number[]]) => {
+      const root = window as unknown as {
+        __importPickerOptions?: unknown;
+        showOpenFilePicker?: (options?: unknown) => Promise<Array<{ getFile(): Promise<File> }>>;
+      };
+      root.showOpenFilePicker = async (options?: unknown) => {
+        root.__importPickerOptions = options;
+        return [
+          {
+            getFile: async () => new File([new Uint8Array(data)], name, { type: "application/octet-stream" }),
+          },
+        ];
+      };
+    },
+    ["picker.clip", Array.from(bytes)] as [string, number[]],
+  );
+  await page.getByRole("button", { name: "File" }).click();
+  await page.locator('gnumarus-shell .menubar .dropdown').getByRole("button", { name: "Import full project", exact: true }).click();
+  const toast = page.locator('gnumarus-shell [data-testid="toast"]');
+  await expect(toast).toContainText("Imported picker.clip (1 layer, 1 frame)", { timeout: 15000 });
+  const importedLayers = await getLayers(page);
+  expect(importedLayers.layers.map((layer) => layer.name)).toEqual(["Picker"]);
+  const options = await page.evaluate(() => {
+    const root = window as unknown as {
+      __importPickerOptions?: {
+        types?: Array<{ description?: string; accept?: Record<string, string[]> }>;
+      };
+    };
+    return root.__importPickerOptions ?? null;
+  });
+  expect(options?.types?.[0]?.description).toBe("psd, clip, ase, kra, xcf");
+  const accepted = Object.values(options?.types?.[0]?.accept ?? {}).flat();
+  expect(accepted).toEqual(expect.arrayContaining([".psd", ".clip", ".ase", ".aseprite", ".kra", ".krz", ".xcf"]));
+});
+
 test("File > Import shows the loading spinner until the import finishes @recent", async ({ page }) => {
   const bytes = buildClipBytes({
     width: 8,

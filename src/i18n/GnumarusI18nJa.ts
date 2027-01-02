@@ -2437,7 +2437,7 @@ export const JA_STRINGS: Record<GnumarusMessageKey, string> = {
   "newPreset.sketchesHq": "スケッチ HQ",
   "newPreset.digitalPaintingLossless": "デジタルペイント ロスレス",
   "newPreset.digitalPaintingLossy": "デジタルペイント 非可逆",
-  "picker.importProject": "Aseprite、Photoshop、GIMP、Krita ファイル",
+  "picker.importProject": "psd, clip, ase, kra, xcf",
   "picker.svg": "SVG ベクターグラフィック",
   "picker.model3d": "3D モデル（three.js 形式）",
   "picker.image": "ラスター画像",

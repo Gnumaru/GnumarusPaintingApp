@@ -2437,7 +2437,7 @@ export const UK_STRINGS: Record<GnumarusMessageKey, string> = {
   "newPreset.sketchesHq": "Ескізи HQ",
   "newPreset.digitalPaintingLossless": "цифровий живопис без втрат",
   "newPreset.digitalPaintingLossy": "цифровий живопис із втратами",
-  "picker.importProject": "Файли Aseprite, Photoshop, GIMP або Krita",
+  "picker.importProject": "psd, clip, ase, kra, xcf",
   "picker.svg": "Векторна графіка SVG",
   "picker.model3d": "3D-моделі (формати three.js)",
   "picker.image": "Растрові зображення",
